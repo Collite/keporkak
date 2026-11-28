@@ -464,8 +464,10 @@ class Mailroom private constructor(
         }
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
-        // A delivery to an idle seat wakes it (contracts.md §4.4, Amendment 22): the addressee's, and each seat it copies.
-        val woke = addressees.filter(::awake)
+        // A delivery to an idle seat wakes it (contracts.md §4.4, Amendment 22): the addressee's, and each seat it copies — but
+        // not a seat its own judgement ends (Amendment 51): one it requests `seat.retire` or `seat.kill` for.
+        val ended = decision.effects.filterIsInstance<Requested.Do>().filter { it.operation in ENDS_A_SEAT }.mapNotNull { (it.with[SEAT] as? Datum.Text)?.value }.toSet()
+        val woke = addressees.filter { it !in ended && awake(it) }
         val raised = folded.tickets.entries.firstOrNull { it.value.item == id }?.key
         val ticket = raised ?: (writer.last + 1).takeIf { decision.waitsForBora }
         write(line(now, EVENT to text("delivered"), ID to text(id), TO to texts(addressees), WOKE to woke.takeIf { it.isNotEmpty() }?.let(::texts),
@@ -1113,6 +1115,8 @@ private const val REFUSALS_TODAY_FACT = "refusals.today"
 private const val SEAT_BY = "seat:"
 private const val PRESENCE = "presence"
 private const val SEAT_WAKE = "seat.wake"
+/** The operations that end a seat: a delivery whose judgement requests one for a seat does not wake it (Amendment 51). */
+private val ENDS_A_SEAT = setOf("seat.retire", "seat.kill")
 private const val SEAT_START = "seat.start"
 private const val ROBOT = "robot:"
 private const val ROLE = "role"
