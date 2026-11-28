@@ -60,7 +60,7 @@ class Hero(
     init {
         if (prepared == null) script.seed(project, OFFICE, clock)
         world(script)
-        daemon = if (fake == null) Daemon.start(Office.start(OFFICE, project, root, script.facts, script.operations, script.seats, clock), script.facts, socket, peers)
+        daemon = if (fake == null) Daemon.start(Office.start(OFFICE, project, root, script.facts, script.operations, script.seatsOn(project, OFFICE), clock), script.facts, socket, peers)
         else fake.seat(root, script, project, OFFICE, clock, { said += it }, seeding = prepared == null).let { (seated, _) ->
             Daemon.start(seated.office, script.facts, socket, peers, beside = listOf(seated))
         }

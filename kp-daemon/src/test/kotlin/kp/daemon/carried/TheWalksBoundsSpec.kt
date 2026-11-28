@@ -9,7 +9,8 @@ import java.time.Duration
 /**
  * S3.5 T1 — the walk's two bounds on the office (`Player`, `SeatsAtPlay`; contracts.md §12, Amendments 27, 46): silence past
  * the walk's `wait`, and the seats' usage past its `tokens`, each end the rehearsal as failed, naming the step, with the
- * stage left where the office's log has it — nothing is taken back.
+ * stage left where the office's log has it — nothing is taken back. S3.16 T5 (Collite/keporkak#80, 6): each holds the one
+ * state the log has when its bound is heard.
  */
 class TheWalksBoundsSpec : StringSpec({
     "silence past the walk's wait ends it as failed, naming the step, with the stage left where the log has it" {
@@ -34,15 +35,16 @@ class TheWalksBoundsSpec : StringSpec({
     }
 
     "usage past the walk's tokens ends it as failed, naming the step, with the stage left where the log has it" {
-        // The reviewer's turn uses more than the walk's 2 000 000 alone.
-        val office = FixtureOffice()
-        Carried(office, reviewer = FakeScripts.reviewer(office, office.folder.resolve("markers").also { it.toFile().mkdirs() }, usage = 3_000_000)).use { carried ->
+        // The coder's turn on its assign uses more than the walk's 2 000 000 alone, and sends nothing: the bound is heard at
+        // that turn's end, while the walk waits for the coder's `started` — the stage is assigned, and the log says so (S3.16).
+        val over = """{"do": "end", "usage": {"input": 2700000, "output": 300000, "total": 3000000}}"""
+        Carried(coder = """{"turns": [[$over]], "loaded_turns": [[$over]]}""").use { carried ->
             carried.play() shouldBe false
             val told = carried.said.joinToString("\n")
-            told shouldContain Regex("the walk stops here: walk first-carried-stage step [0-9]+ \\([^)]+\\)(, at the walk's end)?: the seats have used [0-9]+ tokens, more than the walk's 2000000 \\(")
-            told shouldContain "the last turn was reviewer-1's — its transcript: "
-            val state = kp.engine.fold(OnTheOffice.lines(carried.office.project, FIXTURE_OFFICE)).stage(CARRIED)
-            (state in setOf("passed", "merged", "exited")) shouldBe true
+            told shouldContain Regex(Regex.escape("the walk stops here: walk first-carried-stage step 13 (started · coder-1 · started): the seats have used ") +
+                "[0-9]+ tokens, more than the walk's 2000000 \\(")
+            told shouldContain "the last turn was coder-1's — its transcript: "
+            kp.engine.fold(OnTheOffice.lines(carried.office.project, FIXTURE_OFFICE)).stage(CARRIED) shouldBe "assigned"
         }
     }
 })

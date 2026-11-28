@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import kp.engine.Datum
 import kp.engine.FactRef
 import kp.engine.settled
+import kp.log.LogReader
 import kp.log.LogWriter
 import kp.log.counted
 import kp.mailroom.Clock
@@ -52,12 +53,25 @@ class Script(
     val stages: Map<String, String> = ids(walk, effort)
     val facts = WalkFacts(walk, stages)
     val operations = Performer()
-    val seats: Deliveries = ScriptedSeats(walk.seats.keys)
+
+    /**
+     * The walk's seats, scripted, on the office [office] of [project]: a seat the office's log has retired is not live at a
+     * start, as a seat the daemon drives is not once its `seat.retire` ended its session (Amendment 51, S3.16).
+     */
+    fun seatsOn(project: Path, office: String): Deliveries = ScriptedSeats(walk.seats.keys) {
+        if (!project.resolve(MAIL).toFile().isDirectory) emptySet()
+        else kp.engine.fold(LogReader(project, OfficeId(office)).read().lines.counted().map { it.entry }).machines[SEAT].orEmpty().filterValues { it.state == RETIRED }.keys
+    }
     /**
      * The walk's seats as processes, when they are (S2.4: `--seats fake`): the seat operations are theirs to perform —
      * a step that names one waits for its result — and a step that reports a seat's death ends its process.
      */
     @Volatile var live: LiveSeats? = null
+    /**
+     * On the office, the `seq` of the last line the office's log held when this run of the rehearsal began: an operation
+     * of this run is one whose lines come after it (Amendment 50, S3.16).
+     */
+    @Volatile var since: Long = 0L
 
     fun stageId(name: String): String = stages.getValue(name)
 
@@ -137,11 +151,14 @@ class Script(
         fun waiting(): List<Pair<String, String>> = synchronized(waiting) { waiting.map { it.first.operation to it.first.cause } }
     }
 
-    /** The walk's seats: scripted, so each is idle — its turn ends at once — and takes what wakes it; each is live at a start. */
-    private class ScriptedSeats(private val seats: Set<String>) : Deliveries {
+    /**
+     * The walk's seats: scripted, so each is idle — its turn ends at once — and takes what wakes it; each is live at a start
+     * but those [retired] names, which have no session.
+     */
+    private class ScriptedSeats(private val seats: Set<String>, private val retired: () -> Set<String>) : Deliveries {
         override fun idle(seat: String) = seat in seats
         override fun wake(seat: String, message: Message) = seat in seats
-        override fun live(): Set<String> = seats
+        override fun live(): Set<String> = seats - retired()
     }
 
     companion object {
@@ -154,6 +171,8 @@ class Script(
         private const val CODER = "coder"
         private const val PROVISIONED = "provisioned"
         private const val READY = "ready"
+        private const val RETIRED = "retired"
+        private const val MAIL = "mail"
         private val NUMBERED = Regex("S([0-9]+)\\.([0-9]+)")
         /** A stage's whole id (contracts.md §1): `<effort>/P<n>/S<n.m>`. */
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
@@ -266,6 +285,7 @@ class Player internal constructor(private val script: Script, val office: Office
         val index = next++
         val step = walk.steps[index]
         own?.failure()?.let { throw WalkFailure(at(index + 1, step) + ": " + it) }
+        failedOperation()?.let { throw WalkFailure(it) }
         stage = step.text(STAGE) ?: stage
         script.facts.current = stage
         script.facts.table(stage).set(step.facts)
@@ -299,6 +319,7 @@ class Player internal constructor(private val script: Script, val office: Office
         return Played(index + 1, step, script.stageId(stage), message, outcome, first, last()).also { played ->
             this.played += played
             out(describe(played))
+            failedOperation()?.let { throw WalkFailure(it) }
             // An unordered step's events expect nothing: what they do is read at the walk's end (S3.6 T3).
             if (index >= caughtUp && inGroup == null) check(played)
         }
@@ -329,8 +350,9 @@ class Player internal constructor(private val script: Script, val office: Office
 
     /**
      * Plays every step left, then checks how the walk ends: its `final` states and its `expected_counts`. With Claude seats
-     * (S2.5) the play ends once each of them the last message woke has ended the turn it was woken for, and its evidence is
-     * written then — passed or failed — and named ([evidence]).
+     * (S2.5) the play ends once each of them the last message woke has ended the turn it was woken for — on the office, once
+     * no seat of the walk has a turn in flight (Amendment 51) — and its evidence is written then — passed or failed — and
+     * named ([evidence]).
      */
     fun rest(): List<Played> {
         val own = own ?: return buildList { while (!done) add(step()) }.also { finish() }
@@ -339,6 +361,7 @@ class Player internal constructor(private val script: Script, val office: Office
             turnsOfTheEnd(own)
             // The turns of the walk's end are held to the walk's tokens as every other (review-024, B1).
             own.failure()?.let { failure -> this.played.last().let { last -> throw WalkFailure(at(last.number, last.step) + ", at the walk's end: " + failure) } }
+            failedOperation()?.let { throw WalkFailure(it) }
             finish()
             evidence = own.ended(this, null).evidence
             return played
@@ -406,6 +429,8 @@ class Player internal constructor(private val script: Script, val office: Office
      * message is answered as the mailroom answers it, nothing is written, and the walk stops at the step (contracts.md §3).
      */
     private fun send(number: Int, step: Walk.Step, who: String): Pair<String?, String?> {
+        // On the office a seat is removed between its turns (contracts.md §12, Amendment 51): the step waits until it has none in flight.
+        removed(step)?.let { seat -> own?.takeIf { script.onTheOffice && seat in it.seats }?.let { betweenTurns(number, step, seat, it) } }
         writes(number, step)
         val sender = if (script.onTheOffice) Sender.Script(who, walk.name) else Sender.Seat(who)
         val answer = when (val offer = office.submit(sender, input(number, step))) {
@@ -439,10 +464,15 @@ class Player internal constructor(private val script: Script, val office: Office
 
     /**
      * The end of a play with Claude seats (S2.5): each of them that the walk's last message woke — its addressee, and a seat
-     * it copies — has ended the turn it was woken for, within the walk's `wait`, by the office's clock.
+     * it copies — has ended the turn it was woken for, within the walk's `wait`, by the office's clock. On the office
+     * (Amendment 51): no seat of the walk has a turn in flight.
      */
     private fun turnsOfTheEnd(own: OwnSteps) {
         val last = played.lastOrNull { it.message != null } ?: return
+        // On the office the play ends when no seat of the walk has a turn in flight (Amendment 51): a retired seat has none.
+        if (script.onTheOffice) return withinTheWalksWait(own, { throw WalkFailure(at(last.number, last.step) + ", at the walk's end: " + it) }, {
+            own.seats.filter { inFlight(it, own) }.joinToString("; ") { "the turn $it has in flight did not end in ${shown(own.wait)} — its transcript: ${own.transcript(it)}" }
+        }) { if (own.seats.none { inFlight(it, own) }) Unit else null }
         val id = last.message!!
         val woke = lines().filterIsInstance<Delivered>().lastOrNull { it.id == id }?.woke.orEmpty().filter { it in own.seats }
         // A message a play before this one delivered (S3.5 T4): the turn it woke a seat for ended then, or died with that play —
@@ -467,6 +497,7 @@ class Player internal constructor(private val script: Script, val office: Office
             done()?.let { return it }
             if (office.closed) failed("the rehearsal was closed")
             own.failure()?.let(failed)
+            failedOperation()?.let { throw WalkFailure(it) }
             if (!office.clock.now().isBefore(since.plus(own.wait))) failed(late())
             version = office.changes.await(version, POLL_MILLIS)
         }
@@ -477,18 +508,20 @@ class Player internal constructor(private val script: Script, val office: Office
     /**
      * A step's `writes:` (contracts.md §12, Amendment 46): its `line` appended to its `file` of the project checkout before
      * the step's message is sent — the TeamLead's STATUS entry; `{date}` in it is the office's day, UTC. A line that already
-     * ends the file is not appended again: a play stopped between the line and its message writes it once.
+     * ends the file — on any day: its `{date}` read as any date — is not appended again: a play stopped between the line and
+     * its message, and started again on another day, writes it once (S3.16, Collite/keporkak#80).
      */
     private fun writes(number: Int, step: Walk.Step) {
         val writes = step.fields(WRITES).takeIf { it.isNotEmpty() } ?: return
         val file = (writes[FILE] as? Datum.Text)?.value ?: throw WalkFailure(at(number, step) + ": its writes: names no file")
-        val line = (writes[LINE] as? Datum.Text)?.value?.replace(DATE, office.clock.now().atOffset(java.time.ZoneOffset.UTC).toLocalDate().toString())
-            ?: throw WalkFailure(at(number, step) + ": its writes: gives no line")
+        val given = (writes[LINE] as? Datum.Text)?.value ?: throw WalkFailure(at(number, step) + ": its writes: gives no line")
+        val line = given.replace(DATE, office.clock.now().atOffset(java.time.ZoneOffset.UTC).toLocalDate().toString())
+        val written = Regex(given.split(DATE).joinToString(ANY_DATE) { Regex.escape(it) })
         val target = office.project.resolve(file).normalize()
         if (!target.startsWith(office.project) || !java.nio.file.Files.isRegularFile(target)) throw WalkFailure(at(number, step) + ": its writes: names $file, which is no file of the project checkout")
         if ('\n' in line) throw WalkFailure(at(number, step) + ": its writes: gives more than one line")
         val text = java.nio.file.Files.readString(target)
-        if (text.trimEnd('\n').substringAfterLast('\n') == line) return
+        if (written.matches(text.trimEnd('\n').substringAfterLast('\n'))) return
         java.nio.file.Files.writeString(target, text + (if (text.isEmpty() || text.endsWith("\n")) "" else "\n") + line + "\n")
     }
 
@@ -633,10 +666,46 @@ class Player internal constructor(private val script: Script, val office: Office
         while (true) {
             found()?.let { return it }
             if (failing) own?.failure()?.let { throw WalkFailure(at(number, step) + ": " + it) }
+            if (failing) failedOperation()?.let { throw WalkFailure(it) }
             val left = (end - System.nanoTime()) / 1_000_000
             if (left <= 0 || office.closed) throw WalkFailure(at(number, step) + ": waited ${WAIT_MILLIS / 1000}s for $what")
             version = office.changes.await(version, minOf(left, POLL_MILLIS))
         }
+    }
+
+    /** The seat a step asks to remove — the TeamLead's `session-request` with `action: remove` — or null. */
+    private fun removed(step: Walk.Step): String? =
+        if (step.kind == SESSION_REQUEST && step.fields(ARGS)[ACTION] == Datum.Text(REMOVE)) (step.fields(ARGS)[SEAT] as? Datum.Text)?.value else null
+
+    /**
+     * Waits until [seat] has no turn in flight, at most the walk's `wait` by the office's clock (Amendment 51): what a
+     * TeamLead would wait for before it asks to remove a seat, so that the turn ends and reports its usage.
+     */
+    private fun betweenTurns(number: Int, step: Walk.Step, seat: String, own: OwnSteps) {
+        withinTheWalksWait(own, { throw WalkFailure(at(number, step) + ": " + it) }, { "the turn $seat has in flight did not end in ${shown(own.wait)} — its transcript: ${own.transcript(seat)}" }) {
+            if (inFlight(seat, own)) null else Unit
+        }
+    }
+
+    /** Whether [seat] has a turn in flight: one of its turns has begun and not ended, or a wake of it is on its way to begin one. */
+    private fun inFlight(seat: String, own: OwnSteps): Boolean =
+        own.busy(seat) || office.state.operations.any { it.op == SEAT_WAKE && (it.with.fields[SEAT] as? Datum.Text)?.value == seat }
+
+    /**
+     * On the office (contracts.md §12, Amendment 50; S3.16): the first operation of this run that ended `failed` where no
+     * step of the walk expects it to fail (`expect: {result: failed}` on the step that names it) — said with its step: the
+     * one that names the operation, else the one about the message that set it going, else the last step played. Null
+     * when there is none, and off the office.
+     */
+    private fun failedOperation(): String? {
+        if (!script.onTheOffice) return null
+        val failed = lines().filterIsInstance<Op>().firstOrNull { op ->
+            op.seq.toLong() > script.since && op.phase == FAILED && walk.steps.none { it.operation == op.op && it.text(REQUEST)?.let(ids::get) == op.cause && it.expect[RESULT] == Datum.Text(FAILED) }
+        } ?: return null
+        val named = walk.steps.withIndex().firstOrNull { (_, step) -> step.operation == failed.op && step.text(REQUEST)?.let(ids::get) == failed.cause }?.let { (index, step) -> index + 1 to step }
+        val about = played.lastOrNull { it.message == failed.cause && it.step.operation == null }?.let { it.number to it.step }
+        val (number, step) = named ?: about ?: played.lastOrNull()?.let { it.number to it.step } ?: return null
+        return at(number, step) + ": ${failed.op} for ${failed.cause} ended failed — ${failed.reason ?: "no reason given"}"
     }
 
     // ---- what a step expects
@@ -663,6 +732,8 @@ class Player internal constructor(private val script: Script, val office: Office
                     if (liveEnd(played)) heardAsTheWalkSays(fired, value) else fired
                 }
                 HELD -> Datum.Bool(played.outcome == HELD)
+                // An operation's result, as its step ended it (S3.16): on the office a step expects a failure so, never gives one.
+                RESULT -> Datum.Text(played.outcome?.takeIf { step.operation != null } ?: "-")
                 REFUSED_KEY -> Datum.Bool(refused)
                 // The walker's own words for a refusal ("no arrow", "body line cap exhausted"): the engine writes others, and
                 // the refusal itself is what `refused` checks.
@@ -826,6 +897,9 @@ class Player internal constructor(private val script: Script, val office: Office
         const val SIGNED = "signed"
         const val REQUEST = "request"
         const val RESULT = "result"
+        const val SESSION_REQUEST = "session-request"
+        const val ACTION = "action"
+        const val REMOVE = "remove"
         const val REASON = "reason"
         const val MAILROOM = "mailroom"
         const val BORA = "bora"
@@ -873,6 +947,8 @@ class Player internal constructor(private val script: Script, val office: Office
         const val LINE = "line"
         /** In a step's `writes:` line, the office's day (UTC). */
         const val DATE = "{date}"
+        /** What `{date}` of a line already written reads as: any day. */
+        const val ANY_DATE = "[0-9]{4}-[0-9]{2}-[0-9]{2}"
         /** A seat's death, as a walk reports it. */
         val DEATHS = Script.DEATHS_OF_A_SEAT
         const val WAIT_MILLIS = 120_000L

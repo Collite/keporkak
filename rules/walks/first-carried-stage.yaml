@@ -211,3 +211,47 @@ steps:
   request: exit
   expect:
     state: exited
+- id: coder-remove
+  who: teamlead
+  kind: session-request
+  args:
+    action: remove
+    seat: coder-1
+  expect:
+    sends:
+    - retire
+- id: coder-retire
+  who: pool
+  by: robot:POOL-8
+  kind: retire
+  re: coder-remove
+  args:
+    seat: coder-1
+- id: coder-retired
+  operation: seat.retire
+  request: coder-retire
+  expect:
+    seats:
+      coder-1: retired
+- id: reviewer-remove
+  who: teamlead
+  kind: session-request
+  args:
+    action: remove
+    seat: reviewer-1
+  expect:
+    sends:
+    - retire
+- id: reviewer-retire
+  who: pool
+  by: robot:POOL-8
+  kind: retire
+  re: reviewer-remove
+  args:
+    seat: reviewer-1
+- id: reviewer-retired
+  operation: seat.retire
+  request: reviewer-retire
+  expect:
+    seats:
+      reviewer-1: retired

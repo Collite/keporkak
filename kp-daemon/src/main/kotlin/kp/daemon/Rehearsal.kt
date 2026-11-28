@@ -245,7 +245,7 @@ class Rehearsal private constructor(
             val script = Script(Walk.read(walk))
             script.seed(project, office, clock)
             if (seating == null) {
-                val started = Office.start(office, project, root, script.facts, script.operations, script.seats, clock)
+                val started = Office.start(office, project, root, script.facts, script.operations, script.seatsOn(project, office), clock)
                 val daemon = Daemon.start(started, script.facts, socket, peers)
                 return Rehearsal(script, daemon, out).also { it.player.start() }
             }
@@ -279,6 +279,8 @@ class Rehearsal private constructor(
             val inForce = rules ?: throw OnTheOffice.Refusal("the rules are not valid: ${loaded.problems.joinToString("; ")}")
             val script = Script(played, played.stage.substringBefore('/'), onTheOffice = true)
             val lines = OnTheOffice.lines(project, office)
+            // An operation of this run is one whose lines come after what the log held when it began (Amendment 50, S3.16).
+            script.since = lines.maxOfOrNull { it.seq.toLong() } ?: 0L
             val course = OnTheOffice.course(script, lines)
             if (course is OnTheOffice.Course.Otherwise) throw OnTheOffice.Refusal("the office's log went another way than walk ${played.name} at ${course.why}")
             val held = (course as OnTheOffice.Course.Kept).steps

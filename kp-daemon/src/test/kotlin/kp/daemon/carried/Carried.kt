@@ -133,12 +133,18 @@ class Carried(
  * branch, ticks its list with the commit, opens the pull request as its App and sends `review-request`. The reviewer
  * approves the pull request's head on GitHub as its App and sends `verdict` PASS on that head, through the seat API's
  * `send`. Every turn uses [usage].
+ *
+ * What a spec of S3.16 makes a seat do besides: the coder [leaves] a file of no commit in the stage's worktree with its
+ * work; its turn woken by the stage-exit takes [onTheExit]'s seconds and uses its tokens; the reviewer's PASS carries
+ * [followUps].
  */
 object FakeScripts {
     private const val TURNS = 8
+    /** What the prompt of a turn the stage-exit woke holds: the kind and its sender. */
+    private const val STAGE_EXIT = "stage-exit from teamlead"
 
-    fun coder(office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100): String {
-        val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office)) }
+    fun coder(office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100, leaves: String? = null, onTheExit: Pair<Int, Long>? = null): String {
+        val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, leaves)) }
         val assigned = markers.resolve("assigned")
         val turn = buildJsonArray {
             add(told("assign from teamlead", assigned))
@@ -146,13 +152,17 @@ object FakeScripts {
             add(buildJsonObject { put("do", "run"); put("seconds", pause); put("once", markers.resolve("pause").toString()); put("if_file", assigned.toString()) })
             add(buildJsonObject { put("do", "shell"); put("command", "sh '$work'"); put("if_file", assigned.toString()) })
             add(send(markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned))
+            onTheExit?.let { (seconds, used) ->
+                add(buildJsonObject { put("do", "run"); put("seconds", seconds); put("if_prompt", STAGE_EXIT) })
+                add(end(used).let { JsonObject(it + ("if_prompt" to JsonPrimitive(STAGE_EXIT))) })
+            }
             add(end(usage))
         }
         return script(turn, usage)
     }
 
-    fun reviewer(office: FixtureOffice, markers: Path, usage: Long = 1100): String {
-        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"))) }
+    fun reviewer(office: FixtureOffice, markers: Path, usage: Long = 1100, followUps: List<String> = emptyList()): String {
+        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"), followUps)) }
         val bound = markers.resolve("bound")
         val turn = buildJsonArray {
             add(told("review-bind from teamlead", bound))
@@ -186,7 +196,7 @@ object FakeScripts {
     private const val BODY = "## Stage\\nTOY/P0/S0.2 Smoke\\n## What landed\\nthe version, said once\\n## DONE line\\n- the version is the build's\\n" +
         "## Verified\\nthe fixture's check run: green on the head\\n## Not in this stage\\nparsing and formatting\\n## Found while doing\\n-"
 
-    private fun coderWork(office: FixtureOffice) = """
+    private fun coderWork(office: FixtureOffice, leaves: String?) = """
         #!/bin/sh
         # The fake coder's work on TOY/P0/S0.2 (S3.5's fixture): one commit on the stage's branch, pushed; the list ticked with it;
         # the pull request opened as the coder's App. Each part is done once, however often this runs.
@@ -205,10 +215,11 @@ object FakeScripts {
           curl -sf -X POST -H "Authorization: Bearer ${'$'}token" -H 'Content-Type: application/json' '${office.apps.api}repos/Collite/kp-toy/pulls' \
             -d "{\"title\":\"S0.2 Smoke\",\"head\":\"${'$'}branch\",\"base\":\"master\",\"body\":\"$BODY\"}" > /dev/null
         fi
+        ${leaves?.let { "printf 'a note of no commit\\n' > '$it'" } ?: ":"}
         echo "the work of S0.2 is pushed at ${'$'}sha and its pull request is open"
     """.trimIndent() + "\n"
 
-    private fun reviewerWork(office: FixtureOffice, sent: Path) = """
+    private fun reviewerWork(office: FixtureOffice, sent: Path, followUps: List<String>) = """
         #!/bin/sh
         # The fake reviewer's work on TOY/P0/S0.2 (S3.5's fixture): the pull request's head approved on GitHub as the reviewer's
         # App, then `verdict` PASS on that head through the seat API's `send` — each once, however often this runs.
@@ -226,7 +237,7 @@ object FakeScripts {
         esac
         if [ ! -e '$sent' ]; then
           curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "${'$'}KP_HOOK_URL/mcp" \
-            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"verdict\",\"subject\":\"verdict\",\"args\":{\"verdict\":\"PASS\",\"sha\":\"${'$'}head\",\"blockers\":[],\"follow_ups\":[]}}}}" > /dev/null
+            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"verdict\",\"subject\":\"verdict\",\"args\":{\"verdict\":\"PASS\",\"sha\":\"${'$'}head\",\"blockers\":[],\"follow_ups\":[${followUps.joinToString(",") { "\\\"$it\\\"" }}]}}}}" > /dev/null
           touch '$sent'
         fi
         echo "PASS on ${'$'}head of #${'$'}number"
