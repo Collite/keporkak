@@ -58,20 +58,25 @@ object OnTheOffice {
      * each said; empty when the rehearsal may start.
      *
      * The office's log, `mail/`, is the daemon's own and committed by `project.commit_push` at a stage's exit: a change
-     * in it does not make the project checkout unclean. Started [again] for a stage the log already holds, neither does
-     * what the run itself changed there before its `project.commit_push`: that stage's list — the coder's ticks — a file
-     * [walk] `writes:`, and `REGISTER.md`, which `register.rebuild` writes.
+     * in it does not make the project checkout unclean — but one in a hand log, `mail/<effort>/_hand/`, which is Bora's and
+     * never pushed by the daemon unseen, does (Amendment 50, S3.16). Started [again] for a stage the log already holds,
+     * neither does what the run itself changed there before its `project.commit_push`: that stage's list — the one file
+     * the project's facts find for it, the coder's ticks — a file [walk] `writes:`, and `REGISTER.md`, which
+     * `register.rebuild` writes; nothing else.
      */
     fun missing(rules: InForceRules, office: String, project: Path, socket: Path, stage: String, again: Boolean = false, walk: Walk? = null): List<String> = buildList {
         if (answers(socket)) add("the service is running: a daemon answers on $socket — `just stop` first")
         if (writerHeld(project)) add("the service is running: a writer holds the log ${project.resolve(MAIL)} — `just stop` first")
-        when (val list = ProjectWorld.of(rules, office, project) {}.observation(FactRef(STAGE_HAS_LIST, mapOf(STAGE to Datum.Text(stage))), stage)?.second) {
+        val list = ProjectWorld.of(rules, office, project) {}.observation(FactRef(STAGE_HAS_LIST, mapOf(STAGE to Datum.Text(stage))), stage)?.second
+        when (list) {
             is kp.facts.Observation.Value -> if (list.value != true) add("$stage has no list in $project: ${list.evidence}")
             is kp.facts.Observation.Unknown -> add("whether $stage has a list is unknown: ${list.missing}")
             null -> add("whether $stage has a list is unknown: the project's facts do not answer $STAGE_HAS_LIST")
         }
-        val written = if (!again) emptySet() else walk?.steps?.mapNotNull { (it.fields(WRITES)[FILE] as? Datum.Text)?.value }.orEmpty().toSet() + REGISTER
-        changes(project) { path -> path.startsWith("$MAIL/") || path in written || (again && isListOf(path, stage)) }?.let { add("the project checkout $project is not clean: $it") }
+        // The stage's list: the one file the project's facts found for it, by its path in the project checkout.
+        val listed = (list as? kp.facts.Observation.Value)?.takeIf { it.value == true }?.evidence
+        val written = if (!again) emptySet() else walk?.steps?.mapNotNull { (it.fields(WRITES)[FILE] as? Datum.Text)?.value }.orEmpty().toSet() + REGISTER + listOfNotNull(listed)
+        changes(project) { path -> (path.startsWith("$MAIL/") && !HAND_LOG.containsMatchIn(path)) || path in written }?.let { add("the project checkout $project is not clean: $it") }
         val entry = rules.ruleSet.pool.offices[office]
         if (entry == null) add("pool/offices.yaml names no office '$office'")
         entry?.repos.orEmpty().toSortedMap().forEach { (name, path) ->
@@ -386,6 +391,8 @@ object OnTheOffice {
     private const val REFUSED_OUTCOME = "refused"
     private const val SHOWN = 5
     private const val REGISTER = "REGISTER.md"
+    /** A hand log of the office's log (contracts.md §12, Amendment 50): `mail/<effort>/_hand/…`, Bora's, not the daemon's. */
+    private val HAND_LOG = Regex("^$MAIL/[^/]+/_hand/")
     private const val CODER = "coder"
     private const val BYPASS = "current_user_can_bypass"
     private const val NEVER = "never"
@@ -395,8 +402,4 @@ object OnTheOffice {
     private const val STATUS_CODE = 3
 
     /** Whether [path] — relative to the project checkout — is [stage]'s list: `<effort folder>/tasks-p<n>-s<n.m>-*.md`. */
-    private fun isListOf(path: String, stage: String): Boolean {
-        val (phase, number) = Regex("^[A-Z][A-Z0-9-]*/P([0-9]+)/S([0-9]+\\.[0-9]+)$").matchEntire(stage)?.destructured ?: return false
-        return Regex("(^|/)tasks-p$phase-s${Regex.escape(number)}-[^/]*\\.md$").containsMatchIn(path)
-    }
 }
