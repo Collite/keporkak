@@ -450,6 +450,11 @@ exceptions:
       { it.seq }.joinToString("\n", transform = ::shown) + "\n```\n")'
     reason: 'a rehearsal''s evidence (S2.5): the log lines in their order'
   kp-daemon/src/main/kotlin/kp/daemon/Rehearsal.kt:
+  - shape: comparison
+    in: Rehearsal.Companion.onTheOffice
+    code: maxOfOrNull { it.seq.toLong() }
+    line: 'script.since = lines.maxOfOrNull { it.seq.toLong() } ?: 0L'
+    reason: 'a rehearsal on the office (Amendment 50, S3.16): where the office''s log ended when this run began, by its highest `seq` — the player reads an operation of this run as one whose lines come after it; nothing is concluded from it'
   - shape: timer
     in: Rehearsal.awaitPlayed
     code: await(millis, TimeUnit.MILLISECONDS)
@@ -571,6 +576,16 @@ exceptions:
       { it.name }'
     reason: the rule files, read in the order of their names
   kp-daemon/src/main/kotlin/kp/daemon/Script.kt:
+  - shape: comparison
+    in: Player.failedOperation
+    code: op.seq.toLong() > script.since
+    line: 'op.seq.toLong() > script.since && op.phase == FAILED && walk.steps.none { it.operation == op.op && it.text(REQUEST)?.let(ids::get) == op.cause && it.expect[RESULT] == Datum.Text(FAILED) }'
+    reason: 'the walk player on the office (contracts.md §12, Amendment 50): a failed operation of this run — one written after the log''s end when the run began — ends the play unless the walk says its step expects it; the performer gave the result, the walk names what is expected'
+  - shape: kind
+    in: Player.Companion.SESSION_REQUEST
+    code: '"session-request"'
+    line: const val SESSION_REQUEST = "session-request"
+    reason: 'the walk player on the office (contracts.md §12, Amendment 51): a scripted step that asks to remove a seat — the TeamLead''s `session-request` with `action: remove`, which the player sends for the TeamLead — is sent once that seat has no turn in flight, as a TeamLead would wait; the kind names the walk''s own step, and the rules judge the message'
   - shape: comparison
     in: Player.named
     code: it.seq.toLong() >= groupFirst

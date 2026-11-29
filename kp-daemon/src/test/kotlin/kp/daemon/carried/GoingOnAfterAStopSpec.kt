@@ -48,12 +48,15 @@ class GoingOnAfterAStopSpec : StringSpec({
                     // Each step the walk sends is on the log once: a step the log held was checked, not sent again.
                     val script = log.filterIsInstance<Message>().filter { it.by == "script:first-carried-stage" }.map { "${it.from.value} ${it.kind}" }
                     val resumed = carried.said.firstOrNull { it.startsWith("the log holds the walk's first") }
+                    // The walk ends with its seats retired (S3.16): no seat of the exited stage is live in the office's log.
+                    val seats = listOf("coder-1", "reviewer-1").map { seat -> "$seat ${kp.engine.fold(log).machine("seat", seat)?.state}" }
                     when {
                         passed != true -> "after step $cut: ${carried.said.lastOrNull { it.startsWith("the walk stops here") || it.startsWith("the rehearsal stopped") }}"
                         held < cut -> "after step $cut: the log held $held steps"
                         resumed == null -> "after step $cut: the second run did not take the walk up"
                         script != sent -> "after step $cut: the walk's messages on the log are $script"
                         carried.office.github.merged()?.second != "kp-merger[bot]" -> "after step $cut: no merge as kp-merger"
+                        seats != listOf("coder-1 retired", "reviewer-1 retired") -> "after step $cut: the seats end $seats"
                         else -> "after step $cut: same end"
                     }
                 }.getOrElse { "after step $cut: ${it.message?.lines()?.take(3)?.joinToString(" / ")} — said last: ${carried.said.takeLast(4).joinToString(" / ")}" } }

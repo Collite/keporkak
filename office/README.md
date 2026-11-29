@@ -208,7 +208,7 @@ Each later death asks you again. While you are away the request is held like eve
 A stage that came back after a `reseat` is not paused, and no ticket asks you about it; to recut it, answer a message
 of that stage by its id (T-85; contracts.md §6, Amendment 24) — the Pool Manager's `seat-gone` of the last death:
 
-    sudo kp rule <message id> recut            # its id is in the stage's log: mail/<effort>/p<phase>-s<n>.jsonl
+    sudo kp rule <message id> recut            # its id is in the stage's log: mail/<effort>/p<n>-s<n.m>.jsonl, e.g. p3-s3.15.jsonl
 
 After a recut no robot's rule retires the stage's seats. A seat is retired by the Pool Manager's `retire`: its POOL-8
 sends one when the Team Lead asks with a `session-request` of `action: remove` and `seat: <seat>`, unless that seat is
@@ -379,6 +379,11 @@ the Apps as GitHub answers for them, and the rules GitHub holds `kp-toy`'s `mast
 `kp-merger` to green checks (D-123). It ends `ready`, or lists what is missing and exits 1. Absent in the log? `just
 run`, any `sudo kp status`, `just stop`.
 
+The office's own log under `mail/` does not make the project checkout unclean — the daemon commits it at the stage's
+exit — but your hand log does: commit what `just record` wrote under `mail/<effort>/_hand/` before the run. A line there
+left uncommitted is refused by name (`the project checkout … is not clean: M mail/KP/_hand/p3-s3.16.jsonl`), so that
+the daemon's push never carries a line of yours unseen (Amendment 50).
+
 **The run.** In one ssh session:
 
 ```sh
@@ -394,13 +399,18 @@ session, the stage goes on. The coder pushes its branch, opens the pull request 
 `review-request`; the TeamLead binds the reviewer, who reviews on GitHub as `kp-reviewer[bot]` and sends its `verdict`;
 the TeamLead's `merge` is class C — you are copied — and the daemon merges as `kp-merger` on green checks. The
 TeamLead's STATUS entry is appended to `toy/STATUS.md`, then its `stage-exit`: the daemon removes the worktree, rebuilds
-`REGISTER.md`, commits and pushes the project. `tmux attach -t kp` shows the two transcripts. Each step of a seat is
-waited for at most 60 minutes; the two seats may use 2 000 000 tokens, weighted as `pool/budgets.yaml` counts them.
+`REGISTER.md`, commits and pushes the project. Then the seats are retired (Amendments 50, 51): for each, once its turn
+the `stage-exit` woke it for has ended — the run waits for it, at most 60 minutes — the TeamLead's `session-request`
+asks to remove it, POOL-8 sends `retire`, and the daemon ends its session. `tmux attach -t kp` shows the two
+transcripts. Each step of a seat is waited for at most 60 minutes; the two seats may use 2 000 000 tokens, weighted as
+`pool/budgets.yaml` counts them.
 
-It ends when the turns the `stage-exit` woke both seats for have ended, prints where its evidence is —
+It ends with the stage `exited`, both seats `retired` and no slot of the office in use — no seat of the stage is live
+in the office's log, and none has a turn in flight — prints where its evidence is —
 `~/Dev/_scratch/rehearsals/first-carried-stage-<time>.md` — and exits, 0 when the stage is `exited`. Then `just run`
 starts the service again, and `kp check ~/Dev/keporkak/project/mail` re-judges the office's log, the stage's among it,
-under the rules in force: it should print no difference.
+under the rules in force: it should print no difference. Nothing answers the two `session-request`s that removed the
+seats: 30 minutes after each, the service's mailroom sends its kind's `nudge` to the pool, for a stage that has exited.
 
 **What the evidence holds.** The walk's steps with their log lines; each seat's sessions, model and effort, and its turns
 weighted and by their parts beside the walk's bound; what the seats sent beyond the walk; each operation with its
@@ -410,6 +420,11 @@ No token of any kind is in either. A turn that its seat's death ended reported n
 
 **When it stops.** A step that does not come as the walk says ends the run and names the step, the seat and its
 transcript: a seat that sends another kind, a seat silent for 60 minutes, the seats past their tokens, a step refused.
+So does an operation that ends `failed` — unless its step expects that — naming the operation and its step: the step
+that names the operation, or the one whose message set it going:
+
+    the walk stops here: walk first-carried-stage step 25 (registered · register.rebuild): register.rebuild for m-panda-000124 ended failed — <its reason>
+
 Nothing it wrote is taken back: the log keeps every line, the stage stays where the log has it (`kp status`), and the
 evidence is written however it ended. The seats stop with it. Take the evidence and what it names to the Principal.
 
@@ -423,7 +438,7 @@ than the walk — a message of yours or the TeamLead's that is not the walk's ne
 and the stage are then the Principal's. A stop while an operation was in flight leaves that operation `failed:
 interrupted`, as at any start, and the walk may then wait for what never comes: that is a stop to take to the
 Principal too. Going on, the project checkout may hold what the run itself changed before its push — the log under
-`mail/`, the stage's list as the coder ticked it, `toy/STATUS.md`, `REGISTER.md` — and nothing else.
+`mail/` but no hand log, the stage's list as the coder ticked it, `toy/STATUS.md`, `REGISTER.md` — and nothing else.
 
 **In CI.** `just check` plays the same walk with S2.1's fake agent as both seats on a fixture office (`kp-daemon`'s specs
 in `kp.daemon.carried`): three bare remotes the spec builds, a local server for GitHub that keeps the toy's pull

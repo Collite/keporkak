@@ -24,13 +24,15 @@ import kp.facts.Observation
  * What is decided first is written first (S3.15 T4): a report decided is queued under that lock, in the order decided,
  * and one caller at a time writes the queue, outside it. A caller that finds another writing leaves its reports to that
  * one and returns, and waits for nothing — the writer may itself be waiting for the mailroom whose turn told this. [write]
- * is where a report goes: [Office.recorded].
+ * is where a report goes: [Office.recorded]. A report whose write fails is said in the daemon's [journal] and is not
+ * written again; the reports decided after it are written as ever (S3.16, Collite/keporkak#81).
  */
 class Reports(
     private val office: Office,
     private val project: ProjectWorld?,
     private val pool: PoolFacts,
     private val write: (FactRef, Datum, String?, String?) -> Unit = office::recorded,
+    private val journal: (String) -> Unit = Journal::say,
 ) {
     /** What was last reported, by the fact as read and the stage it was reported for. */
     private val last = HashMap<Pair<FactRef, String?>, Any>()
@@ -87,14 +89,19 @@ class Reports(
 
     /**
      * Writes the reports decided and not yet written, oldest first, holding no lock while each is written — unless another
-     * caller is writing them: that one writes these too.
+     * caller is writing them: that one writes these too. A write that fails is said in the journal, and the next is written:
+     * one report that cannot be written holds none decided after it.
      */
     private fun say() {
         synchronized(last) { if (writing) return else writing = true }
         try {
             while (true) {
                 val reading = next() ?: return
-                write(reading.fact, Datum.of(reading.value.value), reading.stage, reading.value.evidence)
+                try {
+                    write(reading.fact, Datum.of(reading.value.value), reading.stage, reading.value.evidence)
+                } catch (error: Exception) {
+                    journal("a report: ${reading.fact} = ${reading.value.value}${reading.stage?.let { " for $it" } ?: ""} was not written: $error")
+                }
             }
         } catch (error: Throwable) {
             // What is left stays queued, for the next caller to write.
