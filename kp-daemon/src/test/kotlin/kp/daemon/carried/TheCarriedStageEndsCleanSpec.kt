@@ -212,6 +212,63 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
         }
     }
 
+    // [OnTheOffice.missing, a first start · the project checkout's `git status`: a hand log of KP, the walk's stage TOY's]
+    "at a first start, a line not committed in the hand log of another effort than the stage's is refused, naming the file" {
+        Carried().use { carried ->
+            val project = carried.office.project
+            // As on dsk: KP's hand log of its own stage committed, and one more line recorded and not committed.
+            val hand = project.resolve("mail/KP/_hand/p3-s3.16.jsonl").apply { parent.createDirectories(); writeText(KP_HAND_LINE) }
+            git(project, "add", "mail/KP/_hand/p3-s3.16.jsonl")
+            git(project, "commit", "--quiet", "-m", "KP's hand log of S3.16")
+            hand.appendText(KP_HAND_LINE)
+            shouldThrow<OnTheOffice.Refusal> { carried.start() }.message shouldBe
+                "nothing is started: the project checkout $project is not clean: M mail/KP/_hand/p3-s3.16.jsonl"
+
+            // That line committed; a hand log of KP's next stage, its first line recorded and the file never committed.
+            git(project, "commit", "--quiet", "-am", "the hand log's second line")
+            project.resolve("mail/KP/_hand/p3-s3.17.jsonl").writeText(KP_HAND_LINE)
+            shouldThrow<OnTheOffice.Refusal> { carried.start() }.message shouldBe
+                "nothing is started: the project checkout $project is not clean: ?? mail/KP/_hand/p3-s3.17.jsonl"
+        }
+    }
+
+    // [OnTheOffice.missing, started again · the project checkout's `git status` with the run's own changes; Player.resume]
+    "started again after a stop, a line not committed under mail/<effort>/_hand/ is refused, naming the file; committed, the walk goes on to its end" {
+        Carried().use { carried ->
+            val project = carried.office.project
+            val hand = project.resolve("mail/KP/_hand/p3-s3.16.jsonl").apply { parent.createDirectories(); writeText(KP_HAND_LINE) }
+            git(project, "add", "mail/KP/_hand/p3-s3.16.jsonl")
+            git(project, "commit", "--quiet", "-m", "KP's hand log of S3.16")
+            // Stopped after the merge: the list the coder ticked and the office's log changed, neither committed.
+            carried.play(cutAfter = 22) shouldBe null
+
+            // Bora records a line between the stop and the start again, and does not commit it.
+            hand.appendText(KP_HAND_LINE)
+            shouldThrow<OnTheOffice.Refusal> { carried.start() }.message shouldBe
+                "nothing is started: the project checkout $project is not clean: M mail/KP/_hand/p3-s3.16.jsonl"
+
+            git(project, "commit", "--quiet", "-m", "Bora's line", "--", "mail/KP/_hand/p3-s3.16.jsonl")
+            carried.play() shouldBe true
+            carried.end() shouldBe "exited; coder-1 retired, reviewer-1 retired; in use 0; each of the walk's messages once"
+        }
+    }
+
+    // [OnTheOffice.missing, started again · the project checkout's `git status`: the list's own folder, toy/]
+    "started again, a change in the list's own folder that is not the list is refused, naming it" {
+        Carried().use { carried ->
+            val project = carried.office.project
+            // Stopped after the merge: the list the coder ticked, in toy/, is the run's own change, not yet committed.
+            carried.play(cutAfter = 22) shouldBe null
+            carried.office.status(project).lines().map { it.trim().substringAfter(' ').trim() }.filterNot { it.startsWith("mail/") } shouldBe listOf("toy/tasks-p0-s0.2-smoke.md")
+
+            project.resolve("toy/plan.md").appendText("\nA line of no commit.\n")
+            shouldThrow<OnTheOffice.Refusal> { carried.start() }.message shouldBe "nothing is started: the project checkout $project is not clean: M toy/plan.md"
+            git(project, "checkout", "--quiet", "--", "toy/plan.md")
+            project.resolve("toy/notes.md").writeText("a note\n")
+            shouldThrow<OnTheOffice.Refusal> { carried.start() }.message shouldBe "nothing is started: the project checkout $project is not clean: ?? toy/notes.md"
+        }
+    }
+
     // [Player's writes: · the project checkout's toy/STATUS.md]
     "a writes: step started again on another day, its line already in the file but for the date, appends nothing" {
         Carried().use { carried ->
@@ -249,6 +306,9 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
 
 /** A line of Bora's hand log, as `just record` writes one. */
 private const val HAND_LINE = """{"v":1,"seq":1,"at":"2026-11-28T09:00:00Z","id":"m-hand-000001","kind":"started","from":"coder","to":"teamlead","by":"hand:bora","stage":"TOY/P0/S0.2","subject":"started","args":{}}""" + "\n"
+
+/** A line of Bora's hand log of KP's own stage, as `just record` writes one: another effort than the walk's. */
+private const val KP_HAND_LINE = """{"v":1,"seq":1,"at":"2026-11-28T09:00:00Z","id":"m-hand-000001","kind":"started","from":"coder","to":"teamlead","by":"hand:bora","stage":"KP/P3/S3.16","subject":"started","args":{}}""" + "\n"
 
 /** The text of the message's arg [name], or null. */
 private fun Message.arg(name: String): String? = (args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content
