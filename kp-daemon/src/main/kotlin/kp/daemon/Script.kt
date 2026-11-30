@@ -445,12 +445,19 @@ class Player internal constructor(private val script: Script, val office: Office
      * order, each by its next step of its own: one of the step's kind is the step's — judged like any other message, as
      * it came — and one of another kind ends the play. So does nothing within the walk's `wait`, by the office's clock, and
      * the seats having used more tokens than the walk allows. Each names the step, the seat and its transcript.
+     *
+     * On the office (Amendment 54, S3.17) a seat that has ended its turn without its step, with nothing left that could
+     * give it another, ends the play at once ([endedItsTurn]): nothing is judged — no message of the seat's is left to come.
      */
     private fun await(number: Int, step: Walk.Step, seat: String, own: OwnSteps): Pair<String?, String?> {
+        fun next() = lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
         val message = try {
             withinTheWalksWait(own, { throw WalkFailure(at(number, step) + ": " + it) }, { "$seat sent nothing in ${shown(own.wait)} — its transcript: ${own.transcript(seat)}" },
                 waiting = { awaiting = seat }) {
-                lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
+                // A seat's message is on the log before its turn ends: read again once the turn is seen ended, it is not missed.
+                // A turn that ended past the walk's tokens is said as that bound, which was heard first.
+                next() ?: if (script.onTheOffice && endedItsTurn(seat, own)) next() ?: throw WalkFailure(at(number, step) + ": " +
+                    (own.failure() ?: "$seat ended its turn without ${step.kind} — its transcript: ${own.transcript(seat)}")) else null
             }
         } finally {
             awaiting = null
@@ -692,6 +699,16 @@ class Player internal constructor(private val script: Script, val office: Office
         own.busy(seat) || office.state.operations.any { it.op == SEAT_WAKE && (it.with.fields[SEAT] as? Datum.Text)?.value == seat }
 
     /**
+     * Whether [seat] has ended its turn and nothing is left that could give it another (contracts.md §12, Amendment 54): it
+     * has a live session and no turn in flight (Amendment 53), no operation of its own on its way — a start, a re-seat, a
+     * wake — and no unread mail. A seat whose process is gone and not yet re-seated has no live session: it is waited for,
+     * as the robots' re-seat is about to be on its way. A wait of the rules still open on the stage holds nothing here.
+     */
+    private fun endedItsTurn(seat: String, own: OwnSteps): Boolean =
+        own.idle(seat) && !inFlight(seat, own) &&
+            office.state.operations.none { it.op in SEAT_OPERATIONS && (it.with.fields[SEAT] as? Datum.Text)?.value == seat } && office.unread(seat).isEmpty()
+
+    /**
      * On the office (contracts.md §12, Amendment 50; S3.16): the first operation of this run that ended `failed` where no
      * step of the walk expects it to fail (`expect: {result: failed}` on the step that names it) — said with its step: the
      * one that names the operation, else the one about the message that set it going, else the last step played. Null
@@ -908,6 +925,8 @@ class Player internal constructor(private val script: Script, val office: Office
         const val SEAT = "seat"
         const val SEAT_NAME = "seat.name"
         const val SEAT_WAKE = "seat.wake"
+        /** A seat's own operations that give it a turn, or a session to have one in (contracts.md §4.4): a start, a re-seat, a wake. */
+        val SEAT_OPERATIONS = setOf("seat.start", "seat.reseat", SEAT_WAKE)
         const val OF = "of"
         const val CODER = "coder"
         const val PROVISIONED = "provisioned"

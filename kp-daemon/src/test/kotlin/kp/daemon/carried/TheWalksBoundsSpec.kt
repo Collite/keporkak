@@ -14,8 +14,10 @@ import java.time.Duration
  */
 class TheWalksBoundsSpec : StringSpec({
     "silence past the walk's wait ends it as failed, naming the step, with the stage left where the log has it" {
-        // The coder, assigned, says nothing: each of its turns ends at once.
-        Carried(coder = """{"turns": [[{"do": "end"}]], "loaded_turns": [[{"do": "end"}]]}""").use { carried ->
+        // The coder, assigned, says nothing: its turn stays in flight. (S3.17: a coder whose turn ends without its step ends
+        // the run at once — ASeatCanBuildSpec — so the silence the walk's wait bounds is a turn that does not end.)
+        val held = """{"do": "hold", "until": "/nonexistent/kp-the-turn-never-ends"}"""
+        Carried(coder = """{"turns": [[$held]], "loaded_turns": [[$held]]}""").use { carried ->
             val rehearsal = carried.start()
             val end = System.nanoTime() + 120_000_000_000
             while (rehearsal.playing?.awaiting != "coder-1") {

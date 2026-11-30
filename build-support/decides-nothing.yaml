@@ -665,9 +665,8 @@ exceptions:
   - shape: comparison
     in: Player.await
     code: 'it.seq.toLong() > (taken[seat] ?: 0L)'
-    line: 'lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong()
-      > (taken[seat] ?: 0L) }'
-    reason: 'the walk player (S2.5): a Claude seat''s next message, after the last one a step of its own took'
+    line: 'fun next() = lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }'
+    reason: 'the walk player (S2.5): a Claude seat''s next message, after the last one a step of its own took — read again on the office once the seat is seen to have ended its turn (S3.17)'
   - shape: timer
     in: Player.await
     code: waitFor(number, step, "the judgement of $id", failing = false) { outcome(lines(), id).takeIf { it != WRITTEN } }
