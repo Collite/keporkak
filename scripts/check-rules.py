@@ -1568,7 +1568,17 @@ def check_offices(offices, vendors):
         every = comparable(watch.get("every")) if isinstance(watch.get("every"), str) else None
         if not isinstance(every, float) or every <= 0: fail(f"{label}: {name}: watch.every must be a duration such as 30s")
         for key in sorted(set(watch) - {"every"}): fail(f"{label}: {name}: unknown field 'watch.{key}'")
-    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners and the watch period checked")
+        # The folders of the office's build tools, on every seat's PATH (contracts.md §9, Amendment 54): a list of folders,
+        # each absolute or `~/…` — the office user's home — and none holding ':'. An office may leave the key out.
+        if "seat_path" in office:
+            folders = office.get("seat_path")
+            if not isinstance(folders, list) or not all(isinstance(folder, str) for folder in folders):
+                fail(f"{label}: {name}: seat_path must be a list of folders")
+            else:
+                for folder in folders:
+                    if not (folder.startswith("/") or folder.startswith("~/")): fail(f"{label}: {name}: seat_path: '{folder}' is neither absolute nor ~/…")
+                    elif ":" in folder: fail(f"{label}: {name}: seat_path: '{folder}' holds ':'")
+    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period and the tool folders checked")
     return entries
 
 # The block `github:` (contracts.md §9, Amendment 33; S3.2): the organization, each App's id and its installation's id, and

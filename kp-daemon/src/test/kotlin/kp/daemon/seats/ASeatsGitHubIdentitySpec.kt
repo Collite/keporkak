@@ -36,8 +36,8 @@ class ASeatsGitHubIdentitySpec : StringSpec({
 
             // What each mint asked GitHub for: the role's App and permissions, the stage's repository or the office's.
             office.github.apps.issued.map { "${it.app.identity} ${it.repositories} ${it.permissions}" } shouldBe listOf(
-                "kp-coder [kp-toy] {contents=write, pull_requests=write}",
-                "kp-coder [kp-toy] {contents=write, pull_requests=write}",
+                "kp-coder [kp-toy] {actions=read, checks=read, contents=write, pull_requests=write, statuses=read}",
+                "kp-coder [kp-toy] {actions=read, checks=read, contents=write, pull_requests=write, statuses=read}",
                 "kp-reviewer [kp-toy] {checks=read, contents=read, pull_requests=write}",
                 "kp-reviewer [keporkak, kp-toy] {contents=read, pull_requests=read}",
             )
@@ -73,7 +73,7 @@ class ASeatsGitHubIdentitySpec : StringSpec({
             office.until("coder-3's token.mint ended") { office.ops("token.mint").any { it.phase != "requested" } }
 
             office.ops("token.mint").filter { it.phase != "requested" }.map { "${it.phase} ${it.result ?: it.reason}" } shouldBe
-                listOf("""ok {"app":"kp-coder","repositories":["Collite/keporkak","Collite/kp-toy"],"permissions":{"contents":"write","pull_requests":"write"}}""")
+                listOf("""ok {"app":"kp-coder","repositories":["Collite/keporkak","Collite/kp-toy"],"permissions":{"actions":"read","checks":"read","contents":"write","pull_requests":"write","statuses":"read"}}""")
             office.until("coder-3 ready") { office.office.state.machine("seat", "coder-3")?.state == "ready" }
             office.seated.seats.identity!!.ask(kp.seatapi.Binding("coder-3", "coder", "panda", office.stage(), "claude-opus-5-5", "medium")) shouldBe
                 kp.seatapi.TokenAnswer.Withheld("${office.stage()} has no worktree.create that ended ok: no repository and no branch are fixed for it (contracts.md §4.4, Amendment 40)")
@@ -100,7 +100,7 @@ class ASeatsGitHubIdentitySpec : StringSpec({
 
             office.ops("token.mint").filter { it.phase != "requested" }.map { "${it.phase} ${it.result ?: it.reason}" } shouldBe listOf(
                 "failed GitHub answered 422 to POST /app/installations/184047637/access_tokens: The permissions requested are not granted to this installation.",
-                """ok {"app":"kp-coder","repositories":["Collite/kp-toy"],"permissions":{"contents":"write","pull_requests":"write"}}""",
+                """ok {"app":"kp-coder","repositories":["Collite/kp-toy"],"permissions":{"actions":"read","checks":"read","contents":"write","pull_requests":"write","statuses":"read"}}""",
                 """ok {"app":"none"}""",
             )
             // Each seat moved by its own result: ready only after its token.mint was ok.

@@ -32,10 +32,23 @@ import kotlin.io.path.writeText
  */
 object SeatEnvironment {
     /**
-     * [base] — the agent's environment — for a seat whose home is [home], acting as the App [app]: the one `github.seats`
-     * gives its role, else the role's name. Writes the seat's own git configuration and makes its `gh` folder in [home].
+     * The environment a seat of [role] on [office] is started with (contracts.md §9, §10; Amendments 43, 54): [base] — its
+     * agent's — for a seat whose home is [home], acting as the App `github.seats` of [pool] gives the role, else the role's
+     * name, with the office's tool folders.
      */
-    fun of(base: Map<String, String>, home: Path, app: String): Map<String, String> {
+    fun forRole(base: Map<String, String>, home: Path, role: String, pool: kp.rules.Pool, office: String): Map<String, String> =
+        of(base, home, pool.github?.seats?.get(role)?.app ?: role, tools(pool.offices[office]))
+
+    /** The folders of [office]'s build tools (`seat_path`, contracts.md §9, Amendment 54), `~` the office user's home; none without the key. */
+    fun tools(office: kp.rules.Office?): List<Path> = office?.seatPath.orEmpty().map(Seats::home)
+
+    /**
+     * [base] — the agent's environment — for a seat whose home is [home], acting as the App [app]: the one `github.seats`
+     * gives its role, else the role's name. Its `PATH` is the home's programs, then the office's [tools] in their order,
+     * then the agent's — node's folder and the system's (Amendment 54). Writes the seat's own git configuration and makes
+     * its `gh` folder in [home].
+     */
+    fun of(base: Map<String, String>, home: Path, app: String, tools: List<Path> = emptyList()): Map<String, String> {
         val programs = home.resolve(ConfigHomes.PROGRAMS)
         val gitconfig = home.resolve(GITCONFIG)
         Files.writeString(gitconfig, "# The seat's own git configuration (contracts.md §4.4, Amendment 43), written by the daemon at each start:\n" +
@@ -44,7 +57,7 @@ object SeatEnvironment {
         val config = listOf("credential.helper" to "", "credential.helper" to programs.resolve(ConfigHomes.HELPER).toString()) +
             SSH_FORMS.map { form -> "url.$GITHUB_HTTPS.insteadOf" to form }
         return base.filterKeys { it !in DROPPED } + mapOf(
-            "PATH" to "$programs:${base["PATH"] ?: DEFAULT_PATH}",
+            "PATH" to (listOf(programs) + tools).joinToString(":") + ":" + (base["PATH"] ?: DEFAULT_PATH),
             "GIT_CONFIG_NOSYSTEM" to "1",
             "GIT_CONFIG_GLOBAL" to gitconfig.toString(),
             "GIT_AUTHOR_NAME" to app,

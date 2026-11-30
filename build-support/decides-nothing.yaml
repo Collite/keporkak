@@ -53,6 +53,12 @@ exceptions:
     code: private const val WAIT_SECONDS = 120L
     line: private const val WAIT_SECONDS = 120L
     reason: '`just apps prove` (S3.7): the wait above, two minutes for one git or gh run on GitHub'
+  kp-daemon/src/main/kotlin/kp/daemon/AsSeat.kt:
+  - shape: comparison
+    in: AsSeat.profile
+    code: minOrNull()
+    line: 'root.resolve("docs/profiles").listDirectoryEntries("*.md").map { it.name.removeSuffix(".md") }.minOrNull() ?: error("docs/profiles holds no profile")'
+    reason: '`just as-seat` (contracts.md §12, Amendment 54): the profile its throwaway home is built with, the first of docs/profiles by name — it shapes that home''s settings, never the environment the command runs in; nothing about a seat is concluded'
   kp-daemon/src/main/kotlin/kp/daemon/Check.kt:
   - shape: comparison
     in: Check.run
@@ -293,6 +299,16 @@ exceptions:
     code: '"merge"'
     line: val merge = words == listOf("merge")
     reason: '`kp-daemon apps merge` — `just apps merge` (contracts.md §12, Amendment 37): the word of the command line that asks for the live proof, not the kind `merge`'
+  - shape: comparison
+    in: asSeat
+    code: it >= 0
+    line: 'val cut = args.indexOf("--").takeIf { it >= 0 } ?: fail("as-seat: <role> [--in DIR] -- <command…>: no --")'
+    reason: '`kp-daemon as-seat`''s command line (`just as-seat`, contracts.md §12, Amendment 54): where its own words end and the command begins'
+  - shape: comparison
+    in: asSeat
+    code: it >= 0
+    line: 'fun option(name: String): String? = words.indexOf(name).takeIf { it >= 0 }?.let { at -> words.removeAt(at); words.removeAtOrNull(at) ?: fail("$name needs a value") }'
+    reason: '`kp-daemon as-seat`''s command line: whether an option is among its words'
   kp-daemon/src/main/kotlin/kp/daemon/Office.kt:
   - shape: timer
     in: Changes.await
@@ -582,6 +598,16 @@ exceptions:
     line: 'op.seq.toLong() > script.since && op.phase == FAILED && walk.steps.none { it.operation == op.op && it.text(REQUEST)?.let(ids::get) == op.cause && it.expect[RESULT] == Datum.Text(FAILED) }'
     reason: 'the walk player on the office (contracts.md §12, Amendment 50): a failed operation of this run — one written after the log''s end when the run began — ends the play unless the walk says its step expects it; the performer gave the result, the walk names what is expected'
   - shape: kind
+    in: Player.Companion.TRIAGED
+    code: '"merge"'
+    line: val TRIAGED = setOf("merge", "stage-exit")
+    reason: 'the walk player on the office (contracts.md §12, Amendment 54): before a scripted step of the kind `merge` — which the player sends for the TeamLead — it waits until `list.found_untriaged`, read as the service reads it, is 0, as a TeamLead would wait for the Principal''s triage while no seat holds the Principal; the kind names the walk''s own step, and the rules judge the message'
+  - shape: kind
+    in: Player.Companion.TRIAGED
+    code: '"stage-exit"'
+    line: val TRIAGED = setOf("merge", "stage-exit")
+    reason: 'the walk player on the office (contracts.md §12, Amendment 54): the same wait before a scripted `stage-exit`, which also requires the Found lines triaged; the kind names the walk''s own step, and the rules judge the message'
+  - shape: kind
     in: Player.Companion.SESSION_REQUEST
     code: '"session-request"'
     line: const val SESSION_REQUEST = "session-request"
@@ -649,9 +675,8 @@ exceptions:
   - shape: comparison
     in: Player.await
     code: 'it.seq.toLong() > (taken[seat] ?: 0L)'
-    line: 'lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong()
-      > (taken[seat] ?: 0L) }'
-    reason: 'the walk player (S2.5): a Claude seat''s next message, after the last one a step of its own took'
+    line: 'fun next() = lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }'
+    reason: 'the walk player (S2.5): a Claude seat''s next message, after the last one a step of its own took — read again on the office once the seat is seen to have ended its turn (S3.17)'
   - shape: timer
     in: Player.await
     code: waitFor(number, step, "the judgement of $id", failing = false) { outcome(lines(), id).takeIf { it != WRITTEN } }

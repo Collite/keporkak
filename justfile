@@ -128,6 +128,15 @@ apps *args:
     ./gradlew --console=plain -q :kp-daemon:installDist
     kp-daemon/build/install/kp-daemon/bin/kp-daemon apps "$@" --root "$PWD"
 
+# <command…> as a seat of <role> would run it (contracts.md §12, Amendment 54): in the environment a seat of this office is
+# started with — the role's App as its git identity, the office's seat_path, node's folder and the system's — in a home of
+# its own, thrown away after it; in --in <folder>, else this checkout. It prints the PATH it runs with and exits as the
+# command did; it asks the daemon for nothing and no token is in it. A stage's Pre-flight from a seat's side, before a seat
+# is given the stage: `just as-seat coder --in <the repository's checkout> -- just check`.
+as-seat role *args:
+    ./gradlew --console=plain -q :kp-daemon:installDist
+    kp-daemon/build/install/kp-daemon/bin/kp-daemon as-seat --root "$PWD" "$@"
+
 # The daemon as the systemd user service: start, stop, and follow its journal.
 run:
     systemctl --user start keporkak.service

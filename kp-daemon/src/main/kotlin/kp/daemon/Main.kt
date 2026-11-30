@@ -26,6 +26,9 @@ private const val USAGE = """kp-daemon run [--root DIR] [--office NAME] [--proje
 kp-daemon rehearse <walk.yaml> [--root DIR] [--office NAME] [--socket PATH] [--seats scripted|fake --fake-classpath CP|real] [--world office [--project DIR] [--check]]
 kp-daemon facts <stage> [--root DIR] [--office NAME] [--project DIR]
 kp-daemon apps [merge | prove] [--root DIR] [--office NAME]
+kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>
+  as-seat: <command…> in the environment a seat of <role> on the office is started with, in a home thrown away after it (`just as-seat`);
+           in --in, else the --root checkout; it prints the PATH it runs with and exits as the command did, asking the daemon for nothing
   apps: what GitHub says of each App of pool/offices.yaml's block github: (`just apps`); it prints no token
   apps merge: the live proof of a merge, a close and an issue on the toy repository (`just apps merge`); it prints no token
   apps prove: the live proof of a seat's GitHub identity on the toy repository (`just apps prove`); it prints no token
@@ -45,6 +48,7 @@ kp-daemon apps [merge | prove] [--root DIR] [--office NAME]
  * `just facts <stage>` (contracts.md §12): it prints and ends, and needs no running daemon.
  */
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "as-seat") exitProcess(asSeat(args.drop(1)))
     val words = args.toMutableList()
     val command = words.removeFirstOrNull()
     fun option(name: String): String? = words.indexOf(name).takeIf { it >= 0 }?.let { at -> words.removeAt(at); words.removeAtOrNull(at) ?: fail("$name needs a value") }
@@ -162,6 +166,21 @@ internal fun defaultSocket(): Path {
 }
 
 /** The office's one project checkout (contracts.md §9: `pool/offices.yaml`), `~` being the office user's home. */
+/**
+ * `kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>` (`just as-seat`, contracts.md §12,
+ * Amendment 54): the words before `--` are the role and the options, every word after it the command, as given.
+ */
+private fun asSeat(args: List<String>): Int {
+    val cut = args.indexOf("--").takeIf { it >= 0 } ?: fail("as-seat: <role> [--in DIR] -- <command…>: no --")
+    val words = args.take(cut).toMutableList()
+    fun option(name: String): String? = words.indexOf(name).takeIf { it >= 0 }?.let { at -> words.removeAt(at); words.removeAtOrNull(at) ?: fail("$name needs a value") }
+    val root = Path.of(option("--root") ?: ".").toAbsolutePath().normalize()
+    val office = option("--office") ?: hostName().substringBefore('.')
+    val folder = option("--in")?.let(Path::of)
+    val role = words.singleOrNull() ?: fail("as-seat names one role, not $words")
+    return AsSeat.run(root, office, role, folder, args.drop(cut + 1)) { println(it) }
+}
+
 internal fun projectOf(root: Path, office: String): Path {
     val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
     val checkout = rules?.ruleSet?.pool?.offices?.get(office)?.project?.checkout

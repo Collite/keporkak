@@ -75,17 +75,11 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
     // [Rehearsal.onTheOffice, OnTheOffice.course, Player.resume · the office's log, a second run of the command]
     "cut after each of the new steps and started again, it ends as the uncut run".config(timeout = 10.minutes) {
         val runs = Executors.newFixedThreadPool(3)
-        val ends = listOf(27, 28, 29, 30, 31).map { cut ->
-            runs.submit<String> {
-                Carried().use { carried ->
-                    carried.play(cutAfter = cut) shouldBe null
-                    "after step $cut: " + if (carried.play() == true) carried.end() else carried.stopped()
-                }
-            }
-        }.map { it.get() }
+        val ends = listOf(27, 28, 29, 30, 31).map { cut -> runs.submit<String> { Carried().use { it.cut(cut) } } }.map { it.get() }
         runs.shutdown()
 
-        ends shouldBe listOf(27, 28, 29, 30, 31).map { "after step $it: exited; coder-1 retired, reviewer-1 retired; in use 0; each of the walk's messages once" }
+        // A cut that ends otherwise says why, whole — its cut, the log's last lines and the journal — in the failure CI prints (S3.17 T7).
+        ends.filterNot { it.endsWith(": same end") }.joinToString("\n\n") shouldBe ""
     }
 
     // [POOL-8 (robots/pool.yaml) · the mailroom's judgement on the office's log]
@@ -313,49 +307,9 @@ private const val KP_HAND_LINE = """{"v":1,"seq":1,"at":"2026-11-28T09:00:00Z","
 /** The text of the message's arg [name], or null. */
 private fun Message.arg(name: String): String? = (args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content
 
-/** What the last run said when its walk stopped. */
-private fun Carried.stopped(): String = said.lastOrNull { it.startsWith("the walk stops here") || it.startsWith("the rehearsal stopped") } ?: "it did not stop: ${said.lastOrNull()}"
-
 /** The evidence the last run wrote, as the rehearsal named it. */
 private fun Carried.evidenceText(): String =
     said.last { it.startsWith("the evidence: ") }.removePrefix("the evidence: ").let { java.nio.file.Path.of(it).readText() }
-
-/** The line `just facts` prints of [fact] for the carried stage, as the service reads the office now. */
-private fun Carried.fact(fact: String): String {
-    val rules = kp.daemon.InForceRules.of(kp.daemon.RuleFiles(office.root).read()).first!!
-    return kp.daemon.StageFacts.lines(rules, FIXTURE_OFFICE, office.project, CARRIED, api = office.apps.api).single { it.startsWith("$fact ") }
-}
-
-/** How the walk ended on the office: the stage, its seats, the office's slots in use, and whether each scripted message is on the log once. */
-private fun Carried.end(): String {
-    val log = kp.engine.fold(lines())
-    val seats = listOf("coder-1", "reviewer-1").joinToString(", ") { "$it ${log.machine("seat", it)?.state}" }
-    val inUse = Regex("in use ([0-9]+)").find(fact("budget.slot_open(dimension=office)"))?.groupValues?.get(1)
-    val played = kp.daemon.Walk.read(walk)
-    val sent = played.steps.filter { it.who in setOf("teamlead", "pool") && it.text("by") == null }.map { "${it.who} ${it.kind}" }
-    val onTheLog = lines().filterIsInstance<Message>().filter { it.by == "script:first-carried-stage" }.map { "${it.from.value} ${it.kind}" }
-    return "${log.stage(CARRIED)}; $seats; in use $inUse; " + if (onTheLog == sent) "each of the walk's messages once" else "the walk's messages on the log: $onTheLog"
-}
-
-/** A line of the office's log, told as a reader of the hand-off would: what it is and what it is about. */
-private fun Carried.told(entry: kp.model.Envelope): String = "seq ${entry.seq} " + when (entry) {
-    is Message -> "${entry.kind} ${entry.id.value} ${entry.from.value}→${entry.to.value} (${entry.by})" + (entry.re?.let { " re ${it.value}" } ?: "")
-    is kp.model.Expired -> "expired ${entry.id} by ${entry.rule}"
-    is Op -> "${entry.op} ${entry.phase} for ${entry.cause}" + (entry.reason?.let { " — $it" } ?: "")
-    is Delivered -> "delivered ${entry.id} to ${entry.to}" + (entry.woke?.let { " woke $it" } ?: "")
-    is kp.model.Transition -> "transition ${entry.machine} ${entry.subject} ${entry.from}→${entry.to}" + (entry.rule?.let { " ($it)" } ?: "")
-    is Fact -> "fact ${entry.fact} ${entry.subject}"
-    else -> entry.json["event"]?.toString() ?: "record"
-}
-
-/** Waits on the office's log until [done] holds, at most a minute. */
-private fun Carried.until(done: () -> Boolean) {
-    val end = System.nanoTime() + 60_000_000_000
-    while (!done()) {
-        check(System.nanoTime() < end) { "it did not happen in 60s:\n" + said.joinToString("\n") }
-        Thread.sleep(200)
-    }
-}
 
 /** [json] submitted as [sender] on the fixture office's log, by hand, on the service as it ran before; the message's id. */
 private fun Carried.submitted(sender: Sender, json: String): String {

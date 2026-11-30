@@ -70,7 +70,7 @@ class AfterTheThirdWaveSpec : FreeSpec({
                     office.perform("worktree.remove", RecordedOffice.MERGE) shouldStartWith "ok"
                     office.listsWorktree(office.worktree) shouldBe false
                     office.ask("coder").first shouldBe 200
-                    office.mint("coder") shouldBe """ok {"app":"kp-coder","repositories":["Collite/kp-toy"],"permissions":{"contents":"write","pull_requests":"write"}}"""
+                    office.mint("coder") shouldBe """ok {"app":"kp-coder","repositories":["Collite/kp-toy"],"permissions":{"actions":"read","checks":"read","contents":"write","pull_requests":"write","statuses":"read"}}"""
                     office.mintedFor().toSet() shouldBe setOf("kp-merger [kp-toy]", "kp-coder [kp-toy]")
                     office.asked().filterNot { it.contains(" /repos/Collite/kp-toy/") }.shouldBeEmpty()
                 }
@@ -92,7 +92,7 @@ class AfterTheThirdWaveSpec : FreeSpec({
                     office.perform("issue.file", RecordedOffice.VERDICT, mapOf("found" to Datum.Text("a Found line"))) shouldBe
                         "failed where TOY/P0/S0.1 acts on GitHub is unknown: $NO_RECORD"
                     office.mint("coder") shouldBe
-                        """ok {"app":"kp-coder","repositories":["Collite/keporkak","Collite/kp-toy"],"permissions":{"contents":"write","pull_requests":"write"}}"""
+                        """ok {"app":"kp-coder","repositories":["Collite/keporkak","Collite/kp-toy"],"permissions":{"actions":"read","checks":"read","contents":"write","pull_requests":"write","statuses":"read"}}"""
                     office.asked().shouldBeEmpty()
                 }
             }
@@ -106,7 +106,7 @@ class AfterTheThirdWaveSpec : FreeSpec({
 
             readers.filterValues { it is Observation.Unknown }.keys.shouldBeEmpty()
             readers["git.branch_exists"] shouldBe Observation.Value(true, readers.getValue("git.branch_exists").evidence)
-            office.mint("coder") shouldBe """ok {"app":"kp-coder","repositories":["Collite/kp-toy"],"permissions":{"contents":"write","pull_requests":"write"}}"""
+            office.mint("coder") shouldBe """ok {"app":"kp-coder","repositories":["Collite/kp-toy"],"permissions":{"actions":"read","checks":"read","contents":"write","pull_requests":"write","statuses":"read"}}"""
             office.perform("worktree.remove", RecordedOffice.MERGE) shouldStartWith "ok"
             office.listsWorktree(office.worktree) shouldBe false
             office.asked().filterNot { it.contains(" /repos/Collite/kp-toy/") }.shouldBeEmpty()

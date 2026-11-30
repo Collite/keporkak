@@ -148,9 +148,22 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?): Map<Strin
         val every = (watch["every"] as? Node.Scalar)?.text
         if (every == null || duration(every)?.isPositive() != true) doc.problem(name, "watch.every must be a duration such as 30s")
         (watch.keys - setOf("every")).forEach { doc.problem(name, "unknown field 'watch.$it'") }
+        // The folders of the office's build tools, on every seat's PATH (contracts.md §9, Amendment 54): a list of folders,
+        // each absolute or `~/…` — the office user's home — and none holding ':'. An office may leave the key out.
+        val seatPath = read?.get("seat_path")?.let { node ->
+            val folders = (node as? Node.Sequence)?.items?.map { (it as? Node.Scalar)?.text }
+            if (folders == null || folders.any { it == null }) emptyList<String>().also { doc.problem(name, "seat_path must be a list of folders") }
+            else folders.filterNotNull().filter { folder ->
+                when {
+                    !folder.startsWith("/") && !folder.startsWith("~/") -> false.also { doc.problem(name, "seat_path: '$folder' is neither absolute nor ~/…") }
+                    ':' in folder -> false.also { doc.problem(name, "seat_path: '$folder' holds ':'") }
+                    else -> true
+                }
+            }
+        }.orEmpty()
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "")
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath)
     }.associateBy { it.name }
 }
 

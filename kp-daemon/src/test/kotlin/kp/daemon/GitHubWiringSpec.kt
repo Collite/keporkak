@@ -29,7 +29,7 @@ class GitHubWiringSpec : FreeSpec({
                 "  kp-reviewer — GitHub shows kp-reviewer — app 5849353, installation 184047637 — reaches Collite/keporkak, Collite/kp-toy, Collite/project",
                 "  kp-gardener — GitHub shows kp-gardener — app 5849393, installation 184048423 — reaches Collite/keporkak, Collite/kp-toy, Collite/project",
                 "Each role's permissions (github.seats), minted for every repository its App reaches:",
-                "  coder as kp-coder — contents write, pull_requests write — can be minted",
+                "  coder as kp-coder — actions read, checks read, contents write, pull_requests write, statuses read — can be minted",
                 "  reviewer as kp-reviewer — checks read, contents read, pull_requests write — can be minted",
                 "  gardener as kp-gardener — contents read, issues write, pull_requests read — can be minted",
                 "  principal as kp-reviewer — contents read, pull_requests read — can be minted",

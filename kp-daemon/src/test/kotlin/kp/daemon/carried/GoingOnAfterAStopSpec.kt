@@ -2,7 +2,6 @@ package kp.daemon.carried
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldEndWith
@@ -29,6 +28,7 @@ import kotlin.time.Duration.Companion.minutes
  * again, plays on from the first it does not hold, and ends as the uncut run; on a log that went another way than the
  * walk — another kind or sender at a step, a scripted step sent with other args, a step refused where the walk expects
  * it delivered, a later scripted step while an earlier step is missing — it is refused, naming the step (review-039 B2).
+ * S3.17 T7: a cut that ends otherwise names its cut and shows the fixture's log's last lines and the journal ([cut]).
  */
 class GoingOnAfterAStopSpec : StringSpec({
     "stopped after any step and started again, it plays on from the first step the log does not hold and ends as the uncut run".config(timeout = 30.minutes) {
@@ -37,34 +37,36 @@ class GoingOnAfterAStopSpec : StringSpec({
         val runs = Executors.newFixedThreadPool(PARALLEL)
         val endings = (1 until walk.steps.size).map { cut ->
             runs.submit<String> {
-                Carried().use { carried -> runCatching {
-                    carried.play(cutAfter = cut) shouldBe null
-                    val held = when (val course = OnTheOffice.course(kp.daemon.Script(walk, "TOY", onTheOffice = true), carried.lines())) {
-                        is OnTheOffice.Course.Kept -> course.steps.size
-                        is OnTheOffice.Course.Otherwise -> return@runCatching "after step $cut: the log went another way — ${course.why}"
+                Carried().use { carried ->
+                    var held = 0
+                    carried.cut(cut, between = {
+                        when (val course = OnTheOffice.course(kp.daemon.Script(walk, "TOY", onTheOffice = true), lines())) {
+                            is OnTheOffice.Course.Kept -> null.also { held = course.steps.size }
+                            is OnTheOffice.Course.Otherwise -> "the log went another way — ${course.why}"
+                        }
+                    }) {
+                        val log = lines()
+                        // Each step the walk sends is on the log once: a step the log held was checked, not sent again.
+                        val script = log.filterIsInstance<Message>().filter { it.by == "script:first-carried-stage" }.map { "${it.from.value} ${it.kind}" }
+                        val resumed = said.firstOrNull { it.startsWith("the log holds the walk's first") }
+                        // The walk ends with its seats retired (S3.16): no seat of the exited stage is live in the office's log.
+                        val seats = listOf("coder-1", "reviewer-1").map { seat -> "$seat ${kp.engine.fold(log).machine("seat", seat)?.state}" }
+                        when {
+                            held < cut -> "the log held $held steps"
+                            resumed == null -> "the second run did not take the walk up"
+                            script != sent -> "the walk's messages on the log are $script"
+                            office.github.merged()?.second != "kp-merger[bot]" -> "no merge as kp-merger"
+                            seats != listOf("coder-1 retired", "reviewer-1 retired") -> "the seats end $seats"
+                            else -> null
+                        }
                     }
-                    val passed = carried.play()
-                    val log = carried.lines()
-                    // Each step the walk sends is on the log once: a step the log held was checked, not sent again.
-                    val script = log.filterIsInstance<Message>().filter { it.by == "script:first-carried-stage" }.map { "${it.from.value} ${it.kind}" }
-                    val resumed = carried.said.firstOrNull { it.startsWith("the log holds the walk's first") }
-                    // The walk ends with its seats retired (S3.16): no seat of the exited stage is live in the office's log.
-                    val seats = listOf("coder-1", "reviewer-1").map { seat -> "$seat ${kp.engine.fold(log).machine("seat", seat)?.state}" }
-                    when {
-                        passed != true -> "after step $cut: ${carried.said.lastOrNull { it.startsWith("the walk stops here") || it.startsWith("the rehearsal stopped") }}"
-                        held < cut -> "after step $cut: the log held $held steps"
-                        resumed == null -> "after step $cut: the second run did not take the walk up"
-                        script != sent -> "after step $cut: the walk's messages on the log are $script"
-                        carried.office.github.merged()?.second != "kp-merger[bot]" -> "after step $cut: no merge as kp-merger"
-                        seats != listOf("coder-1 retired", "reviewer-1 retired") -> "after step $cut: the seats end $seats"
-                        else -> "after step $cut: same end"
-                    }
-                }.getOrElse { "after step $cut: ${it.message?.lines()?.take(3)?.joinToString(" / ")} — said last: ${carried.said.takeLast(4).joinToString(" / ")}" } }
+                }
             }
         }.map { it.get() }
         runs.shutdown()
-        println("the restart: the walk stopped after each of its ${walk.steps.size - 1} first steps and started again —\n" + endings.joinToString("\n"))
-        endings.filterNot { it.endsWith(": same end") }.shouldBeEmpty()
+        println("the restart: the walk stopped after each of its ${walk.steps.size - 1} first steps and started again —\n" + endings.joinToString("\n") { it.lines().first() })
+        // A cut that ends otherwise says why, whole — its cut, the log's last lines and the journal — in the failure CI prints (S3.17 T7).
+        endings.filterNot { it.endsWith(": same end") }.joinToString("\n\n") shouldBe ""
     }
 
     "on a log that went another way than the walk it is refused, naming the step" {

@@ -66,6 +66,13 @@ ok     just: just 1.59.0
 ok     jq: jq-1.7
 ok     tmux: tmux 3.4
 ok     Python 3: Python 3.13.16
+ok     JDK 21 from a seat's side: openjdk version "21.0.12.1" 2026-08-18 LTS
+ok     Node from a seat's side: v24.22.0
+ok     git from a seat's side: git version 2.43.0
+ok     gh from a seat's side: gh version 2.102.0 (2026-09-30)
+ok     just from a seat's side: just 1.59.0
+ok     jq from a seat's side: jq-1.7
+ok     Python 3 from a seat's side: Python 3.13.16
 ok     root worktrees ~/Dev/keporkak/_wt
 ok     root scratch ~/Dev/_scratch
 to do  root seats ~/.local/share/keporkak/seats: mkdir -p ~/.local/share/keporkak/seats
@@ -82,7 +89,7 @@ later  kubectl context bp-dsk: S4.1
 to do  systemd user service keporkak.service: just install (office/README.md §3)
 to do  lingering for {USER}: sudo loginctl enable-linger {USER}
 ok     no vendor global configuration reachable from a seat's config home: a seat reads its config home under ~/.local/share/keporkak/seats, not ~/.claude (S2.2's probe); no home names an MCP server
-RESULT: NOT READY — 8 to do, 2 later, 16 ok
+RESULT: NOT READY — 8 to do, 2 later, 23 ok
 """)
         machine.bora_does_the_to_dos()
         done = machine.office_check()
@@ -90,7 +97,7 @@ RESULT: NOT READY — 8 to do, 2 later, 16 ok
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertEqual([line.split(":")[0] for line in done.stdout.splitlines() if line.startswith("to do")],
                          [f"to do  kp root-owned and not writable by {USER}", "to do  sudo asks every time for kp"])
-        self.assertEqual(done.stdout.splitlines()[-1], "RESULT: NOT READY — 2 to do, 2 later, 22 ok")
+        self.assertEqual(done.stdout.splitlines()[-1], "RESULT: NOT READY — 2 to do, 2 later, 29 ok")
 
     def test_the_office_check_changes_nothing_on_the_machine(self):
         machine = FakeMachine(self, roots=["worktrees", "scratch"], linger="no")

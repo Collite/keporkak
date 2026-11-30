@@ -431,6 +431,8 @@ class Player internal constructor(private val script: Script, val office: Office
     private fun send(number: Int, step: Walk.Step, who: String): Pair<String?, String?> {
         // On the office a seat is removed between its turns (contracts.md §12, Amendment 51): the step waits until it has none in flight.
         removed(step)?.let { seat -> own?.takeIf { script.onTheOffice && seat in it.seats }?.let { betweenTurns(number, step, seat, it) } }
+        // On the office a scripted merge or stage-exit waits for the Principal's triage (contracts.md §12, Amendment 54).
+        if (script.onTheOffice && step.kind in TRIAGED) own?.let { triaged(number, step, it) }
         writes(number, step)
         val sender = if (script.onTheOffice) Sender.Script(who, walk.name) else Sender.Seat(who)
         val answer = when (val offer = office.submit(sender, input(number, step))) {
@@ -445,12 +447,19 @@ class Player internal constructor(private val script: Script, val office: Office
      * order, each by its next step of its own: one of the step's kind is the step's — judged like any other message, as
      * it came — and one of another kind ends the play. So does nothing within the walk's `wait`, by the office's clock, and
      * the seats having used more tokens than the walk allows. Each names the step, the seat and its transcript.
+     *
+     * On the office (Amendment 54, S3.17) a seat that has ended its turn without its step, with nothing left that could
+     * give it another, ends the play at once ([endedItsTurn]): nothing is judged — no message of the seat's is left to come.
      */
     private fun await(number: Int, step: Walk.Step, seat: String, own: OwnSteps): Pair<String?, String?> {
+        fun next() = lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
         val message = try {
             withinTheWalksWait(own, { throw WalkFailure(at(number, step) + ": " + it) }, { "$seat sent nothing in ${shown(own.wait)} — its transcript: ${own.transcript(seat)}" },
                 waiting = { awaiting = seat }) {
-                lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
+                // A seat's message is on the log before its turn ends: read again once the turn is seen ended, it is not missed.
+                // A turn that ended past the walk's tokens is said as that bound, which was heard first.
+                next() ?: if (script.onTheOffice && endedItsTurn(seat, own)) next() ?: throw WalkFailure(at(number, step) + ": " +
+                    (own.failure() ?: "$seat ended its turn without ${step.kind} — its transcript: ${own.transcript(seat)}")) else null
             }
         } finally {
             awaiting = null
@@ -687,9 +696,48 @@ class Player internal constructor(private val script: Script, val office: Office
         }
     }
 
+    /**
+     * Waits until the stage's list holds no Found line left to triage, at most the walk's `wait` by the office's clock
+     * (contracts.md §12, Amendment 54): what a TeamLead would wait for before a `merge` or a `stage-exit`, which require
+     * `list.found_untriaged` = 0, while no seat holds the Principal (before P4). The fact is read as the service reads it;
+     * the wait is printed as it begins — again only if what it waits for changes — and nothing is sent while it lasts. The
+     * lines are triaged by hand in the office's project checkout.
+     */
+    private fun triaged(number: Int, step: Walk.Step, own: OwnSteps) {
+        var waiting: String? = null
+        withinTheWalksWait<Unit>(own, { throw WalkFailure(at(number, step) + ": " + it) }, { "the Principal's triage did not come in ${shown(own.wait)}: $waiting" }) {
+            val left = untriaged() ?: return@withinTheWalksWait Unit
+            if (left != waiting) out("waiting for the Principal's triage: $left")
+            waiting = left
+            null
+        }
+    }
+
+    /**
+     * The stage's Found lines left to triage, as the service reads `list.found_untriaged` now: `<n> Found lines in <the
+     * list>`, the list by its path in the project checkout; null when the fact reads 0.
+     */
+    private fun untriaged(): String? {
+        val stageId = script.stageId(stage)
+        return when (val read = StageFacts.observed(office.rules, office.name, office.project, stageId, listOf(FOUND_UNTRIAGED)).getValue(FOUND_UNTRIAGED)) {
+            is kp.facts.Observation.Value -> (read.value as? Number)?.toLong()?.takeUnless { it == 0L }?.let { "$it Found lines in ${read.evidence.substringBefore('#')}" }
+            is kp.facts.Observation.Unknown -> "$FOUND_UNTRIAGED of $stageId is unknown — ${read.missing}"
+        }
+    }
+
     /** Whether [seat] has a turn in flight: one of its turns has begun and not ended, or a wake of it is on its way to begin one. */
     private fun inFlight(seat: String, own: OwnSteps): Boolean =
         own.busy(seat) || office.state.operations.any { it.op == SEAT_WAKE && (it.with.fields[SEAT] as? Datum.Text)?.value == seat }
+
+    /**
+     * Whether [seat] has ended its turn and nothing is left that could give it another (contracts.md §12, Amendment 54): it
+     * has a live session and no turn in flight (Amendment 53), no operation of its own on its way — a start, a re-seat, a
+     * wake — and no unread mail. A seat whose process is gone and not yet re-seated has no live session: it is waited for,
+     * as the robots' re-seat is about to be on its way. A wait of the rules still open on the stage holds nothing here.
+     */
+    private fun endedItsTurn(seat: String, own: OwnSteps): Boolean =
+        own.idle(seat) && !inFlight(seat, own) &&
+            office.state.operations.none { it.op in SEAT_OPERATIONS && (it.with.fields[SEAT] as? Datum.Text)?.value == seat } && office.unread(seat).isEmpty()
 
     /**
      * On the office (contracts.md §12, Amendment 50; S3.16): the first operation of this run that ended `failed` where no
@@ -898,6 +946,10 @@ class Player internal constructor(private val script: Script, val office: Office
         const val REQUEST = "request"
         const val RESULT = "result"
         const val SESSION_REQUEST = "session-request"
+        /** The kinds a TeamLead sends only once the Principal has triaged every Found line: `merge`, `stage-exit` (Amendment 54). */
+        val TRIAGED = setOf("merge", "stage-exit")
+        /** The count of a stage's Found lines not yet triaged (contracts.md §4.4). */
+        const val FOUND_UNTRIAGED = "list.found_untriaged"
         const val ACTION = "action"
         const val REMOVE = "remove"
         const val REASON = "reason"
@@ -908,6 +960,8 @@ class Player internal constructor(private val script: Script, val office: Office
         const val SEAT = "seat"
         const val SEAT_NAME = "seat.name"
         const val SEAT_WAKE = "seat.wake"
+        /** A seat's own operations that give it a turn, or a session to have one in (contracts.md §4.4): a start, a re-seat, a wake. */
+        val SEAT_OPERATIONS = setOf("seat.start", "seat.reseat", SEAT_WAKE)
         const val OF = "of"
         const val CODER = "coder"
         const val PROVISIONED = "provisioned"
