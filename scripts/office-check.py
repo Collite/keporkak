@@ -63,13 +63,15 @@ class Report:
     def later(self, item, stage, why=""): self.add("later", item, f"{stage} {why}" if why else stage)
 
 
-def query(command):
-    """What a read-only command prints on stdout, then stderr, as lines; None when the tool is absent or fails."""
-    tool = shutil.which(command[0])
+def query(command, environment=None):
+    """What a read-only command prints on stdout, then stderr, as lines; None when the tool is absent or fails. With
+    [environment], the tool is looked for on its PATH and run in it alone; else on the office user's, in theirs."""
+    tool = shutil.which(command[0], path=None if environment is None else environment.get("PATH", ""))
     if tool is None:
         return None
     try:
-        result = subprocess.run([tool] + command[1:], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, env={**os.environ, **QUIET})
+        result = subprocess.run([tool] + command[1:], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+                                env={**(os.environ if environment is None else environment), **QUIET})
     except (OSError, subprocess.TimeoutExpired):
         return None
     if result.returncode != 0:
@@ -77,9 +79,9 @@ def query(command):
     return [line.strip() for line in result.stdout.splitlines() + result.stderr.splitlines() if line.strip()]
 
 
-def run(command):
+def run(command, environment=None):
     """The first line a read-only command prints, or None when the tool is absent or fails."""
-    lines = query(command)
+    lines = query(command, environment)
     return None if lines is None else (lines[0] if lines else "")
 
 
@@ -148,6 +150,47 @@ def check_tools(report):
             report.ok(name, version)
         else:
             report.todo(name, install)
+
+
+# What a seat of the office must find, as the office check asks it of the office (contracts.md §12, Amendment 54): the
+# JDK at its version, node, git, gh, just, jq and Python 3 — every tool it asks of the office but tmux, which a seat does
+# not run, and the Claude CLI and the adapter, which run the seat. Name, version command, and whether a version is the
+# office's: the JDK's is 21, any other is the one the office user's tool says.
+SEAT_TOOLS = (
+    ("JDK 21", ["java", "-XX:-UsePerfData", "-version"], lambda line: re.search(r'version "21[."]', line) is not None),
+    ("Node", ["node", "--version"], None),
+) + tuple((name, command, None) for name, command, _ in TOOLS if name != "tmux")
+# The system's folders, last on a seat's PATH (kp-daemon's ClaudeAgent).
+SEAT_SYSTEM = ("/usr/local/bin", "/usr/bin", "/bin")
+
+
+def seat_path(office, own_path):
+    """The PATH a seat of the office is started with, as kp-daemon builds it (SeatEnvironment, ClaudeAgent; contracts.md
+    §9, Amendment 54): its home's programs, the office's `seat_path` in its order — `~` the office user's home — node's
+    folder, found on this check's own PATH as the daemon finds it on its own, and the system's. Two strings: the PATH as
+    a report names it, the home's programs written `<its home>/bin`; and the folders the office's tools are looked for
+    in — all but the home's, whose two programs only wrap the office's gh and git."""
+    folders = [str(home(folder)) for folder in office.get("seat_path") or []]
+    node = next((folder for folder in own_path.split(os.pathsep) if folder and os.access(os.path.join(folder, "node"), os.X_OK)), "/usr/bin")
+    searched = os.pathsep.join(folders + [node] + list(SEAT_SYSTEM))
+    return f"<its home>/bin{os.pathsep}{searched}", searched
+
+
+def check_seat_side(report, name, office):
+    """Every tool of SEAT_TOOLS, asked again in the environment a seat of the office is started with — its PATH, the office
+    user's HOME — and said "from a seat's side": to do when a seat does not find it, or finds it at another version than
+    the office's, naming the seat's PATH (contracts.md §12, Amendment 54). The other lines test the office user's tools."""
+    shown, searched = seat_path(office, os.environ.get("PATH", ""))
+    environment = {"PATH": searched, "HOME": str(home("~")), "LANG": "C.UTF-8"}
+    fix = f"name its folder in seat_path of the office {name} in pool/offices.yaml (contracts.md §9)"
+    for item, command, holds in SEAT_TOOLS:
+        seat, own = run(command, environment), run(command)
+        if not seat:
+            report.todo(f"{item} from a seat's side", f"a seat does not find {command[0]} on its PATH {shown} — {fix}")
+        elif (holds is not None and not holds(seat)) or (holds is None and own and seat != own):
+            report.todo(f"{item} from a seat's side", f"a seat finds {seat}" + (f", the office {own}" if own else "") + f", on its PATH {shown} — {fix}")
+        else:
+            report.ok(f"{item} from a seat's side", seat)
 
 
 def check_roots(report, office):
@@ -488,6 +531,7 @@ def main():
     check_runtimes(report, roster, args.adapter)
     check_claude(report)
     check_tools(report)
+    check_seat_side(report, args.office, office)
     check_roots(report, office)
     check_project(report, office)
     check_secrets(report, office)
