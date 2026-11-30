@@ -137,21 +137,40 @@ class Carried(
  * What a spec of S3.16 makes a seat do besides: the coder [leaves] a file of no commit in the stage's worktree with its
  * work; its turn woken by the stage-exit takes [onTheExit]'s seconds and uses its tokens; the reviewer's PASS carries
  * [followUps].
+ *
+ * What a spec of S3.17 makes the coder do besides: its first turn writes the `PATH` it runs with to [path]; its work
+ * writes [found] — one line — under "Found while doing" in its list, once; it sends [step] where it would send its
+ * `review-request` — another kind (`stop`, with SC-9), or nothing at all, ending its turn without it; and with [holds],
+ * its first turn as a seat re-seated holds until its process is ended, once.
  */
 object FakeScripts {
     private const val TURNS = 8
     /** What the prompt of a turn the stage-exit woke holds: the kind and its sender. */
     private const val STAGE_EXIT = "stage-exit from teamlead"
+    /** What the prompt of a re-seat's one turn holds (contracts.md §4.4, Amendment 22). */
+    private const val RE_SEATED = "re-seated: your session was lost"
 
-    fun coder(office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100, leaves: String? = null, onTheExit: Pair<Int, Long>? = null): String {
-        val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, leaves)) }
+    fun coder(
+        office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100, leaves: String? = null, onTheExit: Pair<Int, Long>? = null,
+        path: Path? = null, found: String? = null, step: String? = "review-request", holds: Boolean = false,
+    ): String {
+        val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, leaves, found?.let { it to markers.resolve("found") })) }
         val assigned = markers.resolve("assigned")
         val turn = buildJsonArray {
+            path?.let { add(buildJsonObject { put("do", "shell"); put("command", "printf '%s' \"\$PATH\" > '$it'"); put("once", markers.resolve("path").toString()) }) }
             add(told("assign from teamlead", assigned))
             add(send(markers.resolve("started"), "started", buildJsonObject {}, assigned))
             add(buildJsonObject { put("do", "run"); put("seconds", pause); put("once", markers.resolve("pause").toString()); put("if_file", assigned.toString()) })
             add(buildJsonObject { put("do", "shell"); put("command", "sh '$work'"); put("if_file", assigned.toString()) })
-            add(send(markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned))
+            if (holds) add(buildJsonObject {
+                put("do", "hold"); put("until", markers.resolve("never").toString()); put("if_prompt", RE_SEATED); put("once", markers.resolve("held").toString())
+            })
+            when (step) {
+                null -> Unit
+                "review-request" -> add(send(markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned))
+                "stop" -> add(send(markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned))
+                else -> error("the fake coder sends review-request, stop or nothing, not $step")
+            }
             onTheExit?.let { (seconds, used) ->
                 add(buildJsonObject { put("do", "run"); put("seconds", seconds); put("if_prompt", STAGE_EXIT) })
                 add(end(used).let { JsonObject(it + ("if_prompt" to JsonPrimitive(STAGE_EXIT))) })
@@ -196,7 +215,7 @@ object FakeScripts {
     private const val BODY = "## Stage\\nTOY/P0/S0.2 Smoke\\n## What landed\\nthe version, said once\\n## DONE line\\n- the version is the build's\\n" +
         "## Verified\\nthe fixture's check run: green on the head\\n## Not in this stage\\nparsing and formatting\\n## Found while doing\\n-"
 
-    private fun coderWork(office: FixtureOffice, leaves: String?) = """
+    private fun coderWork(office: FixtureOffice, leaves: String?, found: Pair<String, Path>? = null) = """
         #!/bin/sh
         # The fake coder's work on TOY/P0/S0.2 (S3.5's fixture): one commit on the stage's branch, pushed; the list ticked with it;
         # the pull request opened as the coder's App. Each part is done once, however often this runs.
@@ -216,6 +235,7 @@ object FakeScripts {
             -d "{\"title\":\"S0.2 Smoke\",\"head\":\"${'$'}branch\",\"base\":\"master\",\"body\":\"$BODY\"}" > /dev/null
         fi
         ${leaves?.let { "printf 'a note of no commit\\n' > '$it'" } ?: ":"}
+        ${found?.let { (line, marker) -> "[ -e '$marker' ] || { sed -i '/^## Found while doing/{n;s/^-${'$'}/$line/}' '${office.list}'; touch '$marker'; }" } ?: ":"}
         echo "the work of S0.2 is pushed at ${'$'}sha and its pull request is open"
     """.trimIndent() + "\n"
 
@@ -243,3 +263,71 @@ object FakeScripts {
         echo "PASS on ${'$'}head of #${'$'}number"
     """.trimIndent() + "\n"
 }
+
+// ---- What a spec reads of a run on the fixture office (moved here from TheCarriedStageEndsCleanSpec in S3.17)
+
+/** What the last run said when its walk stopped. */
+fun Carried.stopped(): String = said.lastOrNull { it.startsWith("the walk stops here") || it.startsWith("the rehearsal stopped") } ?: "it did not stop: ${said.lastOrNull()}"
+
+/** The line `just facts` prints of [fact] for the carried stage, as the service reads the office now. */
+fun Carried.fact(fact: String): String {
+    val rules = kp.daemon.InForceRules.of(kp.daemon.RuleFiles(office.root).read()).first!!
+    return kp.daemon.StageFacts.lines(rules, FIXTURE_OFFICE, office.project, CARRIED, api = office.apps.api).single { it.startsWith("$fact ") }
+}
+
+/** How the walk ended on the office: the stage, its seats, the office's slots in use, and whether each scripted message is on the log once. */
+fun Carried.end(): String {
+    val log = kp.engine.fold(lines())
+    val seats = listOf("coder-1", "reviewer-1").joinToString(", ") { "$it ${log.machine("seat", it)?.state}" }
+    val inUse = Regex("in use ([0-9]+)").find(fact("budget.slot_open(dimension=office)"))?.groupValues?.get(1)
+    val played = kp.daemon.Walk.read(walk)
+    val sent = played.steps.filter { it.who in setOf("teamlead", "pool") && it.text("by") == null }.map { "${it.who} ${it.kind}" }
+    val onTheLog = lines().filterIsInstance<Message>().filter { it.by == "script:first-carried-stage" }.map { "${it.from.value} ${it.kind}" }
+    return "${log.stage(CARRIED)}; $seats; in use $inUse; " + if (onTheLog == sent) "each of the walk's messages once" else "the walk's messages on the log: $onTheLog"
+}
+
+/** A line of the office's log, told as a reader of the hand-off would: what it is and what it is about. */
+fun Carried.told(entry: Envelope): String = "seq ${entry.seq} " + when (entry) {
+    is Message -> "${entry.kind} ${entry.id.value} ${entry.from.value}→${entry.to.value} (${entry.by})" + (entry.re?.let { " re ${it.value}" } ?: "")
+    is kp.model.Expired -> "expired ${entry.id} by ${entry.rule}"
+    is kp.model.Op -> "${entry.op} ${entry.phase} for ${entry.cause}" + (entry.reason?.let { " — $it" } ?: "")
+    is kp.model.Delivered -> "delivered ${entry.id} to ${entry.to}" + (entry.woke?.let { " woke $it" } ?: "")
+    is kp.model.Transition -> "transition ${entry.machine} ${entry.subject} ${entry.from}→${entry.to}" + (entry.rule?.let { " ($it)" } ?: "")
+    is kp.model.Fact -> "fact ${entry.fact} ${entry.subject}"
+    else -> entry.json["event"]?.toString() ?: "record"
+}
+
+/** Waits on the office's log until [done] holds, at most a minute. */
+fun Carried.until(done: () -> Boolean) {
+    val end = System.nanoTime() + 60_000_000_000
+    while (!done()) {
+        check(System.nanoTime() < end) { "it did not happen in 60s:\n" + said.joinToString("\n") }
+        Thread.sleep(200)
+    }
+}
+
+/** Waits until the run has said a line holding [text], at most [seconds]; it fails, saying what was said, when the run ends first. */
+fun Carried.awaitSaid(text: String, seconds: Long = 120) {
+    val end = System.nanoTime() + seconds * 1_000_000_000
+    while (said.none { text in it }) {
+        check(System.nanoTime() < end && rehearsal.passed == null) { "the run did not say \"$text\":\n" + said.joinToString("\n") }
+        Thread.sleep(200)
+    }
+}
+
+/**
+ * One cut (S3.5 T1): the walk played to step [cut] and stopped as a stop there would, then started again to its end —
+ * "after step <cut>: same end" when it ends as the uncut run does: passed, and [otherwise] finds nothing that differs;
+ * else what it found.
+ */
+fun Carried.cut(cut: Int, otherwise: Carried.() -> String? = { end().takeUnless { it == UNCUT_END } }): String = runCatching {
+    if (play(cutAfter = cut) != null) return@runCatching "after step $cut: the cut run did not stop after its step — ${stopped()}"
+    val passed = play()
+    "after step $cut: " + when {
+        passed != true -> stopped()
+        else -> otherwise() ?: "same end"
+    }
+}.getOrElse { "after step $cut: ${it.message?.lines()?.take(3)?.joinToString(" / ")} — said last: ${said.takeLast(4).joinToString(" / ")}" }
+
+/** How the uncut walk ends on the office (S3.16): [end]'s words for it. */
+const val UNCUT_END = "exited; coder-1 retired, reviewer-1 retired; in use 0; each of the walk's messages once"

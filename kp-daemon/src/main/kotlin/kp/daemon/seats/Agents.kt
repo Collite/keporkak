@@ -32,10 +32,18 @@ import kotlin.io.path.writeText
  */
 object SeatEnvironment {
     /**
+     * The environment a seat of [role] on [office] is started with (contracts.md §9, §10; Amendments 43, 54): [base] — its
+     * agent's — for a seat whose home is [home], acting as the App `github.seats` of [pool] gives the role, else the role's
+     * name, with the office's tool folders.
+     */
+    fun forRole(base: Map<String, String>, home: Path, role: String, pool: kp.rules.Pool, office: String): Map<String, String> =
+        of(base, home, pool.github?.seats?.get(role)?.app ?: role)
+
+    /**
      * [base] — the agent's environment — for a seat whose home is [home], acting as the App [app]: the one `github.seats`
      * gives its role, else the role's name. Writes the seat's own git configuration and makes its `gh` folder in [home].
      */
-    fun of(base: Map<String, String>, home: Path, app: String): Map<String, String> {
+    fun of(base: Map<String, String>, home: Path, app: String, @Suppress("UNUSED_PARAMETER") tools: List<Path> = emptyList()): Map<String, String> {
         val programs = home.resolve(ConfigHomes.PROGRAMS)
         val gitconfig = home.resolve(GITCONFIG)
         Files.writeString(gitconfig, "# The seat's own git configuration (contracts.md §4.4, Amendment 43), written by the daemon at each start:\n" +

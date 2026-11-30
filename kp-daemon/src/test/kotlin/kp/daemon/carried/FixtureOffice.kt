@@ -49,8 +49,11 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * GitHub is one local server ([github]): the Apps' endpoints ([FakeApps]) and `Collite/kp-toy` as [ToyGitHub] keeps it —
  * its pull requests, reviews and merges made on the toy's bare remote, its check runs green on every commit that remote
  * holds, its default branch held by two rulesets.
+ *
+ * S3.17: with [seatPath] — the YAML value as `pool/offices.yaml` writes it — the office names the folders of its build
+ * tools (`seat_path`, contracts.md §9, Amendment 54); without it, it names none, as master's `panda` does.
  */
-class FixtureOffice(watch: String = "30s") : AutoCloseable {
+class FixtureOffice(watch: String = "30s", seatPath: String? = null) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
     private val server = FakeApps.local()
@@ -70,7 +73,7 @@ class FixtureOffice(watch: String = "30s") : AutoCloseable {
     val scratch: Path = folder.resolve("scratch").createDirectories()
     val seats: Path = folder.resolve("seats").createDirectories()
     val listen = "127.0.0.1:${ServerSocket(0).use { it.localPort }}"
-    val root: Path = rules(watch)
+    val root: Path = rules(watch, seatPath)
     /** A Unix socket's path has at most 107 bytes: the daemon's is under the system's temporary folder. */
     val socket: Path = Files.createTempDirectory("kp-carried-").resolve("kp.sock")
     /** A `tmux` that does nothing: the panes are not this fixture's to show. */
@@ -85,9 +88,10 @@ class FixtureOffice(watch: String = "30s") : AutoCloseable {
 
     /**
      * A copy of the checkout as the office's keporkak — every folder the daemon reads, linked — but `pool/`, copied, its
-     * `offices.yaml` naming this fixture's checkouts, roots, secrets, listener and watch for [FIXTURE_OFFICE].
+     * `offices.yaml` naming this fixture's checkouts, roots, secrets, listener and watch for [FIXTURE_OFFICE] — and its
+     * `seat_path`, when [seatPath] gives one.
      */
-    private fun rules(watch: String): Path {
+    private fun rules(watch: String, seatPath: String?): Path {
         val root = folder.resolve("keporkak-root").createDirectories()
         listOf("agents", "renders", "skills", "hooks", "docs", "scripts", "seat", "office", "rules", "robots", "schemas").forEach { name ->
             root.resolve(name).createSymbolicLinkPointingTo(checkout.resolve(name))
@@ -106,7 +110,7 @@ class FixtureOffice(watch: String = "30s") : AutoCloseable {
             .replace(Regex("(?m)^    project: .*$"), "    project: {checkout: \"$project\", efforts: {KP: \".\", TOY: toy}}")
             .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"}")
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ServerSocket(0).use { it.localPort }}\"}")
-            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch}")
+            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch}" + (seatPath?.let { "\n    seat_path: $it" } ?: ""))
         offices.writeText(text.replace(panda, fixture))
         return root
     }
