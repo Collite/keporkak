@@ -4,8 +4,12 @@ import kp.daemon.InForceRules
 import kp.daemon.Office
 import kp.daemon.RuleFiles
 import kp.mailroom.Clock
+import kp.mailroom.Deliveries
 import kp.mailroom.FactSource
+import kp.mailroom.OperationRequest
+import kp.mailroom.OperationResult
 import kp.mailroom.Operations
+import kp.model.Message
 import kp.rules.duration
 import kp.seatapi.SeatApi
 import java.nio.file.Path
@@ -39,18 +43,21 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
     companion object {
         /**
          * The office [name] on [project]'s log in front of [seats], the seat API on [listen]; [folded] is told the office
-         * before its start carries any judgement again ([Office.start]).
+         * before its start carries any judgement again ([Office.start]). A fixture's [hold] is told what the office performs
+         * before it begins ([Hold]); the service gives none.
          */
         fun start(
             name: String, project: Path, root: Path, world: FactSource, operations: Operations, clock: Clock, listen: String,
-            folded: (Office) -> Unit = {},
+            folded: (Office) -> Unit = {}, hold: Hold? = null,
             seats: (startingRules: () -> InForceRules?) -> Seats,
         ): Seated {
             var started: Office? = null
             val rules = RuleFiles(root)
             val made = seats { started?.rules ?: InForceRules.of(rules.lastRead.ifEmpty { rules.read() }).first }
+            val performed = made.operations(operations).let { performs -> hold?.let { held(performs, it) } ?: performs }
+            val deliveries = hold?.let { held(made, it) } ?: made
             val office = try {
-                Office.start(name, project, root, made.facts(world), made.operations(operations), made, clock, folded)
+                Office.start(name, project, root, made.facts(world), performed, deliveries, clock, folded)
             } catch (error: Exception) {
                 made.close()
                 throw error
@@ -65,5 +72,32 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
             }
             return Seated(office, made, api).also { made.attach(office, it.listen) }
         }
+
+        /** [performs], each operation told to [hold] before it begins. */
+        private fun held(performs: Operations, hold: Hold): Operations = object : Operations by performs {
+            override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) =
+                hold.operation(request)?.let { done(OperationResult.Failed(it)) } ?: performs.perform(request, done)
+        }
+
+        /** [seats] as the mailroom's deliveries, each wake's prompt told to [hold] before it is sent. */
+        private fun held(seats: Seats, hold: Hold): Deliveries = object : Deliveries by seats {
+            override fun prompt(seat: String, message: Message): OperationResult =
+                hold.wake(seat, message)?.let { OperationResult.Failed(it) } ?: seats.prompt(seat, message)
+        }
+    }
+
+    /**
+     * A fixture's hand on what the office performs (S3.17, review-042): each operation, and each wake of a seat with its
+     * message, is told to it before it begins — on the operation's own lane, outside the mailroom's lock — and it may hold
+     * it there as long as it likes: a start, a re-seat or a wake on its way, as a real adapter's takes its time. Null lets
+     * it begin; a reason ends it `failed` with that reason, as a performer's failure. The service has none: what it is
+     * handed begins at once.
+     */
+    interface Hold {
+        /** Before [request] begins: null to let it, else why it failed. */
+        fun operation(request: OperationRequest): String? = null
+
+        /** Before [seat] is prompted with [message] — a `seat.wake` performed: null to let it, else why it failed. */
+        fun wake(seat: String, message: Message): String? = null
     }
 }

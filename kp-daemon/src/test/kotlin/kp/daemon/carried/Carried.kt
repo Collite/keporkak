@@ -13,11 +13,16 @@ import kp.daemon.Ran
 import kp.daemon.Rehearsal
 import kp.daemon.SimulatedPeers
 import kp.daemon.checkout
+import kp.daemon.seats.Seated
+import kp.engine.Datum
+import kp.mailroom.OperationRequest
 import kp.model.Envelope
 import kp.model.Message
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 
@@ -29,13 +34,15 @@ val FIRST_CARRIED_STAGE: Path = checkout.resolve("rules/walks/first-carried-stag
  * play it: the real mailroom, seat API, driver, facts and operations; S2.1's fake agent as both seats, following
  * [coder]'s and [reviewer]'s scripts — by default [FakeScripts]' — Bora's approval the real `kp approve` on the daemon's
  * socket, as root. [clock] is the wall clock, moved on as a spec lets time pass. A rehearsal is started with [start] and
- * may be started again on the same office: each start is one run of the command.
+ * may be started again on the same office: each start is one run of the command. A spec's [hold] is told what the office
+ * performs before it begins (S3.17, review-042): [Holding].
  */
 class Carried(
     val office: FixtureOffice = FixtureOffice(),
     coder: String? = null,
     reviewer: String? = null,
     val walk: Path = FIRST_CARRIED_STAGE,
+    private val hold: Holding? = null,
 ) : AutoCloseable {
     val clock = MovingClock()
     val peers = SimulatedPeers()
@@ -51,7 +58,7 @@ class Carried(
 
     /** One run of the command on the office, cut after [cutAfter] when the spec says; Bora answers each step of his. */
     fun start(cutAfter: Int? = null): Rehearsal {
-        val seating = FakeSeating(System.getProperty("kp.driver.fake.classpath"), tmux = office.tmux.toString(), panes = "kp-carried", scripts = scripts, evidence = evidence)
+        val seating = FakeSeating(System.getProperty("kp.driver.fake.classpath"), tmux = office.tmux.toString(), panes = "kp-carried", scripts = scripts, evidence = evidence, hold = hold)
         return Rehearsal.onTheOffice(office.root, walk, FIXTURE_OFFICE, office.project, office.socket, peers, seating, api = office.apps.api, clock = clock, cutAfter = cutAfter) { said += it }
             .also { started += it; bora(it) }
     }
@@ -119,8 +126,50 @@ class Carried(
     }
 
     override fun close() {
+        hold?.release()
         started.forEach { runCatching { it.close() } }
         office.close()
+    }
+}
+
+/**
+ * A spec's hand on what the fixture office performs (S3.17, review-042; [Seated.Hold]): the first operation [operations]
+ * picks, or the first wake of a seat [wakes] picks, while [armed], is held on its lane until [release] — a re-seat or a
+ * wake on its way, as a real adapter's start takes seconds — or, with [fails], ends `failed` with that reason. Everything
+ * else begins at once.
+ */
+class Holding(
+    private val fails: String? = null,
+    private val operations: (OperationRequest) -> Boolean = { false },
+    private val wakes: (seat: String, message: Message) -> Boolean = { _, _ -> false },
+) : Seated.Hold {
+    @Volatile var armed = true
+    private val taken = AtomicBoolean(false)
+    private val came = CountDownLatch(1)
+    private val released = CountDownLatch(1)
+
+    override fun operation(request: OperationRequest): String? = if (operations(request)) held() else null
+
+    override fun wake(seat: String, message: Message): String? = if (wakes(seat, message)) held() else null
+
+    /** The one picked, held until released, or failed. */
+    private fun held(): String? {
+        if (!armed || !taken.compareAndSet(false, true)) return null
+        came.countDown()
+        fails?.let { return it }
+        check(released.await(5, TimeUnit.MINUTES)) { "the spec never let it go" }
+        return null
+    }
+
+    /** Waits until what it holds has come, at most a minute. */
+    fun awaitCome() = check(came.await(60, TimeUnit.SECONDS)) { "nothing the spec holds came in 60s" }
+
+    fun release() = released.countDown()
+
+    companion object {
+        /** [request] is an operation of [operation] for [seat]. */
+        fun of(request: OperationRequest, operation: String, seat: String): Boolean =
+            request.operation == operation && request.with.fields["seat"] == Datum.Text(seat)
     }
 }
 
@@ -140,19 +189,22 @@ class Carried(
  *
  * What a spec of S3.17 makes the coder do besides: its first turn writes the `PATH` it runs with to [path]; its work
  * writes [found] — one line — under "Found while doing" in its list, once; it sends [step] where it would send its
- * `review-request` — another kind (`stop`, with SC-9), or nothing at all, ending its turn without it; and with [holds],
- * its first turn as a seat re-seated holds until its process is ended, once.
+ * `review-request` — another kind (`stop`, with SC-9), or nothing at all, ending its turn without it — and only in a turn
+ * whose prompt holds [sendsIn], when given; and the first turn whose prompt holds [holds] holds, once, after its work,
+ * until the file [release] exists — or, without one, until its process is ended.
  */
 object FakeScripts {
     private const val TURNS = 8
     /** What the prompt of a turn the stage-exit woke holds: the kind and its sender. */
     private const val STAGE_EXIT = "stage-exit from teamlead"
     /** What the prompt of a re-seat's one turn holds (contracts.md §4.4, Amendment 22). */
-    private const val RE_SEATED = "re-seated: your session was lost"
+    const val RE_SEATED = "re-seated: your session was lost"
+    /** What the prompt of the turn the `re-seated` copy wakes the seat for holds (POOL-14 sends it to the TeamLead, the seat in cc). */
+    const val RE_SEATED_MAIL = "re-seated from pool"
 
     fun coder(
         office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100, leaves: String? = null, onTheExit: Pair<Int, Long>? = null,
-        path: Path? = null, found: String? = null, step: String? = "review-request", holds: Boolean = false,
+        path: Path? = null, found: String? = null, step: String? = "review-request", holds: String? = null, release: Path? = null, sendsIn: String? = null,
     ): String {
         val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, leaves, found?.let { it to markers.resolve("found") })) }
         val assigned = markers.resolve("assigned")
@@ -162,13 +214,15 @@ object FakeScripts {
             add(send(markers.resolve("started"), "started", buildJsonObject {}, assigned))
             add(buildJsonObject { put("do", "run"); put("seconds", pause); put("once", markers.resolve("pause").toString()); put("if_file", assigned.toString()) })
             add(buildJsonObject { put("do", "shell"); put("command", "sh '$work'"); put("if_file", assigned.toString()) })
-            if (holds) add(buildJsonObject {
-                put("do", "hold"); put("until", markers.resolve("never").toString()); put("if_prompt", RE_SEATED); put("once", markers.resolve("held").toString())
-            })
+            holds?.let { prompt ->
+                add(buildJsonObject {
+                    put("do", "hold"); put("until", (release ?: markers.resolve("never")).toString()); put("if_prompt", prompt); put("once", markers.resolve("held").toString())
+                })
+            }
             when (step) {
                 null -> Unit
-                "review-request" -> add(send(markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned))
-                "stop" -> add(send(markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned))
+                "review-request" -> add(send(markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
+                "stop" -> add(send(markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
                 else -> error("the fake coder sends review-request, stop or nothing, not $step")
             }
             onTheExit?.let { (seconds, used) ->
@@ -202,8 +256,9 @@ object FakeScripts {
         put("do", "shell"); put("command", "touch '$marker'"); put("if_prompt", mail)
     }
 
-    private fun send(marker: Path, kind: String, args: JsonObject, when_: Path) = buildJsonObject {
+    private fun send(marker: Path, kind: String, args: JsonObject, when_: Path, inPrompt: String? = null) = buildJsonObject {
         put("do", "mcp"); put("tool", "send"); put("once", marker.toString()); put("if_file", when_.toString())
+        inPrompt?.let { put("if_prompt", it) }
         put("arguments", buildJsonObject { put("kind", kind); put("subject", kind); put("args", args) })
     }
 
@@ -304,6 +359,15 @@ fun Carried.until(done: () -> Boolean) {
         check(System.nanoTime() < end) { "it did not happen in 60s:\n" + said.joinToString("\n") }
         Thread.sleep(200)
     }
+}
+
+/**
+ * What the run is doing [seconds] from now by the wall clock — `awaiting <seat>`, or how it ended — while the spec holds
+ * something back: the walk looks at the office on each change, and at least every second.
+ */
+fun Carried.after(seconds: Long): String {
+    Thread.sleep(seconds * 1000)
+    return if (rehearsal.passed == null) "awaiting ${rehearsal.playing?.awaiting}" else "ended: ${stopped()}"
 }
 
 /** Waits until the run has said a line holding [text], at most [seconds]; it fails, saying what was said, when the run ends first. */

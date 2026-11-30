@@ -313,6 +313,9 @@ class Rehearsal private constructor(
  * root, `rehearsals/`.
  */
 sealed class LiveSeating(val tmux: String, val panes: String, val profile: String, val watchEvery: java.time.Duration?, val evidence: Path?, val github: java.net.URI? = null) {
+    /** A fixture's hand on what the office performs ([Seated.Hold], S3.17): the fake seats' may have one; Claude seats' none. */
+    open val hold: Seated.Hold? get() = null
+
     /** The agent the seats run; [home] is the throwaway project's `office/`. */
     internal abstract fun agent(root: Path, home: Path): Agent
 
@@ -353,7 +356,7 @@ sealed class LiveSeating(val tmux: String, val panes: String, val profile: Strin
                 script.walk.file?.let { file -> if (file.startsWith(root)) root.relativize(file) else file } ?: Path.of(script.walk.name), clock)
         }
         lateinit var made: Seats
-        val seated = Seated.start(office, project, root, script.facts, script.operations, clock, LOOPBACK) { rules ->
+        val seated = Seated.start(office, project, root, script.facts, script.operations, clock, LOOPBACK, hold = hold) { rules ->
             Seats(root, office, project, roots, agent, clock, Panes(tmux, panes, out), out, rules, seeds, profileOf = { profile }, moreEfforts = mapOf(script.effort to "."), turns = own, github = github) { listener, time ->
                 ClaudeAdapter.driver(roots.secrets.resolve("claude-token"), roots.seats, time, CompiledAnswerer(roots.seats), listener)
             }.also { made = it; own?.driven = it }
@@ -395,7 +398,7 @@ sealed class LiveSeating(val tmux: String, val panes: String, val profile: Strin
         var driving: Seats? = null
         lateinit var made: Seats
         val seated = Seated.start(office, project, root, world, github, clock, listen ?: entry.listen["mcp"] ?: throw OnTheOffice.Refusal("pool/offices.yaml gives office '$office' no listen.mcp"),
-            folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }) { starting ->
+            folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold) { starting ->
             Seats(root, office, project, roots, agent, clock, Panes(tmux, panes, out), out, starting, turns = own, github = api) { listener, time ->
                 ClaudeAdapter.driver(roots.secrets.resolve("claude-token"), roots.seats, time, CompiledAnswerer(roots.seats), listener)
             }.also { made = it; driving = it; own?.driven = it }
@@ -437,11 +440,12 @@ sealed class LiveSeating(val tmux: String, val panes: String, val profile: Strin
 /**
  * The walk's seats as S2.1's fake agent (S2.4, `just rehearse <walk> --seats fake`): run from [classpath] — the driver's
  * test fixtures. A seat follows [scripts]' entry for it, else the walk's own (`<walk>/fake/<seat>.json` beside the walk),
- * else the default — each with its `record`, the stop hook's probe and the roster's efforts unless it says otherwise.
+ * else the default — each with its `record`, the stop hook's probe and the roster's efforts unless it says otherwise. A
+ * spec's [hold] is told what the office performs before it begins (S3.17): none from the command line.
  */
 class FakeSeating(
     val classpath: String, tmux: String = "tmux", panes: String = Panes.SESSION, profile: String = "keporkak", watchEvery: java.time.Duration? = null,
-    val scripts: Map<String, String> = emptyMap(), evidence: Path? = null, github: java.net.URI? = null,
+    val scripts: Map<String, String> = emptyMap(), evidence: Path? = null, github: java.net.URI? = null, override val hold: Seated.Hold? = null,
 ) : LiveSeating(tmux, panes, profile, watchEvery, evidence, github) {
     @Volatile private var walk: Walk? = null
 

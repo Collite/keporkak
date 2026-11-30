@@ -26,6 +26,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import kotlin.io.path.createDirectories
+import kotlin.io.path.createFile
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
 import kotlin.io.path.readText
@@ -35,9 +36,10 @@ import kotlin.io.path.writeText
  * KP/P3/S3.17 T1 — a seat can build (D-134, D-135; contracts.md §9 "A seat's tools" and §12 "From a seat's side" and
  * "Corrections for S3.17", Amendment 54). Bora reads these. The seams: S3.5's fixture office ([FixtureOffice]) with fake
  * seats behind the real mailroom, facts and operations — `just rehearse first-carried-stage --seats fake --world office`
- * as [Carried] plays it; the two validators, `scripts/check-rules.py --pool` and the daemon's load, on pool files a spec
- * writes; a seat's environment as `Seats.kt` builds it; `just as-seat` as the daemon runs it ([AsSeat]). Each case
- * names, above it, what it reaches.
+ * as [Carried] plays it, a re-seat or a wake held on its lane, or a wake failed, by the spec's hand on what the office
+ * performs ([Holding], review-042); the two validators, `scripts/check-rules.py --pool` and the daemon's load, on pool
+ * files a spec writes; a seat's environment as `Seats.kt` builds it; `just as-seat` as the daemon runs it ([AsSeat]).
+ * Each case names, above it, what it reaches.
  */
 class ASeatCanBuildSpec : StringSpec({
     // [Seats.open → SeatEnvironment · the fixture's pool/offices.yaml, the fake coder's shell; ClaudeAgent's environment]
@@ -87,19 +89,71 @@ class ASeatCanBuildSpec : StringSpec({
         }
     }
 
-    // [Player.await on the office · the seat's process ended in its turn, POOL-1, seat.reseat on its way]
-    "a seat whose turn is in flight or whose re-seat is on its way is waited for: ended in its turn, it is re-seated and sends its step" {
+    // [Player.await on the office · a turn in flight; the seat's process ended in it, POOL-1, its seat.reseat held on its lane (Holding)]
+    "a seat whose turn is in flight or whose re-seat is on its way is waited for: ended in its turn, its re-seat held, it is re-seated and sends its step" {
         val office = FixtureOffice()
         val markers = office.folder.resolve("markers").createDirectories()
-        // Re-seated after its planned death, the coder holds its turn; the spec ends its process while the walk waits.
-        Carried(office, coder = FakeScripts.coder(office, markers, holds = true)).use { carried ->
+        // The coder sends its step in a turn the `re-seated` copy wakes it for; the first such turn holds until its process is
+        // ended. The re-seat after that death is held until the spec lets it go: the coder has no live session meanwhile, no
+        // unread mail and no wake — only the re-seat on its way.
+        val hold = Holding(operations = { Holding.of(it, "seat.reseat", "coder-1") }).apply { armed = false }
+        Carried(office, coder = FakeScripts.coder(office, markers, holds = FakeScripts.RE_SEATED_MAIL, sendsIn = FakeScripts.RE_SEATED_MAIL), hold = hold).use { carried ->
             val rehearsal = carried.start()
             carried.until { markers.resolve("held").exists() && rehearsal.playing?.awaiting == "coder-1" }
+            carried.after(2) shouldBe "awaiting coder-1"
+            hold.armed = true
             rehearsal.fake!!.die("coder-1") shouldBe true
+            hold.awaitCome()
+            carried.daemonOffice.unread("coder-1").shouldBeEmpty()
+            carried.after(3) shouldBe "awaiting coder-1"
+
+            hold.release()
             rehearsal.awaitPlayed(120_000) shouldBe true
             rehearsal.passed shouldBe true
             carried.lines().filterIsInstance<Message>().count { it.kind == "seat-gone" } shouldBe 2
-            carried.end() shouldBe "exited; coder-1 retired, reviewer-1 retired; in use 0; each of the walk's messages once"
+            carried.end() shouldBe UNCUT_END
+        }
+    }
+
+    // [Player.await on the office · the coder idle, its seat.wake for the `re-seated` copy held on its lane (Holding), the copy unread]
+    "a seat about to be woken — a wake of its own on its way, its mail unread — is waited for: woken, it sends its step" {
+        val office = FixtureOffice()
+        val markers = office.folder.resolve("markers").createDirectories()
+        val release = markers.resolve("release")
+        // Re-seated, the coder holds its turn until the walk waits for its step, then ends it without the step: the `re-seated`
+        // copy that came meanwhile is unread, and the wake it asks for is held. In the turn that wake begins it sends its step.
+        val hold = Holding(wakes = { seat, message -> seat == "coder-1" && message.kind == "re-seated" })
+        Carried(office, coder = FakeScripts.coder(office, markers, holds = FakeScripts.RE_SEATED, release = release, sendsIn = FakeScripts.RE_SEATED_MAIL), hold = hold).use { carried ->
+            val rehearsal = carried.start()
+            carried.until { markers.resolve("held").exists() && rehearsal.playing?.awaiting == "coder-1" }
+            release.createFile()
+            hold.awaitCome()
+            carried.daemonOffice.unread("coder-1").map { it.kind } shouldBe listOf("re-seated")
+            carried.after(3) shouldBe "awaiting coder-1"
+
+            hold.release()
+            rehearsal.awaitPlayed(120_000) shouldBe true
+            rehearsal.passed shouldBe true
+            carried.end() shouldBe UNCUT_END
+        }
+    }
+
+    // [Player.await on the office · the coder idle, the `re-seated` copy unread, its seat.wake failed (Holding): no wake, no operation of its own]
+    "a seat idle with mail unread has not ended its turn: when the wake for it fails, the run ends naming that seat.wake" {
+        val office = FixtureOffice()
+        val markers = office.folder.resolve("markers").createDirectories()
+        val release = markers.resolve("release")
+        // As above, but the wake's prompt fails: the copy waits in the coder's inbox, and nothing is on its way to wake it.
+        val hold = Holding(fails = "the fixture did not prompt it", wakes = { seat, message -> seat == "coder-1" && message.kind == "re-seated" })
+        Carried(office, coder = FakeScripts.coder(office, markers, holds = FakeScripts.RE_SEATED, release = release, sendsIn = FakeScripts.RE_SEATED_MAIL), hold = hold).use { carried ->
+            val rehearsal = carried.start()
+            carried.until { markers.resolve("held").exists() && rehearsal.playing?.awaiting == "coder-1" }
+            release.createFile()
+            hold.awaitCome()
+            rehearsal.awaitPlayed(120_000) shouldBe true
+            rehearsal.passed shouldBe false
+            carried.stopped() shouldContain Regex("^the walk stops here: walk first-carried-stage step 17 \\(re-seated · pool · re-seated\\): " +
+                "seat\\.wake for m-panda-[0-9]+ ended failed — the fixture did not prompt it$")
         }
     }
 
