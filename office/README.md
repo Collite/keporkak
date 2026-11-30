@@ -367,17 +367,26 @@ stops is not started a second time without the Principal's word.
 **Before.** From `~/Dev/keporkak/keporkak` on master, once S3.5 has merged and CI is green there:
 
 ```sh
-just install && just office-check                         # READY
+just install && just office-check                         # READY — its lines "from a seat's side" too
+just as-seat coder --in ~/Dev/keporkak/kp-toy -- just check   # the stage's Pre-flight, as its coder will run it: green
 just stop                                                 # while it runs, the rehearsal is the office's daemon
 just rehearse first-carried-stage --world office --check
 ```
+
+`just office-check` tests the office user's tools; its lines that say "from a seat's side" test them again in the
+environment a seat is started with — its own programs, the office's `seat_path` of `pool/offices.yaml`, node's folder,
+the system's — and name that `PATH` where a seat does not find one, or finds it at another version (contracts.md §12,
+Amendment 54). `just as-seat <role> [--in <folder>] -- <command…>` runs a command in that environment, the role's App as
+its git identity, in a home thrown away after it; it prints the `PATH` it ran with and exits as the command did. It asks
+the daemon for nothing and holds no token: a command that needs GitHub fails there as it would for a seat with the
+service stopped. A seat that cannot run its stage's Pre-flight cannot do its stage (D-134): run it as a seat first.
 
 `--check` reads and changes nothing. It prints the five conditions of a start — the service stopped, the stage's list
 in the project, the project checkout and both main checkouts clean, you present in the office's log — how far the log
 already went with the walk, the stage's facts its first step reads (six tasks, the fence, the plan's row, the slots),
 the Apps as GitHub answers for them, and the rules GitHub holds `kp-toy`'s `master` to: the coder's App to `update`,
 `kp-merger` to green checks (D-123). It ends `ready`, or lists what is missing and exits 1. Absent in the log? `just
-run`, any `sudo kp status`, `just stop`.
+run`, any `sudo kp status`, `just stop` — but only while no carried stage's seats are live in the log (below).
 
 The office's own log under `mail/` does not make the project checkout unclean — the daemon commits it at the stage's
 exit — but your hand log does: commit what `just record` wrote under `mail/<effort>/_hand/` before the run. A line there
@@ -418,8 +427,24 @@ result; the pull request and the merge commit; and every record of the run on th
 the log is the office's and is not copied. Beside it, `first-carried-stage-<time>/transcripts/` holds both transcripts.
 No token of any kind is in either. A turn that its seat's death ended reported no usage: the evidence says so.
 
+**When it waits for the Principal.** No seat holds the Principal before P4, and `merge` and `stage-exit` require every
+line under "Found while doing" in the stage's list triaged. So before the TeamLead's `merge` or `stage-exit` the run
+reads `list.found_untriaged` as the service does and, while it is above 0, prints
+
+    waiting for the Principal's triage: 1 Found lines in toy/tasks-p0-s0.2-smoke.md
+
+and sends nothing. Take the lines to the Principal; once each has its outcome, take it out of the list in the office's
+project checkout, by hand — the run reads the list again and goes on. The list so changed is committed at the stage's
+exit, as the coder's ticks are. The `found-batch` the coder's `review-request` sends to the Principal ends nothing.
+Not triaged within 60 minutes, the run ends, naming the wait (Amendment 54).
+
 **When it stops.** A step that does not come as the walk says ends the run and names the step, the seat and its
 transcript: a seat that sends another kind, a seat silent for 60 minutes, the seats past their tokens, a step refused.
+A seat that ends its turn without its step ends the run at once — with no turn in flight, no start, re-seat or wake of
+its own on its way and no unread mail, nothing is left that could give it another turn (Amendment 54):
+
+    the walk stops here: walk first-carried-stage step 18 (review-request · coder-1 · review-request): coder-1 ended its turn without review-request — its transcript: <its record>/transcripts/coder-1.log
+
 So does an operation that ends `failed` — unless its step expects that — naming the operation and its step: the step
 that names the operation, or the one whose message set it going:
 
@@ -427,6 +452,11 @@ that names the operation, or the one whose message set it going:
 
 Nothing it wrote is taken back: the log keeps every line, the stage stays where the log has it (`kp status`), and the
 evidence is written however it ended. The seats stop with it. Take the evidence and what it names to the Principal.
+
+**Never `just run` while the office's log holds a carried stage's seats live** (`kp status`: the stage active, its seats
+not `retired`). The service starts again every seat the log holds live — a real seat, on your tokens — and so does
+`just rehearse … --seats real`. After a stop the service stays stopped until the Principal's word; `--check`, `just
+office-check`, `just as-seat` and `just facts` read and start nothing.
 
 **Going on after a stop** — on the Principal's word only. The same command goes on: started again for a stage the log
 already holds, it checks the steps the log holds against the walk — none is sent again — and plays on from the first it

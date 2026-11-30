@@ -75,17 +75,11 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
     // [Rehearsal.onTheOffice, OnTheOffice.course, Player.resume · the office's log, a second run of the command]
     "cut after each of the new steps and started again, it ends as the uncut run".config(timeout = 10.minutes) {
         val runs = Executors.newFixedThreadPool(3)
-        val ends = listOf(27, 28, 29, 30, 31).map { cut ->
-            runs.submit<String> {
-                Carried().use { carried ->
-                    carried.play(cutAfter = cut) shouldBe null
-                    "after step $cut: " + if (carried.play() == true) carried.end() else carried.stopped()
-                }
-            }
-        }.map { it.get() }
+        val ends = listOf(27, 28, 29, 30, 31).map { cut -> runs.submit<String> { Carried().use { it.cut(cut) } } }.map { it.get() }
         runs.shutdown()
 
-        ends shouldBe listOf(27, 28, 29, 30, 31).map { "after step $it: exited; coder-1 retired, reviewer-1 retired; in use 0; each of the walk's messages once" }
+        // A cut that ends otherwise says why, whole — its cut, the log's last lines and the journal — in the failure CI prints (S3.17 T7).
+        ends.filterNot { it.endsWith(": same end") }.joinToString("\n\n") shouldBe ""
     }
 
     // [POOL-8 (robots/pool.yaml) · the mailroom's judgement on the office's log]

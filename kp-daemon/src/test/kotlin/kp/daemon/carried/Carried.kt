@@ -317,17 +317,29 @@ fun Carried.awaitSaid(text: String, seconds: Long = 120) {
 
 /**
  * One cut (S3.5 T1): the walk played to step [cut] and stopped as a stop there would, then started again to its end —
- * "after step <cut>: same end" when it ends as the uncut run does: passed, and [otherwise] finds nothing that differs;
- * else what it found.
+ * "after step <cut>: same end" when it ends as the uncut run does: [between] the two runs finds nothing wrong, the second
+ * passes, and [otherwise] finds nothing that differs. Else it says why (S3.17 T7): the cut, what ended it otherwise, then
+ * the fixture's log's last lines and the run's journal — what the rehearsal and its seats said — so that a failing spec's
+ * message, which CI prints whole, holds them.
  */
-fun Carried.cut(cut: Int, otherwise: Carried.() -> String? = { end().takeUnless { it == UNCUT_END } }): String = runCatching {
-    if (play(cutAfter = cut) != null) return@runCatching "after step $cut: the cut run did not stop after its step — ${stopped()}"
-    val passed = play()
-    "after step $cut: " + when {
-        passed != true -> stopped()
-        else -> otherwise() ?: "same end"
-    }
-}.getOrElse { "after step $cut: ${it.message?.lines()?.take(3)?.joinToString(" / ")} — said last: ${said.takeLast(4).joinToString(" / ")}" }
+fun Carried.cut(cut: Int, between: Carried.() -> String? = { null }, otherwise: Carried.() -> String? = { end().takeUnless { it == UNCUT_END } }): String {
+    val ending = runCatching {
+        when {
+            play(cutAfter = cut) != null -> "the cut run did not stop after its step — ${stopped()}"
+            else -> between() ?: if (play() != true) stopped() else otherwise()
+        }
+    }.getOrElse { it.message ?: it.toString() }
+    return "after step $cut: " + (ending?.let { it + why() } ?: "same end")
+}
+
+/** The fixture's log's last lines, told, and the journal's — what a cut that ends otherwise shows (S3.17 T7). */
+private fun Carried.why(): String =
+    "\nthe log's last lines:\n" + runCatching { lines().takeLast(LOG_TAIL).joinToString("\n") { "  " + told(it) } }.getOrElse { "  the log cannot be read: $it" } +
+        "\nthe journal:\n" + said.takeLast(JOURNAL_TAIL).joinToString("\n") { "  $it" }
+
+/** How many of the log's last lines, and of the journal's, a cut that ends otherwise shows. */
+private const val LOG_TAIL = 20
+private const val JOURNAL_TAIL = 40
 
 /** How the uncut walk ends on the office (S3.16): [end]'s words for it. */
 const val UNCUT_END = "exited; coder-1 retired, reviewer-1 retired; in use 0; each of the walk's messages once"
