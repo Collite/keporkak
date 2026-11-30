@@ -261,6 +261,11 @@ data class Office(
     val listen: Map<String, String>,
     /** `watch.every`: how often the daemon reports its seats' facts (contracts.md §9, Amendment 22), as the file writes it. */
     val watchEvery: String,
+    /**
+     * `seat_path`: the folders of the office's build tools, as the file writes them — `~` the office user's home — put on
+     * every seat's PATH after its own programs (contracts.md §9, Amendment 54). Empty for an office without the key.
+     */
+    val seatPath: List<String> = emptyList(),
 )
 
 /** The office's one project checkout, and each effort's folder relative to it; `mail/` is at its root (Amendment 4). */

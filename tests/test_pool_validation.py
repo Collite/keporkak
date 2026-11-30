@@ -88,6 +88,18 @@ class PoolValidationTests(unittest.TestCase):
         self.edit_office("panda", "watch: {every: 30}", "watch: {every: 0s, limit: 5m}")
         self.assertEqual(self.failures(), ["pool/offices.yaml: panda: watch.every must be a duration such as 30s", "pool/offices.yaml: panda: unknown field 'watch.limit'"])
 
+    def test_a_seat_path_left_out_or_empty_passes_and_one_null_or_of_other_than_folders_fails(self):
+        # S3.17 (contracts.md §9, Amendment 54): an office may leave seat_path out or name no folder; a value that is no
+        # list of texts is refused, and a folder of another user's home, `~kp/…`, is neither absolute nor `~/…`.
+        self.edit_office("dsk", 'seat_path: ["~/.local/share/mise/shims"]', "seat_path: []")
+        self.assertEqual(self.failures(), [])
+        self.edit_office("dsk", "seat_path: []", "seat_path:")
+        self.assertEqual(self.failures(), ["pool/offices.yaml: dsk: seat_path must be a list of folders"])
+        self.edit_office("dsk", "seat_path:", 'seat_path: ["/opt/tools", 5]')
+        self.assertEqual(self.failures(), ["pool/offices.yaml: dsk: seat_path must be a list of folders"])
+        self.edit_office("dsk", 'seat_path: ["/opt/tools", 5]', 'seat_path: ["~kp/tools", "~/", "/"]')
+        self.assertEqual(self.failures(), ["pool/offices.yaml: dsk: seat_path: '~kp/tools' is neither absolute nor ~/…"])
+
     def test_an_unquoted_off_is_the_word_not_a_boolean(self):
         self.edit("offices.yaml", 'computer_use: "off"', "computer_use: off")
         self.assertEqual(self.failures(), [])
