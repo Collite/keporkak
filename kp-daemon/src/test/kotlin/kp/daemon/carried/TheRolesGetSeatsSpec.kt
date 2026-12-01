@@ -287,12 +287,11 @@ class TheRolesGetSeatsSpec : StringSpec({
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false))).use { s ->
             s.start()
             s.until("the stage paused with two rulings asked") { s.fold().stage(CARRIED) == "paused" && s.rulingsAsked().size == 2 }
-            val inbox = s.kp("inbox").text
-            println("Bora's inbox, the stage paused past the cap (S4.0 DONE):\n$inbox")
-            s.rulingsAsked().forEach { (ticket, seat) ->
-                println("kp show $ticket:\n" + s.kp("show", ticket.toString()).text)
-                s.kp("rule", ticket.toString(), "reseat", "seat=$seat", root = true).code shouldBe 0
-            }
+            // What Bora reads, for the hand-off: each ticket's line, and the stage with its seats gone.
+            println("Bora's inbox, the stage paused past the cap (S4.0 DONE):\n" + s.kp("inbox").text + "\nkp status $CARRIED:\n" + s.kp("status", CARRIED).text)
+            // The tickets come in the order the start reported the seats gone — by their names, coder-1 first.
+            s.rulingsAsked().map { it.second } shouldBe listOf("coder-1", "reviewer-1")
+            s.rulingsAsked().forEach { (ticket, seat) -> s.kp("rule", ticket.toString(), "reseat", "seat=$seat", root = true).code shouldBe 0 }
             s.carriedToExited()
             // The log as dsk's holds the walk's lines; the service, started on it, sent none.
             s.messages().filter { it.seq.toLong() > before }.filter { it.by.startsWith("script:") || it.by.startsWith("hand:") }.shouldBeEmpty()
