@@ -239,7 +239,7 @@ object FakeScripts {
                 else -> error("the fake coder sends review-request, stop or nothing, not $step")
             }
             if (repairs) {
-                val repair = office.folder.resolve("coder-repair.sh").apply { writeText(coderRepair(markers)) }
+                val repair = office.folder.resolve("coder-repair.sh").apply { writeText(coderRepair(office, markers)) }
                 add(buildJsonObject { put("do", "shell"); put("command", "sh '$repair'"); put("if_prompt", "verdict from reviewer") })
             }
             onTheExit?.let { (seconds, used) ->
@@ -374,7 +374,7 @@ object FakeScripts {
         echo "PASS on ${'$'}head of #${'$'}number"
     """.trimIndent() + "\n"
 
-    private fun coderRepair(markers: Path) = """
+    private fun coderRepair(office: FixtureOffice, markers: Path) = """
         #!/bin/sh
         # The fake coder's repair on TOY/P0/S0.2 (S4.0's fixture), woken by a verdict that asks a fix: one commit more on the
         # stage's branch, pushed, then `repair-done` naming that verdict through the seat API's `send` — each once.
@@ -388,6 +388,14 @@ object FakeScripts {
           git commit -q -m 'B1: the version, said once again'
           git push -q origin "HEAD:refs/heads/${'$'}(git rev-parse --abbrev-ref HEAD)"
           touch '${markers.resolve("repaired")}'
+        fi
+        if [ ! -e '${markers.resolve("answered")}' ]; then
+          api='${office.apps.api}repos/Collite/kp-toy'
+          token=${'$'}(curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" "${'$'}KP_HOOK_URL/hook/github-token" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+          number=${'$'}(curl -sf -H "Authorization: Bearer ${'$'}token" "${'$'}api/pulls?head=Collite:$CARRIED_BRANCH&state=open" | sed -n 's/^\[{"number":\([0-9]*\).*/\1/p')
+          curl -sf -X POST -H "Authorization: Bearer ${'$'}token" -H 'Content-Type: application/json' "${'$'}api/issues/${'$'}number/comments" \
+            -d "{\"body\":\"B1: the version is said once again, in ${'$'}(git rev-parse --short HEAD)\"}" > /dev/null
+          touch '${markers.resolve("answered")}'
         fi
         if [ ! -e '${markers.resolve("repair-done")}' ]; then
           curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "${'$'}KP_HOOK_URL/mcp" \

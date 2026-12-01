@@ -165,12 +165,16 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
 
     private class Review(val pull: Int, val login: String, val commit: String, val state: String, val at: Instant)
 
+    /** A comment on a pull request's conversation (S4.0: a coder's answer to a blocker), by the App whose token wrote it. */
+    private class Comment(val issue: Int, val login: String, val body: String, val at: Instant)
+
     data class Seen(val method: String, val target: String, val app: String?)
 
     /** How many merges, the first ones, the fixture's GitHub refuses as not mergeable (S4.0: a merge that fails once). */
     @Volatile var mergesToRefuse = 0
     private val pulls = CopyOnWriteArrayList<Pull>()
     private val reviews = CopyOnWriteArrayList<Review>()
+    private val comments = CopyOnWriteArrayList<Comment>()
     val requests = CopyOnWriteArrayList<Seen>()
     private val work: Path = Files.createTempDirectory(remote.parent, "github-")
 
@@ -216,7 +220,11 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
                 val runs = if (holds(sha)) listOf(buildJsonObject { put("name", "check"); put("status", "completed"); put("conclusion", "success") }) else emptyList()
                 200 to buildJsonObject { put("total_count", runs.size); put("check_runs", JsonArray(runs)) }
             }
-            method == "GET" && path.matches(Regex("/issues/[0-9]+/comments")) -> 200 to JsonArray(emptyList())
+            method == "GET" && path.matches(Regex("/issues/[0-9]+/comments")) -> 200 to JsonArray(comments.filter { it.issue == number(path) }.mapIndexed { at, comment ->
+                buildJsonObject { put("id", at + 1); put("user", buildJsonObject { put("login", comment.login) }); put("body", comment.body); put("created_at", comment.at.toString()) }
+            })
+            method == "POST" && path.matches(Regex("/issues/[0-9]+/comments")) -> comment(app, number(path), body)
+            method == "GET" && path.matches(Regex("/compare/[0-9a-f]{40}\\.\\.\\.[0-9a-f]{40}")) -> compare(path.substringAfter("/compare/"))
             method == "GET" && path == "/rules/branches/$MASTER" -> 200 to buildJsonArray {
                 add(buildJsonObject { put("type", "update"); put("ruleset_id", 1) })
                 add(buildJsonObject { put("type", "required_status_checks"); put("ruleset_id", 2) })
@@ -307,6 +315,23 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
         pull.mergeCommit = sha
         pull.mergedBy = bot
         return 200 to buildJsonObject { put("sha", sha); put("merged", true); put("message", "Pull Request successfully merged") }
+    }
+
+    /** A comment on issue — or pull request — [number], by [app]. */
+    @Synchronized private fun comment(app: kp.ops.FakeApp, number: Int, body: String): Pair<Int, JsonElement> {
+        if (pulls.none { it.number == number }) return 404 to message("Not Found")
+        val text = (Json.parseToJsonElement(body) as JsonObject).text("body") ?: return 422 to message("body is missing")
+        comments += Comment(number, "${app.slug}[bot]", text, Instant.now())
+        return 201 to buildJsonObject { put("id", comments.size); put("body", text) }
+    }
+
+    /** `compare/<base>...<head>`: how many commits [range]'s head holds that its base does not, as the remote holds them. */
+    private fun compare(range: String): Pair<Int, JsonElement> {
+        val (base, head) = range.split("...")
+        if (!holds(base) || !holds(head)) return 404 to message("Not Found")
+        val ahead = git(remote, "rev-list", "--count", "$base..$head").trim().toInt()
+        val behind = git(remote, "rev-list", "--count", "$head..$base").trim().toInt()
+        return 200 to buildJsonObject { put("ahead_by", ahead); put("behind_by", behind); put("status", if (behind == 0) "ahead" else "diverged") }
     }
 
     private fun message(text: String) = buildJsonObject { put("message", text) }
