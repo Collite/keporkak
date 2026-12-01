@@ -280,7 +280,8 @@ object FakeScripts {
      */
     private fun send(office: FixtureOffice, marker: Path, kind: String, args: JsonObject, when_: Path, inPrompt: String? = null): List<JsonObject> {
         val log = office.project.resolve("mail/TOY/p0-s0.2.jsonl")
-        val same = if (args.isEmpty()) "grep -vF '\"args\":' | grep -q ." else "grep -qF '\"args\":$args'"
+        // No args: none written, or `{}` — no line whose args hold a field.
+        val same = if (args.isEmpty()) "grep -vF '\"args\":{\"' | grep -q ." else "grep -qF '\"args\":$args'"
         val logged = "grep -sF '\"from\":\"coder-1\",' '$log' | grep -F '\"kind\":\"$kind\",' | grep -F '\"by\":\"seat:coder-1\"' | $same"
         return listOf(
             buildJsonObject {
