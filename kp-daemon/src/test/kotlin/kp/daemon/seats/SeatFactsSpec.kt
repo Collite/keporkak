@@ -39,7 +39,7 @@ class SeatFactsSpec : StringSpec({
         asked.ask("seat.effort", "of" to "coder", stage = S31) shouldBe "low"
         asked.ask("seat.effort", "of" to "reviewer-1") shouldBe "low"
         asked.unknown("seat.name", "of" to "coder-9", stage = S31) shouldBe "no seat coder-9 is known to the log or to the seats"
-        asked.unknown("seat.role", "of" to "coder", stage = null) shouldBe "no stage to find the role coder in"
+        asked.unknown("seat.role", "of" to "coder", stage = null) shouldBe "no stage to find the role coder in, and no standing seat of the office holds it"
         asked.unknown("seat.model", "of" to "qa", stage = S31) shouldBe "no seat is bound to the role qa in KP/P3/S3.1"
     }
 

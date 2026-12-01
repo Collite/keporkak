@@ -45,7 +45,7 @@ import kotlin.time.Duration.Companion.minutes
 class TheRolesGetSeatsSpec : StringSpec({
     // [Service.start → the standing seats reported · POOL-17 · SEAT-01, SEAT-15, SEAT-02 · Seats.start/layout · GitHubIdentity.minted · Levels.line]
     "with standing in the pool, a start reports each standing seat the log holds neither live nor being started, once; POOL-17 provisions each, and it is ready with no stage — in the project checkout, with its role's token, on its persona's line or role_models'" {
-        Serviced().use { s ->
+        quiet().use { s ->
             s.start()
             s.standingReady()
             // Reported once each, with its seat and its role, about no stage: the pool's word against the log.
@@ -82,7 +82,7 @@ class TheRolesGetSeatsSpec : StringSpec({
 
     // [Service.start again · Seats.start's gone seats · POOL-1, SEAT-06's re-seat, POOL-14, SEAT-07 · the standing seats reported at a start and at a reload]
     "started again, the three standing seats are re-seated and none is provisioned twice; a retired one is not reported, at a start or when the pool is read again" {
-        Serviced().use { s ->
+        quiet().use { s ->
             s.start()
             s.standingReady()
             s.stop()
@@ -116,7 +116,7 @@ class TheRolesGetSeatsSpec : StringSpec({
     // [PoolFacts' pool.standing_missing on the service's office · a start held or failed by the spec's hand · the report at a reload]
     "pool.standing_missing is true with no record of the seat and for one provisioned with no start in flight — a start that failed is asked again — and false for one live, gone or retired" {
         val hand = StandingHand()
-        Serviced(hold = hand.holding).use { s ->
+        quiet(hold = hand.holding).use { s ->
             s.start()
             s.until("pool-1 and teamlead-1 ready, principal-1's first start failed") {
                 s.fold().let { log -> listOf("pool-1", "teamlead-1").all { log.machine("seat", it)?.state == "ready" } } &&
@@ -247,7 +247,7 @@ class TheRolesGetSeatsSpec : StringSpec({
 
     // [Seats' report of a process gone · POOL-1, POOL-14 · seat-gone and re-seated of a seat with no stage]
     "a standing seat's process ends and it is re-seated with its session and its unread mail, no stage paused and no death counted" {
-        Serviced().use { s ->
+        quiet().use { s ->
             s.start()
             s.standingReady()
             val session = s.running!!.seated.seats.session("teamlead-1")
@@ -298,6 +298,15 @@ class TheRolesGetSeatsSpec : StringSpec({
         }
     }
 })
+
+/**
+ * The fixture office started as the service starts, its TeamLead proposing nothing: the standing seats alone, with no stage
+ * carried beside them — what the cases about the standing seats watch.
+ */
+private fun quiet(hold: kp.daemon.seats.Seated.Hold? = null): Serviced {
+    val office = FixtureOffice(standing = true)
+    return Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.folder.resolve("markers").createDirectories(), proposes = false)), hold = hold)
+}
 
 /** The fact the daemon reports of a standing seat the log does not hold live (contracts.md §4.4, Amendment 56). */
 private const val MISSING = "pool.standing_missing"
