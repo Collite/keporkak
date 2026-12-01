@@ -269,10 +269,12 @@ class TheRolesGetSeatsSpec : StringSpec({
     "a start on a log that holds the stage building, both seats live, three deaths counted — as dsk's — pauses it, asks Bora twice, and with reseat twice goes on to exited".config(timeout = 10.minutes) {
         val office = FixtureOffice(standing = true)
         val markers = office.folder.resolve("markers").createDirectories()
-        // As dsk's was made: the walk to the coder's re-seat (one death), then going on — both seats reported gone at the
-        // start (two more) and re-seated — to the coder's review-request, refused for what it attests.
-        Carried(office, coder = FakeScripts.coder(office, markers, attests = false)).use { carried ->
+        // As dsk's was made: the walk to the coder's re-seat (one death), its coder sending nothing more — then going on, both
+        // seats reported gone at the start (two more) and re-seated, to the coder's review-request, refused for what it attests.
+        Carried(office, coder = FakeScripts.coder(office, markers, step = null)).use { carried ->
             carried.play(cutAfter = 17) shouldBe null
+        }
+        Carried(office, coder = FakeScripts.coder(office, markers, attests = false)).use { carried ->
             carried.play() shouldBe false
             carried.stopped() shouldContain "refused"
         }

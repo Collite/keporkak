@@ -40,9 +40,19 @@ class Serviced(
     val said = CopyOnWriteArrayList<String>()
     val markers: Path = office.folder.resolve("markers").createDirectories()
     val agents = FakeAgents(System.getProperty("kp.driver.fake.classpath"), office.folder.resolve("fake"))
-    /** Each seat's script: the standing seats', the coder's and the reviewer's, as the spec gives them. */
-    val scripts: Map<String, String> = FakeScripts.standing(office, markers) +
-        mapOf("coder-1" to FakeScripts.coder(office, markers), "reviewer-1" to FakeScripts.reviewer(office, markers)) + given
+    /**
+     * Each seat's script: the standing seats', the coder's and the reviewer's — as the spec gives them, else [FakeScripts]'
+     * default, made only for a seat the spec gives none: a default's work script would overwrite the given one's.
+     */
+    val scripts: Map<String, String> = (STANDING.map { it.first } + listOf("coder-1", "reviewer-1")).associateWith { seat ->
+        given[seat] ?: when (seat) {
+            "pool-1" -> FakeScripts.pool(office, markers)
+            "teamlead-1" -> FakeScripts.teamlead(office, markers)
+            "principal-1" -> FakeScripts.principal(office, markers)
+            "coder-1" -> FakeScripts.coder(office, markers)
+            else -> FakeScripts.reviewer(office, markers)
+        }
+    } + given
     @Volatile var running: Service.Running? = null
         private set
     @Volatile private var closed = false
