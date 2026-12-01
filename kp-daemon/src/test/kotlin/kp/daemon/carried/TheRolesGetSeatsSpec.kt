@@ -209,8 +209,9 @@ class TheRolesGetSeatsSpec : StringSpec({
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.folder.resolve("markers").createDirectories(), waits = false)), hold = hand).use { s ->
             s.start()
             hand.awaitCome()
-            s.until("the TeamLead's assign judged") { s.messages().any { it.kind == "assign" } && s.lines().any { it is Refused || it is Delivered } }
-            s.until("the assign refused", seconds = 30) { s.messages().filter { it.kind == "assign" }.any { assign -> s.lines().any { it is Refused && it.id == assign.id.value } } }
+            s.until("the TeamLead's assign judged") { s.refusalOf("assign") != null }
+            // No arrow from provisioned: the kind's own rule refuses it, naming the seat's arrow it needs.
+            s.refusalOf("assign") shouldBe "assign: seat ready→busy"
             s.fold().machine("seat", "coder-1")?.state shouldBe "provisioned"
             hand.release()
         }
@@ -225,7 +226,8 @@ class TheRolesGetSeatsSpec : StringSpec({
             s.byScriptOrHand().shouldBeEmpty()
             val requests = s.messages().filter { it.kind == "review-request" }.map { it.id.value }
             requests.size shouldBe 2
-            s.lines().filterIsInstance<Refused>().single { it.id == requests[0] }.failed.toString() shouldBe """{"attest":"done_lines_hold"}"""
+            s.refusalOf("review-request") shouldBe "review-request: PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried " +
+                """(fan-out found-batch) — failed {"attest":"done_lines_hold"}"""
             s.lines().any { it is Delivered && it.id == requests[1] } shouldBe true
             s.messages().single { it.kind == "review-bind" }.re?.value shouldBe requests[1]
         }
@@ -412,6 +414,10 @@ private class StandingHand {
     fun releaseSecondStart() = secondGo.countDown()
     fun releaseTheReseat() = reseatGo.countDown()
 }
+
+/** The first message of [kind] on the log, refused: `<rule>: <requirement>`, and ` — failed <what>` when the record says it; null when it was not refused. */
+private fun Serviced.refusalOf(kind: String): String? = messages().firstOrNull { it.kind == kind }?.let { message -> lines().filterIsInstance<Refused>().firstOrNull { it.id == message.id.value } }
+    ?.let { "${it.rule}: ${it.requirement}" + (it.failed?.let { failed -> " — failed $failed" } ?: "") }
 
 /** The kinds [seat] sent, in order, delivered or not. */
 private fun Serviced.sent(seat: String): List<String> = messages().filter { it.by == "seat:$seat" }.map { it.kind }
