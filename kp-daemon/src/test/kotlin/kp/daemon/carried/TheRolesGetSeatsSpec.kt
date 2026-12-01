@@ -281,7 +281,8 @@ class TheRolesGetSeatsSpec : StringSpec({
             "${log.stage(CARRIED)}; coder-1 ${log.machine("seat", "coder-1")?.state}, reviewer-1 ${log.machine("seat", "reviewer-1")?.state}; deaths ${log.counter(CARRIED, "seat_gone_events")}" shouldBe
                 "building; coder-1 ready, reviewer-1 ready; deaths 3"
         }
-        Serviced(office).use { s ->
+        // The TeamLead finds the stage building: it proposes nothing, and binds the reviewer's seat it did not ask for.
+        Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false))).use { s ->
             s.start()
             s.until("the stage paused with two rulings asked") { s.fold().stage(CARRIED) == "paused" && s.rulingsAsked().size == 2 }
             val inbox = s.kp("inbox").text

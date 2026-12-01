@@ -399,25 +399,159 @@ object FakeScripts {
 
     // ---- The standing seats (S4.0 T5): the Pool Manager's, the TeamLead, the Principal
 
-    /** The office's standing seats' scripts, by seat ([STANDING]): each answers its mail as its persona says, and no more. */
+    /** How many turns a standing seat's script holds: one per mail, for as long as a spec plays. */
+    private const val STANDING_TURNS = 120
+
+    /**
+     * The office's standing seats' scripts, by seat ([STANDING]): each answers its mail as its persona says, and no more
+     * (contracts.md §12, Amendment 58) — the Pool Manager's seat [pool], the TeamLead [teamlead], the Principal [principal].
+     */
     fun standing(office: FixtureOffice, markers: Path): Map<String, String> = mapOf(
         "pool-1" to pool(office, markers), "teamlead-1" to teamlead(office, markers), "principal-1" to principal(office, markers),
     )
 
-    /** The Pool Manager's seat (`agents/pool`): not written yet — every turn ends at once. */
-    fun pool(@Suppress("UNUSED_PARAMETER") office: FixtureOffice, @Suppress("UNUSED_PARAMETER") markers: Path, usage: Long = 300): String =
-        script(buildJsonArray { add(end(usage)) }, usage)
+    /**
+     * The Pool Manager's seat (`agents/pool`, `provision`): each `session-request` that asks to add a seat answered with its
+     * `session-report` — the seat and the role the request names. A request to remove one is the robot's (POOL-8).
+     */
+    fun pool(office: FixtureOffice, markers: Path, usage: Long = 300): String = seat(office, markers, "pool-1", "pool", usage)
 
     /**
-     * The TeamLead (`agents/teamlead`): not written yet — every turn ends at once. One that does not [waits] sends `assign`
-     * on the `session-report` alone, without the `nudge` that names `SEAT-02` (Amendment 58).
+     * The TeamLead (`agents/teamlead`): it [proposes] the toy's stage on its first turn, and when Bora approves asks the Pool
+     * Manager for a coder's seat and a reviewer's; it sends `assign` on the `nudge` that names `SEAT-02` for the coder's seat
+     * — or, one that does not [waits], on the coder's `session-report` alone; `review-bind` on a `review-request`, once a
+     * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS, and again on `T-37`'s nudge; on
+     * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
+     * seats (Amendment 58).
      */
-    fun teamlead(@Suppress("UNUSED_PARAMETER") office: FixtureOffice, @Suppress("UNUSED_PARAMETER") markers: Path, usage: Long = 600, @Suppress("UNUSED_PARAMETER") waits: Boolean = true): String =
-        script(buildJsonArray { add(end(usage)) }, usage)
+    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true): String =
+        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }))
 
-    /** The Principal (`agents/principal`): not written yet — every turn ends at once. */
-    fun principal(@Suppress("UNUSED_PARAMETER") office: FixtureOffice, @Suppress("UNUSED_PARAMETER") markers: Path, usage: Long = 900): String =
-        script(buildJsonArray { add(end(usage)) }, usage)
+    /** The Principal (`agents/principal`): nothing it is sent asks it to send — its `triage` waits for S4.8 (D-143). */
+    fun principal(office: FixtureOffice, markers: Path, usage: Long = 900): String = seat(office, markers, "principal-1", "principal", usage)
+
+    /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
+    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList()): String {
+        val program = office.folder.resolve("standing-seat.py").apply { writeText(STANDING_SEAT) }
+        val own = markers.resolve(seat).createDirectories()
+        val command = (listOf(checkout.resolve("build/python/bin/python").toString(), program.toString(), role, own.toString(), CARRIED, office.project.toString()) + options)
+            .joinToString(" ") { "'$it'" }
+        val turn = buildJsonArray {
+            add(buildJsonObject { put("do", "shell"); put("command", command) })
+            add(end(usage))
+        }
+        val turns = JsonArray(List(STANDING_TURNS) { turn })
+        return buildJsonObject { put("turns", turns); put("loaded_turns", turns) }.toString()
+    }
+
+    /**
+     * The standing seats' one program (S4.0 T5): it reads the mail of its turn's prompt (`FAKE_PROMPT`) — each `Mail <id>:
+     * <kind> from <sender>` with its message on the next line — and sends what the role's persona says through the seat
+     * API, as a seat's `send`, `reply` and `thread` do. Each answer is sent once: its mark, under the seat's own folder, is
+     * made once the tool has answered.
+     */
+    private val STANDING_SEAT = """
+        import datetime, json, os, pathlib, re, sys, urllib.request
+
+        role, marks, stage, project, options = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], pathlib.Path(sys.argv[4]), set(sys.argv[5:])
+        lines = os.environ.get("FAKE_PROMPT", "").split("\n")
+        mails = []
+        for at, line in enumerate(lines):
+            if re.match(r"^Mail m-[a-z0-9]+-[0-9]+: [a-z-]+ from ", line) and at + 1 < len(lines):
+                try:
+                    mails.append(json.loads(lines[at + 1]))
+                except ValueError:
+                    pass
+
+        def tool(name, arguments):
+            body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).encode()
+            asked = urllib.request.Request(os.environ["KP_HOOK_URL"] + "/mcp", data=body, headers={"Authorization": "Bearer " + os.environ["KP_SESSION_TOKEN"],
+                "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+            with urllib.request.urlopen(asked, timeout=60) as answer:
+                text = answer.read().decode()
+            data = next((line[5:].strip() for line in text.splitlines() if line.startswith("data:")), text)
+            result = json.loads(data)["result"]
+            said = result["content"][0]["text"]
+            print(name, arguments.get("kind", arguments.get("id")), "->", said)
+            return json.loads(said) if not result.get("isError") else {"error": said}
+
+        def once(mark, act):
+            if (marks / mark).exists():
+                return
+            act()
+            (marks / mark).touch()
+
+        def send(kind, args, body=None):
+            message = {"kind": kind, "stage": stage, "subject": kind, "args": args}
+            if body:
+                message["body"] = body
+            return tool("send", message)
+
+        def reply(to, kind, args, body=None):
+            message = {"re": to, "kind": kind, "args": args}
+            if body:
+                message["body"] = body
+            return tool("reply", message)
+
+        def pool():
+            for mail in mails:
+                args = mail.get("args") or {}
+                if mail["kind"] == "session-request" and args.get("action") == "add":
+                    once("report-" + mail["id"], lambda mail=mail, args=args: reply(mail["id"], "session-report", {"seat": args["seat"], "role": args["role"]}))
+
+        def asked_for(thread):
+            # The seat the TeamLead's own session-request in [thread] asked for: what a SEAT-02 nudge's thread says.
+            messages = tool("thread", {"id": thread}).get("messages", [])
+            return next(((message.get("args") or {}).get("seat") for message in messages if message.get("kind") == "session-request"), None)
+
+        def assign():
+            send("assign", {"seat": "coder-1"}, "Your stage is " + stage + ". Its list: " + str(project / "toy/tasks-p0-s0.2-smoke.md") +
+                ". STATUS: " + str(project / "toy/STATUS.md") + ". Your working directory is the stage's worktree.")
+
+        def bind(request):
+            once("bound-" + request, lambda: reply(request, "review-bind", {"reviewer": "reviewer-1"}, "Review " + stage + "'s pull request."))
+
+        def exit_():
+            status = project / "toy/STATUS.md"
+            entry = "- **" + datetime.datetime.now(datetime.timezone.utc).date().isoformat() + " — S0.2 exited.** Carried on the office by its roles' own seats (KP S4.0)."
+            if entry not in status.read_text():
+                status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")
+            send("stage-exit", {})
+
+        def teamlead():
+            if "proposes" in options:
+                once("proposed", lambda: send("assignment-proposal", {"role": "coder", "level": "senior S", "seat": "coder-1"}))
+            for mail in mails:
+                kind, args = mail["kind"], mail.get("args") or {}
+                if kind == "approval":
+                    once("asked-coder-1", lambda: send("session-request", {"action": "add", "role": "coder", "level": "senior S", "seat": "coder-1"}))
+                    once("asked-reviewer-1", lambda: send("session-request", {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}))
+                elif kind == "session-report" and "no-wait" in options and args.get("seat") == "coder-1":
+                    once("assigned", assign)
+                elif kind == "nudge" and args.get("rule") == "SEAT-02":
+                    seat = asked_for(mail["thread"])
+                    if seat:
+                        (marks / ("ready-" + seat)).touch()
+                    if seat == "coder-1":
+                        once("assigned", assign)
+                    if seat == "reviewer-1" and (marks / "bind-waiting").exists():
+                        bind((marks / "bind-waiting").read_text())
+                elif kind == "review-request":
+                    (marks / "bind-waiting").write_text(mail["id"])
+                    if not (marks / "asked-reviewer-1").exists() or (marks / "ready-reviewer-1").exists():
+                        bind(mail["id"])
+                elif kind in ("verdict", "re-verdict") and args.get("verdict") == "PASS":
+                    once("merge", lambda: send("merge", {}))
+                elif kind == "nudge" and args.get("rule") == "T-37":
+                    once("merge-again-" + mail["id"], lambda: send("merge", {}))
+                elif kind == "nudge" and args.get("rule") == "T-36":
+                    once("exited", exit_)
+                elif kind == "nudge" and args.get("rule") in ("T-45", "T-49", "T-52"):
+                    for seat in ("coder-1", "reviewer-1"):
+                        once("removed-" + seat, lambda seat=seat: send("session-request", {"action": "remove", "seat": seat}))
+
+        {"pool": pool, "teamlead": teamlead}.get(role, lambda: None)()
+    """.trimIndent() + "\n"
 }
 
 // ---- What a spec reads of a run on the fixture office (moved here from TheCarriedStageEndsCleanSpec in S3.17)
