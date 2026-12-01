@@ -85,6 +85,7 @@ class TheRobotsSpec : StringSpec({
             "digest by robot:DEP-8 delivered",
             "classify-request delivered",
             "merge delivered",
+            "nudge delivered",
         )
         listOf(night.stage(S22), night.stage(TAIL)) shouldBe listOf("in_review", "merged")
     }
