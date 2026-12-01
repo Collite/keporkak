@@ -220,7 +220,7 @@ object FakeScripts {
         val turn = buildJsonArray {
             path?.let { add(buildJsonObject { put("do", "shell"); put("command", "printf '%s' \"\$PATH\" > '$it'"); put("once", markers.resolve("path").toString()) }) }
             add(told("assign from teamlead", assigned))
-            add(send(markers.resolve("started"), "started", buildJsonObject {}, assigned))
+            addAll(send(office, markers.resolve("started"), "started", buildJsonObject {}, assigned))
             add(buildJsonObject { put("do", "run"); put("seconds", pause); put("once", markers.resolve("pause").toString()); put("if_file", assigned.toString()) })
             add(buildJsonObject { put("do", "shell"); put("command", "sh '$work'"); put("if_file", assigned.toString()) })
             holds?.let { prompt ->
@@ -231,11 +231,11 @@ object FakeScripts {
             when (step) {
                 null -> Unit
                 "review-request" -> {
-                    if (refusedOnce) add(send(markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
-                    if (attests) add(send(markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
-                    else add(send(markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
+                    if (refusedOnce) addAll(send(office, markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
+                    if (attests) addAll(send(office, markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
+                    else addAll(send(office, markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
                 }
-                "stop" -> add(send(markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
+                "stop" -> addAll(send(office, markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
                 else -> error("the fake coder sends review-request, stop or nothing, not $step")
             }
             if (repairs) {
@@ -273,10 +273,26 @@ object FakeScripts {
         put("do", "shell"); put("command", "touch '$marker'"); put("if_prompt", mail)
     }
 
-    private fun send(marker: Path, kind: String, args: JsonObject, when_: Path, inPrompt: String? = null) = buildJsonObject {
-        put("do", "mcp"); put("tool", "send"); put("sent", marker.toString()); put("if_file", when_.toString())
-        inPrompt?.let { put("if_prompt", it) }
-        put("arguments", buildJsonObject { put("kind", kind); put("subject", kind); put("args", args) })
+    /**
+     * The coder's message of [kind] with [args], sent once (S4.0 T7): its [marker] is made when the call is answered with the
+     * tool's result, or — first — when the stage's log already holds the coder's message of that kind with those args: a
+     * process ended while its message was on its way neither loses it nor sends it twice.
+     */
+    private fun send(office: FixtureOffice, marker: Path, kind: String, args: JsonObject, when_: Path, inPrompt: String? = null): List<JsonObject> {
+        val log = office.project.resolve("mail/TOY/p0-s0.2.jsonl")
+        val same = if (args.isEmpty()) "grep -vF '\"args\":' | grep -q ." else "grep -qF '\"args\":$args'"
+        val logged = "grep -sF '\"from\":\"coder-1\",' '$log' | grep -F '\"kind\":\"$kind\",' | grep -F '\"by\":\"seat:coder-1\"' | $same"
+        return listOf(
+            buildJsonObject {
+                put("do", "shell"); put("command", "[ -e '$marker' ] || ! { $logged; } || touch '$marker'"); put("if_file", when_.toString())
+                inPrompt?.let { put("if_prompt", it) }
+            },
+            buildJsonObject {
+                put("do", "mcp"); put("tool", "send"); put("sent", marker.toString()); put("if_file", when_.toString())
+                inPrompt?.let { put("if_prompt", it) }
+                put("arguments", buildJsonObject { put("kind", kind); put("subject", kind); put("args", args) })
+            },
+        )
     }
 
     private fun end(usage: Long) = buildJsonObject {
