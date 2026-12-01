@@ -1,0 +1,66 @@
+# A standing seat of the office (SE-21; D-140, D-143) has no stage: when its process ends no stage's arrow asks for its
+# re-seat (T-59 and T-80 are a stage's), so the seat machine does — SEAT-06, for a seat the pool names as standing. No
+# stage is paused for it and no death is counted against one. The walker plays every message about its walk's stage:
+# here that stage is `planned`, which no arrow of `seat-gone` leaves, as near as the walker comes to "about no stage".
+name: a-standing-seat-dies-and-is-re-seated
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  principal-1: principal
+seats_start: ready
+facts:
+  pool.standing: true
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+steps:
+- id: death
+  who: daemon
+  event:
+    fact: seat.process_gone
+  facts:
+    seat.process_gone: true
+  trigger:
+    seat: principal-1
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+    wakes: []
+- id: gone
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: principal-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-06
+    seats:
+      principal-1: gone
+- id: reseat
+  operation: seat.reseat
+  request: gone
+  result: ok
+  facts:
+    seat.inbox_replayed: true
+  expect:
+    rules:
+    - POOL-14
+    sends:
+    - re-seated
+- id: re-seated
+  who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: principal-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-07
+    seats:
+      principal-1: ready

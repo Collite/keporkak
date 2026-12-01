@@ -349,15 +349,22 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         }
 
         /**
-         * `pool.standing_missing` (seat, role): the pool names the seat as standing, as that role, and the log holds it neither
-         * live nor being started — no record of it, or `retired`. A seat the pool does not name so is not missing.
+         * `pool.standing_missing` (seat, role): the pool names the seat as standing, as that role, and the log has no record of
+         * it, or holds it `provisioned` with no start of it in flight — a start that failed is asked again (Amendment 58). Live,
+         * `gone` — a death is a re-seat — or `retired`, from which no arrow leads, it is not missing; nor is a seat the pool
+         * does not name so.
          */
         private fun missing(seat: String, entry: kp.rules.Standing?): Observation {
             val role = param(ROLE) ?: return Observation.Unknown("no parameter role")
             if (entry == null || entry.role != role) return Observation.Value(false, "${standingAt()} names no standing seat $seat as $role")
             val held = state.machine(SEAT_MACHINE, seat)?.state
-            return Observation.Value(held == null || held == RETIRED, "$seat is a standing seat of office $office, as $role (${standingAt()}); " +
-                (held?.let { "the log holds it $it" } ?: "the log holds no record of it"))
+            val starting = state.operations.any { it.op == SEAT_START && (it.with.fields[SEAT] as? Datum.Text)?.value == seat }
+            val how = when {
+                held == null -> "the log holds no record of it"
+                held == PROVISIONED -> "the log holds it $PROVISIONED, ${if (starting) "a start of it in flight" else "no start of it in flight"}"
+                else -> "the log holds it $held"
+            }
+            return Observation.Value(held == null || (held == PROVISIONED && !starting), "$seat is a standing seat of office $office, as $role (${standingAt()}); $how")
         }
 
         /** Where this office's standing seats stand in the pool. */
@@ -438,5 +445,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         private const val OFFICE = "office"
         private const val SEAT_MACHINE = "seat"
         private const val RETIRED = "retired"
+        private const val PROVISIONED = "provisioned"
+        private const val SEAT_START = "seat.start"
     }
 }

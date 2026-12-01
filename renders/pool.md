@@ -53,9 +53,9 @@ Anything else is refused.
 | kind | to | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|
 | `ruling-request` | bora | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
-| `session-report` | teamlead | - | A | — | - |
-| `seat-gone` | teamlead | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 6 / stage | - |
-| `re-seated` | teamlead | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 6 / stage | - |
+| `session-report` | teamlead | - | A | 12 / stage | - |
+| `seat-gone` | teamlead | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
+| `re-seated` | teamlead | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |
 | `pause` | a seat | anomaly-stop, 3rd refusal, or frozen stage | C | — | - |
 | `resume` | a seat | a ruling cleared the cause | C | — | - |
 | `compact` | a seat | context above the health threshold | A | — | - |
@@ -88,6 +88,7 @@ Named thresholds: watchdog_silence = 5m · open_tool_call_watch = 60m · context
 - **POOL-7** on budget.consumption changes: when a budget threshold in pool/budgets.yaml is crossed; if (budget.consumption (subscription=trigger.subscription, window=subscription) ≥ budget.warn.0 or budget.consumption (subscription=trigger.subscription, window=subscription) ≥ budget.warn.1) → wake your report mode
 - **POOL-8** on session-request is delivered: when a session-request asks to remove a seat, or a slot cap is exceeded; if arg.action = remove and not ((seat.state (seat=trigger.args.seat) = busy or seat.state (seat=trigger.args.seat) = retired)) → send retire to trigger.args.seat
 - **POOL-16** on budget.slots_over changes: when a session-request asks to remove a seat, or a slot cap is exceeded; if budget.slots_over (dimension=trigger.dimension) > 0 → wake your provision mode
+- **POOL-17** on pool.standing_missing changes: when the office's pool names a standing seat that the log does not hold live; if pool.standing_missing (seat=trigger.seat, role=trigger.role) → send session-report to teamlead
 - **POOL-9** on seat.tool_call_open_for changes: when an open tool call is older than the ratified watch limit (plan.md §4.1); if seat.tool_call_open_for (seat=trigger.seat) > robot.open_tool_call_watch → wake your report mode
 - **POOL-10** on assign expires: when an assign deadline expires: check whether the assigned seat is gone; if (seat.process_gone (seat=trigger.args.seat) or seat.protocol_closed (seat=trigger.args.seat)) and seat.tool_call_open_for (seat=trigger.args.seat) = 0 → send seat-gone to teamlead
 

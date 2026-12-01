@@ -751,6 +751,14 @@ class Refusal(WalkError):
         super().__init__(text)
         self.rule=rule
 
+def fires_key(kind, window, stage, sender, session):
+    """The window a message of [kind] from [sender] about [stage] is counted in (contracts.md §4.2): a stage's — for a
+    message about no stage, the sender's day (Amendment 58); the walker has no clock and keeps one day — the sender's
+    session, or the sender's own day or return."""
+    if window == "stage" and stage is not None:
+        return (kind, stage)
+    return (kind, (sender, session)) if window == "session" else (kind, (sender, "day" if window == "stage" else window))
+
 class Walk:
     def __init__(self, definition):
         self.definition=definition
@@ -1100,7 +1108,7 @@ class Walk:
             failure=self.require(kind["require"])
             if failure is not None:raise Refusal(kind_name,f"kind {kind_name} requirement failed: {failure}")
             window=kind.get("window","stage")
-            key=(kind_name,self.stage if window=="stage" else (who,step.get("session","default")) if window=="session" else (who,window))
+            key=fires_key(kind_name,window,self.stage,who,step.get("session","default"))
             maximum=kind.get("max_fires")
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
@@ -1138,7 +1146,7 @@ class Walk:
             self.set_stage(held["stage"])
             self.ctx=copy.deepcopy(held);kind_name=held["kind"];kind=K[kind_name]
             window=kind.get("window","stage")
-            key=(kind_name,self.stage if window=="stage" else (held["from"],"default") if window=="session" else (held["from"],window))
+            key=fires_key(kind_name,window,self.stage,held["from"],"default")
             maximum=kind.get("max_fires")
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if self.require(kind["require"]) is not None or (isinstance(maximum,int) and self.kind_fires.get(key,0)>=maximum):

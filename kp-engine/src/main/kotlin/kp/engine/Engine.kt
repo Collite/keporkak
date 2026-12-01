@@ -388,14 +388,17 @@ internal fun maximum(rules: RuleSet, kind: Kind): java.math.BigDecimal? =
 
 /**
  * [kind]'s deliveries in the window a message [from] about [stage] falls in — the stage's, or the sender's own. [now]
- * is read only for a window of a day: a judgement observes what it reads.
+ * is read only for a window of a day: a judgement observes what it reads. For a message about no stage a stage's window
+ * is read as a day is (contracts.md §4.2, Amendment 58): the sender's deliveries of the kind about no stage on the day of
+ * the judgement — else a kind about no stage would fire its `max_fires` times in an office's life.
  */
 internal fun fires(state: State, kind: Kind, from: String, stage: String?, now: () -> String?): Int {
     val earlier = state.delivered.values.filter { it.kind == kind.name }
     val bySender = earlier.filter { it.from == from }
+    fun today(deliveries: List<Delivery>) = now()?.let { day(it) }?.let { today -> deliveries.count { day(it.at) == today } } ?: deliveries.size
     return when (kind.window) {
-        Window.STAGE -> earlier.count { it.stage == stage }
-        Window.DAY -> now()?.let { day(it) }?.let { today -> bySender.count { day(it.at) == today } } ?: bySender.size
+        Window.STAGE -> if (stage == null) today(bySender.filter { it.stage == null }) else earlier.count { it.stage == stage }
+        Window.DAY -> today(bySender)
         Window.RETURN -> state.machine(PRESENCE_MACHINE, BORA)?.since?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
         Window.SESSION -> state.sessions[from]?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
     }
