@@ -1578,7 +1578,22 @@ def check_offices(offices, vendors):
                 for folder in folders:
                     if not (folder.startswith("/") or folder.startswith("~/")): fail(f"{label}: {name}: seat_path: '{folder}' is neither absolute nor ~/…")
                     elif ":" in folder: fail(f"{label}: {name}: seat_path: '{folder}' holds ':'")
-    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period and the tool folders checked")
+        # The seats the office keeps for as long as it works (contracts.md §9, Amendment 56): a list of {seat, role}, each role
+        # one a persona declares, no seat named twice, nothing else. An office may leave the key out.
+        if "standing" in office:
+            standing = office.get("standing")
+            if not isinstance(standing, list):
+                fail(f"{label}: {name}: standing must be a list of {{seat, role}}")
+            else:
+                seen = set()
+                for number, entry in enumerate(standing, start=1):
+                    if not isinstance(entry, dict) or set(entry) != {"seat", "role"} or not all(text(entry.get(key)) for key in ("seat", "role")):
+                        fail(f"{label}: {name}: standing entry {number} must be {{seat, role}}")
+                        continue
+                    if entry["role"] not in PERSONA_ROLES: fail(f"{label}: {name}: standing seat '{entry['seat']}' names role '{entry['role']}', which no persona declares")
+                    if entry["seat"] in seen: fail(f"{label}: {name}: standing names seat '{entry['seat']}' twice")
+                    seen.add(entry["seat"])
+    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders and the standing seats checked")
     return entries
 
 # The block `github:` (contracts.md §9, Amendment 33; S3.2): the organization, each App's id and its installation's id, and

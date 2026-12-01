@@ -50,5 +50,6 @@ review:
 # A model only these roles may run (D-53): Fable 5.2 is the Principal's. No level points at it.
 reserved:
   claude-fable-5-2: [principal]
-# A role put on a model outright. None yet: the Principal stays on Opus 5.5 until this says otherwise (plan.md §4.1).
-role_models: {}
+# A role put on a line outright. The Principal: Opus 5.5 at xhigh, not its persona's XL — Bora, D-140.
+role_models:
+  principal: {model: claude-opus-5-5, effort: xhigh}

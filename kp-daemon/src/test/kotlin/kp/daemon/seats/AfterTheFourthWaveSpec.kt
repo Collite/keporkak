@@ -95,7 +95,7 @@ class AfterTheFourthWaveSpec : StringSpec({
         // whose level is at or above the coder's, would run it too.
         val fable = { roster: String ->
             roster.replace("  claude-fable-5-2: [principal]", "  claude-fable-5-2: [principal, coder]")
-                .replace("role_models: {}", "role_models: {coder: {model: claude-fable-5-2, effort: high}}")
+                .replace("role_models:\n  principal: {model: claude-opus-5-5, effort: xhigh}", "role_models: {coder: {model: claude-fable-5-2, effort: high}}")
         }
         ServiceOffice(mapOf(S32 to "assigned"), roster = fable).use { office ->
             val coder = office.request("coder-1", "coder", stage = null)

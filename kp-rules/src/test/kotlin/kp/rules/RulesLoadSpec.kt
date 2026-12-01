@@ -56,7 +56,7 @@ class RulesLoadSpec : StringSpec({
     }
 
     "a pool file that breaks its shape is reported, and so is a roster level that points at a reserved model" {
-        problemsAfter("pool/budgets.yaml", "total: 4,", "total: four,") shouldContain
+        problemsAfter("pool/budgets.yaml", "total: 8,", "total: four,") shouldContain
             "pool/budgets.yaml: slots.total must be a positive integer"
         problemsAfter("pool/roster.yaml", "  claude-fable-5-2: [principal]", "  claude-opus-5-5: [principal]") shouldContain
             "pool/roster.yaml: level senior S points at claude-opus-5-5, which is reserved"
