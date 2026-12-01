@@ -126,3 +126,33 @@ class AKindsWindowAboutNoStage(unittest.TestCase):
 
     def test_about_no_stage_a_kind_with_a_stages_window_is_counted_by_its_sender_the_principals_fourth_refused_the_teamleads_first_delivered(self):
         self.assertEqual(self.walker(), ["ok   walk rulings-about-no-stage reached planned"])
+
+
+# S4.0 T8 — Collite/keporkak#83, item 1: the walker reads `expect: {result: …}` on an operation's step, the form the
+# player reads on the office, and plays that result where the step names none. Seam: `scripts/check-rules.py` on a copy.
+class TheWalkerReadsAnOperationsResult(unittest.TestCase):
+    REGISTERED = "- id: registered\n  operation: register.rebuild\n  request: exit\n"
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(self.temp.cleanup)
+        self.copy = Path(self.temp.name)
+        for folder in ("scripts", "rules", "robots", "pool", "agents", "docs", "skills"):
+            shutil.copytree(ROOT / folder, self.copy / folder)
+        (self.copy / "gradle").mkdir()
+        shutil.copy(ROOT / "gradle/libs.versions.toml", self.copy / "gradle")
+
+    def walk(self, registered):
+        path = self.copy / "rules/walks/first-carried-stage.yaml"
+        text = path.read_text()
+        self.assertEqual(text.count(self.REGISTERED), 1)
+        path.write_text(text.replace(self.REGISTERED, registered))
+        result = subprocess.run([sys.executable, str(self.copy / "scripts/check-rules.py")], text=True, capture_output=True)
+        return [line for line in result.stdout.splitlines() if "walk first-carried-stage" in line]
+
+    def test_a_step_that_expects_its_operation_ok_passes(self):
+        self.assertEqual(self.walk(self.REGISTERED + "  expect:\n    result: ok\n"), ["ok   walk first-carried-stage reached exited"])
+
+    def test_a_step_whose_operation_ends_otherwise_than_it_expects_is_named(self):
+        self.assertEqual(self.walk(self.REGISTERED + "  result: failed\n  expect:\n    result: ok\n"),
+                         ["FAIL walk first-carried-stage step 25: expected result 'ok', observed 'failed'"])

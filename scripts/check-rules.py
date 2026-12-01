@@ -1073,7 +1073,9 @@ class Walk:
             request_id=step["request"]
             if operation not in self.pending.get(request_id,set()):raise WalkError(f"operation result '{operation}' has no pending request")
             self.pending[request_id].remove(operation)
-            self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result","ok"))
+            # The result played: the step's `result:`, else the one its `expect:` names — the form the player reads on the office
+            # (`expect: {result: failed}`, S3.16) — else `ok` (S4.0; Collite/keporkak#83, item 1).
+            self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
             self.ctx["trigger"]={"seat":self.ctx.get("args",{}).get("seat"),"args":self.ctx.get("args",{}),"stage":self.stage}
             kind_name=self.ctx["kind"]
         else:
@@ -1128,7 +1130,7 @@ class Walk:
         observed=self.robot_rules("op" if operation else "delivered",operation or kind_name)
         if not operation:
             observed={key:arrivals[key]+observed[key] for key in ("rules","sends","wakes")}
-        self.check_expectation(step,{**observed,"transitions":fired,"held":False,"class":self.ctx.get("class")})
+        self.check_expectation(step,{**observed,"transitions":fired,"held":False,"class":self.ctx.get("class"),**({"result":self.ctx.get("result")} if operation else {})})
     def seat_states(self):
         """Every seat the walk names or a step moved, with its state — what a seat no step moved starts in, for those."""
         return {seat:self.seats[seat] if seat in self.seats else self.seat_default(seat) for seat in sorted(set(self.definition.get("seats",{}))|set(self.seats))}

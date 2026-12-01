@@ -296,6 +296,25 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
             said.single() shouldBe "a report: budget.slots_over(dimension=office) = 0 was not written: java.lang.IllegalStateException: the log cannot be written"
         }
     }
+
+    // [Reports · a write that throws once, then the next ask with the same value · S4.0 T8, Collite/keporkak#83 item 4]
+    "a report whose write failed is decided again at the next ask, though its value is the same — a robot waiting on it hears it" {
+        PoolOffice().use { office ->
+            var failing = true
+            val write = { fact: FactRef, value: Datum, stage: String?, evidence: String? ->
+                if (failing && fact == FactRef("budget.slots_over", mapOf("dimension" to Datum.Text("office")))) error("the log cannot be written")
+                office.office.recorded(fact, value, stage, evidence)
+            }
+            val reports = Reports(office.office, office.world, office.pool, write, journal = {})
+
+            reports.started()
+            failing = false
+            reports.moved()
+
+            office.office.counted().filterIsInstance<Fact>().filter { it.fact == "budget.slots_over" }.map { it.params?.get("dimension").toString() } shouldBe
+                listOf("\"subscription\"", "\"effort\"", "\"office\"")
+        }
+    }
 })
 
 /** A line of Bora's hand log, as `just record` writes one. */

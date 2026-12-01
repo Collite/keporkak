@@ -25,8 +25,9 @@ import kp.facts.Observation
  * What is decided first is written first (S3.15 T4): a report decided is queued under that lock, in the order decided,
  * and one caller at a time writes the queue, outside it. A caller that finds another writing leaves its reports to that
  * one and returns, and waits for nothing — the writer may itself be waiting for the mailroom whose turn told this. [write]
- * is where a report goes: [Office.recorded]. A report whose write fails is said in the daemon's [journal] and is not
- * written again; the reports decided after it are written as ever (S3.16, Collite/keporkak#81).
+ * is where a report goes: [Office.recorded]. A report whose write fails is said in the daemon's [journal], and the reports
+ * decided after it are written as ever (S3.16, Collite/keporkak#81); it counts as not reported, so the next ask decides it
+ * again (S4.0, Collite/keporkak#83).
  */
 class Reports(
     private val office: Office,
@@ -127,6 +128,9 @@ class Reports(
                     write(reading.fact, Datum.of(reading.value.value), reading.stage, reading.value.evidence)
                 } catch (error: Exception) {
                     journal("a report: ${reading.fact} = ${reading.value.value}${reading.stage?.let { " for $it" } ?: ""} was not written: $error")
+                    // Not written, it was not reported: the next ask decides it again, though its value is the same (S4.0 T8,
+                    // Collite/keporkak#83 item 4) — unless a later report of it was decided meanwhile.
+                    synchronized(last) { if (last[reading.fact to reading.stage] == reading.value.value) last.remove(reading.fact to reading.stage) }
                 }
             }
         } catch (error: Throwable) {
