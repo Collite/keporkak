@@ -53,10 +53,11 @@ the Planner cuts stages, through Bora.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
 
-| kind | to | allowed when | class | cap / window | you then get |
-|---|---|---|---|---|---|
-| `attack-plan` | bora | Bora's attention-budget shape | C | 1 / day | - |
+| kind | to | must carry in args | allowed when | class | cap / window | you then get |
+|---|---|---|---|---|---|---|
+| `attack-plan` | bora | attention_budget · items (a list) | Bora's attention-budget shape | C | 1 / day | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git (read), gh (issues, labels, comments)

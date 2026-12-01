@@ -53,14 +53,15 @@ agreement.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
 
-| kind | to | allowed when | class | cap / window | you then get |
-|---|---|---|---|---|---|
-| `queued-approval` | teamlead | Bora absent · the stage is named in a queue-approval signed by Bora for the current wave · the stage was not cut after he left (DEP-2) | A | 1 / stage | - |
-| `hold` | reply to requester | Bora absent · the kind is class B, or a tail kind (merge, release, deploy-request) · robots/deputy.yaml DEP-1, DEP-3 | A | — | - |
-| `digest` | bora | on presence absent→present (DEP-8), and on demand | C | 1 / return | reverse (optional) |
-| `anomaly-stop` | teamlead \| pool | Bora absent · one of the Deputy's anomaly rules fired (robots/deputy.yaml DEP-4…DEP-7) | C | — | - |
-| `shadow-ruling` | ledger | a held item exists · log only: what the Deputy would have ruled, its reason, what it was unsure of · never delivered to the asker | A | — | - |
+| kind | to | must carry in args | allowed when | class | cap / window | you then get |
+|---|---|---|---|---|---|---|
+| `queued-approval` | teamlead | nothing | Bora absent · the stage is named in a queue-approval signed by Bora for the current wave · the stage was not cut after he left (DEP-2) | A | 1 / stage | - |
+| `hold` | reply to requester | nothing | Bora absent · the kind is class B, or a tail kind (merge, release, deploy-request) · robots/deputy.yaml DEP-1, DEP-3 | A | — | - |
+| `digest` | bora | nothing | on presence absent→present (DEP-8), and on demand | C | 1 / return | reverse (optional) |
+| `anomaly-stop` | teamlead \| pool | rule: DEP-4, DEP-5, DEP-6 or DEP-7 | Bora absent · one of the Deputy's anomaly rules fired (robots/deputy.yaml DEP-4…DEP-7) | C | — | - |
+| `shadow-ruling` | ledger | would_rule · reason · uncertain | a held item exists · log only: what the Deputy would have ruled, its reason, what it was unsure of · never delivered to the asker | A | — | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git (read)

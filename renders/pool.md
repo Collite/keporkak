@@ -49,20 +49,21 @@ Assign work, choose a stage, or touch anything a seat was working on.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
 
-| kind | to | allowed when | class | cap / window | you then get |
-|---|---|---|---|---|---|
-| `ruling-request` | bora | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
-| `session-report` | teamlead | - | A | 12 / stage | - |
-| `seat-gone` | teamlead | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
-| `re-seated` | teamlead | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |
-| `pause` | a seat | anomaly-stop, 3rd refusal, or frozen stage | C | — | - |
-| `resume` | a seat | a ruling cleared the cause | C | — | - |
-| `compact` | a seat | context above the health threshold | A | — | - |
-| `kill` | a seat | stall (no update, no in_progress call) past the watchdog · or retire | C | — | - |
-| `retire` | a seat | session-request remove, or budget cap | C | — | - |
-| `budget-warning` | bora | threshold in budgets.yaml | C | 3 / day | - |
-| `status-report` | bora | the three-part shape (AGENTS.md) | A | 6 / day | - |
+| kind | to | must carry in args | allowed when | class | cap / window | you then get |
+|---|---|---|---|---|---|---|
+| `ruling-request` | bora | default · citation | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
+| `session-report` | teamlead | seat · role | - | A | 12 / stage | - |
+| `seat-gone` | teamlead | seat | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
+| `re-seated` | teamlead | seat | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |
+| `pause` | a seat | seat · cause | anomaly-stop, 3rd refusal, or frozen stage | C | — | - |
+| `resume` | a seat | seat · cause | a ruling cleared the cause | C | — | - |
+| `compact` | a seat | seat | context above the health threshold | A | — | - |
+| `kill` | a seat | seat | stall (no update, no in_progress call) past the watchdog · or retire | C | — | - |
+| `retire` | a seat | seat | session-request remove, or budget cap | C | — | - |
+| `budget-warning` | bora | subscription · threshold | threshold in budgets.yaml | C | 3 / day | - |
+| `status-report` | bora | doing_now · bora_now · after_approval | the three-part shape (AGENTS.md) | A | 6 / day | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** none

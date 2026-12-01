@@ -56,10 +56,11 @@ Edit anything but your report. Judge people or seats. Propose more process where
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
 
-| kind | to | allowed when | class | cap / window | you then get |
-|---|---|---|---|---|---|
-| `retro-report` | principal | started by the Retro's own rules (robots/retro.yaml) · candidates classified by where the fix lives | C | 1 / session | triage |
+| kind | to | must carry in args | allowed when | class | cap / window | you then get |
+|---|---|---|---|---|---|---|
+| `retro-report` | principal | mode: stage-retro or phase-retro · report · candidates (a list) | started by the Retro's own rules (robots/retro.yaml) · candidates classified by where the fix lives | C | 1 / session | triage |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git (read), gh (read), seat transcripts (read)
