@@ -241,15 +241,18 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
 
         /**
          * The seat a seat's fact names (Amendment 47) — by `of` or `seat`: a role in the asked stage, whose seat is the last
-         * the log started for it there and not retired; else a seat the log started or the seats hold, itself — with how it
-         * was found. Unknown with the role and the stage when the role has no such seat.
+         * the log started for it there and not retired — else, and for an ask about no stage, the office's standing seat of
+         * the role, which the log started and holds not retired (S4.0); else a seat the log started or the seats hold,
+         * itself — with how it was found. Unknown with the role and the stage when the role has no such seat.
          */
         private fun named(answer: (String, String) -> Observation): Observation {
             val named = param(OF) ?: param(SEAT) ?: return Observation.Unknown("no parameter of or seat names a seat")
             if (isRole(named)) {
-                val at = stage ?: return Observation.Unknown("no stage to find the role $named in")
-                val seat = boundTo(named, at) ?: return Observation.Unknown("no seat is bound to the role $named in $at")
-                return answer(seat, "$seat: the last seat started for $named in $at and not retired")
+                val at = stage ?: return standingOf(named)?.let { seat -> answer(seat, "$seat: the office's standing seat for $named (${standingAt()}), started and not retired") }
+                    ?: Observation.Unknown("no stage to find the role $named in, and no standing seat of the office holds it")
+                stageBound(named, at)?.let { seat -> return answer(seat, "$seat: the last seat started for $named in $at and not retired") }
+                val seat = standingOf(named) ?: return Observation.Unknown("no seat is bound to the role $named in $at")
+                return answer(seat, "$seat: no seat started for $named in $at; the office's standing seat for $named (${standingAt()}), started and not retired")
             }
             val how = when {
                 read.bound(named) != null -> "the seats hold"
@@ -266,9 +269,22 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         /** Whether [name] is a role: a persona declares it (`agents/<role>/AGENT.md`). */
         private fun isRole(name: String): Boolean = "agents/$name/AGENT.md" in rules.texts
 
-        /** The seat bound to [role] in [stage]: the last the log started for it there that is not retired. */
-        private fun boundTo(role: String, stage: String?): String? =
+        /**
+         * The seat bound to [role] in [stage]: the last the log started for it there that is not retired; else the office's
+         * standing seat of the role, which serves every stage (S4.0).
+         */
+        private fun boundTo(role: String, stage: String?): String? = stageBound(role, stage) ?: standingOf(role)
+
+        /** The last seat the log started for [role] in [stage] that is not retired. */
+        private fun stageBound(role: String, stage: String?): String? =
             log.known.entries.lastOrNull { (seat, known) -> known.role == role && known.stage == stage && state.machine(SEAT_MACHINE, seat)?.state != RETIRED }?.key
+
+        /**
+         * The office's standing seat of [role] (contracts.md §9, Amendment 56), once the log has started it — from the request of
+         * its start, as any seat's (Amendment 49) — and while it is not retired; null when there is none.
+         */
+        private fun standingOf(role: String): String? = pool.offices[office]?.standing.orEmpty()
+            .firstOrNull { it.role == role && it.seat in log.known && state.machine(SEAT_MACHINE, it.seat)?.state != RETIRED }?.seat
 
         /**
          * [seat]'s line: the model and the effort the daemon's seats hold it was started with; else, for a seat a

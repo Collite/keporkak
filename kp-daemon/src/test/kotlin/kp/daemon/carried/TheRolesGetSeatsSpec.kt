@@ -234,12 +234,15 @@ private fun Serviced.missing(): List<String> = lines().filterIsInstance<Fact>().
     "${fact.params?.get("seat")?.jsonPrimitive?.contentOrNull} ${fact.params?.get("role")?.jsonPrimitive?.contentOrNull}"
 }
 
-/** What `token.mint` minted for [seat] at its start: the App and its repositories, or `none`. */
-private fun Serviced.minted(seat: String): String? = lines().filterIsInstance<Op>().lastOrNull { it.op == "token.mint" && it.phase == "ok" && it.with?.get("seat")?.jsonPrimitive?.content == seat }
-    ?.result?.let { result ->
+/** What `token.mint` minted for [seat] at its start: the App and its repositories, or `none` — its result, found by the request's cause. */
+private fun Serviced.minted(seat: String): String? {
+    val ops = lines().filterIsInstance<Op>().filter { it.op == "token.mint" }
+    val cause = ops.lastOrNull { it.phase == "requested" && it.with?.get("seat")?.jsonPrimitive?.content == seat }?.cause ?: return null
+    return ops.lastOrNull { it.phase == "ok" && it.cause == cause }?.result?.let { result ->
         val app = result["app"]?.jsonPrimitive?.content
         result["repositories"]?.jsonArray?.joinToString(", ") { it.jsonPrimitive.content }?.let { "$app for $it" } ?: app
     }
+}
 
 /** [json] sent by the TeamLead's seat, as its `send` sends it. */
 private fun Serviced.byTheTeamLead(json: String) {
