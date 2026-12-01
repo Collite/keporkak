@@ -283,6 +283,7 @@ class TheRolesGetSeatsSpec : StringSpec({
                 "building; coder-1 ready, reviewer-1 ready; deaths 3"
         }
         // The TeamLead finds the stage building: it proposes nothing, and binds the reviewer's seat it did not ask for.
+        val before = log.seq
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false))).use { s ->
             s.start()
             s.until("the stage paused with two rulings asked") { s.fold().stage(CARRIED) == "paused" && s.rulingsAsked().size == 2 }
@@ -293,7 +294,8 @@ class TheRolesGetSeatsSpec : StringSpec({
                 s.kp("rule", ticket.toString(), "reseat", "seat=$seat", root = true).code shouldBe 0
             }
             s.carriedToExited()
-            s.byScriptOrHand().shouldBeEmpty()
+            // The log as dsk's holds the walk's lines; the service, started on it, sent none.
+            s.messages().filter { it.seq.toLong() > before }.filter { it.by.startsWith("script:") || it.by.startsWith("hand:") }.shouldBeEmpty()
         }
     }
 })
