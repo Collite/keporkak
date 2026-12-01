@@ -408,8 +408,11 @@ object FakeScripts {
     fun pool(@Suppress("UNUSED_PARAMETER") office: FixtureOffice, @Suppress("UNUSED_PARAMETER") markers: Path, usage: Long = 300): String =
         script(buildJsonArray { add(end(usage)) }, usage)
 
-    /** The TeamLead (`agents/teamlead`): not written yet — every turn ends at once. */
-    fun teamlead(@Suppress("UNUSED_PARAMETER") office: FixtureOffice, @Suppress("UNUSED_PARAMETER") markers: Path, usage: Long = 600): String =
+    /**
+     * The TeamLead (`agents/teamlead`): not written yet — every turn ends at once. One that does not [waits] sends `assign`
+     * on the `session-report` alone, without the `nudge` that names `SEAT-02` (Amendment 58).
+     */
+    fun teamlead(@Suppress("UNUSED_PARAMETER") office: FixtureOffice, @Suppress("UNUSED_PARAMETER") markers: Path, usage: Long = 600, @Suppress("UNUSED_PARAMETER") waits: Boolean = true): String =
         script(buildJsonArray { add(end(usage)) }, usage)
 
     /** The Principal (`agents/principal`): not written yet — every turn ends at once. */

@@ -34,6 +34,28 @@ class EveryKindSpec : StringSpec({
         supervised().judge(queuedYesterday, queue, table("now" to "2026-11-14T23:59:00Z", *wave)) should refusedBy("queue-approval", "max_fires: 1, window: day")
         supervised().judge(queuedYesterday, queue, table("now" to "2026-11-15T00:00:00Z", *wave)).outcome shouldBe Outcome.DELIVER
     }
+    "max_fires within the stage, for a message about no stage: the sender's deliveries of the kind about no stage on the UTC day of now (S4.0, Amendment 58)" {
+        val args = """{"default": "reseat", "citation": "T-81"}"""
+        // The Principal asked three rulings about no stage on 2026-11-14 — its `max_fires` in a stage's window.
+        val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
+            *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
+            *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null)))
+        fun asking(from: String) = Arrival(message("ruling-request", from = from, to = "bora", args = args, stage = null))
+
+        supervised().judge(asked, asking("principal-1"), table("now" to "2026-11-14T23:59:00Z")) should refusedBy("ruling-request", "max_fires: 3, window: stage")
+        supervised().judge(asked, asking("principal-1"), table("now" to "2026-11-15T00:00:00Z")).outcome shouldBe Outcome.DELIVER
+        // The day is the sender's own: the TeamLead's first is not counted against the Principal's three.
+        supervised().judge(asked, asking("teamlead-1"), table("now" to "2026-11-14T23:59:00Z")).outcome shouldBe Outcome.DELIVER
+    }
+    "max_fires within the stage, for a message about a stage: the kind's deliveries about it, whoever sent them, on any day — as before (S4.0)" {
+        val args = """{"default": "reseat", "citation": "T-81"}"""
+        val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args),
+            *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args),
+            *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args)))
+        val asking = Arrival(message("ruling-request", from = "teamlead-1", to = "bora", args = args))
+
+        supervised().judge(asked, asking, table("now" to "2026-11-16T10:00:00Z")) should refusedBy("ruling-request", "max_fires: 3, window: stage")
+    }
     "max_fires within a return: the sender's deliveries of the kind since Bora last came back" {
         val digested = folded(log(move("presence", "bora", "absent", "present"), *sent("m-panda-000050", "digest", from = "deputy", to = "bora")))
         val awayAgain = folded(log(move("presence", "bora", "absent", "present"), *sent("m-panda-000050", "digest", from = "deputy", to = "bora"),

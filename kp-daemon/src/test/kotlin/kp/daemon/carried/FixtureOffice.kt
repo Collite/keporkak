@@ -167,6 +167,8 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
 
     data class Seen(val method: String, val target: String, val app: String?)
 
+    /** How many merges, the first ones, the fixture's GitHub refuses as not mergeable (S4.0: a merge that fails once). */
+    @Volatile var mergesToRefuse = 0
     private val pulls = CopyOnWriteArrayList<Pull>()
     private val reviews = CopyOnWriteArrayList<Review>()
     val requests = CopyOnWriteArrayList<Seen>()
@@ -288,6 +290,7 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
     @Synchronized private fun merge(app: kp.ops.FakeApp, number: Int, body: String): Pair<Int, JsonElement> {
         val pull = pulls.firstOrNull { it.number == number } ?: return 404 to message("Not Found")
         if (pull.stateNow() != "open") return 405 to message("Pull Request is not mergeable")
+        if (mergesToRefuse > 0) return (405 to message("Pull Request is not mergeable")).also { mergesToRefuse-- }
         if (app.identity != "kp-merger") return 405 to message("Repository rule violations found\n\nChanges must be made through a pull request.")
         val asked = Json.parseToJsonElement(body) as JsonObject
         val head = head(pull)

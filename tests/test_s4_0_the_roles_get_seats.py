@@ -85,3 +85,44 @@ class WhatAKindMustCarry(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# S4.0 T4 — a kind's `window: stage` for a message about no stage (contracts.md §4.2, Amendment 58), as the walker reads it.
+# Seam: `scripts/check-rules.py` on a copy of the checkout's rules with one walk more, whose messages are about no stage
+# (`stage: null`). The walker has no clock: it keeps one day.
+ABOUT_NO_STAGE = """\
+name: rulings-about-no-stage
+stage: S9.9
+initial: planned
+final: planned
+facts: {}
+steps:
+""" + "".join(f"""\
+- who: {who}
+  kind: ruling-request
+  stage: null
+  args: {{default: reseat, citation: T-81}}
+{expect}""" for who, expect in [
+    ("principal", ""), ("principal", ""), ("principal", ""),
+    ("principal", "  expect:\n    refused: true\n    refusal_contains: cap exhausted\n    refused_by: ruling-request\n"),
+    ("teamlead", ""),
+])
+
+
+class AKindsWindowAboutNoStage(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(self.temp.cleanup)
+        self.copy = Path(self.temp.name)
+        for folder in ("scripts", "rules", "robots", "pool", "agents", "docs", "skills"):
+            shutil.copytree(ROOT / folder, self.copy / folder)
+        (self.copy / "gradle").mkdir()
+        shutil.copy(ROOT / "gradle/libs.versions.toml", self.copy / "gradle")
+        (self.copy / "rules/walks/rulings-about-no-stage.yaml").write_text(ABOUT_NO_STAGE)
+
+    def walker(self):
+        result = subprocess.run([sys.executable, str(self.copy / "scripts/check-rules.py")], text=True, capture_output=True)
+        return [line for line in result.stdout.splitlines() if "rulings-about-no-stage" in line or line.startswith("FAIL")]
+
+    def test_about_no_stage_a_kind_with_a_stages_window_is_counted_by_its_sender_the_principals_fourth_refused_the_teamleads_first_delivered(self):
+        self.assertEqual(self.walker(), ["ok   walk rulings-about-no-stage reached planned"])

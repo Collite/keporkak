@@ -26,7 +26,6 @@ import kp.model.Transition
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
-import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
@@ -38,6 +37,10 @@ import kotlin.time.Duration.Companion.minutes
  * GitHub, S2.1's fake agent as every seat: the standing seats', following [FakeScripts.standing], and the stage's; the two
  * validators, `scripts/check-rules.py --pool` and the daemon's load, on pool files a spec writes. A log as dsk's is made by
  * S3.5's rehearsal on the same office ([Carried]), as dsk's was. Each case names, above it, what it reaches.
+ *
+ * T4, after the stop (D-143, Amendment 58): a standing seat that dies is re-seated by its own arrow, `pool.standing_missing`
+ * reads a failed start and not a retired seat, the TeamLead acts on the mailroom's nudges, and the variant with a triaged
+ * Found line waits for S4.8.
  */
 class TheRolesGetSeatsSpec : StringSpec({
     // [Service.start → the standing seats reported · POOL-17 · SEAT-01, SEAT-15, SEAT-02 · Seats.start/layout · GitHubIdentity.minted · Levels.line]
@@ -72,36 +75,82 @@ class TheRolesGetSeatsSpec : StringSpec({
                 "teamlead-1" to "kp-reviewer for Collite/keporkak, Collite/kp-toy",
                 "principal-1" to "kp-reviewer for Collite/keporkak, Collite/kp-toy",
             )
+            // SEAT-02 tells the TeamLead a seat it asked for is ready (Amendment 58) — not a standing seat's own start.
+            s.nudges().shouldBeEmpty()
         }
     }
 
-    // [Service.start again · Seats.start's gone seats · POOL-1, POOL-14 · the standing seats reported at a start and at a reload]
-    "started again, a standing seat the log holds live is not reported and none is provisioned twice; a retired one is, at a start and when the pool is read again" {
+    // [Service.start again · Seats.start's gone seats · POOL-1, SEAT-06's re-seat, POOL-14, SEAT-07 · the standing seats reported at a start and at a reload]
+    "started again, the three standing seats are re-seated and none is provisioned twice; a retired one is not reported, at a start or when the pool is read again" {
         Serviced().use { s ->
             s.start()
             s.standingReady()
             s.stop()
             s.start()
-            // The live ones died with the daemon: each is reported gone and re-seated, none reported missing, none provisioned again.
+            // The live ones died with the daemon: each is reported gone and re-seated by its own arrow — none reported missing,
+            // none provisioned again (Amendment 58).
             s.until("the three standing seats re-seated") { STANDING.all { (seat, _) -> s.messages().any { it.kind == "re-seated" && it.arg("seat") == seat } } }
             s.standingReady()
             s.missing() shouldBe listOf("pool-1 pool", "teamlead-1 teamlead", "principal-1 principal")
             s.messages().count { it.kind == "session-report" } shouldBe 3
+            STANDING.forEach { (seat, _) ->
+                s.lines().filterIsInstance<Transition>().filter { it.machine == "seat" && it.subject == seat }.mapNotNull { it.rule }.takeLast(2) shouldBe listOf("SEAT-06", "SEAT-07")
+            }
 
-            // The Principal's seat retired — the TeamLead asked the Pool Manager to remove it — then the pool read again.
+            // The Principal's seat retired — the TeamLead asked the Pool Manager to remove it — then the pool read again: no
+            // arrow leaves `retired`, and a retired standing seat is not reported (Amendment 58).
             s.byTheTeamLead("""{"kind": "session-request", "subject": "remove principal-1", "args": {"action": "remove", "seat": "principal-1"}}""")
             s.until("principal-1 retired") { s.fold().machine("seat", "principal-1")?.state == "retired" }
             s.office.root.resolve("pool/budgets.yaml").let { it.writeText(it.readText() + "# read again\n") }
-            s.until("principal-1 reported missing at the reload", seconds = 60) { s.missing().size == 4 }
-            s.missing().last() shouldBe "principal-1 principal"
-            s.until("principal-1 provisioned again and ready") { s.fold().machine("seat", "principal-1")?.state == "ready" }
-            s.messages().count { it.kind == "session-report" && it.arg("seat") == "principal-1" } shouldBe 2
-
-            // Started again: none is missing — the live ones are re-seated — and none is reported.
+            s.until("the pool read again", seconds = 60) { s.running!!.office.rules.texts["pool/budgets.yaml"]?.endsWith("# read again\n") == true }
+            Thread.sleep(2000) // what the reload reported is judged
             s.stop()
             s.start()
-            s.until("the three standing seats re-seated again") { s.messages().count { it.kind == "re-seated" } >= 6 }
-            s.missing().size shouldBe 4
+            s.until("the two live standing seats re-seated again") { s.messages().count { it.kind == "re-seated" } >= 5 }
+            s.missing().size shouldBe 3
+            s.messages().count { it.kind == "session-report" } shouldBe 3
+            s.fold().machine("seat", "principal-1")?.state shouldBe "retired"
+        }
+    }
+
+    // [PoolFacts' pool.standing_missing on the service's office · a start held or failed by the spec's hand · the report at a reload]
+    "pool.standing_missing is true with no record of the seat and for one provisioned with no start in flight — a start that failed is asked again — and false for one live, gone or retired" {
+        val hand = StandingHand()
+        Serviced(hold = hand.holding).use { s ->
+            s.start()
+            s.until("pool-1 and teamlead-1 ready, principal-1's first start failed") {
+                s.fold().let { log -> listOf("pool-1", "teamlead-1").all { log.machine("seat", it)?.state == "ready" } } &&
+                    s.lines().filterIsInstance<Op>().any { it.op == "seat.start" && it.phase == "failed" }
+            }
+            s.evidence().map { it.substringAfter("; ") } shouldBe listOf("the log holds no record of it", "the log holds no record of it", "the log holds no record of it")
+            s.standingMissing("principal-1", "principal") shouldBe true
+            s.standingMissing("teamlead-1", "teamlead") shouldBe false
+            s.standingMissing("qa-1", "qa") shouldBe false
+
+            // The pool read again: the failed start is asked again — and held on its way, it is in flight, not missing.
+            hand.holdTheSecondStart = true
+            s.office.root.resolve("pool/budgets.yaml").let { it.writeText(it.readText() + "# read again\n") }
+            s.until("principal-1 reported again", seconds = 60) { s.missing().size == 4 }
+            s.missing().last() shouldBe "principal-1 principal"
+            s.evidence().last() shouldContain "the log holds it provisioned, no start of it in flight"
+            hand.awaitSecondStart()
+            s.standingMissing("principal-1", "principal") shouldBe false
+            hand.releaseSecondStart()
+            s.until("principal-1 ready") { s.fold().machine("seat", "principal-1")?.state == "ready" }
+            s.standingMissing("principal-1", "principal") shouldBe false
+
+            // Gone, its re-seat held on its way: not missing — a death is a re-seat.
+            hand.holdTheReseat = true
+            s.agents.die("teamlead-1") shouldBe true
+            s.until("teamlead-1 gone") { s.fold().machine("seat", "teamlead-1")?.state == "gone" }
+            s.standingMissing("teamlead-1", "teamlead") shouldBe false
+            hand.releaseTheReseat()
+            s.until("teamlead-1 ready again") { s.fold().machine("seat", "teamlead-1")?.state == "ready" }
+
+            // Retired: not missing.
+            s.byTheTeamLead("""{"kind": "session-request", "subject": "remove pool-1", "args": {"action": "remove", "seat": "pool-1"}}""")
+            s.until("pool-1 retired") { s.fold().machine("seat", "pool-1")?.state == "retired" }
+            s.standingMissing("pool-1", "pool") shouldBe false
         }
     }
 
@@ -124,8 +173,46 @@ class TheRolesGetSeatsSpec : StringSpec({
             // The roles' messages are their seats' and their robots': none is the walk's.
             s.messages().filter { it.stage?.value == CARRIED && it.from.value in setOf("teamlead-1", "pool-1", "principal-1", "pool") }.map { it.by }.distinct().sorted() shouldBe
                 listOf("robot:POOL-8", "seat:pool-1", "seat:teamlead-1")
-            s.sent("teamlead-1") shouldContainInOrder listOf("assignment-proposal", "session-request", "session-request", "assign", "review-bind", "merge", "stage-exit")
+            s.sent("teamlead-1") shouldContainInOrder listOf("assignment-proposal", "session-request", "session-request", "assign", "review-bind", "merge", "stage-exit",
+                "session-request", "session-request")
             s.sent("pool-1") shouldBe listOf("session-report", "session-report")
+            // The TeamLead is told what an operation ended (Amendment 58), and each nudge woke it: two seats ready, merged, exited.
+            s.nudges() shouldBe listOf("SEAT-02", "SEAT-02", "T-36", "T-45")
+            s.wokenBy("teamlead-1").filter { it.startsWith("nudge") } shouldBe listOf("nudge SEAT-02", "nudge SEAT-02", "nudge T-36", "nudge T-45")
+            // And it acts on each nudge, never before: assign after the coder's seat is ready, review-bind after the reviewer's,
+            // stage-exit after the merge, the requests to remove after the exit.
+            s.after("assign", "SEAT-02") shouldBe true
+            s.after("review-bind", "SEAT-02", 2) shouldBe true
+            s.after("stage-exit", "T-36") shouldBe true
+            s.after("session-request", "T-45", last = true) shouldBe true
+        }
+    }
+
+    // [the fixture's GitHub refuses the first merge · git.merge failed · T-37's nudge · the TeamLead's second merge]
+    "so it does with a merge that fails once: the TeamLead, told by T-37's nudge, sends merge once more".config(timeout = 10.minutes) {
+        Serviced().use { s ->
+            s.office.github.mergesToRefuse = 1
+            s.start()
+            s.carriedToExited()
+            s.byScriptOrHand().shouldBeEmpty()
+            s.lines().filterIsInstance<Op>().filter { it.op == "git.merge" && it.phase != "requested" }.map { it.phase } shouldBe listOf("failed", "ok")
+            s.nudges() shouldContainInOrder listOf("T-37", "T-36")
+            s.sent("teamlead-1").count { it == "merge" } shouldBe 2
+            s.after("merge", "T-37", last = true) shouldBe true
+        }
+    }
+
+    // [a fake TeamLead that does not wait for SEAT-02's nudge · the coder's seat.start held on its way · SEAT-03]
+    "a fake TeamLead that sends assign on the session-report alone is refused: the coder's seat is being started, not ready" {
+        val office = FixtureOffice(standing = true)
+        val hand = Holding(operations = { Holding.of(it, "seat.start", "coder-1") })
+        Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.folder.resolve("markers").createDirectories(), waits = false)), hold = hand).use { s ->
+            s.start()
+            hand.awaitCome()
+            s.until("the TeamLead's assign judged") { s.messages().any { it.kind == "assign" } && s.lines().any { it is Refused || it is Delivered } }
+            s.until("the assign refused", seconds = 30) { s.messages().filter { it.kind == "assign" }.any { assign -> s.lines().any { it is Refused && it.id == assign.id.value } } }
+            s.fold().machine("seat", "coder-1")?.state shouldBe "provisioned"
+            hand.release()
         }
     }
 
@@ -158,35 +245,21 @@ class TheRolesGetSeatsSpec : StringSpec({
         }
     }
 
-    // [the fake coder's Found line; T-17's found-batch to the Principal; the fake Principal's triage; list.found_untriaged before the merge]
-    "so it does with a Found line the Principal's triage clears".config(timeout = 10.minutes) {
-        val office = FixtureOffice(standing = true)
-        val line = "- the fixture's Found line, for the Principal"
-        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, office.folder.resolve("markers").createDirectories(), found = line))).use { s ->
-            s.start()
-            s.carriedToExited()
-            s.byScriptOrHand().shouldBeEmpty()
-            val batch = s.messages().single { it.kind == "found-batch" }
-            s.lines().filterIsInstance<Delivered>().single { it.id == batch.id.value }.to shouldBe "principal-1"
-            val triage = s.messages().single { it.kind == "triage" }
-            triage.by shouldBe "seat:principal-1"
-            triage.re?.value shouldBe batch.id.value
-            s.lines().any { it is Delivered && it.id == triage.id.value } shouldBe true
-            // The line left the list for the project's `_closed/`, as the Principal's triage folds it.
-            s.office.projectRemote.show("toy/tasks-p0-s0.2-smoke.md") shouldContain "## Found while doing (one line each; the Principal triages — the executor never acts on these here)\n-\n"
-            s.office.project.resolve("toy/_closed").listDirectoryEntries().joinToString("\n") { it.readText() } shouldContain line
-        }
-    }
-
     // [Seats' report of a process gone · POOL-1, POOL-14 · seat-gone and re-seated of a seat with no stage]
-    "a standing seat's process ends and it is re-seated with its session, no stage paused for it" {
+    "a standing seat's process ends and it is re-seated with its session and its unread mail, no stage paused and no death counted" {
         Serviced().use { s ->
             s.start()
             s.standingReady()
             val session = s.running!!.seated.seats.session("teamlead-1")
             s.agents.die("teamlead-1") shouldBe true
             s.until("teamlead-1 re-seated") { s.messages().any { it.kind == "re-seated" && it.arg("seat") == "teamlead-1" } && s.fold().machine("seat", "teamlead-1")?.state == "ready" }
-            s.messages().single { it.kind == "seat-gone" }.stage shouldBe null
+            val gone = s.messages().single { it.kind == "seat-gone" }
+            gone.stage shouldBe null
+            // SEAT-06 asked for the re-seat (Amendment 58); its seat-gone, addressed to the TeamLead and unread, is replayed to it.
+            s.lines().filterIsInstance<Op>().single { it.op == "seat.reseat" && it.phase == "requested" }.cause shouldBe gone.id.value
+            s.agents.received("teamlead-1").filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }
+                .single { FakeScripts.RE_SEATED in it } shouldContain "Mail ${gone.id.value}: seat-gone from pool"
+            s.fold().counters.values.flatMap { it.keys }.filter { it == "seat_gone_events" }.shouldBeEmpty()
             s.lines().filterIsInstance<Op>().single { it.op == "seat.reseat" && it.phase == "ok" }.result?.get("session")?.jsonPrimitive?.content shouldBe session
             s.lines().filterIsInstance<Transition>().filter { it.machine == "stage" && it.to == "paused" }.shouldBeEmpty()
         }
@@ -266,6 +339,67 @@ private fun Serviced.carriedToExited() {
 
 /** The office's messages sent by a script or recorded by hand: none, on the service (Amendment 56). */
 private fun Serviced.byScriptOrHand(): List<String> = messages().filter { it.by.startsWith("script:") || it.by.startsWith("hand:") }.map { "${it.kind} ${it.by}" }
+
+/** The mailroom's nudges to the TeamLead on the log, in order: each by the arrow it names (Amendment 58). */
+private fun Serviced.nudges(): List<String> = messages().filter { it.kind == "nudge" && it.to.value in setOf("teamlead", "teamlead-1") }.mapNotNull { it.arg("rule") }
+
+/** The mail [seat]'s fake agent was prompted with, in order: each by its kind and, for a nudge, the arrow it names. */
+private fun Serviced.wokenBy(seat: String): List<String> {
+    val byId = messages().associateBy { it.id.value }
+    return agents.received(seat).filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }.flatMap { prompt ->
+        Regex("Mail (m-[a-z0-9]+-[0-9]+): ").findAll(prompt).mapNotNull { byId[it.groupValues[1]] }.map { mail -> if (mail.kind == "nudge") "nudge ${mail.arg("rule")}" else mail.kind }.toList()
+    }
+}
+
+/**
+ * Whether the TeamLead's [kind] — its first, or with [last] its last — is sent after the [n]th nudge naming [rule]: what the
+ * fake TeamLead waits for (Amendment 58).
+ */
+private fun Serviced.after(kind: String, rule: String, n: Int = 1, last: Boolean = false): Boolean {
+    val sent = messages().filter { it.kind == kind && it.by == "seat:teamlead-1" }.let { if (last) it.lastOrNull() else it.firstOrNull() } ?: return false
+    val nudge = messages().filter { it.kind == "nudge" && it.arg("rule") == rule }.getOrNull(n - 1) ?: return false
+    return sent.seq.toLong() > nudge.seq.toLong()
+}
+
+/** `pool.standing_missing` of [seat] as [role], as the service's pool facts answer it now (Amendment 58). */
+private fun Serviced.standingMissing(seat: String, role: String): Boolean? {
+    val facts = kp.daemon.seats.PoolFacts(FIXTURE_OFFICE) {}.apply { reading(running!!.office, running!!.seated.seats) }
+    val read = facts.observation(kp.engine.FactRef(MISSING, mapOf("seat" to kp.engine.Datum.Text(seat), "role" to kp.engine.Datum.Text(role))), null)?.second
+    return ((read as? kp.facts.Observation.Value) ?: error("$MISSING($seat, $role) is unknown: $read")).value as? Boolean
+}
+
+/** The evidence of each report of [MISSING] on the log, in order. */
+private fun Serviced.evidence(): List<String> = lines().filterIsInstance<Fact>().filter { it.fact == MISSING }.mapNotNull { it.evidence }
+
+/**
+ * The spec's hand on the standing seats' operations (S4.0 T4): principal-1's first `seat.start` fails, as an adapter that
+ * would not start; with [holdTheSecondStart], its next is held on its lane until released; with [holdTheReseat], the next
+ * `seat.reseat` of teamlead-1 is. Everything else begins at once.
+ */
+private class StandingHand {
+    @Volatile var holdTheSecondStart = false
+    @Volatile var holdTheReseat = false
+    private val starts = java.util.concurrent.atomic.AtomicInteger()
+    private val secondCame = java.util.concurrent.CountDownLatch(1)
+    private val secondGo = java.util.concurrent.CountDownLatch(1)
+    private val reseatGo = java.util.concurrent.CountDownLatch(1)
+
+    val holding = object : kp.daemon.seats.Seated.Hold {
+        override fun operation(request: kp.mailroom.OperationRequest): String? = when {
+            Holding.of(request, "seat.start", "principal-1") -> when (starts.incrementAndGet()) {
+                1 -> "the adapter did not start"
+                2 -> null.also { if (holdTheSecondStart) { secondCame.countDown(); secondGo.await(5, java.util.concurrent.TimeUnit.MINUTES) } }
+                else -> null
+            }
+            Holding.of(request, "seat.reseat", "teamlead-1") && holdTheReseat -> null.also { reseatGo.await(5, java.util.concurrent.TimeUnit.MINUTES) }
+            else -> null
+        }
+    }
+
+    fun awaitSecondStart() = check(secondCame.await(60, java.util.concurrent.TimeUnit.SECONDS)) { "principal-1's second start did not come" }
+    fun releaseSecondStart() = secondGo.countDown()
+    fun releaseTheReseat() = reseatGo.countDown()
+}
 
 /** The kinds [seat] sent, in order, delivered or not. */
 private fun Serviced.sent(seat: String): List<String> = messages().filter { it.by == "seat:$seat" }.map { it.kind }

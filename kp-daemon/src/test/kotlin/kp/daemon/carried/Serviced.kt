@@ -32,7 +32,7 @@ import kotlin.io.path.writeText
 class Serviced(
     val office: FixtureOffice = FixtureOffice(standing = true),
     given: Map<String, String> = emptyMap(),
-    private val hold: Holding? = null,
+    private val hold: kp.daemon.seats.Seated.Hold? = null,
 ) : AutoCloseable {
     val clock = MovingClock()
     val peers = SimulatedPeers()
@@ -138,7 +138,7 @@ class Serviced(
 
     override fun close() {
         closed = true
-        hold?.release()
+        (hold as? Holding)?.release()
         runCatching { stop() }
         office.close()
     }
