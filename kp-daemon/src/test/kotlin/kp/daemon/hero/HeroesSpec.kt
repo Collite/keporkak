@@ -80,6 +80,7 @@ class HeroesSpec : FreeSpec({
             h1.through(23) shouldBe listOf(
                 "merge teamlead→daemon, bora: delivered, class C · S2.1 passed→passed (merge_attempts 1) · asks git.merge",
                 "git.merge ok · S2.1 passed→merged",
+                "nudge mailroom→teamlead, board (effect:T-36): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
             )
         }
         "7 · rolls: none, live: none → stage-exit: REGISTER rebuilt, project committed and pushed by the daemon → exited" {
@@ -88,6 +89,7 @@ class HeroesSpec : FreeSpec({
                 "worktree.remove ok · S2.1 merged→merged · asks register.rebuild",
                 "register.rebuild ok · S2.1 merged→merged · asks project.commit_push",
                 "project.commit_push ok · S2.1 merged→exited · seat coder-1 ready→idle · asks seat.wake (stage-retro)", // the re-seated coder goes idle at the exit (D-80)
+                "nudge mailroom→teamlead, board (effect:T-45): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
                 "seat.wake ok",
             )
             val status = h1.kp("status", h1.stage()).text.lines()
@@ -172,6 +174,7 @@ class HeroesSpec : FreeSpec({
                 // The resume's own wake of coder-2 (SEAT-37) is the seat woken with it: told by "woke" (S2.4).
                 "resume pool→coder-2, teamlead (robot:POOL-6): delivered, class C, woke coder-2 · seat coder-2 busy→busy",
                 "git.merge ok · tail passed→merged",
+                "nudge mailroom→teamlead, board (effect:T-36): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
             )
             h2.log().messages("digest").size shouldBe 1
             h2.kp("inbox").text shouldBe "nothing waits for Bora\n" // the merge the Deputy held was let go, and its ticket closed (S2.7 T3)
@@ -203,6 +206,7 @@ class HeroesSpec : FreeSpec({
                 "issue.file ok",
                 "merge teamlead→daemon, bora: delivered, class C · S3.2 passed→passed (merge_attempts 1) · asks git.merge",
                 "git.merge ok · S3.2 passed→merged",
+                "nudge mailroom→teamlead, board (effect:T-36): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
                 "release teamlead→daemon, bora: delivered, class C · S3.2 merged→merged (release_attempts 1) · asks release.build",
                 "release.build ok · S3.2 merged→merged · asks tag.create",
                 "tag.create ok · S3.2 merged→released",
@@ -219,6 +223,7 @@ class HeroesSpec : FreeSpec({
                 "worktree.remove ok · S3.2 deployed→deployed · asks register.rebuild",
                 "register.rebuild ok · S3.2 deployed→deployed · asks project.commit_push",
                 "project.commit_push ok · S3.2 deployed→exited · seat coder-1 busy→idle",
+                "nudge mailroom→teamlead, board (effect:T-52): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
             )
             h3.kp("status", h3.stage()).text.lines() shouldContain "stage REHEARSAL/P3/S3.2: exited · proposals 1 · review_requests 1 · merge_attempts 1 · release_attempts 1"
             h3.kp("inbox").text shouldBe "nothing waits for Bora\n"
@@ -246,6 +251,7 @@ class HeroesSpec : FreeSpec({
                 "worktree.remove ok · S3.2-no-roll-live merged→merged · asks register.rebuild",
                 "register.rebuild ok · S3.2-no-roll-live merged→merged · asks project.commit_push",
                 "project.commit_push ok · S3.2-no-roll-live merged→exited · seat coder-1 busy→idle",
+                "nudge mailroom→teamlead, board (effect:T-45): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
             )
             noRoll.kp("status", noRoll.stage()).text.lines() shouldContain "stage REHEARSAL/P3/S3.2: exited · proposals 1 · review_requests 1 · merge_attempts 1"
         }
