@@ -1494,12 +1494,16 @@ seat:
   - from: provisioned
     to: provisioned
     kind: session-report
-    guard: handshake ok, MCP injected, identity bound
+    guard: answers a session-request, or the seat is a standing seat of the office (POOL-17) · handshake ok, MCP injected, identity bound
     id: SEAT-01
     'on': message
     require:
-    - re: kind
-      eq: session-request
+    - any:
+      - re: kind
+        eq: session-request
+      - fact: pool.standing
+        seat:
+          arg: seat
     - fact: roster.model_allowed
       seat:
         arg: seat

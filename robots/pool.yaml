@@ -321,6 +321,25 @@ rules:
     gt: 0
   then:
   - wake: provision
+- id: POOL-17
+  when: the office's pool names a standing seat that the log does not hold live
+  note: send session-report for it — the seat machine starts it as it starts any seat (SEAT-01)
+  'on':
+    fact: pool.standing_missing
+  if:
+  - fact: pool.standing_missing
+    seat:
+      trigger: seat
+    role:
+      trigger: role
+  then:
+  - send: session-report
+    to: teamlead
+    args:
+      seat:
+        trigger: seat
+      role:
+        trigger: role
 - id: POOL-9
   when: an open tool call is older than the ratified watch limit (plan.md §4.1)
   'on':
