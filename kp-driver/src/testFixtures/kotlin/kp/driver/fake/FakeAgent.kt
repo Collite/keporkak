@@ -396,6 +396,7 @@ private class FakeAgent(private val script: JsonObject) {
      * A command run as a seat's shell tool runs it (S3.7): `/bin/sh -c <command>` in the process's own environment and
      * working directory, its standard input closed; its output — standard output, then standard error — goes out as the
      * tool's result, as the adapter reports a tool's. The record notes its exit code only, never what it printed.
+     * S4.0: the command reads the prompt of its turn in `FAKE_PROMPT` — what a seat that answers its mail reads it by.
      */
     private fun shell(step: JsonObject) {
         val callId = step.string("id") ?: "shell-${requestIds.incrementAndGet()}"
@@ -404,7 +405,8 @@ private class FakeAgent(private val script: JsonObject) {
             put("sessionUpdate", "tool_call"); put("toolCallId", callId); put("title", "Bash"); put("kind", "execute")
             put("status", "pending"); put("rawInput", buildJsonObject { put("command", command) }); put("name", "Bash")
         })
-        val process = ProcessBuilder("/bin/sh", "-c", command).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
+        val process = ProcessBuilder("/bin/sh", "-c", command).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+            .apply { environment()["FAKE_PROMPT"] = prompted }.start()
         val err = CompletableFuture.supplyAsync { process.errorStream.bufferedReader().readText() }
         val out = process.inputStream.bufferedReader().readText()
         val exit = process.waitFor()

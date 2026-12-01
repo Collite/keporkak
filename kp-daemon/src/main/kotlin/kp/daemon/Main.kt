@@ -1,18 +1,8 @@
 package kp.daemon
 
-import kp.daemon.seats.ClaudeAgent
-import kp.daemon.seats.PoolFacts
-import kp.daemon.seats.Panes
-import kp.daemon.seats.Roots
-import kp.daemon.seats.Seated
-import kp.daemon.seats.Seats
-import kp.driver.claude.ClaudeAdapter
-import kp.driver.home.CompiledAnswerer
-import kp.ops.GitHubApps
 import kp.mailroom.Clock
 import kp.log.LogRefusal
 import kp.mailroom.MailroomRefusal
-import kp.mailroom.Operations
 import java.net.InetAddress
 import java.nio.file.Files
 import java.nio.file.Path
@@ -188,48 +178,9 @@ internal fun projectOf(root: Path, office: String): Path {
     return Path.of(checkout.replaceFirst(Regex("^~(?=/|$)"), System.getProperty("user.home")))
 }
 
-/**
- * The office's daemon (S2.4 T8): the mailroom on the project's log, the seats in front of the driver — the Claude
- * adapter `just adapter` installed under the checkout's `office/adapter` — the seat API on `listen.mcp`, the watch every
- * `watch.every`, and the panes. Its world is `kp-facts` over the project checkout it runs on and the office's main
- * checkouts, with the fold (S3.1, [ProjectWorld]), and GitHub read as `kp-merger` (S3.2, [GitHubWorld]) — both handed
- * the fold before the start carries any judgement again, and a view's ask writing no journal line (S3.8, Amendment 34);
- * beside it, Bora's presence. The seats perform `token.mint` and answer a seat's ask for a GitHub token as its role's
- * App (S3.7, Amendment 35); and the pool's facts and the budgets' are the seats' and the pool's (S3.13, [PoolFacts]). It acts on GitHub as `kp-merger` — `git.merge`, `pr.close`, `issue.file` (S3.9,
- * [GitHubOperations]), handed the fold as the world is. Its other performers (S3.3, [OfficeOperations]) make and remove
- * a stage's worktree, rebuild the register and commit and push the project, outside the mailroom's lock (Amendment 36);
- * they end `notify.bora` at once — the inbox is the notification, and `kp inbox --follow` raises it — and every other
- * operation that is not a seat's `failed`, saying no performer exists for it yet.
- */
-private fun service(root: Path, office: String, project: Path, socket: Path, listening: String?): Daemon {
-    val performers = OfficeOperations(root, office, project)
-    val github = GitHubOperations.of(office, performers)
-    val operations: Operations = github
-    val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
-    val entry = rules?.ruleSet?.pool?.offices?.get(office)
-        ?: fail(if (rules == null) "the rules are not valid:\n" + loaded.problems.joinToString("\n") else "pool/offices.yaml names no office '$office'")
-    val roots = Roots.of(entry.roots)
-    val listen = listening ?: entry.listen["mcp"] ?: fail("pool/offices.yaml gives office '$office' no listen.mcp")
-    val clock = serviceClock
-    val pool = PoolFacts(office)
-    val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project), GitHubWorld.of(office, project), pool)
-    var driving: Seats? = null
-    val seated = Seated.start(office, project, root, world, operations, clock, listen,
-        folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }) { starting ->
-        Seats(root, office, project, roots, ClaudeAgent(root.resolve("office/adapter")), clock, Panes(say = Journal::say), Journal::say, starting, github = GitHubApps.GITHUB) { listener, time ->
-            ClaudeAdapter.driver(roots.secrets.resolve("claude-token"), roots.seats, time, CompiledAnswerer(roots.seats), listener)
-        }.also { driving = it }
-    }
-    Journal.say(world.project.reads)
-    try {
-        // The four facts reported when they change (Amendment 45): once each as they read at the start, then as they change.
-        Reports(seated.office, world.project, pool).also { seated.office.reports = it }.started()
-        seated.start()
-    } catch (error: Exception) {
-        seated.close()
-        seated.office.close()
-        throw error
-    }
-    Journal.say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
-    return Daemon.start(seated.office, world.view, socket, SoPeerCred, beside = listOf(seated))
+/** The office's daemon (S2.4 T8): [Service], on the office's own agent, GitHub, clock and journal. */
+private fun service(root: Path, office: String, project: Path, socket: Path, listening: String?): AutoCloseable = try {
+    Service.start(root, office, project, socket, listening)
+} catch (refused: Service.Refused) {
+    fail(refused.message ?: "the service would not start")
 }

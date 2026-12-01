@@ -1,0 +1,87 @@
+"""S4.0 T1 — what a kind must carry, in every render (contracts.md §10, Amendment 56), for the next developer.
+
+Seam: `scripts/render-agents.py` run on a copy of the checkout's rules, robots, pool, personas and profiles; the renders it
+writes there, read as a seat reads its own: the table "Messages you may send" and the column that says what each kind
+must carry in `args`. A seat is told what the mailroom will ask of its message before it is refused for it — the stop of
+1 December was a `review-request` without `attest: done_lines_hold`.
+"""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CARRY = "must carry in args"
+
+
+class WhatAKindMustCarry(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        copy = Path(cls.temp.name)
+        for folder in ("scripts", "rules", "robots", "pool", "agents", "docs", "skills"):
+            shutil.copytree(ROOT / folder, copy / folder)
+        result = subprocess.run([sys.executable, str(copy / "scripts/render-agents.py")], text=True, capture_output=True)
+        cls.result = result
+        cls.renders = copy / "renders"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def table(self, role):
+        """The render's table of the kinds [role] may send: each kind's row, by its column's header."""
+        lines = (self.renders / f"{role}.md").read_text().splitlines()
+        start = lines.index("## Messages you may send (generated from rules/message-kinds.yaml)")
+        rows = [line for line in lines[start:] if line.startswith("|")]
+        rows = rows[: next((at for at, line in enumerate(rows) if at > 1 and not line.startswith("| `")), len(rows))]
+        header = [cell.strip() for cell in rows[0].strip("|").split(" | ")]
+        table = {}
+        for row in rows[2:]:
+            cells = [cell.strip() for cell in row.strip().removeprefix("|").removesuffix("|").split(" | ")]
+            table[cells[0].strip("`")] = dict(zip(header, cells))
+        return table
+
+    def test_the_generator_passes(self):
+        self.assertEqual(self.result.returncode, 0, self.result.stdout + self.result.stderr)
+
+    def test_every_render_names_for_each_kind_what_it_must_carry(self):
+        roles = sorted(path.stem for path in self.renders.glob("*.md"))
+        self.assertIn("coder", roles)
+        for role in roles:
+            table = self.table(role)
+            self.assertTrue(table, role)
+            for kind, row in table.items():
+                self.assertIn(CARRY, row, f"{role}: {kind}")
+                self.assertTrue(row[CARRY], f"{role}: {kind} says nothing of what it must carry")
+
+    def test_a_kind_that_requires_an_attestation_names_it(self):
+        # review-request requires nothing but what the coder attests (T-17, T-73: `attest: done_lines_hold`).
+        self.assertEqual(self.table("coder")["review-request"][CARRY], "attest: done_lines_hold")
+
+    def test_a_kind_that_requires_arguments_names_each_with_its_values(self):
+        # verdict: its verdict, one of the three the rules allow, and the head it was given on.
+        self.assertEqual(self.table("reviewer")["verdict"][CARRY], "verdict: PASS, PASS-FU or FIX FIRST · sha")
+        # session-request: the action, one of two; triage: the outcome, one of five.
+        self.assertEqual(self.table("teamlead")["session-request"][CARRY], "action: add or remove")
+        self.assertEqual(self.table("principal")["triage"][CARRY], "outcome: resume, recut, issue, stage or drop")
+
+    def test_a_kind_that_requires_a_list_or_an_object_says_so(self):
+        # re-verdict: its blockers and what it reviewed are lists; it attests introduced_by_fix only with new findings.
+        self.assertEqual(self.table("reviewer")["re-verdict"][CARRY],
+                         "verdict: PASS, PASS-FU or FIX FIRST · sha · blockers (a list) · reviewed (a list) · attest: introduced_by_fix, when it gives new_findings")
+        self.assertEqual(self.table("qa")["qa-report"][CARRY], "outcome: pass or fail · fixture · command · counts (an object) · sha")
+
+    def test_a_kind_that_requires_nothing_says_so(self):
+        self.assertEqual(self.table("coder")["started"][CARRY], "nothing")
+        self.assertEqual(self.table("teamlead")["merge"][CARRY], "nothing")
+
+    def test_the_table_says_where_the_arguments_go(self):
+        text = (self.renders / "coder.md").read_text()
+        self.assertTrue("each kind's `args`" in text, "renders/coder.md does not say where a kind's arguments go")
+
+
+if __name__ == "__main__":
+    unittest.main()
