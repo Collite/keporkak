@@ -243,6 +243,8 @@ class Player internal constructor(private val script: Script, val office: Office
     /** The Claude seat whose own step is waited for now, if any (S2.5). */
     @Volatile var awaiting: String? = null
         private set
+    /** The own step waited for now — its number and the step — while [awaiting] names its seat (S4.0 T7). */
+    @Volatile private var awaited: Pair<Int, Walk.Step>? = null
     /** Per Claude seat, the `seq` of the last of its messages a step of its own has taken (S2.5). */
     private val taken = HashMap<String, Long>()
     /** The walk's Claude seats, when the seats are processes and the walk names them: their steps are their own. */
@@ -455,7 +457,7 @@ class Player internal constructor(private val script: Script, val office: Office
         fun next() = lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
         val message = try {
             withinTheWalksWait(own, { throw WalkFailure(at(number, step) + ": " + it) }, { "$seat sent nothing in ${shown(own.wait)} — its transcript: ${own.transcript(seat)}" },
-                waiting = { awaiting = seat }) {
+                waiting = { awaited = number to step; awaiting = seat }) {
                 // A seat's message is on the log before its turn ends: read again once the turn is seen ended, it is not missed.
                 // A turn that ended past the walk's tokens is said as that bound, which was heard first.
                 next() ?: if (script.onTheOffice && endedItsTurn(seat, own)) next() ?: throw WalkFailure(at(number, step) + ": " +
@@ -463,6 +465,7 @@ class Player internal constructor(private val script: Script, val office: Office
             }
         } finally {
             awaiting = null
+            awaited = null
         }
         taken[seat] = message.seq.toLong()
         if (message.kind != step.kind) throw WalkFailure(at(number, step) + ": $seat sent ${message.kind}, not ${step.kind} — its transcript: ${own.transcript(seat)}")
@@ -742,8 +745,8 @@ class Player internal constructor(private val script: Script, val office: Office
     /**
      * On the office (contracts.md §12, Amendment 50; S3.16): the first operation of this run that ended `failed` where no
      * step of the walk expects it to fail (`expect: {result: failed}` on the step that names it) — said with its step: the
-     * one that names the operation, else the one about the message that set it going, else the last step played. Null
-     * when there is none, and off the office.
+     * one that names the operation, else the one about the message that set it going — a seat's own message not taken yet
+     * is the step waited for (S4.0 T7) — else the last step played. Null when there is none, and off the office.
      */
     private fun failedOperation(): String? {
         if (!script.onTheOffice) return null
@@ -752,9 +755,16 @@ class Player internal constructor(private val script: Script, val office: Office
         } ?: return null
         val named = walk.steps.withIndex().firstOrNull { (_, step) -> step.operation == failed.op && step.text(REQUEST)?.let(ids::get) == failed.cause }?.let { (index, step) -> index + 1 to step }
         val about = played.lastOrNull { it.message == failed.cause && it.step.operation == null }?.let { it.number to it.step }
-        val (number, step) = named ?: about ?: played.lastOrNull()?.let { it.number to it.step } ?: return null
+        // A seat's own message not taken yet (S4.0 T7): its step is the one waited for, whichever the player read first — the
+        // message, or the failure its judgement set going.
+        val waited = awaited?.takeIf { awaiting?.let { seat -> ownNotTaken(seat, failed.cause) } == true }
+        val (number, step) = named ?: about ?: waited ?: played.lastOrNull()?.let { it.number to it.step } ?: return null
         return at(number, step) + ": ${failed.op} for ${failed.cause} ended failed — ${failed.reason ?: "no reason given"}"
     }
+
+    /** [id] is a message of [seat]'s own, by the seat, that no own step of it has taken yet. */
+    private fun ownNotTaken(seat: String, id: String): Boolean =
+        lines().filterIsInstance<Message>().any { it.id.value == id && it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
 
     // ---- what a step expects
 

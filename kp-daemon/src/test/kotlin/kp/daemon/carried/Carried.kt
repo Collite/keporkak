@@ -274,7 +274,7 @@ object FakeScripts {
     }
 
     private fun send(marker: Path, kind: String, args: JsonObject, when_: Path, inPrompt: String? = null) = buildJsonObject {
-        put("do", "mcp"); put("tool", "send"); put("once", marker.toString()); put("if_file", when_.toString())
+        put("do", "mcp"); put("tool", "send"); put("sent", marker.toString()); put("if_file", when_.toString())
         inPrompt?.let { put("if_prompt", it) }
         put("arguments", buildJsonObject { put("kind", kind); put("subject", kind); put("args", args) })
     }
