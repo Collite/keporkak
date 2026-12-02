@@ -44,12 +44,14 @@ class TheRulesAndTheWordsSpec : StringSpec({
         office.mailroom.state.deadlines.keys shouldNotContain request.id.value
         office.mailroom.state.deadlines.keys shouldNotContain bind.id.value
 
-        // Two requests to the Pool Manager wait in the stage; a report with no re cannot say which it answers.
-        val first = office.send("teamlead", """{"kind": "session-request", "stage": "$STAGE", "subject": "a coder", "args": {"action": "remove", "seat": "coder-1"}}""")
-        val second = office.send("teamlead", """{"kind": "session-request", "stage": "$STAGE", "subject": "a reviewer", "args": {"action": "remove", "seat": "reviewer-1"}}""")
-        val report = office.send("pool", """{"kind": "session-report", "stage": "$STAGE", "subject": "which?", "args": {"seat": "coder-1", "role": "coder"}}""")
-        office.readBack().records<Delivered>().single { it.id == report.id }.answers shouldBe null
-        office.mailroom.state.deadlines.keys.filter { it == first.id || it == second.id } shouldBe listOf(first.id, second.id)
+        // Two requests to remove wait in a stage; a retire sent with no re cannot say which of them it answers.
+        val two = Office(seed = "building", seatStates = mapOf("coder-1" to "idle"))
+        two.facts.set("budget.slots_over", mapOf("office" to 1))
+        val first = two.send("teamlead", remove(STAGE, "coder-1"))
+        val second = two.send("teamlead", remove(STAGE, "reviewer-1"))
+        val retire = two.send("pool", """{"kind": "retire", "stage": "$STAGE", "subject": "which?", "args": {"seat": "coder-1"}}""")
+        two.readBack().records<Delivered>().single { it.id == retire.id }.answers shouldBe null
+        two.mailroom.state.deadlines.keys.filter { it == first.id || it == second.id } shouldBe listOf(first.id, second.id)
     }
 
     // [Mailroom.tick, nextDeadline, open: a wait whose stage is in a terminal state (exited, closed) does not expire]

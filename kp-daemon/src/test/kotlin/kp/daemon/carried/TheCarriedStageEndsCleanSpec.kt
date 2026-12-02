@@ -95,26 +95,24 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
     }
 
     // [the engine's waits: session-request's `expiry`, POOL-10 on assign's · a daemon started on the office's log, its clock]
-    "30 minutes after the play, a daemon started on the office's log: what the waits the walk left open do — said, not changed" {
+    "30 minutes after the play, a daemon started on the office's log: the walk left no wait open, and nothing of its exited stage expires" {
         Carried().use { carried ->
             carried.play() shouldBe true
             val before = carried.lines().size
-            val kinds = carried.lines().filterIsInstance<Message>().associate { it.id.value to it.kind }
+            // Every wait the walk opened was answered (S4.8): the assign's by the coder's `started`, sent with no `re` (Amendment
+            // 61); the two requests to remove by POOL-8's retire (Amendment 57).
+            kp.engine.fold(carried.lines()).deadlines.filterValues { it.stage == CARRIED }.keys shouldBe emptySet()
 
             carried.clock.pass(Duration.ofMinutes(30).plusSeconds(1))
             val rehearsal = carried.start()
-            carried.until { carried.lines().drop(before).count { it is kp.model.Expired } == 1 }
             rehearsal.awaitPlayed(60_000) shouldBe true
+            carried.until { rehearsal.office.nextDeadline()?.isAfter(carried.clock.now()) ?: true }
             rehearsal.close()
 
             val after = carried.lines().drop(before)
             println("what a daemon started 30 minutes after the play writes (S3.16 T1, for the hand-off):\n" + after.joinToString("\n") { "- ${carried.told(it)}" })
-            // The two remove requests were answered by POOL-8's retire (S4.8, Amendment 57): their waits are over.
-            // The assign's 15m wait, which the fake coder's `started` — sent, not a reply — never answered: POOL-10 finds coder-1
-            // gone, for it has no process — and `seat-gone` is refused for a retired seat (Amendment 57): no seat moves.
-            after.filterIsInstance<kp.model.Expired>().map { "${kinds[it.id]} ${it.rule}" } shouldBe listOf("assign null")
-            after.filterIsInstance<Message>().map { "${it.kind} ${it.from.value}→${it.to.value} (${it.by}) re ${it.re?.value?.let(kinds::get)}" } shouldBe
-                listOf("seat-gone pool→teamlead (robot:POOL-10) re assign")
+            after.filterIsInstance<kp.model.Expired>() shouldBe emptyList()
+            after.filterIsInstance<Message>().map { "${it.kind} ${it.from.value}→${it.to.value} (${it.by})" } shouldBe emptyList()
             after.filterIsInstance<kp.model.Transition>().map { "${it.machine} ${it.subject} ${it.from}→${it.to} (${it.rule})" } shouldBe emptyList()
         }
     }

@@ -53,7 +53,7 @@ class KpCommands(private val office: Office, world: FactSource) : Commands {
         if (FOLLOW !in args) return OK
         while (!office.closed) {
             version = office.changes.await(version, FOLLOW_MILLIS)
-            val fresh = office.state.openTickets().keys - seen
+            val fresh = kp.engine.Engine(office.rules.ruleSet).tickets(office.state).keys - seen
             if (fresh.isEmpty()) continue
             seen += fresh
             print(out, views.items(fresh))

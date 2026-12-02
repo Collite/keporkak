@@ -18,7 +18,10 @@ class RepliesAndWaitsSpec : StringSpec({
 
         supervised().judge(waiting, Arrival(started), branch).answers shouldBe ASSIGN
         supervised().judge(over, Arrival(started), branch).answers shouldBe null
-        supervised().judge(waiting, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
+        // S4.8 (Amendment 61): with no re, the stage's one waiting message whose kind lists it, addressed to the sender — so
+        // while it waits; none once it is over.
+        supervised().judge(waiting, Arrival(message("started", from = "coder-1")), branch).answers shouldBe ASSIGN
+        supervised().judge(over, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
     }
     "an expiry of a kind with no {wait: again} ends the wait, and so does one at its cap" {
         val stop = """{"id":"m-panda-000040","thread":"m-panda-000040","from":"coder-1","to":"principal","kind":"stop","stage":"$STAGE","subject":"s","deadline":"2026-11-15T10:00:00Z","created":"$NOW","by":"seat:coder-1","args":{"sc":"SC-3"}}"""

@@ -294,7 +294,7 @@ class TheRolesGetSeatsSpec : StringSpec({
             s.start()
             s.carriedToExited()
             // Both seats ended with the daemon before: each re-seated, no death counted, nothing asked of Bora.
-            s.messages().filter { it.seq.toLong() > before && it.kind == "re-seated" }.mapNotNull { it.arg("seat") }.take(2) shouldBe listOf("coder-1", "reviewer-1")
+            s.messages().filter { it.seq.toLong() > before && it.kind == "re-seated" }.mapNotNull { it.arg("seat") }.take(2).sorted() shouldBe listOf("coder-1", "reviewer-1")
             s.fold().counter(CARRIED, "seat_gone_events") shouldBe 3
             s.messages().filter { it.seq.toLong() > before && it.kind == "ruling-request" }.shouldBeEmpty()
             // The log as dsk's holds the walk's lines; the service, started on it, sent none.

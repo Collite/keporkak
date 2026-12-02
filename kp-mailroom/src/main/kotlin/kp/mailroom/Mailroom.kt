@@ -296,12 +296,12 @@ class Mailroom private constructor(
 
     /**
      * The threads with an open wait (contracts.md §2.2) that waits for [seat] — a message delivered to it — or that it
-     * waits on — a message it sent; each once, in the order the waits opened.
+     * waits on — a message it sent; each once, in the order the waits opened. A stage that has ended has none (Amendment 57).
      */
     @Synchronized
     fun open(seat: String): List<String> {
         val received = addressed[seat].orEmpty().toSet()
-        return folded.deadlines.filter { (id, wait) -> wait.from == seat || id in received }.keys.mapNotNull { messages[it]?.thread?.value }.distinct()
+        return Engine(rules).waits(folded).filter { (id, wait) -> wait.from == seat || id in received }.keys.mapNotNull { messages[it]?.thread?.value }.distinct()
     }
 
     /**
@@ -323,15 +323,16 @@ class Mailroom private constructor(
     /**
      * Fires every deadline the clock has passed, earliest first (architecture.md §3: deadlines are timers on the clock).
      * The timers are the state's open waits — what the log says, so they are rebuilt by any start. Each wait is looked
-     * at again before it fires: what an earlier expiry carried may have ended it or moved it.
+     * at again before it fires: what an earlier expiry carried may have ended it or moved it. A wait about a stage that has
+     * ended is no timer: when its deadline passes nothing is written and nothing is sent (contracts.md §2.2, Amendment 57).
      */
     @Synchronized
     fun tick() {
         val now = clock.now()
-        val due = folded.deadlines.filterValues { wait -> wait.deadline?.let { !instant(it).isAfter(now) } == true }
+        val due = Engine(rules).waits(folded).filterValues { wait -> wait.deadline?.let { !instant(it).isAfter(now) } == true }
             .entries.sortedWith(compareBy({ instant(it.value.deadline!!) }, { it.key })).map { it.key }
         due.forEach { id ->
-            val wait = folded.deadlines[id]?.deadline ?: return@forEach
+            val wait = Engine(rules).waits(folded)[id]?.deadline ?: return@forEach
             if (instant(wait).isAfter(now)) return@forEach
             unanswered("the expiry of $id") { judged { expire(id) } }
             drain()
@@ -340,7 +341,7 @@ class Mailroom private constructor(
 
     /** The earliest deadline of an open wait — when [tick] has something to fire — for the process to set its timer. */
     @Synchronized
-    fun nextDeadline(): Instant? = folded.deadlines.values.mapNotNull { it.deadline }.minOfOrNull(::instant)
+    fun nextDeadline(): Instant? = Engine(rules).waits(folded).values.mapNotNull { it.deadline }.minOfOrNull(::instant)
 
     /**
      * Reads the rule texts again and puts them through `kp-rules` (architecture.md §3, hot reload). A valid set is in

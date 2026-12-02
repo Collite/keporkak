@@ -81,11 +81,11 @@ class ExpiriesSpec : StringSpec({
 
     "a stage's fourth nudge is delivered: a kind only the mailroom sends has no count of its own (S1.8, Amendment 16)" {
         val office = Office(seed = "building")
-        office.play(listOf("review-request", "review-bind", "verdict", "repair-done"), answering = false) // four waits stay open
+        // Four requests to the Pool Manager wait in the stage, and no report answers them (S4.8: a reply sent with no `re`
+        // answers its stage's one waiting message — the walk's replies would close the waits it opened).
+        (1..4).forEach { n -> office.send("teamlead", """{"kind": "session-request", "stage": "$STAGE", "subject": "remove $n", "args": {"action": "remove", "seat": "coder-$n"}}""") }
 
-        office.clock.advance(8.hours)
-        office.mailroom.tick()
-        office.clock.advance(8.hours)
+        office.clock.advance(30.minutes)
         office.mailroom.tick()
 
         val nudges = office.readBack().sent("nudge").map { it.id.value }
