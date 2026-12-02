@@ -276,7 +276,7 @@ class TheRolesGetSeatsSpec : StringSpec({
         // more — then going on, both seats reported gone at the start (two more) and re-seated, to the coder's review-request,
         // refused for what it attests. Each play closes its rehearsal; the office — its remotes and its GitHub — stays open for
         // the service below, which starts under the rules as they are.
-        office.rulesAt(BEFORE_S4_8)
+        office.rulesEdited(::beforeS4_8)
         Carried(office, coder = FakeScripts.coder(office, markers, step = null)).play(cutAfter = 17) shouldBe null
         Carried(office, coder = FakeScripts.coder(office, markers, attests = false)).let { carried ->
             carried.play() shouldBe false

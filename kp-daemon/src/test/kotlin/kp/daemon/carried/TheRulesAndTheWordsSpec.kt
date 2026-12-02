@@ -78,7 +78,7 @@ class TheRulesAndTheWordsSpec : StringSpec({
         val office = FixtureOffice(standing = true)
         // dsk's log was written under master's rules before S4.8 — session-request listed no retire among its replies — by a
         // mailroom that closed no wait with a reply sent without `re`, as the reviewer's verdict was: the run is made so.
-        office.rulesAt(BEFORE_S4_8) { root -> root.resolve("rules/message-kinds.yaml").rewrite { text ->
+        office.rulesEdited { root -> beforeS4_8(root); root.resolve("rules/message-kinds.yaml").rewrite { text ->
             val bind = text.indexOf("\n  review-bind:\n")
             text.substring(0, bind) + text.substring(bind).replaceFirst("    replies:\n    - verdict\n", "    replies: []\n")
         } }

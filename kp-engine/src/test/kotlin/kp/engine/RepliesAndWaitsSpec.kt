@@ -23,6 +23,18 @@ class RepliesAndWaitsSpec : StringSpec({
         supervised().judge(waiting, Arrival(message("started", from = "coder-1")), branch).answers shouldBe ASSIGN
         supervised().judge(over, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
     }
+    "a reply with no re answers its own stage's one waiting message: not another stage's, and none when two of its stage wait (S4.8)" {
+        fun assign(id: String, stage: String) = listOf(
+            """{"id":"$id","thread":"$id","from":"teamlead","to":"coder-1","kind":"assign","stage":"$stage","subject":"a","deadline":"2026-11-15T10:15:00Z","created":"$NOW","by":"seat:teamlead","args":{"seat":"coder-1"}}""",
+            """{"event":"delivered","id":"$id","to":["coder-1"],"class":"A"}""")
+        val elsewhere = "KP/P2/S2.9"
+        val one = folded(log(move("stage", STAGE, "planned", "assigned"), move("stage", elsewhere, "planned", "assigned"),
+            *assign(ASSIGN, STAGE).toTypedArray(), *assign("m-panda-000031", elsewhere).toTypedArray()))
+        val two = folded(log(move("stage", STAGE, "planned", "assigned"), *assign(ASSIGN, STAGE).toTypedArray(), *assign("m-panda-000031", STAGE).toTypedArray()))
+
+        supervised().judge(one, Arrival(message("started", from = "coder-1")), branch).answers shouldBe ASSIGN
+        supervised().judge(two, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
+    }
     "an expiry of a kind with no {wait: again} ends the wait, and so does one at its cap" {
         val stop = """{"id":"m-panda-000040","thread":"m-panda-000040","from":"coder-1","to":"principal","kind":"stop","stage":"$STAGE","subject":"s","deadline":"2026-11-15T10:00:00Z","created":"$NOW","by":"seat:coder-1","args":{"sc":"SC-3"}}"""
         val stopped = folded(log(move("stage", STAGE, "building", "stopped"), stop, """{"event":"delivered","id":"m-panda-000040","to":["principal"],"class":"C"}"""))

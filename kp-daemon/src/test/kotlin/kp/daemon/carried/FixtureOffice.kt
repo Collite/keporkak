@@ -15,6 +15,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kp.daemon.THE_APPS
 import kp.daemon.checkout
+import kp.daemon.rewrite
 import kp.ops.FakeApps
 import kp.ops.Remote
 import kp.ops.git
@@ -355,28 +356,42 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
     }
 }
 
-/** Master as S4.8 branched from it (D-151): the rules a log as dsk's was written under, before S4.8's edits. */
-const val BEFORE_S4_8 = "e7fa557"
-
 /**
- * The office's `rules/` and `robots/` as master held them at [ref] — or, with none, as the checkout holds them — copies,
- * where the fixture links the checkout's, then edited by [edit] (S4.8): what a log written before an edit of the rules was
- * written under, or a rule a case plays around.
+ * The office's `rules/` and `robots/` — copies, where the fixture links the checkout's — edited by [edit] (S4.8): a rule a
+ * case plays around, or the rules a log was written under before an edit of them.
  */
-fun FixtureOffice.rulesAt(ref: String?, edit: (Path) -> Unit = {}) {
+fun FixtureOffice.rulesEdited(edit: (Path) -> Unit) {
     listOf("rules", "robots").forEach { folder ->
         val copy = root.resolve(folder)
         Files.delete(copy)
         copy.createDirectories()
-        checkout.resolve(folder).listDirectoryEntries("*.yaml").forEach { file ->
-            copy.resolve(file.name).writeText(if (ref == null) file.readText() else git(checkout, "show", "$ref:$folder/${file.name}") + "\n")
-        }
+        checkout.resolve(folder).listDirectoryEntries("*.yaml").forEach { file -> copy.resolve(file.name).writeText(file.readText()) }
     }
     edit(root)
 }
 
-/** The checkout's rules but every copy of [kinds] wakes its seat, as before S4.8 (Amendment 61): a case that plays a copy's wake. */
-fun FixtureOffice.withCopiesWaking(vararg kinds: String) = rulesAt(null) { root -> kp.daemon.loud(root.resolve("rules"), *kinds) }
+/**
+ * The rules of [root] as master had them before S4.8 for what a log as dsk's holds (D-151): every death of a seat counted,
+ * one that ended with the daemon too — the requirements and the count's `if` that read `seat.ended_with_daemon` taken out
+ * of `T-59`, `T-80`, `T-81`, `T-82` and POOL-1, POOL-11, POOL-12, POOL-13 — and a `retire` that answers no request.
+ */
+fun beforeS4_8(root: Path) {
+    fun edit(file: Path, vararg edits: Pair<Regex, String>, counts: List<Int>) = file.rewrite { text ->
+        edits.zip(counts).fold(text) { all, (edit, count) ->
+            val (regex, by) = edit
+            check(regex.findAll(all).count() == count) { "${file.fileName}: ${regex.pattern} found ${regex.findAll(all).count()} times, not $count" }
+            all.replace(regex, by)
+        }
+    }
+    val seat = "(?:arg|trigger): seat"
+    val any = Regex("  - any:\n    - counter: seat_gone_events\n      lt:\n        cap: seat_gone_events_per_stage\n    - fact: seat.ended_with_daemon\n      seat:\n        $seat\n")
+    val counted = "  - counter: seat_gone_events\n    lt:\n      cap: seat_gone_events_per_stage\n"
+    val not = Regex("  - not:\n      fact: seat.ended_with_daemon\n      seat:\n        $seat\n")
+    val ifNot = Regex("  - count: seat_gone_events\n    if:\n      not:\n        fact: seat.ended_with_daemon\n        seat:\n          $seat\n")
+    edit(root.resolve("rules/stage-lifecycle.yaml"), any to counted, not to "", ifNot to "  - count: seat_gone_events\n", counts = listOf(2, 2, 2))
+    edit(root.resolve("robots/pool.yaml"), any to counted, not to "", counts = listOf(2, 2))
+    edit(root.resolve("rules/message-kinds.yaml"), Regex("    - session-report\n    - retire\n") to "    - session-report\n", counts = listOf(1))
+}
 
 /** The office's `rules/` and `robots/` the checkout's again, linked as [FixtureOffice] links them. */
 fun FixtureOffice.rulesAsTheyAre() = listOf("rules", "robots").forEach { folder ->
@@ -384,3 +399,6 @@ fun FixtureOffice.rulesAsTheyAre() = listOf("rules", "robots").forEach { folder 
     copy.toFile().deleteRecursively()
     copy.createSymbolicLinkPointingTo(checkout.resolve(folder))
 }
+
+/** The checkout's rules but every copy of [kinds] wakes its seat, as before S4.8 (Amendment 61): a case that plays a copy's wake. */
+fun FixtureOffice.withCopiesWaking(vararg kinds: String) = rulesEdited { root -> kp.daemon.loud(root.resolve("rules"), *kinds) }
