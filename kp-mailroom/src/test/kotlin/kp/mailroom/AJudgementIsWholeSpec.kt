@@ -33,8 +33,9 @@ class AJudgementIsWholeSpec : FreeSpec({
 
         val judgements = office.readBack().judgements()
         // Each idle addressee's wake is requested in the judgement that delivers to it (S2.4, Amendment 22).
+        // S4.8: the Principal's copy of the review-request is quiet (Amendment 61) — the found-batch addressed to it wakes it.
         judgements shouldContain listOf("review-request by seat:coder-1", "delivered", "transition building→ready_for_review", "op seat.wake requested",
-            "op seat.wake requested", "found-batch by effect:T-17", "delivered", "judged")
+            "found-batch by effect:T-17", "delivered", "op seat.wake requested", "judged")
         judgements shouldContain listOf("fact seat.process_gone", "seat-gone by robot:POOL-1", "delivered", "transition ready_for_review→paused",
             "transition ready→gone", "op seat.reseat requested", "op seat.wake requested", "judged")
     }
@@ -50,7 +51,7 @@ class AJudgementIsWholeSpec : FreeSpec({
 
         stopped.readBack().voidedJudgements() shouldBe listOf(listOf("review-request by seat:coder-1", "delivered"))
         stopped.readBack().judgements() shouldContain listOf("voided", "rules", "delivered", "transition building→ready_for_review", "op seat.wake requested",
-            "op seat.wake requested", "found-batch by effect:T-17", "delivered", "judged")
+            "found-batch by effect:T-17", "delivered", "op seat.wake requested", "judged")
         stopped.end() shouldBe uninterrupted.end()
     }
 

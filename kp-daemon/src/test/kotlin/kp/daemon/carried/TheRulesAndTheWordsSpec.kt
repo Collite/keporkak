@@ -188,8 +188,9 @@ class TheRulesAndTheWordsSpec : StringSpec({
 
     // [check-rules.py and the daemon's load: a kind's quiet]
     "a quiet role outside its kind's cc is refused by both validators; one inside it is not" {
+        // `stop`'s copy to the TeamLead — quiet since quiet.diff — names the role [quiet] instead.
         fun said(quiet: String): Pair<List<String>, List<String>> = TestOffice.copyOfTheRules().also { rules ->
-            rules.resolve("rules/message-kinds.yaml").rewrite { text -> text.replace(Regex("(?m)^(  stop:\n(    .*\n)*?    cc:\n    - teamlead\n)"), "$1    quiet:\n    - $quiet\n") }
+            rules.resolve("rules/message-kinds.yaml").rewrite { text -> text.replace(Regex("(?m)^(  stop:\n(    .*\n)*?    cc:\n    - teamlead\n)(    quiet:\n(    - .*\n)+)?"), "$1    quiet:\n    - $quiet\n") }
         }.let { walkerOn(it) to daemonLoad(it) }
 
         said("teamlead") shouldBe (emptyList<String>() to emptyList())

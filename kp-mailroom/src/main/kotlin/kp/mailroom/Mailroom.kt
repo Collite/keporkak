@@ -466,9 +466,11 @@ class Mailroom private constructor(
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
         // A delivery to an idle seat wakes it (contracts.md §4.4, Amendment 22): the addressee's, and each seat it copies — but
-        // not a seat its own judgement ends (Amendment 51): one it requests `seat.retire` or `seat.kill` for.
+        // not a seat its own judgement ends (Amendment 51): one it requests `seat.retire` or `seat.kill` for; nor one that gets
+        // it only as a quiet copy (§2.2, Amendment 61): that is its unread mail, read at its next wake.
         val ended = decision.effects.filterIsInstance<Requested.Do>().filter { it.operation in ENDS_A_SEAT }.mapNotNull { (it.with[SEAT] as? Datum.Text)?.value }.toSet()
-        val woke = addressees.filter { it !in ended && awake(it) }
+        val engine = Engine(rules)
+        val woke = addressees.filter { it !in ended && !engine.quietCopy(message.kind, message.to.value, it) && awake(it) }
         val raised = folded.tickets.entries.firstOrNull { it.value.item == id }?.key
         val ticket = raised ?: (writer.last + 1).takeIf { decision.waitsForBora }
         write(line(now, EVENT to text("delivered"), ID to text(id), TO to texts(addressees), WOKE to woke.takeIf { it.isNotEmpty() }?.let(::texts),
@@ -518,9 +520,13 @@ class Mailroom private constructor(
     private fun awake(seat: String): Boolean =
         seat !in PARTIES && folded.operations.none { it.op == SEAT_WAKE && (it.with.fields[SEAT] as? Datum.Text)?.value == seat } && deliveries.idle(seat)
 
-    /** [seat], idle with unread mail, is woken with the oldest (contracts.md §4.4, Amendment 22): `seat.wake` requested. */
+    /**
+     * [seat], idle with unread mail, is woken with the oldest (contracts.md §4.4, Amendment 22): `seat.wake` requested. A
+     * quiet copy wakes it for nothing (§2.2, Amendment 61): it waits, unread, for a wake that something else causes.
+     */
     private fun wakeOldest(seat: String) {
-        val oldest = folded.unread(seat).firstOrNull() ?: return
+        val engine = Engine(rules)
+        val oldest = folded.unread(seat).firstOrNull { id -> messages[id]?.let { !engine.quietCopy(it.kind, it.to.value, seat) } ?: true } ?: return
         if (awake(seat)) request(SEAT_WAKE, oldest, Datum.Fields(mapOf(SEAT to Datum.Text(seat))), now())
     }
 

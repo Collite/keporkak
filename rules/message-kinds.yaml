@@ -256,6 +256,8 @@ kinds:
     to: principal
     cc:
     - teamlead
+    quiet:
+    - teamlead
     fires: building|fix_round*→stopped
     guard: names a stop-condition id (SC-n) from the fence
     class:
@@ -549,6 +551,8 @@ kinds:
     to: teamlead
     cc:
     - principal
+    quiet:
+    - principal
     fires: building|candidate_deployed→ready_for_review
     guard: PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried (fan-out
       found-batch)
@@ -607,6 +611,8 @@ kinds:
     from: teamlead
     to: reviewer
     cc:
+    - coder
+    quiet:
     - coder
     fires: ready_for_review→in_review
     guard: reviewer seat ≠ coder seat · rank(reviewer) ≥ rank(coder) (roster) · reviewer model ≥ review floor (D-45)
@@ -780,6 +786,8 @@ kinds:
     cc:
     - teamlead
     - principal
+    quiet:
+    - principal
     fires: re_review→passed | fix_round | grant_pending | ruling_pending | recut
     guard: per open blocker only · a new finding only with introduced_by_fix (attested, logged)
     class:
@@ -854,6 +862,9 @@ kinds:
     from: mailroom
     to: principal
     cc:
+    - reviewer
+    - coder
+    quiet:
     - reviewer
     - coder
     fires: '-'
@@ -1248,6 +1259,9 @@ kinds:
     - reviewer
     - retro
     - board
+    quiet:
+    - coder
+    - reviewer
     fires: merged|released|deployed→exited
     guard: STATUS per R4.9 · REGISTER rebuilt · project committed and pushed (D-27 m) · Found all triaged
     class:
@@ -1837,6 +1851,8 @@ kinds:
     to: teamlead
     cc:
     - coder
+    quiet:
+    - coder
     fires: paused→*previous | gone→ready
     guard: inbox replayed · ≤ 3 events per stage
     class:
@@ -1872,6 +1888,8 @@ kinds:
     from: pool
     to: a seat
     cc:
+    - teamlead
+    quiet:
     - teamlead
     fires: '-'
     guard: anomaly-stop, 3rd refusal, or frozen stage
@@ -1917,6 +1935,8 @@ kinds:
     from: pool
     to: a seat
     cc:
+    - teamlead
+    quiet:
     - teamlead
     fires: '-'
     guard: a ruling cleared the cause
@@ -1982,6 +2002,8 @@ kinds:
     to: a seat
     cc:
     - teamlead
+    quiet:
+    - teamlead
     fires: seat *→gone
     guard: stall (no update, no in_progress call) past the watchdog · or retire
     class:
@@ -2025,6 +2047,8 @@ kinds:
     from: pool
     to: a seat
     cc:
+    - teamlead
+    quiet:
     - teamlead
     fires: seat *→retired
     guard: session-request remove, or budget cap
@@ -2098,6 +2122,8 @@ kinds:
     from: pool
     to: bora
     cc:
+    - teamlead
+    quiet:
     - teamlead
     fires: '-'
     guard: threshold in budgets.yaml

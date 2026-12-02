@@ -19,7 +19,7 @@ class ADeliveryWakesNoSeatItEndsSpec : StringSpec({
     afterTest { Office.checkAndCloseAll() }
 
     // [Mailroom.settle · SEAT-11, the `delivered` record, `seat.wake` requested, the unread mail]
-    "a retire to an idle seat requests no wake of it and names it in no woke; the seat it copies is woken as before; the retire stays unread" {
+    "a retire to an idle seat requests no wake of it and names it in no woke; the TeamLead it copies quietly is not woken either (S4.8); the retire stays unread" {
         // coder-1 idle, and a slot of the office over its limit: the Pool Manager may retire it.
         val office = Office(seed = "building", robots = true, seatStates = mapOf("coder-1" to "idle"))
         office.facts.set("budget.slots_over", mapOf("office" to 1))
@@ -27,14 +27,15 @@ class ADeliveryWakesNoSeatItEndsSpec : StringSpec({
         val retire = office.send("pool", RETIRE)
 
         retire.status shouldBe Status.DELIVERED
-        office.requested(retire.id) shouldBe listOf("seat.retire coder-1", "seat.wake teamlead")
-        office.woke(retire.id) shouldBe listOf("teamlead")
-        office.seats.woken shouldBe listOf("teamlead" to retire.id)
+        office.requested(retire.id) shouldBe listOf("seat.retire coder-1")
+        office.woke(retire.id) shouldBe emptyList()
+        office.seats.woken shouldBe emptyList()
         office.mailroom.state.unread("coder-1") shouldBe listOf(retire.id)
+        office.mailroom.state.unread("teamlead") shouldBe listOf(retire.id)
     }
 
     // [Mailroom.settle · SEAT-29, the `delivered` record, `seat.wake` requested, the unread mail]
-    "a kill requests no wake of the seat it kills and names it in no woke; the seat it copies is woken as before; the kill stays unread" {
+    "a kill requests no wake of the seat it kills and names it in no woke; the TeamLead it copies quietly is not woken either (S4.8); the kill stays unread" {
         // coder-1 silent past the watchdog, with no tool call open: the Pool Manager may kill it.
         val office = Office(seed = "building", robots = true)
         office.facts.set("seat.silent_for", mapOf("coder-1" to "6m"))
@@ -42,10 +43,11 @@ class ADeliveryWakesNoSeatItEndsSpec : StringSpec({
         val kill = office.send("pool", KILL)
 
         kill.status shouldBe Status.DELIVERED
-        office.requested(kill.id) shouldBe listOf("seat.kill coder-1", "seat.wake teamlead")
-        office.woke(kill.id) shouldBe listOf("teamlead")
-        office.seats.woken shouldBe listOf("teamlead" to kill.id)
+        office.requested(kill.id) shouldBe listOf("seat.kill coder-1")
+        office.woke(kill.id) shouldBe emptyList()
+        office.seats.woken shouldBe emptyList()
         office.mailroom.state.unread("coder-1") shouldBe listOf(kill.id)
+        office.mailroom.state.unread("teamlead") shouldBe listOf(kill.id)
     }
 })
 

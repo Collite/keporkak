@@ -359,20 +359,24 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
 const val BEFORE_S4_8 = "e7fa557"
 
 /**
- * The office's `rules/` and `robots/` as master held them at [ref] — copies, where the fixture links the checkout's — each
- * file then edited by [edit] (S4.8): what a log written before an edit of the rules was written under.
+ * The office's `rules/` and `robots/` as master held them at [ref] — or, with none, as the checkout holds them — copies,
+ * where the fixture links the checkout's, then edited by [edit] (S4.8): what a log written before an edit of the rules was
+ * written under, or a rule a case plays around.
  */
-fun FixtureOffice.rulesAt(ref: String, edit: (Path) -> Unit = {}) {
+fun FixtureOffice.rulesAt(ref: String?, edit: (Path) -> Unit = {}) {
     listOf("rules", "robots").forEach { folder ->
         val copy = root.resolve(folder)
         Files.delete(copy)
         copy.createDirectories()
         checkout.resolve(folder).listDirectoryEntries("*.yaml").forEach { file ->
-            copy.resolve(file.name).writeText(git(checkout, "show", "$ref:$folder/${file.name}") + "\n")
+            copy.resolve(file.name).writeText(if (ref == null) file.readText() else git(checkout, "show", "$ref:$folder/${file.name}") + "\n")
         }
     }
     edit(root)
 }
+
+/** The checkout's rules but every copy of [kinds] wakes its seat, as before S4.8 (Amendment 61): a case that plays a copy's wake. */
+fun FixtureOffice.withCopiesWaking(vararg kinds: String) = rulesAt(null) { root -> kp.daemon.loud(root.resolve("rules"), *kinds) }
 
 /** The office's `rules/` and `robots/` the checkout's again, linked as [FixtureOffice] links them. */
 fun FixtureOffice.rulesAsTheyAre() = listOf("rules", "robots").forEach { folder ->

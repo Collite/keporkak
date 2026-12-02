@@ -24,8 +24,10 @@ class RehearsedWithFakeSeatsSpec : StringSpec({
             hero.office.state.stage(hero.stage()) shouldBe "exited"
             val lines = hero.office.counted()
             val agents = FakeAgents(System.getProperty("kp.driver.fake.classpath"), hero.project.resolve("office/fake"))
-            // Each seat read all its mail, woken with it; coder-1 died once — a process of its own each time — and was re-seated.
-            listOf("coder-1", "reviewer-1").map { hero.office.state.unread(it) } shouldBe listOf(emptyList(), emptyList())
+            // Each seat read all its mail, woken with it — but its quiet copies, which wake it no more (S4.8, Amendment 61); coder-1
+            // died once — a process of its own each time — and was re-seated.
+            listOf("coder-1", "reviewer-1").map { seat -> hero.office.state.unread(seat).map { hero.office.state.delivered[it]?.kind } } shouldBe
+                listOf(listOf("re-seated", "review-bind", "stage-exit"), listOf("stage-exit"))
             listOf("coder-1", "reviewer-1").map { seat -> agents.received(seat).count { (it["event"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "start" } } shouldBe listOf(2, 1)
             listOf("coder-1", "reviewer-1").forEach { seat -> agents.received(seat).any { (it["event"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "session/prompt" } shouldBe true }
             lines.filterIsInstance<kp.model.Op>().filter { it.op == "seat.reseat" }.map { it.phase } shouldBe listOf("requested", "ok")

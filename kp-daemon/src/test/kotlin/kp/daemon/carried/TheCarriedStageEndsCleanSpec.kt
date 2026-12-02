@@ -60,6 +60,8 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
     // [Player's step that asks to remove a seat · the fake coder's turn the stage-exit woke, the evidence's turns]
     "a seat's turn the stage-exit woke, made slow, ends before the TeamLead asks to remove the seat, and its usage is in the evidence" {
         val office = FixtureOffice()
+        // S4.8: the coder's copy of the stage-exit is quiet (Amendment 61); a turn it wakes is played with it loud.
+        office.withCopiesWaking("stage-exit")
         // The coder's turn on the stage-exit takes 5 seconds and uses 4321 tokens: 3929 in, 392 out.
         Carried(office, coder = FakeScripts.coder(office, office.folder.resolve("markers").createDirectories(), onTheExit = 5 to 4321L)).use { carried ->
             carried.play() shouldBe true

@@ -134,9 +134,10 @@ class TheThinThreadSpec : StringSpec({
             // The log and the transcripts as the play's record keeps them, beside the evidence (S3.6 T5).
             val record = file.resolveSibling(file.fileName.toString().removeSuffix(".md"))
             evidence shouldContain "the log: ${record.resolve("mail")}"
-            // Each of the walk's turns — 1 000 input, 100 output — counts 1 500 by the pool's weights (S3.13).
+            // Each of the walk's turns — 1 000 input, 100 output — counts 1 500 by the pool's weights (S3.13). S4.8: no turn of the
+            // coder's on a quiet copy — the review-bind's, the stage-exit's (Amendment 61).
             evidence shouldContain "| coder-1 | coder | claude-opus-5-5 | low | ${thread.sessions("coder-1").joinToString(" · ")} | " +
-                "${record.resolve("transcripts/coder-1.log")} | 6000 in 4 turns |"
+                "${record.resolve("transcripts/coder-1.log")} | 3000 in 2 turns |"
             evidence shouldContain "| reviewer-1 | reviewer | claude-opus-5-5 | low | ${thread.sessions("reviewer-1").single()} | " +
                 "${record.resolve("transcripts/reviewer-1.log")} | 1500 in 1 turn |"
             evidence shouldNotContain FAKE_CLAUDE_TOKEN

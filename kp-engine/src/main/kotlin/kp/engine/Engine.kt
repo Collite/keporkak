@@ -68,10 +68,22 @@ class Engine(private val rules: RuleSet) {
 
     /**
      * The tickets open in Bora's inbox (contracts.md §2.2): the state's open ones, but those about a stage that has ended —
-     * they close with its waits and leave the inbox (Amendment 61).
+     * they end with its waits and leave the inbox (Amendment 61).
      */
     fun tickets(state: State): Map<Long, Ticket> = state.openTickets().filterValues { ticket ->
         !ended(state, state.delivered[ticket.item]?.stage ?: state.pending[ticket.item]?.stage)
+    }
+
+    /**
+     * Whether [seat] gets a message of [kind] addressed to [to] only as a quiet copy (contracts.md §2.2, Amendment 61): it
+     * is not the addressee — [to] itself, or a seat of that role — and every role of the kind's `cc` it holds is one the
+     * kind names `quiet`. Such a copy wakes no seat: it is the seat's unread mail, read at its next wake.
+     */
+    fun quietCopy(kind: String, to: String, seat: String): Boolean {
+        val declared = rules.kinds[kind] ?: return false
+        if (declared.quiet.isEmpty() || roleOwns(to, seat)) return false
+        val copied = declared.cc.filter { roleOwns(it, seat) }
+        return copied.isNotEmpty() && copied.all { it in declared.quiet }
     }
 
     /** The facts [react] will read that the table must supply: as [needs], for the robots' files. */

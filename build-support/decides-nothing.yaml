@@ -840,7 +840,7 @@ exceptions:
   - shape: comparison
     in: Views.status
     code: sorted()
-    line: 'add("open tickets: " + state.openTickets().keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })'
+    line: 'add("open tickets: " + Engine(rules.ruleSet).tickets(state).keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })'
     reason: '`kp status`: the open tickets in order'
   kp-daemon/src/main/kotlin/kp/daemon/Walk.kt:
   - shape: comparison

@@ -15,7 +15,8 @@ class RoutingSpec : StringSpec({
     afterTest { Office.checkAndCloseAll() }
 
     "the addressee and the kind's cc are delivered to, a role as the seat the stage binds to it; each idle seat among them is woken, and has then read it" {
-        val office = Office(seed = "ready_for_review")
+        // S4.8: the coder's copy of a review-bind is quiet (Amendment 61); how a copy wakes its seat is played with it loud.
+        val office = Office(seed = "ready_for_review", rules = { loud("review-bind") })
 
         val bind = office.send("teamlead", BIND)
 
@@ -29,7 +30,8 @@ class RoutingSpec : StringSpec({
     }
 
     "a busy addressee is not woken: the message waits in its inbox, and the inbox that returns it records it read" {
-        val office = Office(seed = "ready_for_review")
+        // S4.8: the coder's copy of a review-bind is quiet (Amendment 61); how a copy wakes its seat is played with it loud.
+        val office = Office(seed = "ready_for_review", rules = { loud("review-bind") })
         office.seats.busy += "reviewer-1"
         val bind = office.send("teamlead", BIND)
 
@@ -61,7 +63,8 @@ class RoutingSpec : StringSpec({
     }
 
     "a seat is woken only once its message's lines are on disk" {
-        val office = Office(seed = "ready_for_review")
+        // S4.8: the coder's copy of a review-bind is quiet (Amendment 61); how a copy wakes its seat is played with it loud.
+        val office = Office(seed = "ready_for_review", rules = { loud("review-bind") })
         val onDisk: MutableList<List<String>> = java.util.concurrent.CopyOnWriteArrayList() // two seats are woken side by side
         office.stop()
         office.mailroom = Mailroom.start(office.project, panda, office.texts, office.facts, office.operations, object : Deliveries {

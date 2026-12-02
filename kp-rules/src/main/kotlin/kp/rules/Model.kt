@@ -96,6 +96,8 @@ data class Kind(
     val deadline: Duration?,
     val expiry: List<Effect>,
     val require: List<Requirement>,
+    /** The roles of [cc] whose copy wakes no seat (contracts.md §2.2, Amendment 61): unread mail, read at the seat's next wake. */
+    val quiet: List<String> = emptyList(),
 )
 
 // rules/engagement.yaml (contracts.md §4.3)

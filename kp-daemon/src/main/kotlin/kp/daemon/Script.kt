@@ -735,12 +735,16 @@ class Player internal constructor(private val script: Script, val office: Office
     /**
      * Whether [seat] has ended its turn and nothing is left that could give it another (contracts.md §12, Amendment 54): it
      * has a live session and no turn in flight (Amendment 53), no operation of its own on its way — a start, a re-seat, a
-     * wake — and no unread mail. A seat whose process is gone and not yet re-seated has no live session: it is waited for,
-     * as the robots' re-seat is about to be on its way. A wait of the rules still open on the stage holds nothing here.
+     * wake — and no unread mail but quiet copies, which wake no seat (contracts.md §2.2, Amendment 61). A seat whose process is
+     * gone and not yet re-seated has no live session: it is waited for, as the robots' re-seat is about to be on its way. A
+     * wait of the rules still open on the stage holds nothing here.
      */
-    private fun endedItsTurn(seat: String, own: OwnSteps): Boolean =
-        own.idle(seat) && !inFlight(seat, own) &&
-            office.state.operations.none { it.op in SEAT_OPERATIONS && (it.with.fields[SEAT] as? Datum.Text)?.value == seat } && office.unread(seat).isEmpty()
+    private fun endedItsTurn(seat: String, own: OwnSteps): Boolean {
+        val engine = kp.engine.Engine(office.rules.ruleSet)
+        return own.idle(seat) && !inFlight(seat, own) &&
+            office.state.operations.none { it.op in SEAT_OPERATIONS && (it.with.fields[SEAT] as? Datum.Text)?.value == seat } &&
+            office.unread(seat).all { engine.quietCopy(it.kind, it.to.value, seat) }
+    }
 
     /**
      * On the office (contracts.md §12, Amendment 50; S3.16): the first operation of this run that ended `failed` where no

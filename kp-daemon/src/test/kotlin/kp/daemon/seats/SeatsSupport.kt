@@ -211,9 +211,17 @@ class SeatsOffice(
  * A keporkak checkout of the specs' own: the checkout's rules, robots, personas, renders, skills, profiles and hooks,
  * and its pool files — the roster as [roster] makes it from the checkout's.
  */
-fun fixtureRoot(roster: (String) -> String): Path {
+fun fixtureRoot(loud: List<String> = emptyList(), roster: (String) -> String): Path {
     val root = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "root-")
     for (folder in listOf("rules", "robots", "agents", "renders", "skills", "docs", "hooks", "seat", "office")) Files.createSymbolicLink(root.resolve(folder), checkout.resolve(folder))
+    // S4.8: the copies of [loud] wake their seats, as before (Amendment 61) — the rules a copy's wake is played on.
+    if (loud.isNotEmpty()) {
+        Files.delete(root.resolve("rules"))
+        val rules = root.resolve("rules").createDirectories()
+        Files.list(checkout.resolve("rules")).use { files -> files.filter { it.toString().endsWith(".yaml") }.forEach { Files.copy(it, rules.resolve(it.fileName.toString())) } }
+        Files.createSymbolicLink(rules.resolve("walks"), checkout.resolve("rules/walks"))
+        kp.daemon.loud(rules, *loud.toTypedArray())
+    }
     val pool = root.resolve("pool").createDirectories()
     for (file in listOf("offices.yaml", "budgets.yaml")) Files.copy(checkout.resolve("pool/$file"), pool.resolve(file))
     pool.resolve("roster.yaml").writeText(roster(Files.readString(checkout.resolve("pool/roster.yaml"))))

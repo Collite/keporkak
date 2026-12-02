@@ -114,3 +114,34 @@ fun walkerOn(rules: Path): List<String> {
     process.waitFor()
     return lines.filter { it.startsWith("FAIL ") }.map { it.removePrefix("FAIL ") }
 }
+
+/**
+ * Every copy of each of [kinds] wakes its seat, as before S4.8: their `quiet:` taken out of the `message-kinds.yaml` of the
+ * rules folder [rules] (contracts.md §2.2, Amendment 61) — for a spec that plays how a copy wakes a seat, with a kind whose
+ * copy is quiet now.
+ */
+fun loud(rules: Path, vararg kinds: String) = rules.resolve("message-kinds.yaml").rewrite { text ->
+    kinds.fold(text) { all, kind ->
+        val at = all.indexOf("\n  $kind:\n").also { check(it >= 0) { "message-kinds.yaml has no kind $kind" } }
+        val end = Regex("\n  [a-z-]+:\n").find(all, at + 1)?.range?.first ?: all.length
+        val quiet = Regex("    quiet:\n(    - .*\n)+").find(all.substring(at, end)) ?: error("$kind has no quiet copy")
+        all.substring(0, at) + all.substring(at, end).removeRange(quiet.range) + all.substring(end)
+    }
+}
+
+/**
+ * A root of the checkout's — each of its folders linked — but `rules/`, a copy, its copies of [kinds] waking their seats
+ * ([loud]): the rules a spec plays a copy's wake on.
+ */
+fun rootWithLoud(vararg kinds: String): Path {
+    val root = java.nio.file.Files.createTempDirectory(checkout.resolve("build").toFile().also { it.mkdirs() }.toPath(), "loud-")
+    java.nio.file.Files.list(checkout).use { entries ->
+        entries.filter { java.nio.file.Files.isDirectory(it) && it.fileName.toString() !in setOf("rules", "build", ".git", ".gradle") }
+            .forEach { java.nio.file.Files.createSymbolicLink(root.resolve(it.fileName.toString()), it) }
+    }
+    val rules = root.resolve("rules").also { java.nio.file.Files.createDirectories(it) }
+    java.nio.file.Files.list(checkout.resolve("rules")).use { files -> files.filter { it.toString().endsWith(".yaml") }.forEach { java.nio.file.Files.copy(it, rules.resolve(it.fileName.toString())) } }
+    java.nio.file.Files.createSymbolicLink(rules.resolve("walks"), checkout.resolve("rules/walks"))
+    loud(rules, *kinds)
+    return root
+}

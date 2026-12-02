@@ -65,7 +65,8 @@ class AfterTheFifthWaveSpec : StringSpec({
     }
 
     "a seat whose start ends `ok` with two messages unread is woken with the older, and with the other once that turn has ended; a start with no unread mail wakes no one" {
-        ServiceOffice(mapOf(S31 to "ready_for_review", S36 to "grant_pending"), budgets = ROOM, then = mapOf(S36 to "paused")).use { office ->
+        // S4.8: the coder's copy of a `re-seated` is quiet (Amendment 61); two copies that wake are played with it loud.
+        ServiceOffice(mapOf(S31 to "ready_for_review", S36 to "grant_pending"), budgets = ROOM, then = mapOf(S36 to "paused"), loud = listOf("re-seated")).use { office ->
             // No mail: S3.1's coder is started, and its start wakes no one.
             office.started("coder-1", "coder", S31, level = "junior")
             office.wakes("coder-1") shouldBe emptyList()
