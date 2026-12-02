@@ -7,6 +7,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+# The roster's `role_models` as the pool writes it: the Principal on Opus 5.5 at xhigh (D-140).
+ROLE_MODELS = "role_models:\n  principal: {model: claude-opus-5-5, effort: xhigh}"
 
 
 class PoolValidationTests(unittest.TestCase):
@@ -49,11 +51,11 @@ class PoolValidationTests(unittest.TestCase):
         self.assertIn("pool/roster.yaml: level senior XL points at claude-opus-5-5, which is reserved", self.failures())
 
     def test_a_role_put_on_a_model_reserved_for_another_role_fails(self):
-        self.edit("roster.yaml", "role_models: {}", "role_models: {coder: {model: claude-fable-5-2, effort: high}}")
+        self.edit("roster.yaml", ROLE_MODELS, "role_models: {coder: {model: claude-fable-5-2, effort: high}}")
         self.assertEqual(self.failures(), ["pool/roster.yaml: role_models coder runs claude-fable-5-2, which is reserved for principal"])
 
     def test_the_principal_may_be_put_on_its_reserved_model(self):
-        self.edit("roster.yaml", "role_models: {}", "role_models: {principal: {model: claude-fable-5-2, effort: high}}")
+        self.edit("roster.yaml", ROLE_MODELS, "role_models: {principal: {model: claude-fable-5-2, effort: high}}")
         self.assertEqual(self.failures(), [])
 
     def test_a_level_that_is_not_a_line_of_the_order_fails(self):

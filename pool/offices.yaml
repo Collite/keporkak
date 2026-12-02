@@ -50,6 +50,13 @@ offices:
     # The folders of the office's build tools, put on a seat's PATH after its own programs and before the system's
     # (contracts.md §9, Amendment 54; D-135). On dsk the JDK, just and node are mise's: its shims.
     seat_path: ["~/.local/share/mise/shims"]
+    # The seats that live as long as the office works (SE-21; contracts.md §9, Amendment 56; D-140): the Pool Manager's
+    # robot provisions each one the log does not hold live (POOL-17). Its model and effort are its role's — the
+    # persona's level, or `role_models` of the roster.
+    standing:
+      - {seat: pool-1, role: pool}
+      - {seat: teamlead-1, role: teamlead}
+      - {seat: principal-1, role: principal}
 # GitHub (contracts.md §9, Amendment 33): the organization, each App's id and its installation's id, and which App a
 # role acts as with which permissions (D-38). None of it is a secret; the keys are, and they are only on the office.
 github:

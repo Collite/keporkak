@@ -102,8 +102,11 @@ internal fun readRoster(doc: Doc, node: Node): Roster? {
 }
 
 /** pool/offices.yaml (contracts.md §9): one entry per office. */
-/** [vendors]: the roster's, or null when the roster could not be read — then no vendor is checked. */
-internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?): Map<String, Office>? {
+/**
+ * [vendors]: the roster's, or null when the roster could not be read — then no vendor is checked. [personas]: the roles
+ * the personas handed to the load declare, which a standing seat's role is one of (Amendment 56).
+ */
+internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: Set<String>): Map<String, Office>? {
     val fields = doc.fields(doc.mapping(node, null, "the offices file") ?: return null, null)
     doc.version(fields)
     val entries = (fields["offices"] as? Node.Mapping)?.entries.orEmpty()
@@ -161,10 +164,33 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?): Map<Strin
                 }
             }
         }.orEmpty()
+        val standing = read?.get("standing")?.let { doc.standing(name, it, personas) }.orEmpty()
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath)
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing)
     }.associateBy { it.name }
+}
+
+/**
+ * An office's `standing` (contracts.md §9, Amendment 56): the seats it keeps for as long as it works — a list of
+ * `{seat, role}`, nothing else in an entry, each role one a persona of [personas] declares, no seat named twice. What is
+ * not so is a problem of the office [office], like a broken file; an entry that is no seat and role is left out.
+ */
+private fun Doc.standing(office: String, node: Node, personas: Set<String>): List<Standing> {
+    val items = (node as? Node.Sequence)?.items ?: return emptyList<Standing>().also { problem(office, "standing must be a list of {seat, role}") }
+    val seen = HashSet<String>()
+    return items.withIndex().mapNotNull { (index, item) ->
+        val entry = (item as? Node.Mapping)?.entries
+        val seat = textOrNull(entry?.get("seat"))
+        val role = textOrNull(entry?.get("role"))
+        if (entry == null || entry.keys != setOf("seat", "role") || seat == null || role == null) {
+            problem(office, "standing entry ${index + 1} must be {seat, role}")
+            return@mapNotNull null
+        }
+        if (role !in personas) problem(office, "standing seat '$seat' names role '$role', which no persona declares")
+        if (!seen.add(seat)) problem(office, "standing names seat '$seat' twice")
+        Standing(seat, role)
+    }
 }
 
 private val permissionLevels = setOf("read", "write")

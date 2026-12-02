@@ -21,7 +21,8 @@ import java.time.Instant
 
 /**
  * The pool's facts and the budgets' (contracts.md §4.4, Amendment 44; S3.13): the nine facts the rules ask that nothing
- * else answers, each answered when a judgement or a view asks, from the pool as in force at that ask and the folded
+ * else answers — and an office's standing seats' two (Amendment 56; S4.0): `pool.standing`, the pool's word, and
+ * `pool.standing_missing`, the pool's word against the log — each answered when a judgement or a view asks, from the pool as in force at that ask and the folded
  * state, with a value and its evidence; and a seat's four — `seat.name`, `seat.role`, `seat.model`, `seat.effort` — of a
  * role in a stage or of a seat, from the log (Amendment 47; S3.14). A fact that is unknown is answered null; what was
  * missing goes to the journal when a judgement asked, and a view writes none (Amendment 34).
@@ -100,6 +101,8 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
                 Observation.Value(first.index, "review.floor ${roster.reviewFloor} (${where(ROSTER, "review.floor")}), whose first line is ${where(ROSTER, "$ORDER.${first.index}")}")
             } ?: Observation.Unknown("the review floor ${roster.reviewFloor} is in no line of $ROSTER's order")
             SEAT_AVAILABLE -> available()
+            STANDING -> standing { seat, entry -> Observation.Value(entry != null, if (entry != null) "$seat is a standing seat of office $office, as ${entry.role}: ${standingAt()}" else "${standingAt()} names no standing seat $seat") }
+            MISSING -> standing { seat, entry -> missing(seat, entry) }
             COMPUTER_USE -> computerUse()
             SLOT_OPEN -> rooms { rooms -> Observation.Value(slotOpen(rooms), rooms.joinToString("; ") { it.told }) }
             SLOTS_OVER -> rooms { rooms -> Observation.Value(slotsOver(rooms), rooms.joinToString("; ") { it.told }) }
@@ -238,15 +241,18 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
 
         /**
          * The seat a seat's fact names (Amendment 47) — by `of` or `seat`: a role in the asked stage, whose seat is the last
-         * the log started for it there and not retired; else a seat the log started or the seats hold, itself — with how it
-         * was found. Unknown with the role and the stage when the role has no such seat.
+         * the log started for it there and not retired — else, and for an ask about no stage, the office's standing seat of
+         * the role, which the log started and holds not retired (S4.0); else a seat the log started or the seats hold,
+         * itself — with how it was found. Unknown with the role and the stage when the role has no such seat.
          */
         private fun named(answer: (String, String) -> Observation): Observation {
             val named = param(OF) ?: param(SEAT) ?: return Observation.Unknown("no parameter of or seat names a seat")
             if (isRole(named)) {
-                val at = stage ?: return Observation.Unknown("no stage to find the role $named in")
-                val seat = boundTo(named, at) ?: return Observation.Unknown("no seat is bound to the role $named in $at")
-                return answer(seat, "$seat: the last seat started for $named in $at and not retired")
+                val at = stage ?: return standingOf(named)?.let { seat -> answer(seat, "$seat: the office's standing seat for $named (${standingAt()}), started and not retired") }
+                    ?: Observation.Unknown("no stage to find the role $named in, and no standing seat of the office holds it")
+                stageBound(named, at)?.let { seat -> return answer(seat, "$seat: the last seat started for $named in $at and not retired") }
+                val seat = standingOf(named) ?: return Observation.Unknown("no seat is bound to the role $named in $at")
+                return answer(seat, "$seat: no seat started for $named in $at; the office's standing seat for $named (${standingAt()}), started and not retired")
             }
             val how = when {
                 read.bound(named) != null -> "the seats hold"
@@ -263,9 +269,22 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         /** Whether [name] is a role: a persona declares it (`agents/<role>/AGENT.md`). */
         private fun isRole(name: String): Boolean = "agents/$name/AGENT.md" in rules.texts
 
-        /** The seat bound to [role] in [stage]: the last the log started for it there that is not retired. */
-        private fun boundTo(role: String, stage: String?): String? =
+        /**
+         * The seat bound to [role] in [stage]: the last the log started for it there that is not retired; else the office's
+         * standing seat of the role, which serves every stage (S4.0).
+         */
+        private fun boundTo(role: String, stage: String?): String? = stageBound(role, stage) ?: standingOf(role)
+
+        /** The last seat the log started for [role] in [stage] that is not retired. */
+        private fun stageBound(role: String, stage: String?): String? =
             log.known.entries.lastOrNull { (seat, known) -> known.role == role && known.stage == stage && state.machine(SEAT_MACHINE, seat)?.state != RETIRED }?.key
+
+        /**
+         * The office's standing seat of [role] (contracts.md §9, Amendment 56), once the log has started it — from the request of
+         * its start, as any seat's (Amendment 49) — and while it is not retired; null when there is none.
+         */
+        private fun standingOf(role: String): String? = pool.offices[office]?.standing.orEmpty()
+            .firstOrNull { it.role == role && it.seat in log.known && state.machine(SEAT_MACHINE, it.seat)?.state != RETIRED }?.seat
 
         /**
          * [seat]'s line: the model and the effort the daemon's seats hold it was started with; else, for a seat a
@@ -320,6 +339,37 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
             }
         }
 
+        // ---- the standing seats (Amendment 56: the pool names them; the log says whether each is live)
+
+        /** The standing seat the fact names, and its entry in this office's pool — null when the pool names it not. */
+        private fun standing(answer: (String, kp.rules.Standing?) -> Observation): Observation {
+            val seat = param(SEAT) ?: return Observation.Unknown("no parameter seat")
+            val entry = pool.offices[office] ?: return Observation.Unknown("$OFFICES names no office $office")
+            return answer(seat, entry.standing.firstOrNull { it.seat == seat })
+        }
+
+        /**
+         * `pool.standing_missing` (seat, role): the pool names the seat as standing, as that role, and the log has no record of
+         * it, or holds it `provisioned` with no start of it in flight — a start that failed is asked again (Amendment 58). Live,
+         * `gone` — a death is a re-seat — or `retired`, from which no arrow leads, it is not missing; nor is a seat the pool
+         * does not name so.
+         */
+        private fun missing(seat: String, entry: kp.rules.Standing?): Observation {
+            val role = param(ROLE) ?: return Observation.Unknown("no parameter role")
+            if (entry == null || entry.role != role) return Observation.Value(false, "${standingAt()} names no standing seat $seat as $role")
+            val held = state.machine(SEAT_MACHINE, seat)?.state
+            val starting = state.operations.any { it.op == SEAT_START && (it.with.fields[SEAT] as? Datum.Text)?.value == seat }
+            val how = when {
+                held == null -> "the log holds no record of it"
+                held == PROVISIONED -> "the log holds it $PROVISIONED, ${if (starting) "a start of it in flight" else "no start of it in flight"}"
+                else -> "the log holds it $held"
+            }
+            return Observation.Value(held == null || (held == PROVISIONED && !starting), "$seat is a standing seat of office $office, as $role (${standingAt()}); $how")
+        }
+
+        /** Where this office's standing seats stand in the pool. */
+        private fun standingAt(): String = where(OFFICES, "offices.$office.standing")
+
         /** `office.computer_use` (office): the office's `computer_use`, this office's when none is named. */
         private fun computerUse(): Observation {
             val name = param(OFFICE)!!
@@ -369,10 +419,12 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         private const val SEAT_ROLE = "seat.role"
         private const val SEAT_MODEL = "seat.model"
         private const val SEAT_EFFORT = "seat.effort"
+        const val STANDING = "pool.standing"
+        const val MISSING = "pool.standing_missing"
 
-        /** The nine (Amendment 44), and a seat's four the service answers from the log (Amendment 47). */
+        /** The nine (Amendment 44), a seat's four the service answers from the log (Amendment 47), and the standing seats' two (Amendment 56). */
         val ANSWERED: Set<String> = setOf(RANK, MODEL_RANK, FLOOR_RANK, SEAT_AVAILABLE, COMPUTER_USE, SLOT_OPEN, SLOTS_OVER, CONSUMPTION, VS_DAILY_MEDIAN,
-            SEAT_NAME, SEAT_ROLE, SEAT_MODEL, SEAT_EFFORT)
+            SEAT_NAME, SEAT_ROLE, SEAT_MODEL, SEAT_EFFORT, STANDING, MISSING)
 
         private const val ROSTER = "pool/roster.yaml"
         private const val OFFICES = "pool/offices.yaml"
@@ -393,5 +445,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         private const val OFFICE = "office"
         private const val SEAT_MACHINE = "seat"
         private const val RETIRED = "retired"
+        private const val PROVISIONED = "provisioned"
+        private const val SEAT_START = "seat.start"
     }
 }

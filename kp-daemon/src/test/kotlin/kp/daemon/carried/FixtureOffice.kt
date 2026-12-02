@@ -33,6 +33,8 @@ import kotlin.io.path.writeText
 
 /** The office of S3.5's fixture: the name `pool/offices.yaml` gives it in the copy of the rules the fixture reads. */
 const val FIXTURE_OFFICE = "panda"
+/** The standing seats dsk names (contracts.md §9, Amendment 56; D-140), each with its role, in the pool's order. */
+val STANDING: List<Pair<String, String>> = listOf("pool-1" to "pool", "teamlead-1" to "teamlead", "principal-1" to "principal")
 /** The stage the walk carries, and its list's branch, as the toy's list names it. */
 const val CARRIED = "TOY/P0/S0.2"
 const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
@@ -52,8 +54,11 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  *
  * S3.17: with [seatPath] — the YAML value as `pool/offices.yaml` writes it — the office names the folders of its build
  * tools (`seat_path`, contracts.md §9, Amendment 54); without it, it names none, as master's `panda` does.
+ *
+ * S4.0: with [standing], the office names the standing seats dsk names (`standing`, contracts.md §9, Amendment 56) —
+ * [STANDING] — and holds as many slots as dsk does; without it, none, as master's `panda` does.
  */
-class FixtureOffice(watch: String = "30s", seatPath: String? = null) : AutoCloseable {
+class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: Boolean = false) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
     private val server = FakeApps.local()
@@ -73,7 +78,7 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null) : AutoClose
     val scratch: Path = folder.resolve("scratch").createDirectories()
     val seats: Path = folder.resolve("seats").createDirectories()
     val listen = "127.0.0.1:${ServerSocket(0).use { it.localPort }}"
-    val root: Path = rules(watch, seatPath)
+    val root: Path = rules(watch, seatPath, standing)
     /** A Unix socket's path has at most 107 bytes: the daemon's is under the system's temporary folder. */
     val socket: Path = Files.createTempDirectory("kp-carried-").resolve("kp.sock")
     /** A `tmux` that does nothing: the panes are not this fixture's to show. */
@@ -89,9 +94,9 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null) : AutoClose
     /**
      * A copy of the checkout as the office's keporkak — every folder the daemon reads, linked — but `pool/`, copied, its
      * `offices.yaml` naming this fixture's checkouts, roots, secrets, listener and watch for [FIXTURE_OFFICE] — and its
-     * `seat_path`, when [seatPath] gives one.
+     * `seat_path`, when [seatPath] gives one; with [standing], its standing seats, and `pool/budgets.yaml` giving it dsk's slots.
      */
-    private fun rules(watch: String, seatPath: String?): Path {
+    private fun rules(watch: String, seatPath: String?, standing: Boolean): Path {
         val root = folder.resolve("keporkak-root").createDirectories()
         listOf("agents", "renders", "skills", "hooks", "docs", "scripts", "seat", "office", "rules", "robots", "schemas").forEach { name ->
             root.resolve(name).createSymbolicLinkPointingTo(checkout.resolve(name))
@@ -110,8 +115,14 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null) : AutoClose
             .replace(Regex("(?m)^    project: .*$"), "    project: {checkout: \"$project\", efforts: {KP: \".\", TOY: toy}}")
             .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"}")
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ServerSocket(0).use { it.localPort }}\"}")
-            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch}" + (seatPath?.let { "\n    seat_path: $it" } ?: ""))
+            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch}" + (seatPath?.let { "\n    seat_path: $it" } ?: "") +
+                (if (standing) "\n    standing:\n" + STANDING.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
         offices.writeText(text.replace(panda, fixture))
+        if (standing) pool.resolve("budgets.yaml").let { budgets ->
+            val text = budgets.readText()
+            val dsk = Regex("dsk: ([0-9]+)").find(text)?.groupValues?.get(1) ?: error("pool/budgets.yaml gives dsk no slots")
+            budgets.writeText(text.replace(Regex("$FIXTURE_OFFICE: [0-9]+"), "$FIXTURE_OFFICE: $dsk"))
+        }
         return root
     }
 
@@ -154,10 +165,16 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
 
     private class Review(val pull: Int, val login: String, val commit: String, val state: String, val at: Instant)
 
+    /** A comment on a pull request's conversation (S4.0: a coder's answer to a blocker), by the App whose token wrote it. */
+    private class Comment(val issue: Int, val login: String, val body: String, val at: Instant)
+
     data class Seen(val method: String, val target: String, val app: String?)
 
+    /** How many merges, the first ones, the fixture's GitHub refuses as not mergeable (S4.0: a merge that fails once). */
+    @Volatile var mergesToRefuse = 0
     private val pulls = CopyOnWriteArrayList<Pull>()
     private val reviews = CopyOnWriteArrayList<Review>()
+    private val comments = CopyOnWriteArrayList<Comment>()
     val requests = CopyOnWriteArrayList<Seen>()
     private val work: Path = Files.createTempDirectory(remote.parent, "github-")
 
@@ -203,7 +220,11 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
                 val runs = if (holds(sha)) listOf(buildJsonObject { put("name", "check"); put("status", "completed"); put("conclusion", "success") }) else emptyList()
                 200 to buildJsonObject { put("total_count", runs.size); put("check_runs", JsonArray(runs)) }
             }
-            method == "GET" && path.matches(Regex("/issues/[0-9]+/comments")) -> 200 to JsonArray(emptyList())
+            method == "GET" && path.matches(Regex("/issues/[0-9]+/comments")) -> 200 to JsonArray(comments.filter { it.issue == number(path) }.mapIndexed { at, comment ->
+                buildJsonObject { put("id", at + 1); put("user", buildJsonObject { put("login", comment.login) }); put("body", comment.body); put("created_at", comment.at.toString()) }
+            })
+            method == "POST" && path.matches(Regex("/issues/[0-9]+/comments")) -> comment(app, number(path), body)
+            method == "GET" && path.matches(Regex("/compare/[0-9a-f]{40}\\.\\.\\.[0-9a-f]{40}")) -> compare(path.substringAfter("/compare/"))
             method == "GET" && path == "/rules/branches/$MASTER" -> 200 to buildJsonArray {
                 add(buildJsonObject { put("type", "update"); put("ruleset_id", 1) })
                 add(buildJsonObject { put("type", "required_status_checks"); put("ruleset_id", 2) })
@@ -277,6 +298,7 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
     @Synchronized private fun merge(app: kp.ops.FakeApp, number: Int, body: String): Pair<Int, JsonElement> {
         val pull = pulls.firstOrNull { it.number == number } ?: return 404 to message("Not Found")
         if (pull.stateNow() != "open") return 405 to message("Pull Request is not mergeable")
+        if (mergesToRefuse > 0) return (405 to message("Pull Request is not mergeable")).also { mergesToRefuse-- }
         if (app.identity != "kp-merger") return 405 to message("Repository rule violations found\n\nChanges must be made through a pull request.")
         val asked = Json.parseToJsonElement(body) as JsonObject
         val head = head(pull)
@@ -293,6 +315,23 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
         pull.mergeCommit = sha
         pull.mergedBy = bot
         return 200 to buildJsonObject { put("sha", sha); put("merged", true); put("message", "Pull Request successfully merged") }
+    }
+
+    /** A comment on issue — or pull request — [number], by [app]. */
+    @Synchronized private fun comment(app: kp.ops.FakeApp, number: Int, body: String): Pair<Int, JsonElement> {
+        if (pulls.none { it.number == number }) return 404 to message("Not Found")
+        val text = (Json.parseToJsonElement(body) as JsonObject).text("body") ?: return 422 to message("body is missing")
+        comments += Comment(number, "${app.slug}[bot]", text, Instant.now())
+        return 201 to buildJsonObject { put("id", comments.size); put("body", text) }
+    }
+
+    /** `compare/<base>...<head>`: how many commits [range]'s head holds that its base does not, as the remote holds them. */
+    private fun compare(range: String): Pair<Int, JsonElement> {
+        val (base, head) = range.split("...")
+        if (!holds(base) || !holds(head)) return 404 to message("Not Found")
+        val ahead = git(remote, "rev-list", "--count", "$base..$head").trim().toInt()
+        val behind = git(remote, "rev-list", "--count", "$head..$base").trim().toInt()
+        return 200 to buildJsonObject { put("ahead_by", ahead); put("behind_by", behind); put("status", if (behind == 0) "ahead" else "diverged") }
     }
 
     private fun message(text: String) = buildJsonObject { put("message", text) }

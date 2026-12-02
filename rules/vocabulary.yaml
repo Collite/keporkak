@@ -226,6 +226,14 @@ facts:
     params: role, level
     returns: bool
     source: L+C
+  pool.standing_missing:
+    params: seat, role
+    returns: bool — the office's pool names the seat as standing and the log holds it not live
+    source: C+L
+  pool.standing:
+    params: seat
+    returns: bool — the office's pool names the seat as standing
+    source: C
   roster.rank:
     params: seat
     returns: int — position in the roster's order

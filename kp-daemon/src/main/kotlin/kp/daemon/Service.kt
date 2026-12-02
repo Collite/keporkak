@@ -1,0 +1,81 @@
+package kp.daemon
+
+import kp.daemon.seats.Agent
+import kp.daemon.seats.ClaudeAgent
+import kp.daemon.seats.Panes
+import kp.daemon.seats.PoolFacts
+import kp.daemon.seats.Roots
+import kp.daemon.seats.Seated
+import kp.daemon.seats.Seats
+import kp.driver.claude.ClaudeAdapter
+import kp.driver.home.CompiledAnswerer
+import kp.mailroom.Clock
+import kp.mailroom.Operations
+import kp.ops.GitHubApps
+import java.net.URI
+import java.nio.file.Path
+
+/**
+ * The office's daemon (S2.4 T8): the mailroom on the project's log, the seats in front of the driver — the Claude
+ * adapter `just adapter` installed under the checkout's `office/adapter` — the seat API on `listen.mcp`, the watch every
+ * `watch.every`, and the panes. Its world is `kp-facts` over the project checkout it runs on and the office's main
+ * checkouts, with the fold (S3.1, [ProjectWorld]), and GitHub read as `kp-merger` (S3.2, [GitHubWorld]) — both handed
+ * the fold before the start carries any judgement again, and a view's ask writing no journal line (S3.8, Amendment 34);
+ * beside it, Bora's presence. The seats perform `token.mint` and answer a seat's ask for a GitHub token as its role's
+ * App (S3.7, Amendment 35); and the pool's facts and the budgets' are the seats' and the pool's (S3.13, [PoolFacts]). It acts on GitHub as `kp-merger` — `git.merge`, `pr.close`, `issue.file` (S3.9,
+ * [GitHubOperations]), handed the fold as the world is. Its other performers (S3.3, [OfficeOperations]) make and remove
+ * a stage's worktree, rebuild the register and commit and push the project, outside the mailroom's lock (Amendment 36);
+ * they end `notify.bora` at once — the inbox is the notification, and `kp inbox --follow` raises it — and every other
+ * operation that is not a seat's `failed`, saying no performer exists for it yet.
+ *
+ * S4.0: what `kp-daemon run` starts, made here so that a spec starts the same on the fixture office — the agent its
+ * seats run, GitHub's REST root, the clock, the panes, who is at the socket's other end and where the journal goes are
+ * the caller's; the service gives the office's own. A fixture's [hold] is told what the office performs ([Seated.Hold]).
+ */
+object Service {
+    /** The service as it runs: its daemon, and the seats it drives. Closing it stops the daemon cleanly. */
+    class Running(val daemon: Daemon, val seated: Seated) : AutoCloseable {
+        val office: Office get() = daemon.office
+
+        override fun close() = daemon.close()
+    }
+
+    fun start(
+        root: Path, office: String, project: Path, socket: Path, listening: String? = null,
+        agent: Agent = ClaudeAgent(root.resolve("office/adapter")), api: URI = GitHubApps.GITHUB, clock: Clock = serviceClock,
+        panes: Panes = Panes(say = Journal::say), peers: PeerReader = SoPeerCred, say: (String) -> Unit = Journal::say, hold: Seated.Hold? = null,
+    ): Running {
+        val performers = OfficeOperations(root, office, project, api = api)
+        val github = GitHubOperations.of(office, performers, api)
+        val operations: Operations = github
+        val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
+        val entry = rules?.ruleSet?.pool?.offices?.get(office)
+            ?: throw Refused(if (rules == null) "the rules are not valid:\n" + loaded.problems.joinToString("\n") else "pool/offices.yaml names no office '$office'")
+        val roots = Roots.of(entry.roots)
+        val listen = listening ?: entry.listen["mcp"] ?: throw Refused("pool/offices.yaml gives office '$office' no listen.mcp")
+        val pool = PoolFacts(office, say)
+        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project), GitHubWorld.of(office, project, api), pool)
+        var driving: Seats? = null
+        val seated = Seated.start(office, project, root, world, operations, clock, listen,
+            folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold) { starting ->
+            Seats(root, office, project, roots, agent, clock, panes, say, starting, github = api) { listener, time ->
+                ClaudeAdapter.driver(roots.secrets.resolve("claude-token"), roots.seats, time, CompiledAnswerer(roots.seats), listener)
+            }.also { driving = it }
+        }
+        say(world.project.reads)
+        try {
+            // The four facts reported when they change (Amendment 45): once each as they read at the start, then as they change.
+            Reports(seated.office, world.project, pool, journal = say).also { seated.office.reports = it }.started()
+            seated.start()
+        } catch (error: Exception) {
+            seated.close()
+            seated.office.close()
+            throw error
+        }
+        say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
+        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated)), seated)
+    }
+
+    /** What keeps the service from starting on the office as it is: the rules, or the office's entry in them. */
+    class Refused(message: String) : RuntimeException(message)
+}

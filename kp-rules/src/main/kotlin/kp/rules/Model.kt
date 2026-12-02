@@ -266,7 +266,15 @@ data class Office(
      * every seat's PATH after its own programs (contracts.md §9, Amendment 54). Empty for an office without the key.
      */
     val seatPath: List<String> = emptyList(),
+    /**
+     * `standing`: the seats the office keeps for as long as it works — the Pool Manager's seat, a TeamLead, a Principal —
+     * each a seat and its role, in the file's order (contracts.md §9, Amendment 56). Empty for an office without the key.
+     */
+    val standing: List<Standing> = emptyList(),
 )
+
+/** A standing seat of an office (contracts.md §9, Amendment 56): its name, and the role a persona declares for it. */
+data class Standing(val seat: String, val role: String)
 
 /** The office's one project checkout, and each effort's folder relative to it; `mail/` is at its root (Amendment 4). */
 data class Project(val checkout: String, val efforts: Map<String, String>)

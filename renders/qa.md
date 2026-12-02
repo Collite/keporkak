@@ -58,14 +58,15 @@ that is not the stage's pin.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
 
-| kind | to | allowed when | class | cap / window | you then get |
-|---|---|---|---|---|---|
-| `qa-report` | reply to requester | outcome ∈ {pass, fail} · pointers: fixture path, command, counts · temp pods and namespace dropped (observed) · the transition fires on pass only | A | 3 / stage | - |
-| `computer-use-session` | bora | computer use only (looking at the screen and clicking) — a scripted browser in QA's own profile needs no session · cites the task and DONE item | A; B if office.computer_use = B; C if office.computer_use = C | 3 / stage | approval (where B) |
-| `roll` | daemon | an open deploy-request · the GitOps change for this stage's pin only · or the revert of QA's own failed roll | C | 2 / stage | - |
-| `deploy-done` | teamlead | rollout complete (observed) · the stage's smoke passed · pointers | C | 1 / stage | - |
-| `deploy-failed` | teamlead | roll or smoke failed · rolled back to the previous pin by QA (observed) · pointers | C | 1 / stage | - |
+| kind | to | must carry in args | allowed when | class | cap / window | you then get |
+|---|---|---|---|---|---|---|
+| `qa-report` | reply to requester | outcome: pass or fail · fixture · command · counts (an object) · sha | outcome ∈ {pass, fail} · pointers: fixture path, command, counts · temp pods and namespace dropped (observed) · the transition fires on pass only | A | 3 / stage | - |
+| `computer-use-session` | bora | task · done · purpose | computer use only (looking at the screen and clicking) — a scripted browser in QA's own profile needs no session · cites the task and DONE item | A; B if office.computer_use = B; C if office.computer_use = C | 3 / stage | approval (where B) |
+| `roll` | daemon | operation: forward or revert · pin | an open deploy-request · the GitOps change for this stage's pin only · or the revert of QA's own failed roll | C | 2 / stage | - |
+| `deploy-done` | teamlead | pin · smoke: pass · fixture · command · counts (an object) | rollout complete (observed) · the stage's smoke passed · pointers | C | 1 / stage | - |
+| `deploy-failed` | teamlead | outcome: fail · rollback: ok · fixture · command · counts (an object) | roll or smoke failed · rolled back to the previous pin by QA (observed) · pointers | C | 1 / stage | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** just, kubectl, kustomize/helm, kp-qa, kp-cred, playwright, computer use (per office class)

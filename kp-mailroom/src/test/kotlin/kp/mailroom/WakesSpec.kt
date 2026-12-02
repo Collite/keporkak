@@ -21,7 +21,8 @@ class WakesSpec : StringSpec({
         // A robot's own seat is woken in a mode; a seat woken with a message it was sent is woken in none (S2.4).
         val wakes = office.readBack().records<Op>().filter { it.op == "seat.wake" && it.phase == "requested" && (it.plain()["with"] as Map<*, *>).containsKey("mode") }
         wakes.map { listOf(it.cause, it.plain()["with"]) } shouldBe listOf(listOf(exits[4], mapOf("role" to "retro", "mode" to "stage-retro", "rule" to "RET-2")))
-        office.mailroom.state.wakes shouldBe mapOf("retro" to mapOf("stage-retro" to 5))
+        // The wake is kept as the deliveries the log held then: the five exits, and the nudge T-45 sends the TeamLead at each (S4.0).
+        office.mailroom.state.wakes shouldBe mapOf("retro" to mapOf("stage-retro" to 10))
     }
 
     "an exit after a FIX FIRST wakes the Retro at once" {

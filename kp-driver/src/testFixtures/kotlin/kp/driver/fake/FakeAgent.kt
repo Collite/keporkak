@@ -37,7 +37,7 @@ import kotlin.system.exitProcess
  * daemon's stop hook with the session token the process was given, and record the answer's status). Steps: `say`,
  * `tool`, `tool_update`, `ask` (each tool step with an optional `name`, sent as the adapter sends the tool's name),
  * `usage`, `run`, `shell`, `hold`, `hangup`, `leave`, `leak`, `recall`, `mcp`, `end` — see [perform]; any of them `once`,
- * `if_prompt` or `if_file`. Steps after `end` are sent after the
+ * `if_prompt` or `if_file`, and an `mcp` step `sent`. Steps after `end` are sent after the
  * turn's answer. The prompt `/compact` is answered as the pinned adapter answers it (S2.4's probe): the context it
  * reports drops to a fifth.
  */
@@ -230,11 +230,15 @@ private class FakeAgent(private val script: JsonObject) {
      * performed by the first of the seat's processes to reach it, and passed by every later one — a re-seated process
      * among them (S2.9). A step with `if_prompt` is performed only in a turn whose prompt holds that text, and one with
      * `if_file` only while that file exists (S3.5): what a seat does depends on what it was told, not on its turn's number.
+     * An `mcp` step with `sent` (a file's path) is passed while that file exists, and the file is made once the call is
+     * answered with the tool's result — the message sent, whatever the mailroom said of it (S4.0 T7): a process ended, or a
+     * server that does not answer, while its message is on its way leaves no file, and the seat sends it again.
      */
     private fun perform(step: JsonObject): JsonObject? {
         step.string("if_prompt")?.let { text -> if (text !in prompted) return null }
         step.string("if_file")?.let { path -> if (!File(path).exists()) return null }
         step.string("once")?.let { marker -> if (!File(marker).createNewFile()) return null }
+        step.string("sent")?.let { marker -> if (File(marker).exists()) return null }
         when (step.string("do")) {
             "say" -> emit(buildJsonObject { put("sessionUpdate", "agent_message_chunk"); put("content", text(step.string("text")!!)) })
             "tool" -> emit(buildJsonObject {
@@ -283,7 +287,7 @@ private class FakeAgent(private val script: JsonObject) {
             }
             "run" -> runCommand(step)
             "shell" -> shell(step)
-            "mcp" -> mcp(step)
+            "mcp" -> if (mcp(step)) step.string("sent")?.let { File(it).createNewFile() }
             "recall" -> {
                 val first = historyFile(session!!)!!.readLines().map { Json.parseToJsonElement(it).jsonObject }
                     .first { it.string("sessionUpdate") == "user_message_chunk" }.getValue("content").jsonObject.string("text")
@@ -351,9 +355,10 @@ private class FakeAgent(private val script: JsonObject) {
      * A seat tool called as a seat calls it (S2.5): `tools/call` of `tool` with `arguments` posted to the MCP server named
      * `server` (default `messaging`) the session was given, with the headers it was given — each `${'$'}{NAME}` in a string
      * of the arguments replaced by that variable of the process's environment. The call and its result go out as a tool
-     * call and its update, as the adapter reports an MCP tool's; the record notes the tool and the result's text.
+     * call and its update, as the adapter reports an MCP tool's; the record notes the tool and the result's text. True when
+     * the server answered with the tool's result; a call it did not answer so — no connection, an HTTP error — has failed.
      */
-    private fun mcp(step: JsonObject) {
+    private fun mcp(step: JsonObject): Boolean {
         val name = step.string("server") ?: "messaging"
         val server = servers.map { it.jsonObject }.firstOrNull { it.string("name") == name } ?: error("no MCP server named $name was given")
         val tool = step.string("tool")!!
@@ -371,17 +376,19 @@ private class FakeAgent(private val script: JsonObject) {
             .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
             .apply { (server["headers"]?.jsonArray ?: JsonArray(emptyList())).forEach { header(it.jsonObject.string("name")!!, it.jsonObject.string("value")!!) } }
             .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body.toString())).build()
-        val answered = java.net.http.HttpClient.newHttpClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofString())
+        val answered = runCatching { java.net.http.HttpClient.newHttpClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofString()) }
         // Streamable HTTP answers with JSON, or with an event stream whose data line is the JSON.
-        val payload = answered.body().lines().firstOrNull { it.startsWith("data:") }?.removePrefix("data:")?.trim() ?: answered.body()
+        val payload = answered.getOrNull()?.body()?.let { body -> body.lines().firstOrNull { it.startsWith("data:") }?.removePrefix("data:")?.trim() ?: body }.orEmpty()
         val result = runCatching { Json.parseToJsonElement(payload).jsonObject["result"]?.jsonObject }.getOrNull()
-        val said = result?.get("content")?.jsonArray?.joinToString(" ") { it.jsonObject.string("text") ?: "" } ?: "HTTP ${answered.statusCode()}: $payload"
+        val said = result?.get("content")?.jsonArray?.joinToString(" ") { it.jsonObject.string("text") ?: "" }
+            ?: answered.fold({ "HTTP ${it.statusCode()}: $payload" }, { "no answer: ${it.message ?: it.javaClass.simpleName}" })
         val failed = result == null || result.boolean("isError") == true
-        note("mcp", "tool" to JsonPrimitive(tool), "status" to JsonPrimitive(answered.statusCode()), "result" to JsonPrimitive(said))
+        note("mcp", "tool" to JsonPrimitive(tool), "status" to JsonPrimitive(answered.getOrNull()?.statusCode() ?: 0), "result" to JsonPrimitive(said))
         emit(buildJsonObject {
             put("sessionUpdate", "tool_call_update"); put("toolCallId", callId); put("status", if (failed) "failed" else "completed")
             put("content", JsonArray(listOf(buildJsonObject { put("type", "content"); put("content", text(said)) })))
         })
+        return result != null
     }
 
     /** [value] with each `${'$'}{NAME}` in its strings replaced by that variable of the environment (empty when unset). */
@@ -396,6 +403,7 @@ private class FakeAgent(private val script: JsonObject) {
      * A command run as a seat's shell tool runs it (S3.7): `/bin/sh -c <command>` in the process's own environment and
      * working directory, its standard input closed; its output — standard output, then standard error — goes out as the
      * tool's result, as the adapter reports a tool's. The record notes its exit code only, never what it printed.
+     * S4.0: the command reads the prompt of its turn in `FAKE_PROMPT` — what a seat that answers its mail reads it by.
      */
     private fun shell(step: JsonObject) {
         val callId = step.string("id") ?: "shell-${requestIds.incrementAndGet()}"
@@ -404,7 +412,8 @@ private class FakeAgent(private val script: JsonObject) {
             put("sessionUpdate", "tool_call"); put("toolCallId", callId); put("title", "Bash"); put("kind", "execute")
             put("status", "pending"); put("rawInput", buildJsonObject { put("command", command) }); put("name", "Bash")
         })
-        val process = ProcessBuilder("/bin/sh", "-c", command).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start()
+        val process = ProcessBuilder("/bin/sh", "-c", command).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+            .apply { environment()["FAKE_PROMPT"] = prompted }.start()
         val err = CompletableFuture.supplyAsync { process.errorStream.bufferedReader().readText() }
         val out = process.inputStream.bufferedReader().readText()
         val exit = process.waitFor()

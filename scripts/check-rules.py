@@ -751,6 +751,14 @@ class Refusal(WalkError):
         super().__init__(text)
         self.rule=rule
 
+def fires_key(kind, window, stage, sender, session):
+    """The window a message of [kind] from [sender] about [stage] is counted in (contracts.md §4.2): a stage's — for a
+    message about no stage, the sender's day (Amendment 58); the walker has no clock and keeps one day — the sender's
+    session, or the sender's own day or return."""
+    if window == "stage" and stage is not None:
+        return (kind, stage)
+    return (kind, (sender, session)) if window == "session" else (kind, (sender, "day" if window == "stage" else window))
+
 class Walk:
     def __init__(self, definition):
         self.definition=definition
@@ -1065,7 +1073,9 @@ class Walk:
             request_id=step["request"]
             if operation not in self.pending.get(request_id,set()):raise WalkError(f"operation result '{operation}' has no pending request")
             self.pending[request_id].remove(operation)
-            self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result","ok"))
+            # The result played: the step's `result:`, else the one its `expect:` names — the form the player reads on the office
+            # (`expect: {result: failed}`, S3.16) — else `ok` (S4.0; Collite/keporkak#83, item 1).
+            self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
             self.ctx["trigger"]={"seat":self.ctx.get("args",{}).get("seat"),"args":self.ctx.get("args",{}),"stage":self.stage}
             kind_name=self.ctx["kind"]
         else:
@@ -1100,7 +1110,7 @@ class Walk:
             failure=self.require(kind["require"])
             if failure is not None:raise Refusal(kind_name,f"kind {kind_name} requirement failed: {failure}")
             window=kind.get("window","stage")
-            key=(kind_name,self.stage if window=="stage" else (who,step.get("session","default")) if window=="session" else (who,window))
+            key=fires_key(kind_name,window,self.stage,who,step.get("session","default"))
             maximum=kind.get("max_fires")
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
@@ -1120,7 +1130,7 @@ class Walk:
         observed=self.robot_rules("op" if operation else "delivered",operation or kind_name)
         if not operation:
             observed={key:arrivals[key]+observed[key] for key in ("rules","sends","wakes")}
-        self.check_expectation(step,{**observed,"transitions":fired,"held":False,"class":self.ctx.get("class")})
+        self.check_expectation(step,{**observed,"transitions":fired,"held":False,"class":self.ctx.get("class"),**({"result":self.ctx.get("result")} if operation else {})})
     def seat_states(self):
         """Every seat the walk names or a step moved, with its state — what a seat no step moved starts in, for those."""
         return {seat:self.seats[seat] if seat in self.seats else self.seat_default(seat) for seat in sorted(set(self.definition.get("seats",{}))|set(self.seats))}
@@ -1138,7 +1148,7 @@ class Walk:
             self.set_stage(held["stage"])
             self.ctx=copy.deepcopy(held);kind_name=held["kind"];kind=K[kind_name]
             window=kind.get("window","stage")
-            key=(kind_name,self.stage if window=="stage" else (held["from"],"default") if window=="session" else (held["from"],window))
+            key=fires_key(kind_name,window,self.stage,held["from"],"default")
             maximum=kind.get("max_fires")
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if self.require(kind["require"]) is not None or (isinstance(maximum,int) and self.kind_fires.get(key,0)>=maximum):
@@ -1578,7 +1588,22 @@ def check_offices(offices, vendors):
                 for folder in folders:
                     if not (folder.startswith("/") or folder.startswith("~/")): fail(f"{label}: {name}: seat_path: '{folder}' is neither absolute nor ~/…")
                     elif ":" in folder: fail(f"{label}: {name}: seat_path: '{folder}' holds ':'")
-    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period and the tool folders checked")
+        # The seats the office keeps for as long as it works (contracts.md §9, Amendment 56): a list of {seat, role}, each role
+        # one a persona declares, no seat named twice, nothing else. An office may leave the key out.
+        if "standing" in office:
+            standing = office.get("standing")
+            if not isinstance(standing, list):
+                fail(f"{label}: {name}: standing must be a list of {{seat, role}}")
+            else:
+                seen = set()
+                for number, entry in enumerate(standing, start=1):
+                    if not isinstance(entry, dict) or set(entry) != {"seat", "role"} or not all(text(entry.get(key)) for key in ("seat", "role")):
+                        fail(f"{label}: {name}: standing entry {number} must be {{seat, role}}")
+                        continue
+                    if entry["role"] not in PERSONA_ROLES: fail(f"{label}: {name}: standing seat '{entry['seat']}' names role '{entry['role']}', which no persona declares")
+                    if entry["seat"] in seen: fail(f"{label}: {name}: standing names seat '{entry['seat']}' twice")
+                    seen.add(entry["seat"])
+    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders and the standing seats checked")
     return entries
 
 # The block `github:` (contracts.md §9, Amendment 33; S3.2): the organization, each App's id and its installation's id, and

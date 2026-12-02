@@ -1,0 +1,161 @@
+package kp.daemon.carried
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kp.daemon.MovingClock
+import kp.daemon.Ran
+import kp.daemon.Service
+import kp.daemon.SimulatedPeers
+import kp.daemon.checkout
+import kp.daemon.seats.FakeAgents
+import kp.daemon.seats.Panes
+import kp.engine.State
+import kp.model.Envelope
+import kp.model.Message
+import kp.seatapi.Binding
+import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
+
+/**
+ * S4.0's seam (T1): S3.5's fixture office ([FixtureOffice]) started as the service starts — `just run`: [Service] behind
+ * the real mailroom, seat API, driver, facts and operations, the fixture's remotes and local GitHub the world — with S2.1's
+ * fake agent as every seat: the office's standing seats and the stage's, each following its script, by default
+ * [FakeScripts]' ([given] replaces one by its seat). No line of the log is sent by a script. Bora is at the command line
+ * on a thread of his own: he approves each assignment-proposal his inbox holds, with `sudo kp approve <ticket>`; what
+ * else he types, a spec types itself ([kp]). [start] is `just run`, [stop] `just stop`; started again on the same
+ * office, it is the service started again. A spec's [hold] is told what the office performs before it begins.
+ */
+class Serviced(
+    val office: FixtureOffice = FixtureOffice(standing = true),
+    given: Map<String, String> = emptyMap(),
+    private val hold: kp.daemon.seats.Seated.Hold? = null,
+) : AutoCloseable {
+    val clock = MovingClock()
+    val peers = SimulatedPeers()
+    /** What the service said in its journal, every start's. */
+    val said = CopyOnWriteArrayList<String>()
+    val markers: Path = office.folder.resolve("markers").createDirectories()
+    val agents = FakeAgents(System.getProperty("kp.driver.fake.classpath"), office.folder.resolve("fake"))
+    /**
+     * Each seat's script: the standing seats', the coder's and the reviewer's — as the spec gives them, else [FakeScripts]'
+     * default, made only for a seat the spec gives none: a default's work script would overwrite the given one's.
+     */
+    val scripts: Map<String, String> = (STANDING.map { it.first } + listOf("coder-1", "reviewer-1")).associateWith { seat ->
+        given[seat] ?: when (seat) {
+            "pool-1" -> FakeScripts.pool(office, markers)
+            "teamlead-1" -> FakeScripts.teamlead(office, markers)
+            "principal-1" -> FakeScripts.principal(office, markers)
+            "coder-1" -> FakeScripts.coder(office, markers)
+            else -> FakeScripts.reviewer(office, markers)
+        }
+    } + given
+    @Volatile var running: Service.Running? = null
+        private set
+    @Volatile private var closed = false
+
+    /** `just run`: the service started on the fixture office, its seats the fake agents. */
+    fun start(): Service.Running {
+        check(running == null) { "the service runs already" }
+        scripts.forEach { (seat, text) ->
+            val script = Json.parseToJsonElement(text) as JsonObject
+            val defaults = mapOf("probe" to JsonPrimitive(true), "efforts" to Json.parseToJsonElement("""["low", "medium", "high", "xhigh", "max"]"""))
+            agents.folder.createDirectories().resolve("$seat.json").writeText(JsonObject(defaults + script + ("record" to JsonPrimitive(agents.record(seat).toString()))).toString())
+        }
+        return Service.start(office.root, FIXTURE_OFFICE, office.project, office.socket, agent = agents, api = office.apps.api, clock = clock,
+            panes = Panes(office.tmux.toString(), "kp-serviced") { said += it }, peers = peers, say = { said += it }, hold = hold)
+            .also { running = it; bora(it) }
+    }
+
+    /** `just stop`: the service stopped cleanly; its seats die with it. */
+    fun stop() {
+        running?.close()
+        running = null
+    }
+
+    /** Bora at the command line, on a thread of his own: each assignment-proposal his inbox holds, `sudo kp approve <ticket>`. */
+    private fun bora(service: Service.Running) {
+        Thread.ofPlatform().daemon(true).name("kp-serviced-bora").start {
+            val approved = HashSet<Long>()
+            while (!closed && running === service) {
+                runCatching {
+                    val state = service.office.state
+                    state.openTickets().filter { (ticket, item) -> ticket !in approved && state.delivered[item.item]?.kind == "assignment-proposal" }.keys.forEach { ticket ->
+                        approved += ticket
+                        kp("approve", ticket.toString(), root = true)
+                    }
+                }
+                Thread.sleep(LOOK_MILLIS)
+            }
+        }
+    }
+
+    /** `scripts/kp` with [args] on the service's socket; with [root], as `sudo kp …`, simulated. */
+    fun kp(vararg args: String, root: Boolean = false): Ran {
+        synchronized(peers) {
+            peers.root = root
+            try {
+                val process = ProcessBuilder(listOf(checkout.resolve("scripts/kp").toString()) + args).redirectErrorStream(true)
+                    .apply { environment()["KP_SOCKET"] = office.socket.toString() }.start()
+                val text = process.inputStream.bufferedReader().readText()
+                check(process.waitFor(60, TimeUnit.SECONDS)) { "kp ${args.joinToString(" ")} did not end" }
+                return Ran(process.exitValue(), text)
+            } finally {
+                peers.root = false
+            }
+        }
+    }
+
+    /** The office's log as it counts, read from disk. */
+    fun lines(): List<Envelope> = kp.daemon.OnTheOffice.lines(office.project, FIXTURE_OFFICE)
+
+    /** The office's log, folded. */
+    fun fold(): State = kp.engine.fold(lines())
+
+    /** The messages of the log, in order. */
+    fun messages(): List<Message> = lines().filterIsInstance<Message>()
+
+    /** What [seat]'s session is bound with while the service holds it: role, stage, model and effort. */
+    fun binding(seat: String): Binding? = running?.seated?.seats?.binding(seat)
+
+    /** Waits until [done] holds, at most [seconds]; it fails saying [what] and the log's last lines and the journal's. */
+    fun until(what: String, seconds: Long = 120, done: () -> Boolean) {
+        val end = System.nanoTime() + seconds * 1_000_000_000
+        while (!done()) {
+            check(System.nanoTime() < end) { "$what did not happen in ${seconds}s" + why() }
+            Thread.sleep(LOOK_MILLIS)
+        }
+    }
+
+    /** The log's last lines, told, and the journal's: what a spec that waited in vain shows. */
+    fun why(): String =
+        "\nthe log's last lines:\n" + runCatching { lines().takeLast(LOG_TAIL).joinToString("\n") { "  " + told(it) } }.getOrElse { "  the log cannot be read: $it" } +
+            "\nthe journal:\n" + said.takeLast(JOURNAL_TAIL).joinToString("\n") { "  $it" }
+
+    /** A line of the log, told as a reader of the hand-off would: what it is and what it is about. */
+    fun told(entry: Envelope): String = "seq ${entry.seq} " + when (entry) {
+        is Message -> "${entry.kind} ${entry.id.value} ${entry.from.value}→${entry.to.value} (${entry.by})" + (entry.stage?.let { " about ${it.value}" } ?: "") + (entry.re?.let { " re ${it.value}" } ?: "")
+        is kp.model.Op -> "${entry.op} ${entry.phase} for ${entry.cause}" + (entry.reason?.let { " — $it" } ?: "")
+        is kp.model.Delivered -> "delivered ${entry.id} to ${entry.to}" + (entry.woke?.let { " woke $it" } ?: "")
+        is kp.model.Refused -> "refused ${entry.id}" + (entry.json["rule"]?.let { " by $it" } ?: "") + (entry.json["failed"]?.let { " — failed $it" } ?: "")
+        is kp.model.Transition -> "transition ${entry.machine} ${entry.subject} ${entry.from}→${entry.to}" + (entry.rule?.let { " ($it)" } ?: "")
+        is kp.model.Fact -> "fact ${entry.fact} ${entry.subject} = ${entry.value}"
+        else -> entry.json["event"]?.toString() ?: "record"
+    }
+
+    override fun close() {
+        closed = true
+        (hold as? Holding)?.release()
+        runCatching { stop() }
+        office.close()
+    }
+
+    private companion object {
+        const val LOOK_MILLIS = 200L
+        const val LOG_TAIL = 30
+        const val JOURNAL_TAIL = 40
+    }
+}

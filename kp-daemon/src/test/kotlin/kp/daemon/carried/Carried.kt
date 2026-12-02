@@ -192,6 +192,14 @@ class Holding(
  * `review-request` — another kind (`stop`, with SC-9), or nothing at all, ending its turn without it — and only in a turn
  * whose prompt holds [sendsIn], when given; and the first turn whose prompt holds [holds] holds, once, after its work,
  * until the file [release] exists — or, without one, until its process is ended.
+ *
+ * What a spec of S4.0 makes them do besides: the coder [refusedOnce] sends its first `review-request` without what it
+ * attests — refused, as on dsk on 2026-12-01 — and then again with it; a coder that [repairs], woken by a `verdict` that
+ * asks a fix, commits and pushes a repair and sends `repair-done` naming that verdict; a coder that [attests] nothing sends
+ * its `review-request` without it, and only so, as dsk's coder did; the reviewer whose verdict is
+ * [fixFirst] first asks a fix — `FIX FIRST`, blocker B1, the head's changes requested — and, woken by `repair-done`,
+ * approves the new head and sends `re-verdict` PASS. The standing seats — the Pool Manager's, the TeamLead, the
+ * Principal — are [standing]'s.
  */
 object FakeScripts {
     private const val TURNS = 8
@@ -205,13 +213,14 @@ object FakeScripts {
     fun coder(
         office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100, leaves: String? = null, onTheExit: Pair<Int, Long>? = null,
         path: Path? = null, found: String? = null, step: String? = "review-request", holds: String? = null, release: Path? = null, sendsIn: String? = null,
+        refusedOnce: Boolean = false, repairs: Boolean = false, attests: Boolean = true,
     ): String {
         val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, leaves, found?.let { it to markers.resolve("found") })) }
         val assigned = markers.resolve("assigned")
         val turn = buildJsonArray {
             path?.let { add(buildJsonObject { put("do", "shell"); put("command", "printf '%s' \"\$PATH\" > '$it'"); put("once", markers.resolve("path").toString()) }) }
             add(told("assign from teamlead", assigned))
-            add(send(markers.resolve("started"), "started", buildJsonObject {}, assigned))
+            addAll(send(office, markers.resolve("started"), "started", buildJsonObject {}, assigned))
             add(buildJsonObject { put("do", "run"); put("seconds", pause); put("once", markers.resolve("pause").toString()); put("if_file", assigned.toString()) })
             add(buildJsonObject { put("do", "shell"); put("command", "sh '$work'"); put("if_file", assigned.toString()) })
             holds?.let { prompt ->
@@ -221,9 +230,17 @@ object FakeScripts {
             }
             when (step) {
                 null -> Unit
-                "review-request" -> add(send(markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
-                "stop" -> add(send(markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
+                "review-request" -> {
+                    if (refusedOnce) addAll(send(office, markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
+                    if (attests) addAll(send(office, markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
+                    else addAll(send(office, markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
+                }
+                "stop" -> addAll(send(office, markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
                 else -> error("the fake coder sends review-request, stop or nothing, not $step")
+            }
+            if (repairs) {
+                val repair = office.folder.resolve("coder-repair.sh").apply { writeText(coderRepair(office, markers)) }
+                add(buildJsonObject { put("do", "shell"); put("command", "sh '$repair'"); put("if_prompt", "verdict from reviewer") })
             }
             onTheExit?.let { (seconds, used) ->
                 add(buildJsonObject { put("do", "run"); put("seconds", seconds); put("if_prompt", STAGE_EXIT) })
@@ -234,8 +251,8 @@ object FakeScripts {
         return script(turn, usage)
     }
 
-    fun reviewer(office: FixtureOffice, markers: Path, usage: Long = 1100, followUps: List<String> = emptyList()): String {
-        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"), followUps)) }
+    fun reviewer(office: FixtureOffice, markers: Path, usage: Long = 1100, followUps: List<String> = emptyList(), fixFirst: Boolean = false): String {
+        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"), followUps, fixFirst)) }
         val bound = markers.resolve("bound")
         val turn = buildJsonArray {
             add(told("review-bind from teamlead", bound))
@@ -256,10 +273,27 @@ object FakeScripts {
         put("do", "shell"); put("command", "touch '$marker'"); put("if_prompt", mail)
     }
 
-    private fun send(marker: Path, kind: String, args: JsonObject, when_: Path, inPrompt: String? = null) = buildJsonObject {
-        put("do", "mcp"); put("tool", "send"); put("once", marker.toString()); put("if_file", when_.toString())
-        inPrompt?.let { put("if_prompt", it) }
-        put("arguments", buildJsonObject { put("kind", kind); put("subject", kind); put("args", args) })
+    /**
+     * The coder's message of [kind] with [args], sent once (S4.0 T7): its [marker] is made when the call is answered with the
+     * tool's result, or — first — when the stage's log already holds the coder's message of that kind with those args: a
+     * process ended while its message was on its way neither loses it nor sends it twice.
+     */
+    private fun send(office: FixtureOffice, marker: Path, kind: String, args: JsonObject, when_: Path, inPrompt: String? = null): List<JsonObject> {
+        val log = office.project.resolve("mail/TOY/p0-s0.2.jsonl")
+        // No args: none written, or `{}` — no line whose args hold a field.
+        val same = if (args.isEmpty()) "grep -vF '\"args\":{\"' | grep -q ." else "grep -qF '\"args\":$args'"
+        val logged = "grep -sF '\"from\":\"coder-1\",' '$log' | grep -F '\"kind\":\"$kind\",' | grep -F '\"by\":\"seat:coder-1\"' | $same"
+        return listOf(
+            buildJsonObject {
+                put("do", "shell"); put("command", "[ -e '$marker' ] || ! { $logged; } || touch '$marker'"); put("if_file", when_.toString())
+                inPrompt?.let { put("if_prompt", it) }
+            },
+            buildJsonObject {
+                put("do", "mcp"); put("tool", "send"); put("sent", marker.toString()); put("if_file", when_.toString())
+                inPrompt?.let { put("if_prompt", it) }
+                put("arguments", buildJsonObject { put("kind", kind); put("subject", kind); put("args", args) })
+            },
+        )
     }
 
     private fun end(usage: Long) = buildJsonObject {
@@ -294,10 +328,12 @@ object FakeScripts {
         echo "the work of S0.2 is pushed at ${'$'}sha and its pull request is open"
     """.trimIndent() + "\n"
 
-    private fun reviewerWork(office: FixtureOffice, sent: Path, followUps: List<String>) = """
+    private fun reviewerWork(office: FixtureOffice, sent: Path, followUps: List<String>, fixFirst: Boolean) = """
         #!/bin/sh
         # The fake reviewer's work on TOY/P0/S0.2 (S3.5's fixture): the pull request's head approved on GitHub as the reviewer's
-        # App, then `verdict` PASS on that head through the seat API's `send` — each once, however often this runs.
+        # App, then `verdict` PASS on that head through the seat API's `send` — each once, however often this runs. S4.0: with
+        # a fix first, its first verdict asks one — the head's changes requested, `FIX FIRST` with blocker B1 — and, woken by
+        # the coder's `repair-done`, it approves the new head and sends `re-verdict` PASS, B1 reviewed.
         set -eu
         api='${office.apps.api}repos/Collite/kp-toy'
         token=${'$'}(curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" "${'$'}KP_HOOK_URL/hook/github-token" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
@@ -305,17 +341,224 @@ object FakeScripts {
         number=${'$'}(printf '%s' "${'$'}pulls" | sed -n 's/^\[{"number":\([0-9]*\).*/\1/p')
         head=${'$'}(printf '%s' "${'$'}pulls" | sed -n 's/.*"head":{"ref":"[^"]*","sha":"\([0-9a-f]*\)".*/\1/p')
         [ -n "${'$'}number" ] && [ -n "${'$'}head" ] || { echo "no open pull request of $CARRIED_BRANCH"; exit 1; }
-        case "${'$'}(curl -sf -H "Authorization: Bearer ${'$'}token" "${'$'}api/pulls/${'$'}number/reviews")" in
-          *"\"commit_id\":\"${'$'}head\",\"state\":\"APPROVED\""*) ;;
-          *) curl -sf -X POST -H "Authorization: Bearer ${'$'}token" -H 'Content-Type: application/json' "${'$'}api/pulls/${'$'}number/reviews" \
-               -d "{\"commit_id\":\"${'$'}head\",\"event\":\"APPROVE\",\"body\":\"PASS\"}" > /dev/null ;;
-        esac
-        if [ ! -e '$sent' ]; then
+        review() {
+          case "${'$'}(curl -sf -H "Authorization: Bearer ${'$'}token" "${'$'}api/pulls/${'$'}number/reviews")" in
+            *"\"commit_id\":\"${'$'}head\",\"state\":\"${'$'}2\""*) ;;
+            *) curl -sf -X POST -H "Authorization: Bearer ${'$'}token" -H 'Content-Type: application/json' "${'$'}api/pulls/${'$'}number/reviews" \
+                 -d "{\"commit_id\":\"${'$'}head\",\"event\":\"${'$'}1\",\"body\":\"${'$'}3\"}" > /dev/null ;;
+          esac
+        }
+        send() {
           curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "${'$'}KP_HOOK_URL/mcp" \
-            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"verdict\",\"subject\":\"verdict\",\"args\":{\"verdict\":\"PASS\",\"sha\":\"${'$'}head\",\"blockers\":[],\"follow_ups\":[${followUps.joinToString(",") { "\\\"$it\\\"" }}]}}}}" > /dev/null
+            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"${'$'}1\",\"subject\":\"${'$'}1\",\"args\":${'$'}2}}}" > /dev/null
+        }
+        if ${if (fixFirst) "true" else "false"} && [ ! -e '$sent' ]; then
+          review REQUEST_CHANGES CHANGES_REQUESTED 'FIX FIRST: B1'
+          send verdict "{\"verdict\":\"FIX FIRST\",\"sha\":\"${'$'}head\",\"blockers\":[{\"id\":\"B1\",\"text\":\"the version is said twice\"}],\"follow_ups\":[]}"
+          touch '$sent'
+          echo "FIX FIRST on ${'$'}head of #${'$'}number"
+          exit 0
+        fi
+        if ${if (fixFirst) "true" else "false"}; then
+          case "${'$'}FAKE_PROMPT" in *"repair-done from coder"*) ;; *) echo "waiting for the repair"; exit 0 ;; esac
+          review APPROVE APPROVED PASS
+          [ -e '$sent-again' ] || { send re-verdict "{\"verdict\":\"PASS\",\"sha\":\"${'$'}head\",\"blockers\":[],\"reviewed\":[\"B1\"],\"follow_ups\":[]}"; touch '$sent-again'; }
+          echo "PASS on ${'$'}head of #${'$'}number, B1 reviewed"
+          exit 0
+        fi
+        review APPROVE APPROVED PASS
+        if [ ! -e '$sent' ]; then
+          send verdict "{\"verdict\":\"PASS\",\"sha\":\"${'$'}head\",\"blockers\":[],\"follow_ups\":[${followUps.joinToString(",") { "\\\"$it\\\"" }}]}"
           touch '$sent'
         fi
         echo "PASS on ${'$'}head of #${'$'}number"
+    """.trimIndent() + "\n"
+
+    private fun coderRepair(office: FixtureOffice, markers: Path) = """
+        #!/bin/sh
+        # The fake coder's repair on TOY/P0/S0.2 (S4.0's fixture), woken by a verdict that asks a fix: one commit more on the
+        # stage's branch, pushed, then `repair-done` naming that verdict through the seat API's `send` — each once.
+        set -eu
+        case "${'$'}FAKE_PROMPT" in *'"FIX FIRST"'*) ;; *) exit 0 ;; esac
+        verdict=${'$'}(printf '%s\n' "${'$'}FAKE_PROMPT" | sed -n 's/^Mail \(m-[a-z0-9]*-[0-9]*\): verdict from .*/\1/p' | head -1)
+        [ -n "${'$'}verdict" ] || { echo "no verdict in the prompt"; exit 1; }
+        if [ ! -e '${markers.resolve("repaired")}' ]; then
+          printf 'repaired=B1\n' >> gradle.properties
+          git add gradle.properties
+          git commit -q -m 'B1: the version, said once again'
+          git push -q origin "HEAD:refs/heads/${'$'}(git rev-parse --abbrev-ref HEAD)"
+          touch '${markers.resolve("repaired")}'
+        fi
+        if [ ! -e '${markers.resolve("answered")}' ]; then
+          api='${office.apps.api}repos/Collite/kp-toy'
+          token=${'$'}(curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" "${'$'}KP_HOOK_URL/hook/github-token" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+          number=${'$'}(curl -sf -H "Authorization: Bearer ${'$'}token" "${'$'}api/pulls?head=Collite:$CARRIED_BRANCH&state=open" | sed -n 's/^\[{"number":\([0-9]*\).*/\1/p')
+          curl -sf -X POST -H "Authorization: Bearer ${'$'}token" -H 'Content-Type: application/json' "${'$'}api/issues/${'$'}number/comments" \
+            -d "{\"body\":\"B1: the version is said once again, in ${'$'}(git rev-parse --short HEAD)\"}" > /dev/null
+          touch '${markers.resolve("answered")}'
+        fi
+        if [ ! -e '${markers.resolve("repair-done")}' ]; then
+          curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "${'$'}KP_HOOK_URL/mcp" \
+            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"repair-done\",\"subject\":\"repair-done\",\"args\":{\"verdict\":\"${'$'}verdict\"}}}}" > /dev/null
+          touch '${markers.resolve("repair-done")}'
+        fi
+        echo "B1 repaired at ${'$'}(git rev-parse HEAD); repair-done for ${'$'}verdict"
+    """.trimIndent() + "\n"
+
+    // ---- The standing seats (S4.0 T5): the Pool Manager's, the TeamLead, the Principal
+
+    /** How many turns a standing seat's script holds: one per mail, for as long as a spec plays. */
+    private const val STANDING_TURNS = 120
+
+    /**
+     * The office's standing seats' scripts, by seat ([STANDING]): each answers its mail as its persona says, and no more
+     * (contracts.md §12, Amendment 58) — the Pool Manager's seat [pool], the TeamLead [teamlead], the Principal [principal].
+     */
+    fun standing(office: FixtureOffice, markers: Path): Map<String, String> = mapOf(
+        "pool-1" to pool(office, markers), "teamlead-1" to teamlead(office, markers), "principal-1" to principal(office, markers),
+    )
+
+    /**
+     * The Pool Manager's seat (`agents/pool`, `provision`): each `session-request` that asks to add a seat answered with its
+     * `session-report` — the seat and the role the request names. A request to remove one is the robot's (POOL-8).
+     */
+    fun pool(office: FixtureOffice, markers: Path, usage: Long = 300): String = seat(office, markers, "pool-1", "pool", usage)
+
+    /**
+     * The TeamLead (`agents/teamlead`): it [proposes] the toy's stage on its first turn, and when Bora approves asks the Pool
+     * Manager for a coder's seat and a reviewer's; it sends `assign` on the `nudge` that names `SEAT-02` for the coder's seat
+     * — or, one that does not [waits], on the coder's `session-report` alone; `review-bind` on a `review-request`, once a
+     * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS, and again on `T-37`'s nudge; on
+     * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
+     * seats (Amendment 58).
+     */
+    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true): String =
+        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }))
+
+    /** The Principal (`agents/principal`): nothing it is sent asks it to send — its `triage` waits for S4.8 (D-143). */
+    fun principal(office: FixtureOffice, markers: Path, usage: Long = 900): String = seat(office, markers, "principal-1", "principal", usage)
+
+    /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
+    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList()): String {
+        val program = office.folder.resolve("standing-seat.py").apply { writeText(STANDING_SEAT) }
+        val own = markers.resolve(seat).createDirectories()
+        val command = (listOf(checkout.resolve("build/python/bin/python").toString(), program.toString(), role, own.toString(), CARRIED, office.project.toString()) + options)
+            .joinToString(" ") { "'$it'" }
+        val turn = buildJsonArray {
+            add(buildJsonObject { put("do", "shell"); put("command", command) })
+            add(end(usage))
+        }
+        val turns = JsonArray(List(STANDING_TURNS) { turn })
+        return buildJsonObject { put("turns", turns); put("loaded_turns", turns) }.toString()
+    }
+
+    /**
+     * The standing seats' one program (S4.0 T5): it reads the mail of its turn's prompt (`FAKE_PROMPT`) — each `Mail <id>:
+     * <kind> from <sender>` with its message on the next line — and sends what the role's persona says through the seat
+     * API, as a seat's `send`, `reply` and `thread` do. Each answer is sent once: its mark, under the seat's own folder, is
+     * made once the tool has answered.
+     */
+    private val STANDING_SEAT = """
+        import datetime, json, os, pathlib, re, sys, urllib.request
+
+        role, marks, stage, project, options = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], pathlib.Path(sys.argv[4]), set(sys.argv[5:])
+        lines = os.environ.get("FAKE_PROMPT", "").split("\n")
+        mails = []
+        for at, line in enumerate(lines):
+            if re.match(r"^Mail m-[a-z0-9]+-[0-9]+: [a-z-]+ from ", line) and at + 1 < len(lines):
+                try:
+                    mails.append(json.loads(lines[at + 1]))
+                except ValueError:
+                    pass
+
+        def tool(name, arguments):
+            body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).encode()
+            asked = urllib.request.Request(os.environ["KP_HOOK_URL"] + "/mcp", data=body, headers={"Authorization": "Bearer " + os.environ["KP_SESSION_TOKEN"],
+                "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+            with urllib.request.urlopen(asked, timeout=60) as answer:
+                text = answer.read().decode()
+            data = next((line[5:].strip() for line in text.splitlines() if line.startswith("data:")), text)
+            result = json.loads(data)["result"]
+            said = result["content"][0]["text"]
+            print(name, arguments.get("kind", arguments.get("id")), "->", said)
+            return json.loads(said) if not result.get("isError") else {"error": said}
+
+        def once(mark, act):
+            if (marks / mark).exists():
+                return
+            act()
+            (marks / mark).touch()
+
+        def send(kind, args, body=None):
+            message = {"kind": kind, "stage": stage, "subject": kind, "args": args}
+            if body:
+                message["body"] = body
+            return tool("send", message)
+
+        def reply(to, kind, args, body=None):
+            message = {"re": to, "kind": kind, "args": args}
+            if body:
+                message["body"] = body
+            return tool("reply", message)
+
+        def pool():
+            for mail in mails:
+                args = mail.get("args") or {}
+                if mail["kind"] == "session-request" and args.get("action") == "add":
+                    once("report-" + mail["id"], lambda mail=mail, args=args: reply(mail["id"], "session-report", {"seat": args["seat"], "role": args["role"]}))
+
+        def asked_for(thread):
+            # The seat the TeamLead's own session-request in [thread] asked for: what a SEAT-02 nudge's thread says.
+            messages = tool("thread", {"id": thread}).get("messages", [])
+            return next(((message.get("args") or {}).get("seat") for message in messages if message.get("kind") == "session-request"), None)
+
+        def assign():
+            send("assign", {"seat": "coder-1"}, "Your stage is " + stage + ". Its list: " + str(project / "toy/tasks-p0-s0.2-smoke.md") +
+                ". STATUS: " + str(project / "toy/STATUS.md") + ". Your working directory is the stage's worktree.")
+
+        def bind(request):
+            once("bound-" + request, lambda: reply(request, "review-bind", {"reviewer": "reviewer-1"}, "Review " + stage + "'s pull request."))
+
+        def exit_():
+            status = project / "toy/STATUS.md"
+            entry = "- **" + datetime.datetime.now(datetime.timezone.utc).date().isoformat() + " — S0.2 exited.** Carried on the office by its roles' own seats (KP S4.0)."
+            if entry not in status.read_text():
+                status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")
+            send("stage-exit", {})
+
+        def teamlead():
+            if "proposes" in options:
+                once("proposed", lambda: send("assignment-proposal", {"role": "coder", "level": "senior S", "seat": "coder-1"}))
+            for mail in mails:
+                kind, args = mail["kind"], mail.get("args") or {}
+                if kind == "approval":
+                    once("asked-coder-1", lambda: send("session-request", {"action": "add", "role": "coder", "level": "senior S", "seat": "coder-1"}))
+                    once("asked-reviewer-1", lambda: send("session-request", {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}))
+                elif kind == "session-report" and "no-wait" in options and args.get("seat") == "coder-1":
+                    once("assigned", assign)
+                elif kind == "nudge" and args.get("rule") == "SEAT-02":
+                    seat = asked_for(mail["thread"])
+                    if seat:
+                        (marks / ("ready-" + seat)).touch()
+                    if seat == "coder-1":
+                        once("assigned", assign)
+                    if seat == "reviewer-1" and (marks / "bind-waiting").exists():
+                        bind((marks / "bind-waiting").read_text())
+                elif kind == "review-request":
+                    (marks / "bind-waiting").write_text(mail["id"])
+                    if not (marks / "asked-reviewer-1").exists() or (marks / "ready-reviewer-1").exists():
+                        bind(mail["id"])
+                elif kind in ("verdict", "re-verdict") and args.get("verdict") == "PASS":
+                    once("merge", lambda: send("merge", {}))
+                elif kind == "nudge" and args.get("rule") == "T-37":
+                    once("merge-again-" + mail["id"], lambda: send("merge", {}))
+                elif kind == "nudge" and args.get("rule") == "T-36":
+                    once("exited", exit_)
+                elif kind == "nudge" and args.get("rule") in ("T-45", "T-49", "T-52"):
+                    for seat in ("coder-1", "reviewer-1"):
+                        once("removed-" + seat, lambda seat=seat: send("session-request", {"action": "remove", "seat": seat}))
+
+        {"pool": pool, "teamlead": teamlead}.get(role, lambda: None)()
     """.trimIndent() + "\n"
 }
 

@@ -55,6 +55,12 @@ kp-seat-api/src/test/kotlin/kp/seatapi/TheSeatsToolsSpec.kt:
     reason: >-
       compares the tool's whole result, its rule and requirement included (contracts.md §5); refusedBy is the spec
       support of kp-engine and kp-mailroom, which kp-seat-api's specs do not share
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheRolesGetSeatsSpec.kt:
+  - line: 'private fun Serviced.refusalOf(kind: String): String? = messages().firstOrNull { it.kind == kind }?.let { message -> lines().filterIsInstance<Refused>().firstOrNull { it.id == message.id.value } }'
+    reason: >-
+      a helper reads the refused record of a kind's first message as `<rule>: <requirement>` and what failed; its callers
+      assert all three (`refusalOf("assign") shouldBe "assign: seat ready→busy"`); kp-daemon's specs have no refusedBy
+      matcher (S4.0)
 kp-daemon/src/test/kotlin/kp/daemon/seats/TheThinThreadSpec.kt:
   - line: '"""{"status":"refused","id":"${outside.message}","rule":"verdict","requirement":"from: reviewer","refusals_today":1}""",'
     reason: >-

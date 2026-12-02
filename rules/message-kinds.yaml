@@ -1766,7 +1766,7 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: null
+    max_fires: 12
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1797,7 +1797,7 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: 6
+    max_fires: 30
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1841,7 +1841,7 @@ kinds:
           gt:
             cap: reseats_before_cc
         class: C
-    max_fires: 6
+    max_fires: 30
     deadline: null
     on_expiry: '-'
     reply: '-'

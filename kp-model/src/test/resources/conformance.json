@@ -1780,6 +1780,60 @@
     }
   },
   {
+    "name": "producer effect:SEAT-02 — an emit of a seat's arrow names it (Amendment 59)",
+    "schema": "message",
+    "accepted": true,
+    "value": {
+      "v": 1,
+      "seq": 1,
+      "at": "2026-11-13T12:00:00Z",
+      "id": "m-panda-000001",
+      "thread": "m-panda-000001",
+      "from": "coder-1",
+      "to": "teamlead",
+      "kind": "started",
+      "subject": "Skeleton",
+      "created": "2026-11-13T12:00:00Z",
+      "by": "effect:SEAT-02"
+    }
+  },
+  {
+    "name": "producer effect:FLAG_THREAD-01 — an arrow of any machine",
+    "schema": "message",
+    "accepted": true,
+    "value": {
+      "v": 1,
+      "seq": 1,
+      "at": "2026-11-13T12:00:00Z",
+      "id": "m-panda-000001",
+      "thread": "m-panda-000001",
+      "from": "coder-1",
+      "to": "teamlead",
+      "kind": "started",
+      "subject": "Skeleton",
+      "created": "2026-11-13T12:00:00Z",
+      "by": "effect:FLAG_THREAD-01"
+    }
+  },
+  {
+    "name": "effect names an arrow, not a kind",
+    "schema": "message",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 1,
+      "at": "2026-11-13T12:00:00Z",
+      "id": "m-panda-000001",
+      "thread": "m-panda-000001",
+      "from": "coder-1",
+      "to": "teamlead",
+      "kind": "started",
+      "subject": "Skeleton",
+      "created": "2026-11-13T12:00:00Z",
+      "by": "effect:seat-02"
+    }
+  },
+  {
     "name": "producer expiry:review-request",
     "schema": "message",
     "accepted": true,

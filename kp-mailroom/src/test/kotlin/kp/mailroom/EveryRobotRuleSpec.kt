@@ -151,6 +151,12 @@ class EveryRobotRuleSpec : StringSpec() {
         rule("POOL-16", "seats in use above a slot limit: the provision mode woken") {
             night().apply { changed("budget.slots_over", 1, params = mapOf("dimension" to "office")) }
         }
+        rule("POOL-17", "a standing seat of the office the log does not hold live: its session-report to the TeamLead (S4.0)") {
+            night().apply {
+                facts.set("pool.standing_missing", true)
+                changed("pool.standing_missing", true, params = mapOf("seat" to "teamlead-1", "role" to "teamlead"))
+            }
+        }
         rule("POOL-9", "a tool call open past the watch limit: the report mode woken") {
             night().apply { changed("seat.tool_call_open_for", "61m", stage = STAGE, params = mapOf("seat" to "coder-1")) }
         }

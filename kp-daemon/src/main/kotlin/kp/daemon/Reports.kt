@@ -9,7 +9,8 @@ import kp.facts.Observation
 /**
  * The four facts the daemon reports when they change (contracts.md §4.4, Amendment 45; S3.4 T5): `git.stray_changes`
  * for each stage in an active state, `budget.slots_over` for each dimension, `budget.consumption` and
- * `budget.vs_daily_median` for each subscription. A robot's rule `on: {fact: …}` waits for such a report. This is the
+ * `budget.vs_daily_median` for each subscription. And, at a start and when the pool is read again, the office's standing
+ * seats the log does not hold live — `pool.standing_missing` (Amendment 56; S4.0). A robot's rule `on: {fact: …}` waits for such a report. This is the
  * one place that holds what was last reported of each; a report is a `fact` record, written through
  * [Office.recorded], with the value and the evidence an ask would answer.
  *
@@ -24,8 +25,9 @@ import kp.facts.Observation
  * What is decided first is written first (S3.15 T4): a report decided is queued under that lock, in the order decided,
  * and one caller at a time writes the queue, outside it. A caller that finds another writing leaves its reports to that
  * one and returns, and waits for nothing — the writer may itself be waiting for the mailroom whose turn told this. [write]
- * is where a report goes: [Office.recorded]. A report whose write fails is said in the daemon's [journal] and is not
- * written again; the reports decided after it are written as ever (S3.16, Collite/keporkak#81).
+ * is where a report goes: [Office.recorded]. A report whose write fails is said in the daemon's [journal], and the reports
+ * decided after it are written as ever (S3.16, Collite/keporkak#81); it counts as not reported, so the next ask decides it
+ * again (S4.0, Collite/keporkak#83).
  */
 class Reports(
     private val office: Office,
@@ -40,8 +42,14 @@ class Reports(
     private val unwritten = ArrayDeque<Reading>()
     private var writing = false
 
-    /** A start (Amendment 45): each of the four once, as it reads now; one that is unknown is left out. */
-    fun started() = report(strays() + slots() + consumptions() + medians(), always = true)
+    /**
+     * A start (Amendment 45): each of the four once, as it reads now; one that is unknown is left out. Then the office's
+     * standing seats the log does not hold live (Amendment 56).
+     */
+    fun started() {
+        report(strays() + slots() + consumptions() + medians(), always = true)
+        standing()
+    }
 
     /** The watch, every `watch.every` (§9): `git.stray_changes` for each stage in an active state, when it changed for it. */
     fun watched() {
@@ -53,8 +61,27 @@ class Reports(
     /** A judgement moved a seat or a stage: `budget.slots_over` for each dimension, when it changed. */
     fun moved() = report(slots())
 
-    /** The pool was reloaded: `budget.slots_over` for each dimension, when it changed. */
-    fun reloaded() = report(slots())
+    /** The pool was reloaded: `budget.slots_over` for each dimension, when it changed; then the standing seats the log does not hold live. */
+    fun reloaded() {
+        report(slots())
+        standing()
+    }
+
+    /**
+     * The office's standing seats the log holds neither live nor being started (contracts.md §9, Amendment 56; S4.0 T3): at
+     * a start and when the pool is read again, `pool.standing_missing` of each standing seat of the office's pool, once,
+     * about no stage — reported where it reads true, with the evidence an ask answers, and nowhere else. It is not a value
+     * that changes: nothing of it is kept. It decides nothing — POOL-17 answers the report.
+     */
+    private fun standing() {
+        val entry = office.rules.ruleSet.pool.offices[office.name] ?: return
+        val missing = entry.standing.mapNotNull { (seat, role) ->
+            val (asked, read) = pool.observation(FactRef(MISSING, mapOf(SEAT to Datum.Text(seat), ROLE to Datum.Text(role))), null) ?: return@mapNotNull null
+            (read as? Observation.Value)?.takeIf { it.value == true }?.let { Reading(asked, null, it, null) { _, _ -> false } }
+        }
+        synchronized(last) { missing.forEach(unwritten::addLast) }
+        say()
+    }
 
     /** The vendor reported a window through a seat: `budget.consumption` of each subscription, when its fraction is in another tenth. */
     fun vendorReported() = report(consumptions())
@@ -101,6 +128,9 @@ class Reports(
                     write(reading.fact, Datum.of(reading.value.value), reading.stage, reading.value.evidence)
                 } catch (error: Exception) {
                     journal("a report: ${reading.fact} = ${reading.value.value}${reading.stage?.let { " for $it" } ?: ""} was not written: $error")
+                    // Not written, it was not reported: the next ask decides it again, though its value is the same (S4.0 T8,
+                    // Collite/keporkak#83 item 4) — unless a later report of it was decided meanwhile.
+                    synchronized(last) { if (last[reading.fact to reading.stage] == reading.value.value) last.remove(reading.fact to reading.stage) }
                 }
             }
         } catch (error: Throwable) {
@@ -151,6 +181,9 @@ class Reports(
         const val SLOTS_OVER = "budget.slots_over"
         const val CONSUMPTION = "budget.consumption"
         const val VS_DAILY_MEDIAN = "budget.vs_daily_median"
+        const val MISSING = "pool.standing_missing"
+        const val SEAT = "seat"
+        const val ROLE = "role"
         const val STAGE = "stage"
         const val DIMENSION = "dimension"
         const val SUBSCRIPTION = "subscription"

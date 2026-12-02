@@ -34,8 +34,9 @@ class HoldsSpec : StringSpec({
 
         passedWhileAway shouldBe "passed"
         office.readBack().story().dropWhile { it != "presence absent→present" } shouldBe listOf(
-            "presence absent→present", "digest by robot:DEP-8 delivered", "classify-request delivered", "merge delivered", "classify-request delivered")
-        office.readBack().records<kp.model.Delivered>().takeLast(3).map { it.id } shouldBe listOf(first.id, merge.id, second.id)
+            "presence absent→present", "digest by robot:DEP-8 delivered", "classify-request delivered", "merge delivered", "classify-request delivered", "nudge delivered")
+        // The merge done, T-36 tells the TeamLead (S4.0, Amendment 58).
+        office.readBack().records<kp.model.Delivered>().takeLast(4).map { it.id } shouldBe listOf(first.id, merge.id, second.id, office.readBack().sent("nudge").single().id.value)
         office.stage() shouldBe "merged"
     }
 

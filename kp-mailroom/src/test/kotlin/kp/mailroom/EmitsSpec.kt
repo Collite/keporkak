@@ -77,4 +77,25 @@ class EmitsSpec : StringSpec({
         listOf(nudge.by, nudge.to.value) shouldBe listOf("effect:T-07", "principal")
         office.readBack().records<Delivered>().single { it.id == nudge.id.value }.to shouldBe listOf("principal", "board")
     }
+
+    "an emit of a seat's arrow is by that arrow: SEAT-02's nudge tells the TeamLead a seat it asked for is ready — none for a standing seat (S4.0, Amendments 58, 59)" {
+        fun started(standing: Boolean): Office = Office(seats = listOf("coder-1")).apply {
+            facts.set("roster.model_allowed", true)
+            facts.set("pool.standing", standing)
+            val request = send("teamlead", """{"kind": "session-request", "stage": "$STAGE", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "seat": "reviewer-1"}}""")
+            send("pool-1", """{"kind": "session-report", "re": "${request.id}", "subject": "reviewer-1", "args": {"seat": "reviewer-1", "role": "reviewer"}}""")
+            mailroom.settle()
+        }
+
+        started(standing = false).let { office ->
+            office.mailroom.state.machine("seat", "reviewer-1")?.state shouldBe "ready"
+            val nudge = office.readBack().sent("nudge").single()
+            listOf(nudge.by, nudge.to.value, nudge.args?.toString()) shouldBe
+                listOf("effect:SEAT-02", "teamlead", """{"rule":"SEAT-02","failed_guard":"ready: the seat this report names can be given its work"}""")
+        }
+        started(standing = true).let { office ->
+            office.mailroom.state.machine("seat", "reviewer-1")?.state shouldBe "ready"
+            office.readBack().sent("nudge") shouldBe emptyList()
+        }
+    }
 })

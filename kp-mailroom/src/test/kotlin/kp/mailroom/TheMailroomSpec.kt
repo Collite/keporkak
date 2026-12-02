@@ -21,6 +21,17 @@ private val H1_PRIME = listOf(
  * each kind of `rules/walks/h1-prime.yaml` from its sender, with its args and facts. After every spec, its log is read
  * back line by line: `seq` has no gap, and no operation is requested twice for one request.
  */
+/**
+ * [this] with each nudge named by what it is — the arrow it names and its thread — in place of its id (S4.0, Amendment 58):
+ * a nudge an operation's result sends is written when that result is judged, after whatever the judgement's other lanes
+ * wrote first, so its id is the order in which parallel lanes ended, not something a restart could change.
+ */
+private fun kp.engine.State.nudgesByWhatTheyAre(): kp.engine.State {
+    val names = delivered.filterValues { it.kind == "nudge" }.mapValues { (_, nudge) -> "nudge ${(nudge.args.fields["rule"] as? Datum.Text)?.value} in ${nudge.thread}" }
+    fun name(id: String) = names[id] ?: id
+    return copy(delivered = delivered.entries.associate { (id, delivery) -> name(id) to delivery.copy(id = name(id)) }, unread = unread.mapValues { (_, ids) -> ids.map(::name) })
+}
+
 class TheMailroomSpec : FreeSpec({
     afterTest { Office.checkAndCloseAll() }
 
@@ -45,8 +56,9 @@ class TheMailroomSpec : FreeSpec({
         val restarted = H1_PRIME.indices.map { step -> Office().apply { play(H1_PRIME.take(step + 1)); restart() }.mailroom.state }
         val carriedOn = Office().apply { play(H1_PRIME.take(5)); restart(); play(H1_PRIME.drop(5)) }
 
-        // The start writes its own `rules` record: one line more, and nothing else.
-        restarted.map { it.copy(seq = 0) } shouldBe uninterrupted.map { it.copy(seq = 0) }
+        // The start writes its own `rules` record: one line more, and nothing else. A nudge an operation's result sends is
+        // compared by what it is (S4.0): T-45's follows the stage-exit's lanes, and its id their race.
+        restarted.map { it.copy(seq = 0).nudgesByWhatTheyAre() } shouldBe uninterrupted.map { it.copy(seq = 0).nudgesByWhatTheyAre() }
         carriedOn.stage() shouldBe "exited"
     }
 
