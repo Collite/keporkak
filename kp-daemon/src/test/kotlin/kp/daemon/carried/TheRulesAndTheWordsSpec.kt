@@ -26,13 +26,9 @@ import kp.model.Expired
 import kp.model.Message
 import kp.model.SeatId
 import kp.model.Transition
-import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
-import kotlin.io.path.createSymbolicLinkPointingTo
-import kotlin.io.path.listDirectoryEntries
-import kotlin.io.path.name
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -80,9 +76,12 @@ class TheRulesAndTheWordsSpec : StringSpec({
     // [the log as dsk's: replies that closed nothing, then the service stopped · Mailroom.tick and nextDeadline · Views.inbox]
     "a start on a log as dsk's now is — three standing seats live, the stage exited, three waits past their time — re-seats the three, counts no death, writes no nudge and leaves no ticket of the stage open".config(timeout = 15.minutes) {
         val office = FixtureOffice(standing = true)
-        // dsk's log was written by a mailroom that closed no wait with a reply sent without `re`, and by rules whose
-        // session-request listed no retire among its replies: the run on the fixture is made so.
-        office.answeringAsMasterDid()
+        // dsk's log was written under master's rules before S4.8 — session-request listed no retire among its replies — by a
+        // mailroom that closed no wait with a reply sent without `re`, as the reviewer's verdict was: the run is made so.
+        office.rulesAt(BEFORE_S4_8) { root -> root.resolve("rules/message-kinds.yaml").rewrite { text ->
+            val bind = text.indexOf("\n  review-bind:\n")
+            text.substring(0, bind) + text.substring(bind).replaceFirst("    replies:\n    - verdict\n", "    replies: []\n")
+        } }
         Serviced(office).use { s ->
             s.start()
             // A class-B item of the stage, which Bora leaves unanswered: the TeamLead asks him early.
@@ -249,32 +248,6 @@ private fun Serviced.asks(seat: String, file: String): String {
         border != null && answered.answer == Answer.DENY && answered.because == "border $border" -> "refused by $border"
         else -> "the hook said '${hook.trim()}', the answerer ${answered.answer} (${answered.because})"
     }
-}
-
-/**
- * The office's rules as dsk's log was written under them (S4.0's certification): a copy of the checkout's, in which no reply
- * closes a review-bind's wait — the reviewer's verdict came with no `re` — and session-request lists no retire.
- */
-private fun FixtureOffice.answeringAsMasterDid() {
-    val rules = root.resolve("rules")
-    Files.delete(rules)
-    rules.createDirectories()
-    checkout.resolve("rules").listDirectoryEntries("*.yaml").forEach { Files.copy(it, rules.resolve(it.name)) }
-    rules.resolve("message-kinds.yaml").rewrite { text ->
-        val bind = text.indexOf("\n  review-bind:\n")
-        val request = text.indexOf("\n  session-request:\n")
-        check(bind > 0 && request > 0) { "message-kinds.yaml has no review-bind or session-request" }
-        val withoutVerdict = text.substring(0, bind) + text.substring(bind).replaceFirst("    replies:\n    - verdict\n", "    replies: []\n")
-        val at = withoutVerdict.indexOf("\n  session-request:\n")
-        withoutVerdict.substring(0, at) + withoutVerdict.substring(at).replaceFirst("    - session-report\n    - retire\n", "    - session-report\n")
-    }
-}
-
-/** The office's rules the checkout's again, as [FixtureOffice] links them. */
-private fun FixtureOffice.rulesAsTheyAre() {
-    val rules = root.resolve("rules")
-    rules.toFile().deleteRecursively()
-    rules.createSymbolicLinkPointingTo(checkout.resolve("rules"))
 }
 
 /** An argument of a message, as text. */

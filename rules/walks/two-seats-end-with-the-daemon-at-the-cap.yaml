@@ -1,0 +1,216 @@
+# Two seats of a stage that is at its cap end with the daemon (D-141; the office's log on 2026-12-01 held this): at
+# the daemon's start both are reported, both are re-seated, the count stays at the cap and nobody is asked.
+name: two-seats-end-with-the-daemon-at-the-cap
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+facts:
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.ended_with_daemon: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: true
+  bora.present: true
+steps:
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: false
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-1
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- operation: seat.reseat
+  request: gone-1
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: false
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-2
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- operation: seat.reseat
+  request: gone-2
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: false
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-3
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- operation: seat.reseat
+  request: gone-3
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: restart-coder
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: reviewer-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: restart-reviewer
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: reviewer-1
+  expect:
+    state: paused
+    transitions:
+    - T-80
+    - SEAT-06
+- operation: seat.reseat
+  request: restart-coder
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- operation: seat.reseat
+  request: restart-reviewer
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: reviewer-1
+  expect:
+    state: building
+    transitions:
+    - SEAT-07

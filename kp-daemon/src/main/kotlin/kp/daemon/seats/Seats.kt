@@ -113,6 +113,11 @@ class Seats(
     /** The SHA-256 of every session token minted here: what lets a rehearsal's evidence find one without holding it (S2.5). */
     private val minted: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val compacts = ConcurrentHashMap<String, MutableList<(OperationResult) -> Unit>>()
+    /**
+     * The seats this daemon's start found gone because the daemon before it had ended (contracts.md §2.2, §4.4, Amendment
+     * 57): `seat.ended_with_daemon` is true for each until it is seated again, and false for every other seat.
+     */
+    private val endedWithDaemon: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var office: Office? = null
     /** What the log knows, from the office this reports to: a stage's `worktree.create` record among it (Amendment 40). */
     private val log = kp.daemon.OfficeLog()
@@ -406,6 +411,7 @@ class Seats(
         return when (started) {
             is Outcome.Ok -> {
                 held[seat] = Held(binding, started.value.sessionId)
+                endedWithDaemon -= seat
                 panes.open(seat, roots.seats.resolve("_transcripts/$seat.log"))
                 OperationResult.Ok(Datum.Fields(mapOf(SEAT to Datum.Text(seat), SESSION to Datum.Text(started.value.sessionId))))
             }
@@ -565,6 +571,8 @@ class Seats(
         val seat = (fact.params[SEAT] as? Datum.Text)?.value
         when {
             seat == null -> other.observe(fact, stage)
+            // Never unknown (Amendment 57): what the world says — a walk's table in a rehearsal — else the daemon's own start.
+            fact.name == ENDED_WITH_DAEMON -> other.observe(fact, stage) ?: Datum.Bool(seat in endedWithDaemon)
             fact.name in SeatFacts.names -> observe(seat, fact)
             fact.name == MODEL_ALLOWED -> allowed(seat, stage, other)
             fact.name in BOUND -> held[seat]?.takeIf { !it.gone }?.binding?.let { bound ->
@@ -640,7 +648,8 @@ class Seats(
 
     /**
      * The seats' start, once the office is attached (contracts.md §4.4, Amendment 22): each seat the state holds live and
-     * the driver does not is reported gone — the daemon's seats died with it, and come back by the rules' re-seat. Then
+     * the driver does not is reported gone — the daemon's seats died with it, and come back by the rules' re-seat; with that
+     * report, `seat.ended_with_daemon` is true for it, so the rules count no death for it (Amendment 57). Then
      * the watch, every [watchEvery] of the injected clock (§9; issue #42, item 2): it reports when the clock has passed
      * the next `watch.every` since the start, and not between; a clock that passes several at once is reported once.
      */
@@ -649,6 +658,7 @@ class Seats(
         val log = SeatLog(office.counted())
         log.live.filterNot(held::containsKey).sorted().forEach { seat ->
             val stage = log.known[seat]?.stage ?: seeds[seat]?.stage
+            endedWithDaemon += seat
             office.changed(FactRef(SeatFacts.PROCESS_GONE, mapOf(SEAT to Datum.Text(seat))), Datum.Bool(true), stage,
                 "the daemon started; the seat's process did not outlive the one before it")
         }
@@ -742,6 +752,8 @@ class Seats(
         private val PERFORMED = setOf(START, RESEAT, CANCEL, KILL, RETIRE, COMPACT_OP)
         private const val TOKEN_MINT = "token.mint"
         private const val MODEL_ALLOWED = "roster.model_allowed"
+        /** A seat's process ended because the daemon's own did (contracts.md §4.4, Amendment 57): the daemon's start says so. */
+        private const val ENDED_WITH_DAEMON = "seat.ended_with_daemon"
         private const val SEAT_ROLE = "seat.role"
         private const val SEAT_MODEL = "seat.model"
         private const val SEAT_EFFORT = "seat.effort"

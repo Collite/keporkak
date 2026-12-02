@@ -1,0 +1,55 @@
+# A stage asks the Pool Manager four times — a coder's seat, a reviewer's, and each removed (D-143, D-149): ten
+# `session-request`s a day were two stages and a half. Forty now: the eleventh of a day is delivered.
+name: a-teamlead-asks-eleven-times-in-a-day
+stage: S9.9
+initial: exited
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts: {}
+steps:
+- id: ask-1
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-1}
+- id: ask-2
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-2}
+- id: ask-3
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-3}
+- id: ask-4
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-4}
+- id: ask-5
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-5}
+- id: ask-6
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-6}
+- id: ask-7
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-7}
+- id: ask-8
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-8}
+- id: ask-9
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-9}
+- id: ask-10
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-10}
+- id: ask-11
+  who: teamlead
+  kind: session-request
+  args: {action: remove, seat: coder-11}

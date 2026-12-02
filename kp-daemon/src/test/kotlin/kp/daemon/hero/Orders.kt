@@ -43,7 +43,8 @@ class Orders(val walk: String, val played: List<Played>) {
      *
      * What the walker's end holds beside, and this leaves out: the state a stage returns to, its Found
      * lines and its facts; the seats' bindings; Bora's presence and the phase; how often a kind fired in its window; each
-     * record whole (its args, its class, its tick) and an operation's result; what a robot sent that no step delivered.
+     * record whole (its args, its class, its tick) and an operation's result; what a robot sent that no step delivered; and
+     * the mailroom's `nudge`s, which no step plays (S4.8).
      * The walker keeps them to judge the walk's own steps by; the mailroom keeps them in its own words, or not at all
      * (`unsent`: what the mailroom sends, it delivers or refuses). Each record is counted by its kind here, the operations
      * named as the walker names them.
@@ -85,6 +86,7 @@ class Orders(val walk: String, val played: List<Played>) {
         private const val NOTIFY_BORA = "notify.bora"
         private const val SEAT_WAKE = "seat.wake"
         private const val FLAG = "flag"
+        private const val NUDGE = "nudge"
 
         /** [name] — a walk of `rules/walks/`, or of the specs' own walks — in each of its orders. */
         fun of(name: String): Orders = of(Hero.walkFile(name))
@@ -138,7 +140,9 @@ class Orders(val walk: String, val played: List<Played>) {
                 seats = walk.seats.keys.associateWith { seat -> state.machine("seat", seat)?.state ?: "provisioned" },
                 threads = threads,
                 counters = counters.filterValues { it.isNotEmpty() },
-                delivered = lines.filterIsInstance<Delivered>().mapNotNull { messages[it.id]?.kind }.groupingBy { it }.eachCount(),
+                // A `nudge` is the mailroom's own word — an arrow's to a role, an expiry's, a refusal told later (S4.8): no walk's
+                // step plays one, and the walker keeps it under `unsent`.
+                delivered = lines.filterIsInstance<Delivered>().mapNotNull { messages[it.id]?.kind }.filter { it != NUDGE }.groupingBy { it }.eachCount(),
                 refused = lines.filterIsInstance<Refused>().filter { it.id !in expectedRefused }.mapNotNull { messages[it.id]?.kind }.groupingBy { it }.eachCount(),
                 operations = requested.map(::named).sorted(),
                 waiting = requested.filter { (it.op to it.cause) !in answered }.map(::named).sorted(),
@@ -217,14 +221,17 @@ class Orders(val walk: String, val played: List<Played>) {
     }
 }
 
-/** The most seats the steps of this walk name — by `args.seat` or `trigger.seat` — in one of its stages. */
+/**
+ * The most of its own seats the steps of this walk name — by `args.seat` or `trigger.seat` — in one of its stages: a seat a
+ * request names and the walk does not hold (S4.8: eleven seats asked to be removed) binds no seat to a stage.
+ */
 private fun Walk.seatsOfAStage(): Int {
     var stage = this.stage
     val named = HashMap<String, MutableSet<String>>()
     steps.forEach { step ->
         stage = step.text("stage") ?: stage
         listOf(step.fields("args")["seat"], step.fields("trigger")["seat"]).forEach { seat ->
-            (seat as? kp.engine.Datum.Text)?.let { named.getOrPut(stage) { HashSet() } += it.value }
+            (seat as? kp.engine.Datum.Text)?.value?.takeIf { it in seats }?.let { named.getOrPut(stage) { HashSet() } += it }
         }
     }
     return named.values.maxOfOrNull { it.size } ?: 0

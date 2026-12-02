@@ -70,8 +70,8 @@ class AfterTheReviewsSpec : StringSpec({
 
                 office.ops("seat.reseat").filter { it.phase == "ok" }.map { it.result!!.text("seat") }.sortedBy { it } shouldBe listOf("coder-1", "coder-2", "reviewer-1")
                 office.reSeated().sorted() shouldBe listOf("coder-1", "coder-2", "reviewer-1")
-                // S2.4 lost two seats at once: two events, and it is building again.
-                office.office.state.counter(office.stage(), "seat_gone_events") shouldBe 2L
+                // S2.4 lost two seats at once, each with the daemon (S4.8, Amendment 57): no event counted, and it is building again.
+                office.office.state.counter(office.stage(), "seat_gone_events") shouldBe 0L
                 office.office.state.machine("stage", office.stage())!!.state shouldBe "building"
             }
         } finally {

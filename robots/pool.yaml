@@ -27,9 +27,13 @@ rules:
     seat:
       trigger: seat
     eq: 0
-  - counter: seat_gone_events
-    lt:
-      cap: seat_gone_events_per_stage
+  - any:
+    - counter: seat_gone_events
+      lt:
+        cap: seat_gone_events_per_stage
+    - fact: seat.ended_with_daemon
+      seat:
+        trigger: seat
   then:
   - send: seat-gone
     to: teamlead
@@ -60,6 +64,10 @@ rules:
   - counter: seat_gone_events
     gte:
       cap: seat_gone_events_per_stage
+  - not:
+      fact: seat.ended_with_daemon
+      seat:
+        trigger: seat
   then:
   - send: seat-gone
     to: teamlead
@@ -94,9 +102,13 @@ rules:
     seat:
       trigger: seat
     eq: 0
-  - counter: seat_gone_events
-    lt:
-      cap: seat_gone_events_per_stage
+  - any:
+    - counter: seat_gone_events
+      lt:
+        cap: seat_gone_events_per_stage
+    - fact: seat.ended_with_daemon
+      seat:
+        trigger: seat
   then:
   - send: seat-gone
     to: teamlead
@@ -127,6 +139,10 @@ rules:
   - counter: seat_gone_events
     gte:
       cap: seat_gone_events_per_stage
+  - not:
+      fact: seat.ended_with_daemon
+      seat:
+        trigger: seat
   then:
   - send: seat-gone
     to: teamlead

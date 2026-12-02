@@ -1,0 +1,40 @@
+# A seat that is retired is not reported gone (D-133, D-141): the kind is refused, and neither the seat nor its stage moves.
+name: a-retired-seat-is-not-reported-gone
+stage: S9.8
+initial: planned
+final: planned
+seats:
+  coder-1: coder
+facts:
+  budget.slots_over: 1
+  seat.process_gone: true
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+steps:
+- id: retire-1
+  who: pool
+  kind: retire
+  args:
+    seat: coder-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-44
+    seats:
+      coder-1: retired
+- operation: seat.retire
+  request: retire-1
+  result: ok
+  expect:
+    seats:
+      coder-1: retired
+- who: pool
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    refused: true
+    refused_by: seat-gone
+    state: planned
+    seats:
+      coder-1: retired

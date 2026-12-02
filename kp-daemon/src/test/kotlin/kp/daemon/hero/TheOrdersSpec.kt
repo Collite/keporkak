@@ -29,8 +29,10 @@ class TheOrdersSpec : FreeSpec({
 
             // S3.4: two seats of a stage dying past the cap — the first's two reports in either order, the second's death a
             // step of its own that fires T-82 (D-118; review-038 B1).
-            walks.map { it.walk } shouldBe listOf("a-second-seat-dies-past-the-cap", "seat-deaths-paused-D-81", "seat-ends-by-operation-D-85")
-            walks.map { it.played.size } shouldBe listOf(2, 1, 6)
+            // S4.8: two seats of a stage end with the daemon at the cap.
+            walks.map { it.walk } shouldBe listOf("a-second-seat-dies-past-the-cap", "seat-deaths-paused-D-81", "seat-ends-by-operation-D-85",
+                "two-seats-end-with-the-daemon-at-the-cap")
+            walks.map { it.played.size } shouldBe listOf(2, 1, 6, 1)
             walks.flatMap { it.played }.filter { it.end != it.walkers } shouldBe emptyList()
         }
     }

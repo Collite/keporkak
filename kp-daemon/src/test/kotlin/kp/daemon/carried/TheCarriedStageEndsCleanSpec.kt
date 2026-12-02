@@ -103,19 +103,19 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
 
             carried.clock.pass(Duration.ofMinutes(30).plusSeconds(1))
             val rehearsal = carried.start()
-            carried.until { carried.lines().drop(before).count { it is kp.model.Expired } == 3 }
+            carried.until { carried.lines().drop(before).count { it is kp.model.Expired } == 1 }
             rehearsal.awaitPlayed(60_000) shouldBe true
             rehearsal.close()
 
             val after = carried.lines().drop(before)
             println("what a daemon started 30 minutes after the play writes (S3.16 T1, for the hand-off):\n" + after.joinToString("\n") { "- ${carried.told(it)}" })
-            // The two remove requests' 30m waits, which no message answers (Amendment 51): each ends in its kind's nudge to the pool.
+            // The two remove requests were answered by POOL-8's retire (S4.8, Amendment 57): their waits are over.
             // The assign's 15m wait, which the fake coder's `started` — sent, not a reply — never answered: POOL-10 finds coder-1
-            // gone, for it has no process, and SEAT-06 takes the retired seat to gone (a Found line of S3.16).
-            after.filterIsInstance<kp.model.Expired>().map { "${kinds[it.id]} ${it.rule}" } shouldBe listOf("assign null", "session-request session-request", "session-request session-request")
+            // gone, for it has no process — and `seat-gone` is refused for a retired seat (Amendment 57): no seat moves.
+            after.filterIsInstance<kp.model.Expired>().map { "${kinds[it.id]} ${it.rule}" } shouldBe listOf("assign null")
             after.filterIsInstance<Message>().map { "${it.kind} ${it.from.value}→${it.to.value} (${it.by}) re ${it.re?.value?.let(kinds::get)}" } shouldBe
-                listOf("seat-gone pool→teamlead (robot:POOL-10) re assign", "nudge mailroom→pool (expiry:session-request) re session-request", "nudge mailroom→pool (expiry:session-request) re session-request")
-            after.filterIsInstance<kp.model.Transition>().map { "${it.machine} ${it.subject} ${it.from}→${it.to} (${it.rule})" } shouldBe listOf("seat coder-1 retired→gone (SEAT-06)")
+                listOf("seat-gone pool→teamlead (robot:POOL-10) re assign")
+            after.filterIsInstance<kp.model.Transition>().map { "${it.machine} ${it.subject} ${it.from}→${it.to} (${it.rule})" } shouldBe emptyList()
         }
     }
 

@@ -1478,7 +1478,7 @@ kinds:
     class:
       default: B
       cases: []
-    max_fires: null
+    max_fires: 12
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1709,12 +1709,13 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: 10
+    max_fires: 40
     deadline: 30m
     on_expiry: nudge
     reply: session-report
     replies:
     - session-report
+    - retire
     args:
       attest:
         type: array
@@ -1825,6 +1826,11 @@ kinds:
       seat:
         arg: seat
       eq: 0
+    - not:
+        fact: seat.state
+        seat:
+          arg: seat
+        eq: retired
     expiry: []
   re-seated:
     from: pool
@@ -1872,7 +1878,7 @@ kinds:
     class:
       default: C
       cases: []
-    max_fires: null
+    max_fires: 12
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1917,7 +1923,7 @@ kinds:
     class:
       default: C
       cases: []
-    max_fires: null
+    max_fires: 12
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1948,7 +1954,7 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: null
+    max_fires: 12
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1981,7 +1987,7 @@ kinds:
     class:
       default: C
       cases: []
-    max_fires: null
+    max_fires: 12
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -2025,7 +2031,7 @@ kinds:
     class:
       default: C
       cases: []
-    max_fires: null
+    max_fires: 12
     deadline: null
     on_expiry: '-'
     reply: '-'

@@ -354,3 +354,29 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
         val PULL = Regex("/pulls/[0-9]+")
     }
 }
+
+/** Master as S4.8 branched from it (D-151): the rules a log as dsk's was written under, before S4.8's edits. */
+const val BEFORE_S4_8 = "e7fa557"
+
+/**
+ * The office's `rules/` and `robots/` as master held them at [ref] — copies, where the fixture links the checkout's — each
+ * file then edited by [edit] (S4.8): what a log written before an edit of the rules was written under.
+ */
+fun FixtureOffice.rulesAt(ref: String, edit: (Path) -> Unit = {}) {
+    listOf("rules", "robots").forEach { folder ->
+        val copy = root.resolve(folder)
+        Files.delete(copy)
+        copy.createDirectories()
+        checkout.resolve(folder).listDirectoryEntries("*.yaml").forEach { file ->
+            copy.resolve(file.name).writeText(git(checkout, "show", "$ref:$folder/${file.name}") + "\n")
+        }
+    }
+    edit(root)
+}
+
+/** The office's `rules/` and `robots/` the checkout's again, linked as [FixtureOffice] links them. */
+fun FixtureOffice.rulesAsTheyAre() = listOf("rules", "robots").forEach { folder ->
+    val copy = root.resolve(folder)
+    copy.toFile().deleteRecursively()
+    copy.createSymbolicLinkPointingTo(checkout.resolve(folder))
+}
