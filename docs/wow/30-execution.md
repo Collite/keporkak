@@ -11,7 +11,8 @@
   silent, EX-6 applies · `SC-3` a pin must move · `SC-4` a
   table or endpoint not in contracts is needed · `SC-5` a fix round the ladder has not granted · `SC-6` the list
   exceeds 150 lines / ~10 KB · `SC-7` twice the planned days, at most day 16 · `SC-8` a border beyond the `touches:` line
-  (DS-14) · `SC-9` the live target is unavailable · `SC-10+` stage-specific. On a stop: send `stop SC-n`, write the
+  (DS-14) · `SC-9` the office or the live target cannot do what the list asks of it — a Pre-flight line that does not
+  hold where your seat runs is this one · `SC-10+` stage-specific. On a stop: send `stop SC-n`, write the
   need under Found while doing, push what compiles, end the turn. Do not solve it in the stage. `R4.2, D-23, D-27 l, D-83`
 - **EX-3 One PR per stage,** from a branch off master, opened as *ready* when the DONE line holds, merged at PASS. No
   phase PRs; no "continue on the same PR" into the next stage. `R4.3`

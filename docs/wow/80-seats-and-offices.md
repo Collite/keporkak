@@ -20,8 +20,9 @@
   command with an open tool call is *busy*. Re-seat replays the list, STATUS and the unread inbox; at most three
   seat-gone events per stage. A death past them pauses the stage and leaves the seat gone, and the Pool Manager asks
   Bora with a `ruling-request` (default `reseat`): his `reseat` grants one more re-seat and the stage goes on, his
-  `recut` ends the stage; each later death asks him again. Pause, resume, compact, kill and retire are rows of the
-  matrix. `D-20, D-27 k, D-118`
+  `recut` ends the stage; each later death asks him again. A death that the daemon's own stop or restart caused is
+  re-seated and does not count against the stage's three. Pause, resume, compact, kill and retire are rows of the
+  matrix. `D-20, D-27 k, D-118, D-141`
 - **SE-7 Watching.** A seat's tmux pane tails the daemon's transcript of that seat; the Pool Manager owns the windows. `D-18`
 - **SE-8 Ranks.** `pool/roster.yaml` explicitly orders (model, effort) pairs, model before effort, and maps skill level
   × thinking size to a pair. V1 uses Claude only; a reviewer is a different seat in a fresh session, ranks at or above

@@ -53,6 +53,19 @@ ticks boxes, appends `done <sha>`, writes Found lines and Retro notes, and stops
   pin stage (bump · build · publish · roll).
 - **Library help.** Where a task touches a complex library, point at current documentation (context7), a cloned
   source, or a named example — see the ecosystem profile.
+- **Read back before it is handed over (PL-24).** A list is handed over only after its last edit is read back where its
+  executor will read it. `D-97`
+- **A worked edit says what ran its walks (PL-25).** A worked edit of `rules/`, `robots/`, `pool/` or a walk says which
+  of the walker and the daemon's player ran its walks, and what the other would have to show. `D-124`
+- **A carried list is read against its proposal (PL-26).** A list a daemon will carry is read against
+  `assignment-proposal`'s requirements before it is handed over. `D-128`
+- **A check's ready names its environment (PL-27).** A check's "ready" names whose environment it ran in. A list for a
+  stage a seat carries is handed over only when its Pre-flight has been run from a seat's environment on that office.
+  `D-134`
+- **Read the rulesets before a run that merges (PL-28).** Before a run that merges, the repository's rulesets are read
+  for options its host has added since they were made. `D-137`
+- **A decision says whether the rulebook gets it (PL-29).** Every decision says `→ rulebook: yes` or `→ rulebook: no`; a
+  ruling says what it was checked against, or that it was not. A list has `## Where it breaks`. `D-141`
 - `tasks-overview.md` ([references/tasks-overview.md](references/tasks-overview.md)) indexes the lists and is the
   executor's entry point.
 

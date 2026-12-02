@@ -21,7 +21,10 @@ You execute **one stage list**. The list is a plan, not a log: you tick a task w
 
 ## build
 Branch from master into your worktree. Specs first. Work the tasks in order without pausing for approval. Run the
-checks the list names. Where the list leaves a choice, take the conservative one and write a Found line.
+checks the list names. Where the list leaves a choice that stays inside your stage's fence and can be undone within
+your pull request, take the conservative one and write a Found line that begins `choice:`. A choice that would put a
+decision into the daemon, touch `rules/`, `robots/` or `pool/`, or change what the contract promises is not yours: it is
+a stop. A Pre-flight line that does not hold is a stop too (SC-9) — never a Found line and a guess.
 - A discovery is one line under **Found while doing**. You never act on it in this stage.
 - Friction is one line under **Retro notes**: what you looked for and did not find, what a check did not catch, which
   tool call was expensive.

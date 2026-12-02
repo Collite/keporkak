@@ -8,7 +8,8 @@ rolls: none | <image or artefact>  ·  live: none | <target>  ·  touches: none 
 - Stop conditions — send `stop SC-n`, write the need under "Found while doing", push what compiles, end the turn:
   SC-1 another repo must change · SC-2 contracts.md must change · SC-3 a pin must move · SC-4 a table/endpoint not in
   contracts is needed · SC-5 a fix round the ladder has not granted · SC-6 the list exceeds 150 lines · SC-7 day <2× the
-  plan, max 16> · SC-8 a border beyond `touches:` · SC-9 the live target is unavailable · SC-10 <stage-specific>
+  plan, max 16> · SC-8 a border beyond `touches:` · SC-9 the office or the live target cannot do what the list asks of it — a
+  Pre-flight line that does not hold where your seat runs is this one · SC-10 <stage-specific>
 
 ## Pre-flight
 - [ ] <previous stage merged / release available / branch from master>
@@ -20,6 +21,9 @@ rolls: none | <image or artefact>  ·  live: none | <target>  ·  touches: none 
 
 ## DONE (observable on the PR's head at the hand-off, all required)
 - <behaviour visible from outside> · <test command + expected green> · <fixture saved at …> (if live)
+
+## Where it breaks (one line per likely fault; the hand-off answers each with a mutant and its result)
+- <…>
 
 ## Exit
 - [ ] PR opened as ready from the stage branch; CI green on head; the PR description is the hand-off
