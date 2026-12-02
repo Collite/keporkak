@@ -393,7 +393,7 @@ class Seats(
             is Outcome.Failed -> return OperationResult.Failed(read.reason)
         }
         val profile = (profileOf ?: ::profile)(layout.effort) ?: return OperationResult.Failed("no profile in docs/profiles names the effort ${layout.effort}")
-        val places = Places(workingDirectory, layout.scratch, project, layout.list, codeRepos(rules), listen)
+        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role))
         val home = when (val built = ConfigHomes(keporkak, roots.seats).build(SeatId(seat), binding.role, profile, places, defaults)) {
             is Outcome.Ok -> built.value
             is Outcome.Failed -> return OperationResult.Failed("the home of $seat cannot be built: ${built.reason}")
@@ -526,7 +526,7 @@ class Seats(
     // ---- the places (contracts.md §9, §10)
 
     /** Where a stage's seat works: its worktree, its scratch, its list and STATUS, and its effort. */
-    private class Layout(val worktree: Path, val scratch: Path, val list: Path?, val status: Path?, val effort: String?)
+    private class Layout(val worktree: Path, val scratch: Path, val list: Path?, val status: Path?, val effort: String?, val folder: Path? = null)
 
     /**
      * A stage's places: its worktree `<roots.worktrees>/<effort>-p<n>-s<n.m>` (lower case) and its scratch beside it under
@@ -540,8 +540,33 @@ class Seats(
         val folder = efforts()[effort]?.let(project::resolve)
         val list = folder?.takeIf { it.isDirectory() }?.listDirectoryEntries("tasks-p$phase-s$number-*.md")?.minByOrNull { it.name }
         val status = folder?.resolve("STATUS.md")?.takeIf { it.isRegularFile() }
-        return Layout(roots.worktrees.resolve(name), roots.scratch.resolve(name), list, status, effort)
+        return Layout(roots.worktrees.resolve(name), roots.scratch.resolve(name), list, status, effort, folder)
     }
+
+    /**
+     * The project file [role] may write (contracts.md §2.2, Amendment 61) — which only a `…-beyond-own-…` word leaves
+     * writable (kp-driver's ConfigHomes): the reviewer its record, its stage's effort's next `review-<n>.md`; the Principal
+     * and the Pool Manager's seat none; the TeamLead none but its globs ([ownGlobs]); any other role its stage's list, as
+     * master has it — the coder's.
+     */
+    private fun ownFile(role: String, layout: Layout): Path? = when (role) {
+        REVIEWER -> layout.folder?.takeIf { it.isDirectory() }?.let(::nextRecord)
+        TEAMLEAD, PRINCIPAL, POOL -> null
+        else -> layout.list
+    }
+
+    /** The next record of a review in an effort's [folder]: `review-<n>.md`, one past the highest there, three digits at least. */
+    private fun nextRecord(folder: Path): Path {
+        val taken = folder.listDirectoryEntries("review-*.md").mapNotNull { REVIEW_RECORD.matchEntire(it.name)?.groupValues?.get(1)?.toInt() }
+        return folder.resolve("review-%03d.md".format((taken.maxOrNull() ?: 0) + 1))
+    }
+
+    /**
+     * What the TeamLead may write in the project besides (contracts.md §2.2, Amendment 61), as globs: of each effort the
+     * office's project names, its `STATUS.md`, its `tasks-overview.md` and its stages' lists. None for another role.
+     */
+    private fun ownGlobs(role: String): List<String> = if (role != TEAMLEAD) emptyList() else
+        efforts().values.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> TEAMLEAD_WRITES.map { folder.resolve(it).toString() } }
 
     private fun efforts(): Map<String, String> = rules()?.pool?.offices?.get(officeName)?.project?.efforts.orEmpty() + moreEfforts
 
@@ -754,6 +779,13 @@ class Seats(
         private const val MODEL_ALLOWED = "roster.model_allowed"
         /** A seat's process ended because the daemon's own did (contracts.md §4.4, Amendment 57): the daemon's start says so. */
         private const val ENDED_WITH_DAEMON = "seat.ended_with_daemon"
+        /** The roles whose writes in the project Amendment 61 names, and what the TeamLead writes of each effort. */
+        private const val REVIEWER = "reviewer"
+        private const val TEAMLEAD = "teamlead"
+        private const val PRINCIPAL = "principal"
+        private const val POOL = "pool"
+        private val TEAMLEAD_WRITES = listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md")
+        private val REVIEW_RECORD = Regex("^review-([0-9]+)\\.md$")
         private const val SEAT_ROLE = "seat.role"
         private const val SEAT_MODEL = "seat.model"
         private const val SEAT_EFFORT = "seat.effort"

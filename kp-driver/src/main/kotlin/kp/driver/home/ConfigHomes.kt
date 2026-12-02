@@ -22,10 +22,11 @@ import kotlin.io.path.readText
 
 /**
  * The values of one session that fill the packaging data's placeholders (contracts.md §10): its working directory —
- * the stage's worktree, or the project checkout for a seat with no stage — its scratch, the project checkout, the one
- * project file a `…-beyond-own-…` word leaves writable (none for a seat with no such word), the office's code
- * checkouts, and the messaging server's address. The caller gives all six; the builder reads no office file, and reports
- * a placeholder the data uses that the caller left empty.
+ * the stage's worktree, or the project checkout for a seat with no stage — its scratch, the project checkout, the
+ * project file a `…-beyond-own-…` word leaves writable (none for a seat with no such word) and, as globs, the others it
+ * leaves writable ([ownGlobs], Amendment 61: the TeamLead's), the office's code checkouts, and the messaging server's
+ * address. The caller gives all six; the builder reads no office file, and reports a placeholder the data uses that the
+ * caller left empty.
  */
 data class Places(
     val worktree: Path,
@@ -34,7 +35,11 @@ data class Places(
     val ownFile: Path?,
     val codeRepos: List<Path>,
     val mcpListen: String?,
-)
+    val ownGlobs: List<String> = emptyList(),
+) {
+    /** What `{own_file}` stands for: the own file and the own globs, each one pattern; none when the seat has neither. */
+    val owned: List<String> get() = listOfNotNull(ownFile?.toString()) + ownGlobs
+}
 
 /**
  * The defaults of `engagement.yaml:permissions` as the caller read them (contracts.md §4.3, §10): what a write gets
@@ -117,9 +122,12 @@ class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
         persona.deny.filterNot(packaging::maps).forEach { problems += "persona $role: deny word '$it' is not mapped by the packaging data" }
         persona.mcp.filterNot(packaging::serves).forEach { problems += "persona $role: MCP server '$it' is not mapped by the packaging data" }
         if (problems.isNotEmpty()) return Outcome.Failed(problems.joinToString("; "))
+        // Every seat is fenced in the project (contracts.md §2.2, Amendment 61): a persona that names no word for it is given
+        // the one its own files call for.
+        val words = persona.deny + listOfNotNull(projectWord(role, persona.deny, places))
         // The own file is what a `…-beyond-own-…` word leaves writable (contracts.md §10, issue #24): a persona with none has no own file.
-        val owned = if (persona.deny.any { OWN_FILE_WORD in it }) places else places.copy(ownFile = null)
-        val permissions = packaging.permissions(persona.deny, values, owned, defaults).or("persona $role: ")
+        val owned = if (words.any { OWN_FILE_WORD in it }) places else places.copy(ownFile = null, ownGlobs = emptyList())
+        val permissions = packaging.permissions(words, values, owned, defaults).or("persona $role: ")
         val servers = packaging.servers(persona.mcp, places).or("persona $role: ")
         if (permissions == null || servers == null) return Outcome.Failed(problems.distinct().joinToString("; "))
 
@@ -140,6 +148,21 @@ class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
     }
 
     private fun text(path: String): String? = keporkak.resolve(path).takeIf { it.isRegularFile() }?.readText()
+
+    /**
+     * The word that fences [role]'s writes in the project when its persona's [deny] names none (contracts.md §2.2, Amendment
+     * 61: every other write in the project is refused by the border): `write-project-beyond-own-report` for the reviewer,
+     * whose own file is its record; `write-project-beyond-own-list` for the TeamLead, whose own files are its efforts' lists
+     * and the files beside them; `write-project` for any other role — the Principal — and for either when it is given no own
+     * file. Null when the persona names one.
+     */
+    private fun projectWord(role: String, deny: List<String>, places: Places): String? = when {
+        deny.any { it == WRITE_PROJECT || it.startsWith("$WRITE_PROJECT-") } -> null
+        places.owned.isEmpty() -> WRITE_PROJECT
+        role == REVIEWER -> "$WRITE_PROJECT-beyond-own-report"
+        role == TEAMLEAD -> "$WRITE_PROJECT-beyond-own-list"
+        else -> WRITE_PROJECT
+    }
 
     /**
      * `settings.json`: each hook on the event the packaging data names, by absolute path — `deny` with this home's
@@ -228,6 +251,10 @@ class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
         private const val PROGRAM_SOURCES = "seat"
         /** What every `deny:` word that leaves one project file writable has in its name (contracts.md §10). */
         private const val OWN_FILE_WORD = "-beyond-own-"
+        /** The word, and the first part of each word, that fences a seat's writes in the project (contracts.md §10). */
+        private const val WRITE_PROJECT = "write-project"
+        private const val REVIEWER = "reviewer"
+        private const val TEAMLEAD = "teamlead"
         private val FOLDER = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
         private val FILE = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
         private val PROGRAM = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))

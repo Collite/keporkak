@@ -119,7 +119,7 @@ class ConfigHomeSpec : StringSpec({
         }
     }
 
-    "the own file is in what a seat may write only when its persona has a …-beyond-own-… word (issue #24)" {
+    "the own file is in what a seat may write only when its persona has a …-beyond-own-… word (issue #24) — or names no word about the project and its role is given one: the reviewer, the TeamLead (S4.8, Amendment 61)" {
         Sources().use { sources ->
             /** Whether the session's own file is in what [role]'s home lets it write: `permissions.json`'s `writable`, one pattern. */
             fun writesItsOwnFile(role: String) = Regex((Json.parseToJsonElement(ConfigHomes(sources.root, sources.seats).build(SeatId("$role-1"), role, "keporkak", sources.places, defaults)
@@ -127,8 +127,10 @@ class ConfigHomeSpec : StringSpec({
 
             writesItsOwnFile("coder") shouldBe true // write-project-beyond-own-list
             writesItsOwnFile("retro") shouldBe true // write-project-beyond-own-report
-            writesItsOwnFile("reviewer") shouldBe false
-            writesItsOwnFile("teamlead") shouldBe false
+            writesItsOwnFile("reviewer") shouldBe true // its record: write-project-beyond-own-report, given by the role
+            writesItsOwnFile("teamlead") shouldBe true // its efforts' files: write-project-beyond-own-list, given by the role
+            writesItsOwnFile("principal") shouldBe false // write-project, given by the role
+            writesItsOwnFile("pool") shouldBe false // write-project, its persona's
         }
     }
 
