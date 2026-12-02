@@ -39,7 +39,7 @@ class ASeatsGitHubIdentitySpec : StringSpec({
                 "kp-coder [kp-toy] {actions=read, checks=read, contents=write, pull_requests=write, statuses=read}",
                 "kp-coder [kp-toy] {actions=read, checks=read, contents=write, pull_requests=write, statuses=read}",
                 "kp-reviewer [kp-toy] {checks=read, contents=read, pull_requests=write}",
-                "kp-reviewer [keporkak, kp-toy] {contents=read, pull_requests=read}",
+                "kp-reviewer [keporkak, kp-toy] {actions=read, checks=read, contents=read, pull_requests=read, statuses=read}", // the Principal's, S4.8
             )
             // Each ask is answered with the token of its own mint, and when it expires.
             asks.map { it.status } shouldBe listOf(200, 200, 200, 200)
