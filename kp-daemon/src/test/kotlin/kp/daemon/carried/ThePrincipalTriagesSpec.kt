@@ -166,6 +166,14 @@ class ThePrincipalTriagesSpec : StringSpec({
                 "principal-1 writes toy/_closed/tasks-p0-s0.2-smoke-found.md: allowed",
                 "principal-1 writes toy/STATUS.md: refused by write-project-beyond-own-files",
             )
+            // A seat with no stage works in the project checkout: what it may write is its scratch and its own files, not the checkout.
+            listOf("teamlead-1" to "toy/plan.md", "principal-1" to "toy/plan.md", "principal-1" to "toy/_closed/tasks-p0-s0.2-smoke-found.md", "pool-1" to "toy/plan.md")
+                .map { (seat, file) -> "$seat may write $file: ${s.mayWrite(seat, file)}" } shouldBe listOf(
+                    "teamlead-1 may write toy/plan.md: false",
+                    "principal-1 may write toy/plan.md: false",
+                    "principal-1 may write toy/_closed/tasks-p0-s0.2-smoke-found.md: true",
+                    "pool-1 may write toy/plan.md: false",
+                )
         }
         // The three personas with their word about the project taken out: each seat is given write-project, and refused every write there.
         withAReviewer(quietly { office -> office.personasEdited { root -> listOf("reviewer", "teamlead", "principal").forEach { role -> unworded(root, role) } } }).use { s ->
@@ -264,6 +272,12 @@ private fun Serviced.asThePrincipal(refused: Message) {
 /** [json] sent by the TeamLead's seat, as its `send` sends it; the message's id. */
 private fun Serviced.asTheTeamLead(json: String): String =
     (running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(json) as JsonObject) as kp.mailroom.Offer.Answered).answer.id
+
+/** Whether [file] of the project is in what [seat] may write, as its home's `permissions.json` says it (contracts.md §10: `writable`). */
+private fun Serviced.mayWrite(seat: String, file: String): Boolean {
+    val permissions = Json.parseToJsonElement(office.seats.resolve(seat).resolve("permissions.json").readText()) as JsonObject
+    return Regex((permissions["writable"] as JsonPrimitive).content).matches(office.project.resolve(file).toString())
+}
 
 /** Whether [seat] has a session and no turn in flight, as the service's seats say. */
 private fun Serviced.idle(seat: String): Boolean = running?.seated?.seats?.idle(seat) == true
