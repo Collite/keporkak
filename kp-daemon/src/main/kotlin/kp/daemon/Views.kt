@@ -24,10 +24,9 @@ internal class Views(private val office: Office, private val world: FactSource) 
      * Bora's inbox: the open tickets — with [all], the answered ones and those its stage's end closed too — each with its
      * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).
      * Under them, what is told to him (Amendment 62): each message to Bora that is no ticket, until he answers it or marks
-     * it seen ([told]). It writes nothing.
+     * it seen ([told]). It writes nothing. [state] is the fold it reads: `--follow` notes what it printed from the same one.
      */
-    fun inbox(all: Boolean): List<String> {
-        val state = office.state
+    fun inbox(all: Boolean, state: State = office.state): List<String> {
         val open = Engine(office.rules.ruleSet).tickets(state)
         val tickets = state.tickets.filter { (number, _) -> all || number in open }.toSortedMap()
         val told = told(state)

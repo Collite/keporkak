@@ -51,10 +51,12 @@ class KpCommands(private val office: Office, world: FactSource) : Commands {
     private fun inbox(args: List<String>, out: Out): Int {
         val unknown = args.filterNot { it in setOf(ALL, FOLLOW) }
         if (unknown.isNotEmpty()) return usage(out, "kp inbox [--all] [--follow]")
-        val seen = office.state.tickets.keys.toMutableSet()
-        val heard = views.told().toMutableSet()
+        // What is printed and what is noted as printed are read from one state: an item that comes between them is printed once.
+        val state = office.state
+        val seen = state.tickets.keys.toMutableSet()
+        val heard = views.told(state).toMutableSet()
         var version = office.changes.version()
-        print(out, views.inbox(ALL in args))
+        print(out, views.inbox(ALL in args, state))
         if (FOLLOW !in args) return OK
         while (!office.closed) {
             version = office.changes.await(version, FOLLOW_MILLIS)
