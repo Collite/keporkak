@@ -103,6 +103,8 @@ class ThePrincipalTriagesSpec : StringSpec({
         val office = FixtureOffice(standing = true)
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.markers(), proposes = false, rateLimit = "0.81"))).use { s ->
             s.start()
+            s.until("POOL-7's wake ended") { s.wakeOf("POOL-7") != null }
+            s.wakeOf("POOL-7") shouldBe "ok"
             s.until("the budget-warning delivered") { s.messages().any { it.kind == "budget-warning" && s.delivered(it) } }
 
             val woken = s.prompts("pool-1").filter { "POOL-7" in it }
@@ -116,9 +118,9 @@ class ThePrincipalTriagesSpec : StringSpec({
         val bare = FixtureOffice(standing = true, standingSeats = STANDING.filter { it.second != "pool" })
         Serviced(bare, mapOf("teamlead-1" to FakeScripts.teamlead(bare, bare.markers(), proposes = false, rateLimit = "0.81"))).use { s ->
             s.start()
-            s.until("the wake for POOL-7 ended") { s.lines().any { it is Op && it.op == "seat.wake" && it.phase == "failed" } }
+            s.until("POOL-7's wake ended") { s.wakeOf("POOL-7") != null }
 
-            s.lines().filterIsInstance<Op>().single { it.op == "seat.wake" && it.phase == "failed" }.reason shouldBe "no standing seat of office panda holds the role pool"
+            s.wakeOf("POOL-7") shouldBe "failed: no standing seat of office panda holds the role pool"
         }
     }
 
@@ -174,7 +176,10 @@ class ThePrincipalTriagesSpec : StringSpec({
         quietly().use { s ->
             s.start()
             s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
+            // A coder's seat for each stage first, as the TeamLead asks for one: a reviewer's level is set at or above its coder's.
             listOf("toy-p0-s0.1", "toy-p0-s0.2").forEach { s.office.worktrees.resolve(it).createDirectories() }
+            s.seated("TOY/P0/S0.2", "coder", "coder-1")
+            s.seated("TOY/P0/S0.1", "coder", "coder-2")
             s.asTheTeamLead("""{"kind": "session-request", "stage": "TOY/P0/S0.2", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}}""")
             s.asTheTeamLead("""{"kind": "session-request", "stage": "TOY/P0/S0.1", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-2"}}""")
             s.until("both reviewers ready") { listOf("reviewer-1", "reviewer-2").all { s.fold().machine("seat", it)?.state == "ready" } }
@@ -196,13 +201,30 @@ private fun quietly(edit: (FixtureOffice) -> Unit = {}): Serviced {
     return Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.markers(), proposes = false)))
 }
 
-/** [s] started, its standing seats ready, and a reviewer's seat for the toy's stage as the TeamLead asks for one, in a worktree made by hand. */
+/**
+ * [s] started, its standing seats ready, and a coder's seat and a reviewer's for the toy's stage as the TeamLead asks for
+ * them — the reviewer's level is set at or above the coder's — in a worktree made by hand.
+ */
 private fun withAReviewer(s: Serviced): Serviced = s.apply {
     start()
     until("the three standing seats ready") { STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" } }
     office.worktrees.resolve("toy-p0-s0.2").createDirectories()
-    asTheTeamLead("""{"kind": "session-request", "stage": "$CARRIED", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}}""")
-    until("reviewer-1 ready") { fold().machine("seat", "reviewer-1")?.state == "ready" }
+    seated(CARRIED, "coder", "coder-1")
+    seated(CARRIED, "reviewer", "reviewer-1")
+}
+
+/** A seat of [role] for [stage], named [seat], as the TeamLead asks for one, and ready. */
+private fun Serviced.seated(stage: String, role: String, seat: String) {
+    asTheTeamLead("""{"kind": "session-request", "stage": "$stage", "subject": "a $role", "args": {"action": "add", "role": "$role", "level": "senior S", "seat": "$seat"}}""")
+    until("$seat ready") { fold().machine("seat", seat)?.state == "ready" }
+}
+
+/** How the robot's wake for [rule] ended: `ok`, or `failed: <reason>`; null while it has not ended, or none was asked. */
+private fun Serviced.wakeOf(rule: String): String? {
+    val lines = lines().filterIsInstance<Op>().filter { it.op == "seat.wake" }
+    val asked = lines.firstOrNull { it.phase == "requested" && (it.with?.get("rule") as? JsonPrimitive)?.contentOrNull == rule } ?: return null
+    val ended = lines.firstOrNull { it.phase != "requested" && it.cause == asked.cause && it.with?.get("seat") == null } ?: return null
+    return if (ended.phase == "ok") "ok" else "failed: ${ended.reason}"
 }
 
 /** [role]'s persona under [root] with its word about the project taken out of its `deny:`. */
