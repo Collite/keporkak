@@ -127,23 +127,31 @@ class ThePrincipalTriagesSpec : StringSpec({
     }
 
     // [Mailroom.settle: notify.bora for a message to Bora that is no ticket · Views: what is told to Bora · kp rule · kp seen · --follow]
-    "a status-report to Bora is in kp inbox and asks notify.bora; kp rule <its id> … and sudo kp seen each take it out; kp inbox --follow prints it once".config(timeout = 5.minutes) {
+    "a status-report to Bora is in kp inbox each time Bora looks and asks notify.bora; sudo kp seen <its id> and kp rule <its id> … each take that one out; kp inbox --follow prints it once, as it comes".config(timeout = 5.minutes) {
         quietly().use { s ->
             s.start()
             s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
             val follow = s.follow()
+            s.until("kp inbox --follow's first look printed") { follow.printed() == "nothing waits for Bora\n" }
             val first = s.asTheTeamLead("""{"kind": "status-report", "stage": "$CARRIED", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}""")
+            s.until("the first printed by kp inbox --follow") { first in follow.printed() }
             val second = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "bora_now": "nothing", "after_approval": "nothing"}}""")
-            s.running!!.office.settle()
+            s.until("the second printed by kp inbox --follow") { second in follow.printed() }
 
             val before = s.lines().size
-            val inbox = s.kp("inbox").text
+            val looks = listOf(s.kp("inbox").text, s.kp("inbox").text)
             s.lines().size shouldBe before
-            inbox shouldContain "$first · status-report · $CARRIED · from teamlead-1\n   rolls: none · live: none · touches: none"
-            inbox shouldContain "$second · status-report · no stage · from teamlead-1"
+            looks.forEach { inbox ->
+                inbox shouldContain "$first · status-report · $CARRIED · from teamlead-1\n   rolls: none · live: none · touches: none"
+                inbox shouldContain "$second · status-report · no stage · from teamlead-1"
+            }
             s.lines().filterIsInstance<Op>().filter { it.op == "notify.bora" && it.phase == "requested" }.map { it.with?.get("item")?.let { item -> (item as JsonPrimitive).content } } shouldBe listOf(first, second)
-            s.kp("rule", first, "proceed", "write", "it", "yourself", root = true)
-            s.kp("seen", second, root = true)
+            s.kp("seen", first, root = true)
+            s.kp("inbox").text.let { inbox ->
+                inbox shouldNotContain first
+                inbox shouldContain "$second · status-report · no stage · from teamlead-1"
+            }
+            s.kp("rule", second, "proceed", "write", "it", "yourself", root = true)
             s.kp("inbox").text shouldBe "nothing waits for Bora\n"
             follow.stop().lines().count { "status-report" in it } shouldBe 2
         }
@@ -288,10 +296,15 @@ private fun Serviced.follow(): Following = Following(
         .apply { environment()["KP_SOCKET"] = office.socket.toString() }.start(),
 )
 
-/** A command left running: what it printed is kept as it comes; [stop] ends it, a moment after its last line, and gives what it printed. */
+/**
+ * A command left running: what it printed is kept as it comes — [printed] is it so far; [stop] ends it, a moment after
+ * its last line, and gives what it printed.
+ */
 private class Following(private val process: Process) {
     private val printed = StringBuffer()
     private val reader = Thread.ofPlatform().daemon(true).start { process.inputStream.bufferedReader().forEachLine { printed.append(it).append('\n') } }
+
+    fun printed(): String = printed.toString()
 
     fun stop(): String {
         Thread.sleep(SETTLED_MILLIS)
