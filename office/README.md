@@ -480,7 +480,7 @@ in `kp.daemon.carried`): three bare remotes the spec builds, a local server for 
 requests, reviews and merges, and the fixture's own copies of the toy's plan, overview, list and STATUS. It reaches no
 network but that server, starts no real agent and spends no token.
 
-## 8. Running the office (S4.0, S4.8)
+## 8. Running the office (S4.0, S4.8, S4.10)
 
 From P4 the service carries a stage: the office's standing seats — the Pool Manager's seat, a TeamLead, a Principal —
 answer what the walk of §7 sent, under the rules, and no message is sent by a script (contracts.md §9, §12; Amendments
@@ -509,20 +509,24 @@ proposes the next stage and, once you approve it, asks the Pool Manager for a co
 mailroom's `nudge` tells it what an operation ended, and it waits for each: `assign` once `SEAT-02` says the coder's
 seat is ready, `review-bind` once the reviewer's is, `stage-exit` once `T-36` says the merge is done (`T-37`: it failed
 once — the TeamLead merges again), and once `T-45` says the stage is exited, a request to remove each of its seats,
-which POOL-8 answers with `retire` — the `retire` closes the request's wait. The Principal's seat sends no `triage`
-until S4.10 (D-143, D-148): a stage's stop and its Found lines are the Planner's, by hand, as before — and `merge` and
-`stage-exit` wait until the list holds none.
+which POOL-8 answers with `retire` — the `retire` closes the request's wait. The Principal's seat triages a stage's stop
+and its Found lines (S4.10, below) — and `merge` and `stage-exit` wait until the list holds none.
 
 **Who writes the STATUS entry (S4.8).** The TeamLead, itself — no sub-session, which its border `side-channels` denies:
 before its `stage-exit` it writes the entry (five lines at most: the PR, the merge sha, the CI run, the counts), puts
 the effort's STATUS front matter right and ticks the list's Exit lines and the stage's line in `tasks-overview.md`.
 REGISTER is the daemon's, rebuilt, committed and pushed in the exit's tail. Its token reads CI — `checks`, `actions` and
-`statuses` — as the Principal's does. What a seat may write in the project is its role's (Amendment 61): the coder its
-stage's list; the reviewer its record, the effort's next `review-<n>.md`; the TeamLead each effort's `STATUS.md`,
-`tasks-overview.md` and stage lists; the Principal and the Pool Manager's seat nothing. Every other write in the project
-is refused by the seat's border — the hook says which. The record's number is taken when the stage's first reviewer
-starts and kept beside the homes, in `seats/_records/<the stage's worktree>`: a re-seat, a restart of the daemon and a
-re-review of the stage write the same record.
+`statuses` — as the Principal's does. What a seat may write in the project is its role's (Amendments 61, 62): the coder
+its stage's list; the reviewer its record, the effort's next `review-<n>.md`; the TeamLead each effort's `STATUS.md`,
+`tasks-overview.md` and stage lists; the Principal each effort's stage lists and its `_closed/` folder; the Pool
+Manager's seat nothing. Every other write in the project is refused by the seat's border — the hook says which. The word
+of that border is the persona's own (S4.10, Amendment 63): `write-project-beyond-own-list` (the coder),
+`-beyond-own-report` (the reviewer), `-beyond-own-files` (the TeamLead, the Principal), `write-project` (the Pool
+Manager's seat); a persona that names none is given `write-project`, and refused every write there. A standing seat
+works in the project checkout and may write there only its own files: the checkout is not in what it may write. The
+record's number is taken when the stage's first reviewer starts and kept beside the homes, in `seats/_records/<the
+stage's worktree>`: a re-seat, a restart of the daemon and a re-review of the stage write the same record; two stages of
+one effort in review at once are given two numbers.
 
 **Quiet copies (S4.8).** A copy a kind names `quiet` wakes nobody: the message is the seat's unread mail, read at its
 next wake. Quiet: the Principal's copy of a `review-request` and of a `re-verdict`; the coder's of a `review-bind` and
@@ -533,8 +537,44 @@ a `pause`, a `resume`, a `kill`, a `retire` and a `budget-warning`. The TeamLead
 **Your word to a seat (S4.8).** `sudo kp rule <message id> <outcome> [text]` on a message a seat sent you — a
 `status-report` that asks you something — is a `ruling` on it, delivered to that seat with your text as its body. It
 closes the message's flag thread (`FLAG_THREAD-01`) and moves no stage unless an arrow reads its outcome; twelve a
-stage. What a seat sends you that waits for no ticket is not in `kp inbox` yet — `kp status` and the log show it; S4.10
-puts it there.
+stage.
+
+**What is told to you (S4.10).** `kp inbox` shows, under the tickets, every message sent to you that waits for no ticket
+— a `status-report`, a `budget-warning`, a `recut-notice` — with its id, kind, stage and sender, its list's three lines,
+and a report's three parts:
+
+    m-dsk-000330 · status-report · TOY/P0/S0.2 · from teamlead-1
+       rolls: none · live: none · touches: none
+       doing now: the STATUS entry · Bora now: write it · after approval: stage-exit
+
+It stays until you answer it — `sudo kp rule <its id> <outcome> [text]` — or mark it seen: `sudo kp seen <id>…`, or
+`sudo kp seen all`. `notify.bora` is asked for each at its delivery: `kp inbox --follow` prints it once, and `kp-notify`
+raises it on the Mac, its id and kind the title. `kp inbox` writes nothing to the log; `kp seen` without `sudo` is
+refused and writes nothing either.
+
+**How a stop and a Found line are triaged (S4.10).** When a coder stops, or hands over with a Found line, the mailroom
+records the stage's list as it stands — a `fact` record `list.sections`, each section's digest, its `cause` the `stop` or
+the `found-batch` — in the judgement that delivers it (Amendment 62). Which kinds record it is the rules': those whose
+`replies` name a kind that reads `list.sections_changed`. The Principal's seat is woken by that message: it moves each
+Found line out of the list's `Found while doing` into the effort's `_closed/`, with its outcome, and sends `triage` with
+`since` naming the message — `resume` for a stop, saying what the coder should assume; `drop`, `issue` or `stage` for a
+Found line, its number in `found`. The mailroom compares the list now with the record, and refuses a `triage` when any
+other section differs: the refusal's `observed` names the sections. A tick of the coder's, or a line of yours, made in
+the list between the two refuses it too — the stage then waits for you: `kp status <stage>` and the log say why. After
+a resumed stop the coder goes on.
+
+**What the Principal's seat does not do.** It changes no task, no DONE line and no other section of a list: the border
+lets it write its efforts' lists and `_closed/` folders, and the rule holds it to one section. A stop that needs the
+tasks changed is answered in words in the `triage`, or taken to you with a `ruling-request`, the changed tasks prepared
+— you and the Planner change the list. It sends `triage` for a `stop` or a `found-batch` only.
+
+**A robot wakes its seat (S4.10).** A robot's rule that says `wake: <mode>` — POOL-7 when a budget's threshold is
+crossed, POOL-9 when a tool call is open too long, POOL-16 when a slot cap is exceeded — prompts the office's standing
+seat of its role, once: the rule, the mode, the rule's `when` and what triggered it. The Pool Manager's seat answers
+POOL-7 with a `budget-warning` to you and POOL-9 with a `status-report`; at POOL-16 it says what can be done, within the
+cap. Each costs a turn of the seat each time its rule fires — POOL-7 at each tenth of a window. A seat busy with a turn
+is not woken: the wake is `failed`, and the rule fires again at its next trigger. A role no standing seat holds — the
+Deputy's, QA's, the Retro's on dsk — is not woken either: the wake is `failed`, naming the role, and nothing follows.
 
 **A standing seat replaced.** A standing seat that is retired, or whose re-seat failed, is not started again under its
 name: no arrow leaves `retired`. Name another in `pool/offices.yaml` — `principal-2` in place of `principal-1` — and the

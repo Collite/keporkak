@@ -83,7 +83,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `recut-notice` | bora | nothing | stage in recut | B | 1 / stage | - |
 | `unplanned-stage-ahead` | bora | stage | the next wave has a stage without a list | C | 1 / day | - |
 | `ruling-request` | bora | default · citation | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
-| `session-request` | pool | action: add or remove | within Bora's constraints (slots, budget) | A | 40 / day | session-report |
+| `session-request` | pool | action: add or remove | within Bora's constraints (slots, budget) | A | 40 / day | session-report \| retire |
 | `status-report` | bora | doing_now · bora_now · after_approval | the three-part shape (AGENTS.md) | A | 6 / day | - |
 | `phase-exit-request` | bora | attest: floors_checked | chart refreshed · STATUS rolled · reader floor checked · retro-report delivered | B | 1 / stage | approval |
 
@@ -94,3 +94,5 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 
 ## Messages that reach you
 `queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
+
+Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `stop`, `pause`, `resume`, `kill`, `retire`, `budget-warning`.

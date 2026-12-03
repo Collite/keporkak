@@ -36,9 +36,11 @@ other (same files, same pins, same contract sections). Then end your turn and wa
 
 ## triage
 For each Found line or stop, choose one outcome: **resume** (with what the coder should assume), **issue**, **stage**
-(a new stage or a pin stage in the owning plan), **drop**, or **re-cut** (Bora's gate). Within the size rules you may
-add, delete, split and merge tasks. Fold the outcome into the list, move the triaged lines to `_closed/`, keep the
-list under its cap. A retro-report is triaged the same way: each candidate becomes a change proposal, a check, a stage
+(a new stage or a pin stage in the owning plan), **drop**, or **re-cut** (Bora's gate). Move the triaged lines out of
+the list's Found section into the effort's `_closed/`, each with its outcome, and send `triage` with `since` naming the
+`stop` or the `found-batch` you answer. **You change nothing else in a list:** the mailroom refuses a `triage` when any
+other section differs from what it was at that message. A stop that needs the tasks changed is not yours to fold in —
+say in the `triage` what the coder should assume, or ask Bora (`ruling-request`) with the changed tasks prepared. A retro-report is triaged the same way: each candidate becomes a change proposal, a check, a stage
 on Keporkak itself, or a line in `_rejected/`.
 
 When a triage needs Bora — a decision, a contract, a border, a re-plan beyond your scope — prepare it fully yourself:
@@ -84,3 +86,5 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 
 ## Messages that reach you
 `stop`, `found-batch`, `qa-report`, `review-request`, `re-verdict`, `grant-request`, `contract-flag`, `stage-exit`, `ruling`, `reverse`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `retro-report`, `nudge`
+
+Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `review-request`, `re-verdict`.
