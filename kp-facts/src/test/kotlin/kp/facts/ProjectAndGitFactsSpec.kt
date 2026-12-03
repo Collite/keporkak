@@ -18,7 +18,7 @@ import kotlin.io.path.walk
  * the daemon asks them — is `kp-daemon`'s `ProjectAndGitFactsSpec`.
  */
 class ProjectAndGitFactsSpec : FreeSpec({
-    "every fact Amendment 32 defines is answered and has a spec named after it; the two it does not read yet are unknown, each with the amendment's reason" {
+    "every fact Amendment 32 defines is answered and has a spec named after it, and Amendment 62's two; the one not read yet is unknown, with the amendment's reason" {
         val amendment32 = listOf(
             "plan.predecessors_exited", "plan.stage_has_list", "plan.last_stage_exited", "plan.in_current_wave", "plan.wave_of", "plan.chart_fresh",
             "list.fence_complete", "list.stop_conditions", "list.tasks_open", "list.tasks_total", "list.task_exists", "list.done_item_exists",
@@ -26,13 +26,13 @@ class ProjectAndGitFactsSpec : FreeSpec({
             "status.entry_present", "status.entries", "register.fresh", "project.clean_and_pushed", "project.proof_files",
             "git.branch_exists", "git.stray_changes",
         )
+        // A list as it stood (Amendment 62, S4.10): recorded with a delivery, and compared with since.
+        val amendment62 = listOf("list.sections", "list.sections_changed")
         val office = Office(tempdir())
 
-        ProjectFacts.ANSWERED.keys.sorted() shouldBe amendment32.sorted()
-        ProjectFacts.NOT_READ_YET.keys.sorted() shouldBe listOf("git.pin_files_touched", "list.sections_changed")
-        specNames() shouldContainAll amendment32 + ProjectFacts.NOT_READ_YET.keys
-        office.observe("list.sections_changed", "stage" to "KP/P3/S3.1", "since" to "m-panda-000001").missing!! shouldContain
-            "needs the list as it stood at an earlier delivery"
+        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62).sorted()
+        ProjectFacts.NOT_READ_YET.keys.sorted() shouldBe listOf("git.pin_files_touched")
+        specNames() shouldContainAll amendment32 + amendment62 + ProjectFacts.NOT_READ_YET.keys
         office.observe("git.pin_files_touched", "pr" to "Collite/keporkak#50").missing!! shouldContain "waits for the ruling on pin stages"
     }
 
@@ -109,7 +109,7 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val answers = ProjectFacts.ANSWERED.keys.sorted().map { fact -> office.facts().observe(fact, mapOf("stage" to "KP/P3/S3.1", "phase" to "KP/P3", "effort" to "KP", "office" to "panda", "id" to "T1")) }
 
         listOf(office.project, office.keporkak, office.toy).map { it.state() } shouldBe before
-        answers.size shouldBe 25
+        answers.size shouldBe 27 // Amendment 32's 25 and Amendment 62's two
     }
 
     "with no `git` on the path, a fact read through git is unknown and says so; nothing is thrown" {

@@ -9,7 +9,7 @@
 #     worktree      the session's working directory: the stage's worktree, or the project checkout for a seat with no stage
 #     scratch       the session's scratch folder
 #     project       the project checkout
-#     own_file      the one project file a `…-beyond-own-list` or `…-beyond-own-report` seat may write
+#     own_file      the project files a `…-beyond-own-list`, `…-beyond-own-report` or `…-beyond-own-files` seat may write
 #     code_repos    the office's code checkouts and its worktrees' root (pool/offices.yaml)
 #     mcp_listen    the address the daemon's MCP server listens on (pool/offices.yaml `listen.mcp`)
 #   the profile's, from the frontmatter of docs/profiles/<name>.md — default_branch, pin_files, cluster_tools,
@@ -104,6 +104,12 @@ deny:
         except: ["{own_file}"]
   write-project-beyond-own-report:
     denies: writes in the project repo, but to the seat's own report
+    rules:
+      - tools: [Write, Edit, MultiEdit, NotebookEdit]
+        path: ["{project}/**"]
+        except: ["{own_file}"]
+  write-project-beyond-own-files:
+    denies: writes in the project repo, but to the files the seat's role keeps there — its persona names them
     rules:
       - tools: [Write, Edit, MultiEdit, NotebookEdit]
         path: ["{project}/**"]

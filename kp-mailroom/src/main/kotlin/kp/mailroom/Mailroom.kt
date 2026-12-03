@@ -477,6 +477,8 @@ class Mailroom private constructor(
             CLASS to text(decision.messageClass?.name), RULE to text(decision.rule), TICKET to ticket?.let(::JsonPrimitive),
             COUNTED to counted(decision.counted), OBSERVED to fields(decision.observed), ATTESTED to decision.attested.takeIf { it.isNotEmpty() }?.let(::texts),
             ANSWERS to text(decision.answers), DEADLINE to deadline?.let(::text)))
+        // A list as it stood (contracts.md §2.2, Amendment 62): recorded with the delivery of a kind the rules compare it since.
+        message.stage?.value?.takeIf { engine.recordsTheList(message.kind) }?.let { stage -> recordTheList(stage, id, now) }
         transitions(decision, id, now)
         effects(decision, id, now)
         if (raised == null && ticket != null && decision.messageClass == MessageClass.B) notify(ticket, id, now)
@@ -576,6 +578,19 @@ class Mailroom private constructor(
         val cause = fact.toString()
         record(decision, cause, now)
         reaction?.let { carry(it, cause, now) }
+    }
+
+    /**
+     * The `fact` record of `list.sections` of [stage], its `cause` the message [id] whose delivery is being written
+     * (contracts.md §2.2, Amendment 62) — in the judgement of that delivery, so that no edit of the list comes between the
+     * two. An unknown list leaves no record — the journal says why — and what compares with it is unknown in its turn.
+     */
+    private fun recordTheList(stage: String, id: String, now: String) {
+        val fact = FactRef(LIST_SECTIONS, mapOf(STAGE to Datum.Text(stage)))
+        val value = facts.observe(fact, stage) ?: return
+        write(line(now, EVENT to text("fact"), FACT to text(LIST_SECTIONS), SUBJECT to text(stage), VALUE to value.element(),
+            EVIDENCE to text("the list as it stood at the delivery of $id"), PARAMS to JsonObject(fact.params.mapValues { it.value.element() }),
+            STAGE to text(stage), CAUSE to text(id)), stage)
     }
 
     /** What the robots will read for [trigger], when the host is on. */
@@ -1133,6 +1148,8 @@ private const val FACT = "fact"
 private const val VALUE = "value"
 private const val EVIDENCE = "evidence"
 private const val SEAT_NAME = "seat.name"
+/** A list as it stood, recorded with the deliveries the rules compare it since (contracts.md §2.2, Amendment 62). */
+private const val LIST_SECTIONS = "list.sections"
 /** The fact the stop gate's cap writes (contracts.md §2.2, §4.4, §11, Amendment 20) — the seat API's, not the driver's — and what shows it. */
 private const val TURN_BLOCKED = "turn.blocked"
 private const val AT_THE_CAP = "engagement.yaml:stop_gate — at its cap the turn ended"

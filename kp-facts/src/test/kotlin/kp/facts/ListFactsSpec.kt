@@ -83,10 +83,15 @@ class ListFactsSpec : FreeSpec({
         office.observe("list.lines", "stage" to "KP/P3/S3.1").value shouldBe 1
     }
 
-    "`list.sections_changed` is unknown: it needs the list as it stood at an earlier delivery" {
+    "`list.sections` maps each section — `(head)` before the first heading — to the SHA-256 of its lines; unknown with two sections of one name" {
         val office = listed(Office(tempdir()))
 
-        office.observe("list.sections_changed", "stage" to "KP/P3/S3.1", "since" to "m-panda-000001").missing!! shouldContain "a later list of P3"
+        val sections = office.observe("list.sections", "stage" to "KP/P3/S3.1")
+        (sections.value as Map<*, *>).keys.toList() shouldBe listOf("(head)", "Scope fence", "Pre-flight", "Tasks", "DONE", "Found while doing", "Retro notes")
+        (sections.value as Map<*, *>)["Pre-flight"] shouldBe "b833cc1532e4a12358ad53129fa46aa19ed8e1c265e557b4d8560aafa0cc2f29"
+        sections.evidence shouldBe "tasks-p3-s3.1-facts.md#L1-L26"
+        office.project.write(LIST_PATH, LIST + "## Tasks\n- [ ] T3 — again\n")
+        office.observe("list.sections", "stage" to "KP/P3/S3.1").missing shouldBe "tasks-p3-s3.1-facts.md#L10,L27: two sections 'Tasks'"
     }
 
     "`stage.rolls` is the value after `rolls:` on the line that begins `rolls:`, as written; unknown with no such line" {

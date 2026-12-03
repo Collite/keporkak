@@ -16,6 +16,22 @@ internal class StageList(val text: Text) {
         }
     }
 
+    /**
+     * Every section of the list by its name, in its order, with its lines (contracts.md §2.2, Amendment 62): a line that
+     * begins `## ` and what follows to the next, and before the first what stands there — the section `(head)`. Two
+     * sections of one name are [Ambiguous], each heading cited.
+     */
+    fun whole(): Map<String, IntRange> {
+        val headings = text.lines.indices.filter { text.lines[it].startsWith("## ") }
+        sections.forEach { (name, named) -> if (named.size > 1) throw Ambiguous("${text.cite(named.map { it.first })}: ${times(named.size)} sections '$name'") }
+        val head = HEAD to (0 until (headings.firstOrNull() ?: text.lines.size))
+        if (HEAD in sections) throw Ambiguous("${text.cite(listOf(0) + sections.getValue(HEAD).map { it.first })}: two sections '$HEAD'")
+        return linkedMapOf(head) + sections.entries.sortedBy { it.value.single().first }.associate { it.key to it.value.single() }
+    }
+
+    /** Each section's digest by its name, in the list's order: the SHA-256 of its lines, each ended by a line feed, in hex (Amendment 62). */
+    fun digests(): Map<String, String> = whole().mapValues { (_, range) -> sha256(range.joinToString("") { text.lines[it] + "\n" }) }
+
     /** The one section named [name]: none is missing; two or more of that name are [Ambiguous], each heading cited. */
     fun section(name: String): IntRange {
         val named = sections[name] ?: throw Missing("${text.path} has no section '$name'")
@@ -71,11 +87,16 @@ internal class StageList(val text: Text) {
         const val TASKS = "Tasks"
         const val DONE = "DONE"
         const val FOUND = "Found while doing"
+        /** The section of what stands before the first heading (Amendment 62). */
+        const val HEAD = "(head)"
         val SC = Regex("\\bSC-[0-9]+\\b")
         val TASK = Regex("^- \\[([ x])\\] T([0-9]+)(?![0-9])")
         val DONE_SHA = Regex("(?<![A-Za-z0-9])done [0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
     }
 }
+
+/** The SHA-256 of [text]'s UTF-8 bytes, in hex. */
+private fun sha256(text: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
 /** "two", or the number [n] in digits. */
 private fun times(n: Int): String = if (n == 2) "two" else n.toString()
@@ -158,6 +179,35 @@ internal fun Reading.foundUntriaged(): Observation {
     val found = list.found()
     return Observation.Value(found.size, if (found.isEmpty()) list.text.cite(list.section(StageList.FOUND)) else list.text.cite(found))
 }
+
+/** `list.sections`: each section of the list by its name, in its order, with its digest (contracts.md §2.2, Amendment 62). */
+internal fun Reading.listSections(): Observation {
+    val list = stageList()
+    return Observation.Value(list.digests(), list.text.cite(list.text.lines.indices))
+}
+
+/**
+ * `list.sections_changed` (stage, since): the names of the sections whose digest now differs from the record of
+ * `list.sections` the delivery of [since]'s message wrote — a section on one side only among them; the list's order, then
+ * what it no longer holds (contracts.md §2.2, Amendment 62). `since` is that message's id, or its kind: the stage's last
+ * delivery of that kind. Unknown with no such delivery, or no record of it, or a record of another stage's list.
+ */
+internal fun Reading.sectionsChanged(): Observation {
+    val stage = stage()
+    val since = asked.text("since")
+    val (message, named) = if (MESSAGE_ID.matches(since)) since to since
+        else (log.lastDeliveredId(stage.id, since) ?: throw Missing("${stage.id} has no delivered $since: no record of list.sections to compare with")).let { it to "$it ($since)" }
+    val recorded = log.sections(message) ?: throw Missing("$named has no record of list.sections: the list as it stood at its delivery is not known")
+    if (recorded.stage != stage.id) throw Missing("$named's record of list.sections is of ${recorded.stage}, not of ${stage.id}")
+    val list = stageList(stage)
+    val now = list.digests()
+    val changed = now.keys.filter { recorded.sections[it] != now[it] } + recorded.sections.keys.filter { it !in now }
+    val sections = list.whole()
+    return Observation.Value(changed, "${list.text.cite(changed.mapNotNull(sections::get).flatten()).ifEmpty { list.text.path }} against ${recorded.record}")
+}
+
+/** A message's id as the mailroom makes it: `m-<office>-<seq>` (contracts.md §2.1). */
+private val MESSAGE_ID = Regex("^m-[a-z0-9][a-z0-9-]*-[0-9]+$")
 
 internal fun Reading.listLines(): Observation {
     val list = stageList()

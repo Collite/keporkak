@@ -11,7 +11,7 @@ import java.nio.file.Path
 sealed interface Observation {
     val evidence: String
 
-    /** [value] is a [Boolean], an [Int], a [String] or a [List] of strings — a set, in its order. */
+    /** [value] is a [Boolean], an [Int], a [String], a [List] of strings — a set, in its order — or a [Map] of strings by name. */
     data class Value(val value: Any, override val evidence: String) : Observation
 
     data class Unknown(val missing: String) : Observation {
@@ -52,10 +52,10 @@ interface WhatTheLogKnows {
     fun worktree(stage: String): MadeWorktree?
 
     /** The id of [stage]'s last delivered message of [kind]; null when none was (S4.10, Amendment 62). */
-    fun lastDeliveredId(stage: String, kind: String): String? = null
+    fun lastDeliveredId(stage: String, kind: String): String?
 
     /** The `list.sections` record the delivery of [message] wrote (S4.10, Amendment 62); null when the log holds none. */
-    fun sections(message: String): RecordedSections? = null
+    fun sections(message: String): RecordedSections?
 }
 
 /**
@@ -137,6 +137,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("list.done_item_exists", listOf("stage", "id")),
             Fact("list.found_untriaged", listOf("stage")),
             Fact("list.lines", listOf("stage")),
+            Fact("list.sections", listOf("stage")),
+            Fact("list.sections_changed", listOf("stage", "since"), readsTheLog = true),
             Fact("stage.rolls", listOf("stage")),
             Fact("stage.live", listOf("stage")),
             Fact("stage.touches", listOf("stage")),
@@ -150,10 +152,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("git.stray_changes", listOf("office")),
         ).associateBy { it.name }
 
-        /** The facts Amendment 32 leaves unknown for now, each with its reason. */
+        /** The facts Amendment 32 leaves unknown for now, each with its reason; `list.sections_changed` is read since S4.10 (Amendment 62). */
         val NOT_READ_YET: Map<String, String> = mapOf(
-            "list.sections_changed" to "list.sections_changed needs the list as it stood at an earlier delivery, and the project checkout is " +
-                "committed only at a stage's exit: how the daemon keeps it is said with a later list of P3 (contracts.md §4.4, Amendment 32)",
             "git.pin_files_touched" to "git.pin_files_touched waits for the ruling on pin stages (contracts.md §4.4, Amendment 32)",
         )
 
@@ -173,6 +173,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "list.done_item_exists" to Reading::doneItemExists,
             "list.found_untriaged" to Reading::foundUntriaged,
             "list.lines" to Reading::listLines,
+            "list.sections" to Reading::listSections,
+            "list.sections_changed" to Reading::sectionsChanged,
             "stage.rolls" to { headerValue("rolls") },
             "stage.live" to { headerValue("live") },
             "stage.touches" to { headerValue("touches") },

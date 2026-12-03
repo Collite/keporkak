@@ -139,6 +139,8 @@ class Fact internal constructor(value: JsonObject) : Record(value) {
     val params get() = json["params"]?.jsonObject
     /** The stage the fact was reported about (Amendment 24); null when none, or on a record written before it. */
     val stage get() = json.optionalString("stage")
+    /** The message whose delivery the record was written with — a list as it stood (Amendment 62); null for any other. */
+    val cause get() = json.optionalString("cause")
 }
 @Serializable(with = OpSerializer::class)
 class Op internal constructor(value: JsonObject) : Record(value) {

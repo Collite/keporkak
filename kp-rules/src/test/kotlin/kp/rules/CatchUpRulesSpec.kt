@@ -13,9 +13,9 @@ class CatchUpRulesSpec : StringSpec({
             kind.name to Regex("[a-z][a-z-]*").findAll(kind.reply.orEmpty()).map { it.value }.filter { it in master.kinds }.toList()
         }
 
-        // A retire answers a request to remove a seat (contracts.md §2.2, Amendment 57): session-request lists it among its
-        // replies, though its reply prose names the session-report alone.
-        val listed = named + ("session-request" to named.getValue("session-request") + "retire")
+        // A retire answers a request to remove a seat (contracts.md §2.2, Amendment 57): its reply prose names it too since
+        // S4.10 (rules-2.diff), and no kind is an exception.
+        val listed = named
         master.kinds.values.associate { it.name to it.replies } shouldBe listed
         master.kinds.getValue("assignment-proposal").reply shouldBe "approval | decline | queued-approval"
         master.kinds.getValue("verdict").reply shouldBe "repair-done (if FIX FIRST)"

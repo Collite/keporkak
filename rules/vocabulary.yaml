@@ -50,10 +50,14 @@ facts:
     params: stage
     returns: int
     source: P+L
+  list.sections:
+    params: stage
+    returns: map of section name to digest
+    source: P
   list.sections_changed:
     params: stage, since
     returns: set of section names
-    source: P
+    source: P+L
   list.lines:
     params: stage
     returns: int

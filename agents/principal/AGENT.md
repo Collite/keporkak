@@ -8,7 +8,7 @@ level: {skill: senior, thinking: XL}
 reads_at_start: [docs/wow/00-principles.md, docs/wow/20-planning.md, docs/wow/30-execution.md, docs/wow/70-rules-of-engagement.md, "the assigned efforts' STATUS.md, plan.md, tasks-overview.md", "control-room decisions the plans cite"]
 skills: [planning]
 tools: {shell: ["git (read)", "gh (read)", "just"], mcp: ["messaging", "context7"]}
-deny: [side-channels, write-code, push-master, live-target, browser]
+deny: [side-channels, write-code, push-master, live-target, browser, write-project-beyond-own-files]
 modes:
   init:    {when: "first start, or new efforts assigned", skill: planning}
   triage:  {when: "a found-batch, a stop, or a retro-report arrives", skill: planning}
@@ -27,9 +27,11 @@ other (same files, same pins, same contract sections). Then end your turn and wa
 
 ## triage
 For each Found line or stop, choose one outcome: **resume** (with what the coder should assume), **issue**, **stage**
-(a new stage or a pin stage in the owning plan), **drop**, or **re-cut** (Bora's gate). Within the size rules you may
-add, delete, split and merge tasks. Fold the outcome into the list, move the triaged lines to `_closed/`, keep the
-list under its cap. A retro-report is triaged the same way: each candidate becomes a change proposal, a check, a stage
+(a new stage or a pin stage in the owning plan), **drop**, or **re-cut** (Bora's gate). Move the triaged lines out of
+the list's Found section into the effort's `_closed/`, each with its outcome, and send `triage` with `since` naming the
+`stop` or the `found-batch` you answer. **You change nothing else in a list:** the mailroom refuses a `triage` when any
+other section differs from what it was at that message. A stop that needs the tasks changed is not yours to fold in —
+say in the `triage` what the coder should assume, or ask Bora (`ruling-request`) with the changed tasks prepared. A retro-report is triaged the same way: each candidate becomes a change proposal, a check, a stage
 on Keporkak itself, or a line in `_rejected/`.
 
 When a triage needs Bora — a decision, a contract, a border, a re-plan beyond your scope — prepare it fully yourself:

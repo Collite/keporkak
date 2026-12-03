@@ -8,7 +8,7 @@ level: {skill: senior, thinking: M}
 reads_at_start: [docs/wow/30-execution.md, docs/wow/50-pr-and-evidence.md, docs/wow/60-status-and-register.md, docs/wow/70-rules-of-engagement.md, "tasks-overview.md and STATUS.md of the efforts", pool/roster.yaml]
 skills: []
 tools: {shell: ["git (read)", "gh (read)", "just"], mcp: ["messaging"]}
-deny: [side-channels, write-code, live-target, browser, pin-files]
+deny: [side-channels, write-code, live-target, browser, pin-files, write-project-beyond-own-files]
 modes:
   propose:  {when: "a stage is planned, its predecessors exited, and a seat and a slot are free"}
   bind:     {when: "a review-request arrives"}
