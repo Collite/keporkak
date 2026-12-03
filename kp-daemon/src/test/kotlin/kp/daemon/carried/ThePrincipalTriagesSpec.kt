@@ -66,7 +66,8 @@ class ThePrincipalTriagesSpec : StringSpec({
 
             val stop = s.messages().single { it.kind == "stop" }
             val refused = s.messages().single { it.kind == "triage" }
-            s.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.sectionsChanged() shouldBe """["Tasks","Found while doing"]"""
+            s.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.told() shouldBe
+                """triage · failed {"fact":"list.sections_changed","since":{"arg":"since"},"in":["Found while doing"]} · observed ["Tasks","Found while doing"]"""
             office.list.writeText(office.list.readText().replace("$task, and in the README", task))
             s.asThePrincipal(refused)
             s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
@@ -244,9 +245,10 @@ private fun Serviced.recordedWith(): List<String> {
 /** Whether [message] was delivered. */
 private fun Serviced.delivered(message: Message): Boolean = lines().any { it is Delivered && it.id == message.id.value }
 
-/** The `list.sections_changed` a refusal observed, as its record writes it. */
-private fun Refused.sectionsChanged(): String? =
-    (json["observed"] as? JsonObject)?.entries?.singleOrNull { it.key.startsWith("list.sections_changed") }?.value?.toString()
+/** A refusal's record as a reader of the hand-off reads it: its rule, what failed in its file form, and the `list.sections_changed` it observed. */
+private fun Refused.told(): String =
+    "${json["rule"]?.let { (it as JsonPrimitive).content }} · failed ${json["failed"]} · observed " +
+        (json["observed"] as? JsonObject)?.entries?.singleOrNull { it.key.startsWith("list.sections_changed") }?.value
 
 /** [refused] sent again by the Principal's seat as it sent it — its kind, `re`, stage, subject and args — as its `send` sends one. */
 private fun Serviced.asThePrincipal(refused: Message) {
