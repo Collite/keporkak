@@ -35,6 +35,26 @@ class RepliesAndWaitsSpec : StringSpec({
         supervised().judge(one, Arrival(message("started", from = "coder-1")), branch).answers shouldBe ASSIGN
         supervised().judge(two, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
     }
+    // B1 of review-044: the match's kind and its addressee each have a case — a delivered reply that misses only one of them answers nothing.
+    "a reply with no re answers no waiting message whose kind does not list it: the coder's stop, an assign waiting on it (S4.8)" {
+        val building = folded(log(move("stage", STAGE, "planned", "assigned"), assignLine, assignDelivered, move("stage", STAGE, "assigned", "building")))
+        val stop = supervised().judge(building, Arrival(message("stop", from = "coder-1", to = "principal", args = """{"sc": "SC-3"}""")),
+            table("now" to NOW, "list.stop_conditions" to listOf("SC-3")))
+
+        stop.outcome shouldBe Outcome.DELIVER
+        building.deadlines.keys shouldBe setOf(ASSIGN)
+        stop.answers shouldBe null
+    }
+    "a reply with no re answers no waiting message addressed to another: coder-1's started, the assign waiting on coder-2 (S4.8)" {
+        val toCoder2 = folded(log(move("stage", STAGE, "planned", "assigned"), assignLine.replace(""""to":"coder-1"""", """"to":"coder-2""""),
+            assignDelivered.replace("coder-1", "coder-2")))
+        val started = supervised().judge(toCoder2, Arrival(message("started", from = "coder-1")), branch)
+
+        started.outcome shouldBe Outcome.DELIVER
+        toCoder2.deadlines.getValue(ASSIGN).to shouldBe "coder-2"
+        started.answers shouldBe null
+        supervised().judge(toCoder2, Arrival(message("started", from = "coder-2")), branch).answers shouldBe ASSIGN
+    }
     "an expiry of a kind with no {wait: again} ends the wait, and so does one at its cap" {
         val stop = """{"id":"m-panda-000040","thread":"m-panda-000040","from":"coder-1","to":"principal","kind":"stop","stage":"$STAGE","subject":"s","deadline":"2026-11-15T10:00:00Z","created":"$NOW","by":"seat:coder-1","args":{"sc":"SC-3"}}"""
         val stopped = folded(log(move("stage", STAGE, "building", "stopped"), stop, """{"event":"delivered","id":"m-panda-000040","to":["principal"],"class":"C"}"""))
