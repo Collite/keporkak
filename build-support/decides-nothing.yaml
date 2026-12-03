@@ -918,9 +918,9 @@ exceptions:
   - shape: comparison
     in: Seats.nextRecord
     code: maxOrNull()
-    line: 'return folder.resolve("review-%03d.md".format((taken.maxOrNull() ?: 0) + 1))'
-    reason: 'the reviewer''s record, the next `review-<n>.md` of its effort (contracts.md §2.2, Amendment 61): one past the highest
-      number the folder holds — a count, not a judgement'
+    line: 'return folder.resolve("review-%03d.md".format(((written + kept).maxOrNull() ?: 0) + 1))'
+    reason: 'the reviewer''s record, the next `review-<n>.md` of its effort (contracts.md §2.2, Amendments 61 and 63): one past the
+      highest number the folder holds and the effort''s stages keep — a count, not a judgement'
   - shape: timer
     in: Seats.later
     code: newSingleThreadScheduledExecutor { Thread(it, "kp-seats-watch").apply { isDaemon = true } }
