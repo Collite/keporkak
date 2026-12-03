@@ -23,14 +23,40 @@ internal class Views(private val office: Office, private val world: FactSource) 
     /**
      * Bora's inbox: the open tickets — with [all], the answered ones and those its stage's end closed too — each with its
      * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).
+     * Under them, what is told to him (Amendment 62): each message to Bora that is no ticket, until he answers it or marks
+     * it seen ([told]). It writes nothing.
      */
     fun inbox(all: Boolean): List<String> {
         val state = office.state
         val open = Engine(office.rules.ruleSet).tickets(state)
         val tickets = state.tickets.filter { (number, _) -> all || number in open }.toSortedMap()
-        if (tickets.isEmpty()) return listOf(if (all) "no ticket has been issued" else "nothing waits for Bora")
+        val told = told(state)
+        if (tickets.isEmpty() && told.isEmpty()) return listOf(if (all) "no ticket has been issued" else "nothing waits for Bora")
         val lines = Index(office.lines())
-        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines) }
+        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines) } + told(told, lines)
+    }
+
+    /**
+     * What is told to Bora (contracts.md §2.2, Amendment 62): the delivered messages whose `to` is Bora and that are no
+     * ticket's item, in the order delivered — but those he has answered (a signed delivery whose `re` names it) or marked
+     * seen (`sudo kp seen`: a `read` record of his).
+     */
+    fun told(state: State = office.state): List<String> {
+        val items = state.tickets.values.map { it.item }.toSet()
+        val unread = state.unread(BORA).toSet()
+        val answered = state.delivered.values.filter { it.signed }.mapNotNull { it.re }.toSet()
+        return state.delivered.values.filter { it.to == BORA && it.id !in items && it.id in unread && it.id !in answered }.map { it.id }
+    }
+
+    /** The told messages [ids], each as `kp inbox` shows it: its id, kind, stage and sender, its list's three lines, its report's three parts. */
+    fun told(ids: Collection<String>, lines: Index = Index(office.lines())): List<String> = ids.flatMap { id ->
+        val message = lines.message(id) ?: return@flatMap listOf("$id · ? · not on the log")
+        val stage = message.stage?.value
+        val head = listOf(id, message.kind, stage ?: "no stage", "from ${message.from.value}").joinToString(" · ")
+        val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
+        val said = REPORT.map { (name, _) -> (message.args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            .takeIf { parts -> parts.all { it != null } }?.let { parts -> "   " + REPORT.zip(parts).joinToString(" · ") { (part, text) -> "${part.second}: $text" } }
+        listOfNotNull(head, three, said)
     }
 
     /** The items of [numbers] — those `--follow` has not shown yet. */
@@ -100,7 +126,7 @@ internal class Views(private val office: Office, private val world: FactSource) 
         state.counters[subject].orEmpty().entries.joinToString("") { " · ${it.key} ${it.value}" }
 
     /** The lines of the log by `seq`, and its messages by id. */
-    private class Index(lines: List<LogLine>) {
+    class Index(lines: List<LogLine>) {
         val seq: Map<Long, Envelope> = lines.associate { it.entry.seq.toLong() to it.entry }
         private val messages: Map<String, Message> = lines.mapNotNull { it.entry as? Message }.associateBy { it.id.value }
         /** The tickets whose `notify.bora` was requested: its cause is `#<ticket>`. */
@@ -111,6 +137,8 @@ internal class Views(private val office: Office, private val world: FactSource) 
 
     private companion object {
         val THREE = listOf("rolls", "live", "touches")
+        /** A report's three parts (the managers' three-part shape, `status-report`), as its args name them and as `kp inbox` says them. */
+        val REPORT = listOf("doing_now" to "doing now", "bora_now" to "Bora now", "after_approval" to "after approval")
         const val DEFAULT = "default"
         const val STAGE = "stage"
         const val SEAT = "seat"

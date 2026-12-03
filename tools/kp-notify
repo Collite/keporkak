@@ -2,9 +2,10 @@
 # kp-notify <ssh host> — Bora's Mac hears his inbox (contracts.md §12, Amendment 45; S3.4 T6).
 #
 # It holds `ssh <host> kp inbox --follow` and raises one macOS notification for every class-B item as it comes — one
-# `kp inbox` marks `B`, or `B, held by …` when a robot kept it for Bora: those its daemon asked `notify.bora` for — its
-# ticket and kind as the title, its stage as the subtitle, and the first of its three lines (`rolls: …`) — nothing else
-# of the message. The items already waiting when it starts are raised once, together, as a count. When the connection
+# `kp inbox` marks `B`, or `B, held by …` when a robot kept it for Bora — and for every message told to him, which
+# `kp inbox` lists by its id (S4.10, Amendment 62): those its daemon asked `notify.bora` for — its ticket, or its id, and
+# kind as the title, its stage as the subtitle, and the first of its three lines (`rolls: …`) — nothing else of the
+# message. The items already waiting when it starts are raised once, together, as a count. When the connection
 # ends it tries again, waiting longer each time up to a minute, and says so once. It reads no secret, writes no file and
 # needs nothing macOS does not ship: sh, ssh, osascript and sleep. Ctrl-C ends it.
 #
@@ -37,24 +38,33 @@ fields() {
     stage=${rest%% · *}
 }
 
-# The inbox as it stands: each class-B item counted, every ticket noted as seen. Prints the count, then the tickets seen.
+# The fields of a told message's first line, `<id> · <kind> · <stage> · from <sender>`: sets ticket (its id), class (told), kind, stage.
+told() {
+    rest=$1
+    ticket=${rest%% · *}; rest=${rest#* · }
+    kind=${rest%% · *}; rest=${rest#* · }
+    stage=${rest%% · *}
+    class=told
+}
+
+# The inbox as it stands: each class-B item and told message counted, every one noted as seen. Prints the count, then those seen.
 waiting() {
     count=0
     seen=" "
     while IFS= read -r line; do
         case $line in
-            '#'*)
-                fields "$line"
+            '#'* | 'm-'*)
+                case $line in '#'*) fields "$line" ;; *) told "$line" ;; esac
                 seen="$seen$ticket "
-                case $class in B | "B, held by "*) count=$((count + 1)) ;; esac
+                case $class in B | "B, held by "* | told) count=$((count + 1)) ;; esac
                 ;;
         esac
     done
     printf '%s\n%s\n' "$count" "$seen"
 }
 
-# The inbox followed: each class-B item not seen yet is raised as it comes — once its line of the three is read, or at once
-# for an item of no stage, which has none. [$1]: the tickets seen. Prints whether a line came, then the tickets seen.
+# The inbox followed: each class-B item or told message not seen yet is raised as it comes — once its line of the three is
+# read, or at once for an item of no stage, which has none. [$1]: those seen. Prints whether a line came, then those seen.
 follow() {
     seen=$1
     came=no
@@ -62,12 +72,12 @@ follow() {
     while IFS= read -r line; do
         came=yes
         case $line in
-            '#'*)
+            '#'* | 'm-'*)
                 pending=no
-                fields "$line"
+                case $line in '#'*) fields "$line" ;; *) told "$line" ;; esac
                 case $seen in *" $ticket "*) continue ;; esac
                 seen="$seen$ticket "
-                case $class in B | "B, held by "*) ;; *) continue ;; esac
+                case $class in B | "B, held by "* | told) ;; *) continue ;; esac
                 if [ "$stage" = "no stage" ]; then raise "$ticket $kind" "" ""; else pending=yes; fi
                 ;;
             '   rolls: '*)
