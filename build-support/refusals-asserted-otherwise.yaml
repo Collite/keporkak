@@ -61,6 +61,17 @@ kp-daemon/src/test/kotlin/kp/daemon/carried/TheRolesGetSeatsSpec.kt:
       a helper reads the refused record of a kind's first message as `<rule>: <requirement>` and what failed; its callers
       assert all three (`refusalOf("assign") shouldBe "assign: seat ready→busy"`); kp-daemon's specs have no refusedBy
       matcher (S4.0)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ThePrincipalTriagesSpec.kt:
+  - line: 's.until("the Principal''s triage refused") { s.lines().any { it is Refused && it.id == s.messages().lastOrNull { m -> m.kind == "triage" }?.id?.value } }'
+    reason: >-
+      waits for the fake Principal's triage to be refused; the line after next asserts that refusal's rule, what failed
+      and what it observed, from its record — the seat sent it, so the spec holds no answer for kp-daemon's refusedBy (S4.10)
+  - line: 's.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.told() shouldBe'
+    reason: >-
+      asserts the refused triage's rule (`triage`), what failed (`list.sections_changed … in [Found while doing]`) and the
+      sections it observed, on this line and the next, from its record — the fake Principal's seat sent it (S4.10)
+  - line: 'private fun Refused.told(): String ='
+    reason: a helper reads a refused record as its rule, what failed and what it observed; its caller asserts all three (S4.10)
 kp-daemon/src/test/kotlin/kp/daemon/seats/TheThinThreadSpec.kt:
   - line: '"""{"status":"refused","id":"${outside.message}","rule":"verdict","requirement":"from: reviewer","refusals_today":1}""",'
     reason: >-

@@ -15,11 +15,13 @@ import kp.facts.GitHubAccess
 import kp.facts.GitHubFacts
 import kp.facts.Handed
 import kp.facts.MadeWorktree
+import kp.facts.RecordedSections
 import kp.facts.Observation
 import kp.facts.StageState
 import kp.facts.WhatTheLogKnows
 import kp.mailroom.FactSource
 import kp.model.Envelope
+import kp.model.Fact
 import kp.model.Message
 import kp.model.Op
 import kp.model.Record
@@ -178,6 +180,10 @@ class OfficeLog : WhatTheLogKnows {
 
     override fun worktree(stage: String): MadeWorktree? = worktreeOf(folded().counted(), stage)
 
+    override fun lastDeliveredId(stage: String, kind: String): String? = folded().state.lastDeliveredId(stage, kind)
+
+    override fun sections(message: String): RecordedSections? = sectionsOf(folded().counted(), message)
+
     private companion object {
         const val STAGE = "stage"
     }
@@ -234,5 +240,21 @@ internal fun Office.lastDelivered(stage: String, kinds: Set<String>): String? = 
 /** When [stage]'s last message of one of [kinds] was delivered, as this fold dates it; null when none was. */
 internal fun State.lastDelivered(stage: String, kinds: Set<String>): String? = delivered.values.lastOrNull { it.stage == stage && it.kind in kinds }?.at
 
+/** The id of [stage]'s last delivered message of [kind], as this fold has it; null when none was (Amendment 62). */
+internal fun State.lastDeliveredId(stage: String, kind: String): String? = delivered.values.lastOrNull { it.stage == stage && it.kind == kind }?.id
+
+/**
+ * The `list.sections` record the delivery of [message] wrote (contracts.md §2.2, Amendment 62), from the log's lines as they
+ * count, [counted] — the fold does not keep a fact: its stage, each section's digest, and where it stands; null when the
+ * log holds none, or one not in that shape.
+ */
+internal fun sectionsOf(counted: List<Envelope>, message: String): RecordedSections? {
+    val record = counted.filterIsInstance<Fact>().lastOrNull { it.fact == LIST_SECTIONS && it.cause == message } ?: return null
+    val stage = record.stage ?: (record.params?.get(STAGE_FIELD) as? JsonPrimitive)?.contentOrNull ?: return null
+    val sections = (record.value as? JsonObject)?.mapValues { (_, digest) -> (digest as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null } ?: return null
+    return RecordedSections(stage, sections, "the log's record of list.sections of $stage at seq ${record.seq}, with the delivery of $message")
+}
+
+private const val LIST_SECTIONS = "list.sections"
 private const val HEAD = "pr.head"
 private val JUDGED = setOf("delivered", "refused")

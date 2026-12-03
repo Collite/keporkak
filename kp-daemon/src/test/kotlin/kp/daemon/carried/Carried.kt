@@ -1,5 +1,6 @@
 package kp.daemon.carried
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -200,11 +201,17 @@ class Holding(
  * [fixFirst] first asks a fix — `FIX FIRST`, blocker B1, the head's changes requested — and, woken by `repair-done`,
  * approves the new head and sends `re-verdict` PASS. The standing seats — the Pool Manager's, the TeamLead, the
  * Principal — are [standing]'s.
+ *
+ * What a spec of S4.10 makes them do besides: the coder that stops is [resumed] by the Principal's triage and sends its
+ * `review-request` in the turn the triage wakes it for; the TeamLead's every turn reports the vendor's seven-day window
+ * at [rateLimit] — the fraction as the adapter gives it — as the pinned adapter passes the vendor's words on.
  */
 object FakeScripts {
     private const val TURNS = 8
     /** What the prompt of a turn the stage-exit woke holds: the kind and its sender. */
     private const val STAGE_EXIT = "stage-exit from teamlead"
+    /** What the prompt of a turn the Principal's triage woke holds: the kind and its sender. */
+    private const val TRIAGED = "triage from principal"
     /** What the prompt of a re-seat's one turn holds (contracts.md §4.4, Amendment 22). */
     const val RE_SEATED = "re-seated: your session was lost"
     /** What the prompt of the turn the `re-seated` copy wakes the seat for holds (POOL-14 sends it to the TeamLead, the seat in cc). */
@@ -213,7 +220,7 @@ object FakeScripts {
     fun coder(
         office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100, leaves: String? = null, onTheExit: Pair<Int, Long>? = null,
         path: Path? = null, found: String? = null, step: String? = "review-request", holds: String? = null, release: Path? = null, sendsIn: String? = null,
-        refusedOnce: Boolean = false, repairs: Boolean = false, attests: Boolean = true,
+        refusedOnce: Boolean = false, repairs: Boolean = false, attests: Boolean = true, resumed: Boolean = false,
     ): String {
         val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, leaves, found?.let { it to markers.resolve("found") })) }
         val assigned = markers.resolve("assigned")
@@ -235,7 +242,12 @@ object FakeScripts {
                     if (attests) addAll(send(office, markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
                     else addAll(send(office, markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
                 }
-                "stop" -> addAll(send(office, markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
+                "stop" -> {
+                    addAll(send(office, markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
+                    // S4.10: resumed by the Principal's triage, it goes on and sends its review-request in the turn the triage wakes it for.
+                    if (resumed) addAll(send(office, markers.resolve("review-request"), "review-request",
+                        buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, TRIAGED))
+                }
                 else -> error("the fake coder sends review-request, stop or nothing, not $step")
             }
             if (repairs) {
@@ -425,6 +437,9 @@ object FakeScripts {
 
     // ---- The standing seats (S4.0 T5): the Pool Manager's, the TeamLead, the Principal
 
+    /** A turn's report of the vendor's seven-day window at `{utilization}`, which resets in 2100, as the pinned adapter passes it on (S3.13). */
+    private const val RATE_LIMIT = """{"do": "usage", "used": 1000, "size": 200000, "rate_limit": {"status": "allowed_warning", "rateLimitType": "seven_day", "utilization": {utilization}, "resetsAt": 4102444800}}"""
+
     /** How many turns a standing seat's script holds: one per mail, for as long as a spec plays. */
     private const val STANDING_TURNS = 120
 
@@ -446,24 +461,30 @@ object FakeScripts {
      * The TeamLead (`agents/teamlead`): it [proposes] the toy's stage on its first turn, and when Bora approves asks the Pool
      * Manager for a coder's seat and a reviewer's; it sends `assign` on the `nudge` that names `SEAT-02` for the coder's seat
      * — or, one that does not [waits], on the coder's `session-report` alone; `review-bind` on a `review-request`, once a
-     * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS, and again on `T-37`'s nudge; on
+     * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS — refused, again on a `triage`'s copy
+     * after it (S4.10: a Found line not yet triaged) — and again on `T-37`'s nudge; on
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
      * seats (Amendment 58).
      */
-    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true): String =
-        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }))
+    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null): String =
+        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }), rateLimit)
 
-    /** The Principal (`agents/principal`): nothing it is sent asks it to send — its `triage` waits for S4.8 (D-143). */
+    /**
+     * The Principal (`agents/principal`, `## triage`; S4.10): a `found-batch` or a `stop` — each once — is triaged: the Found
+     * lines of the stage's list moved to the effort's `_closed/` through its seat's border, then a `triage` for each, its
+     * `since` the message it answers — `drop` for a Found line, `resume` for a stop. It answers nothing else.
+     */
     fun principal(office: FixtureOffice, markers: Path, usage: Long = 900): String = seat(office, markers, "principal-1", "principal", usage)
 
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
-    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList()): String {
+    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null): String {
         val program = office.folder.resolve("standing-seat.py").apply { writeText(STANDING_SEAT) }
         val own = markers.resolve(seat).createDirectories()
         val command = (listOf(checkout.resolve("build/python/bin/python").toString(), program.toString(), role, own.toString(), CARRIED, office.project.toString()) + options)
             .joinToString(" ") { "'$it'" }
         val turn = buildJsonArray {
             add(buildJsonObject { put("do", "shell"); put("command", command) })
+            rateLimit?.let { add(Json.parseToJsonElement(RATE_LIMIT.replace("{utilization}", it))) }
             add(end(usage))
         }
         val turns = JsonArray(List(STANDING_TURNS) { turn })
@@ -488,6 +509,13 @@ object FakeScripts {
                     mails.append(json.loads(lines[at + 1]))
                 except ValueError:
                     pass
+        # A robot's wake of the seat (S4.10, Amendment 62): its rule and mode, and what triggered it.
+        wakes = []
+        for at, line in enumerate(lines):
+            woken = re.match(r"^Wake ([A-Z]+-[0-9]+): your mode ([a-z-]+)\.$", line)
+            if woken:
+                trigger = next((later[len("Triggered by: "):] for later in lines[at:] if later.startswith("Triggered by: ")), "")
+                wakes.append((woken.group(1), woken.group(2), trigger))
 
         def tool(name, arguments):
             body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).encode()
@@ -524,6 +552,53 @@ object FakeScripts {
                 args = mail.get("args") or {}
                 if mail["kind"] == "session-request" and args.get("action") == "add":
                     once("report-" + mail["id"], lambda mail=mail, args=args: reply(mail["id"], "session-report", {"seat": args["seat"], "role": args["role"]}))
+            # Its robot's wakes (S4.10): `report` warns Bora with the numbers — a budget's by budget-warning (POOL-7), a seat's
+            # by a status-report (POOL-9); `provision` says what can be done, never stretching a limit (POOL-16).
+            for rule, mode, trigger in wakes:
+                said = re.match(r"^budget\.consumption\(subscription=([^,)]+)[^)]*\) = ([0-9.]+)", trigger)
+                if rule == "POOL-7" and said:
+                    send("budget-warning", {"subscription": said.group(1), "threshold": said.group(2)}, "The subscription " + said.group(1) + " is at " + said.group(2) + " of its window.")
+                elif mode == "report":
+                    send("status-report", {"doing_now": "watching the seats: " + trigger, "bora_now": "nothing", "after_approval": "report again if it lasts"})
+                elif mode == "provision":
+                    send("status-report", {"doing_now": "holding the slots: " + trigger, "bora_now": "retire an idle seat, or raise the cap",
+                        "after_approval": "provision within the cap"})
+
+        def triage(mail):
+            # The Principal's triage (agents/principal `## triage`, S4.10): the Found lines of the stage's list moved out of its
+            # Found section into the effort's `_closed/`, each with its outcome, through the seat's border, and nothing else of
+            # the list changed; then one `triage` per line, its `since` the message it answers — for a stop with none, one.
+            listed = project / "toy/tasks-p0-s0.2-smoke.md"
+            closed = project / "toy/_closed" / (listed.stem + "-found.md")
+            outcome = "resume" if mail["kind"] == "stop" else "drop"
+            for path in (listed, closed):
+                refused = border(path)
+                if refused:
+                    send("status-report", {"doing_now": "the triage of " + mail["id"], "bora_now": "triage it: " + refused, "after_approval": "nothing"})
+                    return
+            text = listed.read_text().split("\n")
+            start = next(at for at, line in enumerate(text) if line.startswith("## Found while doing"))
+            end = next((at for at in range(start + 1, len(text)) if text[at].startswith("## ")), len(text))
+            body = text[start + 1:end]
+            found = [line for line in body if line.startswith("- ") and line[2:].strip()]
+            if found:
+                kept = [line for line in body if line not in found]
+                if "-" not in kept:
+                    kept.insert(body.index(found[0]), "-")
+                closed.parent.mkdir(parents=True, exist_ok=True)
+                with closed.open("a") as notes:
+                    notes.writelines(line + " — " + outcome + " (" + mail["id"] + ")\n" for line in found)
+                listed.write_text("\n".join(text[:start + 1] + kept + text[end:]))
+            for number, line in enumerate(found, 1):
+                reply(mail["id"], "triage", {"outcome": outcome, "found": str(number), "since": mail["id"]}, "Triaged: " + line[2:])
+            if not found and mail["kind"] == "stop":
+                reply(mail["id"], "triage", {"outcome": outcome, "since": mail["id"]}, "Resume: assume what the stop says.")
+
+        def principal():
+            # It answers a Found line and a stop, and nothing else (S4.10).
+            for mail in mails:
+                if mail["kind"] in ("found-batch", "stop"):
+                    once("triaged-" + mail["id"], lambda mail=mail: triage(mail))
 
         def asked_for(thread):
             # The seat the TeamLead's own session-request in [thread] asked for: what a SEAT-02 nudge's thread says.
@@ -558,6 +633,13 @@ object FakeScripts {
                 status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")
             send("stage-exit", {})
 
+        def merge():
+            # A merge refused while a Found line waits for its triage is sent again when the triage's copy comes (S4.10).
+            if (marks / "merge").exists():
+                return
+            if send("merge", {}).get("status") != "refused":
+                (marks / "merge").touch()
+
         def teamlead():
             if "proposes" in options:
                 once("proposed", lambda: send("assignment-proposal", {"role": "coder", "level": "senior S", "seat": "coder-1"}))
@@ -581,7 +663,10 @@ object FakeScripts {
                     if not (marks / "asked-reviewer-1").exists() or (marks / "ready-reviewer-1").exists():
                         bind(mail["id"])
                 elif kind in ("verdict", "re-verdict") and args.get("verdict") == "PASS":
-                    once("merge", lambda: send("merge", {}))
+                    (marks / "passed").touch()
+                    merge()
+                elif kind == "triage" and (marks / "passed").exists():
+                    merge()
                 elif kind == "nudge" and args.get("rule") == "T-37":
                     once("merge-again-" + mail["id"], lambda: send("merge", {}))
                 elif kind == "nudge" and args.get("rule") == "T-36":
@@ -590,7 +675,7 @@ object FakeScripts {
                     for seat in ("coder-1", "reviewer-1"):
                         once("removed-" + seat, lambda seat=seat: send("session-request", {"action": "remove", "seat": seat}))
 
-        {"pool": pool, "teamlead": teamlead}.get(role, lambda: None)()
+        {"pool": pool, "teamlead": teamlead, "principal": principal}.get(role, lambda: None)()
     """.trimIndent() + "\n"
 }
 

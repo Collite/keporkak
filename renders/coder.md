@@ -78,3 +78,5 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 
 ## Messages that reach you
 `assign`, `triage`, `qa-report`, `review-bind`, `verdict`, `re-verdict`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `hold`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+
+Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `review-bind`, `grant-request`, `stage-exit`, `re-seated`.

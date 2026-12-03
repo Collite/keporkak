@@ -1,18 +1,25 @@
 package kp.daemon.carried
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kp.daemon.MovingClock
 import kp.daemon.Ran
 import kp.daemon.Service
 import kp.daemon.SimulatedPeers
 import kp.daemon.checkout
+import kp.driver.Answer
+import kp.driver.PermissionRequest
+import kp.driver.home.CompiledAnswerer
 import kp.daemon.seats.FakeAgents
 import kp.daemon.seats.Panes
 import kp.engine.State
 import kp.model.Envelope
 import kp.model.Message
+import kp.model.SeatId
 import kp.seatapi.Binding
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
@@ -158,4 +165,35 @@ class Serviced(
         const val LOG_TAIL = 30
         const val JOURNAL_TAIL = 40
     }
+}
+
+/**
+ * What the packaging's two matchers say of [seat] writing [file] of the project (contracts.md §10, §11): the `deny` hook
+ * with the seat's `permissions.json`, as Claude Code runs it before a call, and the driver's answerer, as it answers a
+ * permission request — `allowed` when the hook says nothing and the answerer allows, `refused by <border>` when both deny
+ * naming it; otherwise what each said. Moved here from S4.8's spec in S4.10, which asks it too.
+ */
+fun Serviced.asks(seat: String, file: String): String {
+    val path = office.project.resolve(file).toString()
+    val home = office.seats.resolve(seat)
+    val call = buildJsonObject { put("tool_name", "Write"); put("tool_input", buildJsonObject { put("file_path", path); put("content", "x") }) }
+    val hook = ProcessBuilder("/bin/sh", checkout.resolve("hooks/deny").toString(), home.resolve("permissions.json").toString()).redirectErrorStream(true).start().run {
+        outputStream.use { it.write(call.toString().toByteArray()) }
+        inputStream.bufferedReader().readText().also { check(waitFor(30, TimeUnit.SECONDS)) }
+    }
+    val answered = runBlocking {
+        CompiledAnswerer(office.seats).explained(PermissionRequest(SeatId(seat), "write-1", "Write $file", "edit", call["tool_input"], emptyList(), name = "Write"))
+    }
+    val border = Regex("border ([a-z-]+)").find(hook)?.groupValues?.get(1)
+    return when {
+        hook.isBlank() && answered.answer == Answer.ALLOW -> "allowed"
+        border != null && answered.answer == Answer.DENY && answered.because == "border $border" -> "refused by $border"
+        else -> "the hook said '${hook.trim()}', the answerer ${answered.answer} (${answered.because})"
+    }
+}
+
+/** The line `just facts` prints of [fact] — written with its parameters, as it prints them — for the carried stage, as the service reads the office now. */
+fun Serviced.fact(fact: String): String {
+    val rules = kp.daemon.InForceRules.of(kp.daemon.RuleFiles(office.root).read()).first!!
+    return kp.daemon.StageFacts.lines(rules, FIXTURE_OFFICE, office.project, CARRIED, api = office.apps.api).single { it.startsWith("$fact ") }
 }

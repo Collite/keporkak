@@ -86,6 +86,17 @@ class Engine(private val rules: RuleSet) {
         return copied.isNotEmpty() && copied.all { it in declared.quiet }
     }
 
+    /**
+     * Whether the delivery of [kind] records its stage's list as it stands (contracts.md §2.2, Amendment 62): its `replies`
+     * name a kind that a rule asks `list.sections_changed` of — the kind's own requirements, or those of a transition on
+     * it. Read from the rules, never written in the daemon (contracts.md §2.2, Amendment 62).
+     */
+    fun recordsTheList(kind: String): Boolean = rules.kinds[kind]?.replies.orEmpty().any { reply ->
+        val kinds = rules.kinds[reply]?.require.orEmpty()
+        val transitions = rules.lifecycle.machines.values.flatMap { it.transitions }.filter { it.kind == reply }.flatMap { it.require }
+        (kinds + transitions).any { reads(it, SECTIONS_CHANGED) }
+    }
+
     /** The facts [react] will read that the table must supply: as [needs], for the robots' files. */
     fun hears(state: State, trigger: Trigger): List<Need> = RobotNeeds(rules, state, trigger).collect()
 
@@ -119,6 +130,17 @@ class Engine(private val rules: RuleSet) {
             Allowance(kind.name, describe(kind.to), kind.replies, kind.deadline?.let(::written), kind.window.key, left)
         }
 }
+
+/** Whether [requirement] — or one it holds, `any` or `not` — reads the fact [fact]. */
+private fun reads(requirement: Requirement, fact: String): Boolean = when (requirement) {
+    is Requirement.Fact -> requirement.fact.name == fact
+    is Requirement.Any -> requirement.items.any { reads(it, fact) }
+    is Requirement.Not -> reads(requirement.item, fact)
+    else -> false
+}
+
+/** The fact a rule reads of a list against what it was at a delivery (contracts.md §2.2, §4.4, Amendment 62). */
+private const val SECTIONS_CHANGED = "list.sections_changed"
 
 /**
  * One kind a seat may send (contracts.md §5, `whoami`'s `allowed`): its addressee as the rules write it, the kinds that

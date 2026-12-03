@@ -85,3 +85,7 @@
   options its host has added since they were made. `D-137`
 - **PL-29 A decision says whether the rulebook gets it.** Every decision says `→ rulebook: yes` or `→ rulebook: no`; a
   ruling says what it was checked against, or that it was not. A list has `## Where it breaks`. `D-141`
+- **PL-30 A walker's pass is not "worked" for what the walker does not play.** A worked edit that changes what a seat
+  with no stage does, or that adds an effect, is not called worked on the walker alone: it is played on the fixture or
+  by the daemon's player — or it says that it was not, and names the task that will. The walker has a stage in every
+  walk, builds no message record, checks no `by` and plays no wake, wait or expiry. `D-143, D-146`

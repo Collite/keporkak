@@ -16,7 +16,7 @@ import kp.mailroom.Status
  * counts"); an unsigned one moves nothing. Nothing here decides: reads come from the folded state, and Bora's answers
  * are messages the mailroom judges like any other.
  */
-class KpCommands(private val office: Office, world: FactSource) : Commands {
+class KpCommands(private val office: Office, world: FactSource, private val say: (String) -> Unit = Journal::say) : Commands {
     private val views = Views(office, world)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
@@ -24,6 +24,7 @@ class KpCommands(private val office: Office, world: FactSource) : Commands {
         val args = request.args
         return when (request.cmd) {
             "inbox" -> inbox(args, out)
+            "seen" -> seen(args, peer, out)
             "status" -> if (args.size > 1) usage(out, "kp status [effort | stage | seat]") else print(out, views.status(args.firstOrNull()))
             "help" -> print(out, HELP)
             "check" -> if (args.isEmpty()) usage(out, "kp check <log…>") else Check(office.rules).run(args.map { java.nio.file.Path.of(it) }).let { (lines, code) -> code.also { lines.forEach(out::line) } }
@@ -43,21 +44,52 @@ class KpCommands(private val office: Office, world: FactSource) : Commands {
         }
     }
 
-    /** `kp inbox [--all] [--follow]`: what waits for Bora; with `--follow`, then every item as it comes, until kp is interrupted. */
+    /**
+     * `kp inbox [--all] [--follow]`: what waits for Bora; with `--follow`, then every item as it comes — a ticket, or a
+     * message told to him (Amendment 62) — each once, until kp is interrupted. It writes nothing.
+     */
     private fun inbox(args: List<String>, out: Out): Int {
         val unknown = args.filterNot { it in setOf(ALL, FOLLOW) }
         if (unknown.isNotEmpty()) return usage(out, "kp inbox [--all] [--follow]")
-        val seen = office.state.tickets.keys.toMutableSet()
+        // What is printed and what is noted as printed are read from one state: an item that comes between them is printed once.
+        val state = office.state
+        val seen = state.tickets.keys.toMutableSet()
+        val heard = views.told(state).toMutableSet()
         var version = office.changes.version()
-        print(out, views.inbox(ALL in args))
+        print(out, views.inbox(ALL in args, state))
         if (FOLLOW !in args) return OK
         while (!office.closed) {
             version = office.changes.await(version, FOLLOW_MILLIS)
             val fresh = kp.engine.Engine(office.rules.ruleSet).tickets(office.state).keys - seen
-            if (fresh.isEmpty()) continue
+            val told = views.told() - heard
+            if (fresh.isEmpty() && told.isEmpty()) continue
             seen += fresh
-            print(out, views.items(fresh))
+            heard += told
+            print(out, views.items(fresh) + views.told(told))
         }
+        return OK
+    }
+
+    /**
+     * `sudo kp seen <message id>… | all` (contracts.md §6, Amendment 62): Bora has seen what was told to him — the messages
+     * named, or all of them — and `kp inbox` shows them no more. Signed, as every answer of his: unsigned, it is refused
+     * to its caller and marks nothing seen; it sends no message, so no `refused` record stands for it — the daemon's
+     * journal has one line of it instead, naming the command, its words and the peer's user (Amendment 64) — each word
+     * as a JSON string, so that none can end the line or begin another. Signed, a `read` record of his names them; a
+     * name that is no told message sends nothing, and the answer says so.
+     */
+    private fun seen(args: List<String>, peer: Peer, out: Out): Int {
+        if (!peer.root) return REFUSED.also {
+            say("${(listOf("kp", "seen") + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is marked seen")
+            out.line("kp: seen is Bora's answer and counts only under sudo — sudo kp seen …")
+        }
+        if (args.isEmpty() || (ALL_WORD in args && args.size > 1)) return usage(out, "sudo kp seen <message id>… | all")
+        val told = views.told()
+        val named = if (args == listOf(ALL_WORD)) told else args
+        named.firstOrNull { it !in told }?.let { return NOT_FOUND.also { out.line("kp: $it is no message told to Bora and not yet seen — kp inbox lists them") } }
+        if (named.isEmpty()) return OK.also { out.line("nothing told to Bora is unseen") }
+        office.read(BORA, named)
+        out.line("seen: ${named.joinToString(", ")}")
         return OK
     }
 
@@ -153,6 +185,8 @@ class KpCommands(private val office: Office, world: FactSource) : Commands {
         const val BODY = "body"
         const val ARGS = "args"
         const val ALL = "--all"
+        const val ALL_WORD = "all"
+        const val BORA = "bora"
         const val FOLLOW = "--follow"
         const val FOLLOW_MILLIS = 30_000L
         val HELP = listOf(
@@ -162,6 +196,7 @@ class KpCommands(private val office: Office, world: FactSource) : Commands {
             "sudo kp approve <ticket>           approval on that item",
             "sudo kp decline <ticket> [reason]  decline",
             "sudo kp rule <ticket | message id> <outcome> [key=value …] [text]",
+            "sudo kp seen <message id>… | all   marks what was told to Bora as seen",
             "sudo kp reverse <digest item> minor|serious",
             "sudo kp queue <stage>…             queue-approval for the current wave",
             "sudo kp away",

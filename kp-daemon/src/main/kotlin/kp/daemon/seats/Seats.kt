@@ -304,6 +304,9 @@ class Seats(
     private fun perform(request: OperationRequest, done: (OperationResult) -> Unit, other: Operations) {
         val seat = (request.with.fields[SEAT] as? Datum.Text)?.value
         when {
+            // A robot's wake names a role, not a seat (contracts.md §2.2, Amendment 62): its role's standing seat is prompted.
+            seat == null && request.operation == WAKE && ROLE in request.with.fields ->
+                if (closing) done(OperationResult.Failed("the daemon is stopping")) else work.execute { done(robotWake(request)) }
             seat == null || !performs(request.operation) -> other.perform(request, done)
             closing -> done(OperationResult.Failed("the daemon is stopping"))
             request.operation == TOKEN_MINT -> work.execute { done(mint(seat)) }
@@ -323,6 +326,45 @@ class Seats(
                 result?.let(done)
             }
         }
+    }
+
+    /**
+     * A robot's wake (contracts.md §2.2, Amendment 62): `seat.wake` with `{role, mode, rule}` performed for the office's
+     * standing seat of that role — one prompt that names the rule, the mode, the rule's `when` and what triggered it, `ok`
+     * once it is on its way. A role no standing seat of the office holds is `failed`, naming the role; so is a wake of a
+     * seat with no session, or with a turn in flight: nothing waits to prompt it later.
+     */
+    private fun robotWake(request: OperationRequest): OperationResult {
+        fun text(name: String) = (request.with.fields[name] as? Datum.Text)?.value
+        val role = text(ROLE) ?: return OperationResult.Failed("seat.wake names no seat and no role")
+        val standing = rules()?.pool?.offices?.get(officeName)?.standing.orEmpty().firstOrNull { it.role == role }?.seat
+            ?: return OperationResult.Failed("no standing seat of office $officeName holds the role $role")
+        val session = held[standing]?.takeUnless { it.gone || it.ending } ?: return OperationResult.Failed("$standing, the standing seat of the role $role, has no session")
+        synchronized(session) {
+            if (session.busy) return OperationResult.Failed("$standing, the standing seat of the role $role, is not idle: a turn is in flight")
+            session.busy = true
+        }
+        return turn(standing, session, woken(text(RULE), text(MODE), request.cause), cause = request.cause)
+    }
+
+    /**
+     * The prompt of a robot's wake (contracts.md §2.2, Amendment 62): the rule and the mode it wakes the seat in, the rule's
+     * `when` as the robot's file writes it, and what triggered it — a fact the log reported, with its value and evidence;
+     * a message, with its kind, sender and stage; else the cause as the request names it.
+     */
+    private fun woken(rule: String?, mode: String?, cause: String): String {
+        val written = rules()?.robots?.values?.flatMap { it.rules }?.firstOrNull { it.id == rule }?.whenText
+        return "Wake $rule: your mode $mode.\nWhen: ${written ?: "the robot's file says nothing"}.\nTriggered by: ${trigger(cause)}.\n"
+    }
+
+    /** What [cause] — a request's cause — is, as the log has it: a fact reported, a message, or the cause as written. */
+    private fun trigger(cause: String): String {
+        val office = office ?: return cause
+        office.state.delivered[cause]?.let { message -> return "$cause, ${message.kind} from ${message.from}" + (message.stage?.let { " about $it" } ?: "") }
+        val reported = office.counted().filterIsInstance<kp.model.Fact>().lastOrNull { record ->
+            FactRef(record.fact, record.params.orEmpty().mapValues { (_, value) -> datum(value) ?: Datum.Null }).toString() == cause
+        } ?: return cause
+        return "$cause = ${reported.value}" + (reported.evidence?.let { " — $it" } ?: "")
     }
 
     /**
@@ -393,7 +435,10 @@ class Seats(
             is Outcome.Failed -> return OperationResult.Failed(read.reason)
         }
         val profile = (profileOf ?: ::profile)(layout.effort) ?: return OperationResult.Failed("no profile in docs/profiles names the effort ${layout.effort}")
-        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role))
+        // A seat with no stage works in the project checkout and writes there only its own files (Amendment 63): its working
+        // directory is not in what it may write.
+        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role),
+            writesItsWorkingDirectory = binding.stage != null)
         val home = when (val built = ConfigHomes(keporkak, roots.seats).build(SeatId(seat), binding.role, profile, places, defaults)) {
             is Outcome.Ok -> built.value
             is Outcome.Failed -> return OperationResult.Failed("the home of $seat cannot be built: ${built.reason}")
@@ -545,8 +590,8 @@ class Seats(
 
     /**
      * The project file [role] may write (contracts.md §2.2, Amendment 61) — which only a `…-beyond-own-…` word leaves
-     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Principal and the Pool Manager's seat
-     * none; the TeamLead none but its globs ([ownGlobs]); any other role its stage's list, as master has it — the coder's.
+     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Pool Manager's seat none; the TeamLead and
+     * the Principal none but their globs ([ownGlobs]); any other role its stage's list, as master has it — the coder's.
      */
     private fun ownFile(role: String, layout: Layout): Path? = when (role) {
         REVIEWER -> record(layout)
@@ -555,34 +600,49 @@ class Seats(
     }
 
     /**
-     * The record of the review of [layout]'s stage (contracts.md §2.2, Amendment 61): its effort's next `review-<n>.md`
-     * when a reviewer of the stage is first opened, and the same record at every later open — a re-seat, the daemon's
-     * restart, a re-review — once the reviewer has written it too (review-044, B2). The number is kept under the seats'
-     * root, `_records/<the stage's worktree name>`, which no seat writes; none for a reviewer with no stage.
+     * The record of the review of [layout]'s stage (contracts.md §2.2, Amendments 61 and 63): its effort's next
+     * `review-<n>.md` when a reviewer of the stage is first opened, and the same record at every later open — a re-seat,
+     * the daemon's restart, a re-review — once the reviewer has written it too (review-044, B2). The number is kept under
+     * the seats' root, `_records/<the stage's worktree name>`, which no seat writes; none for a reviewer with no stage. One
+     * record is taken at a time, so two reviewers opened together are given two.
      */
-    private fun record(layout: Layout): Path? {
+    private fun record(layout: Layout): Path? = synchronized(recording) {
         val folder = layout.folder?.takeIf { it.isDirectory() } ?: return null
-        val kept = roots.seats.resolve(RECORDS).resolve(layout.worktree.name)
+        val kept = records.resolve(layout.worktree.name)
         val name = kept.takeIf { it.isRegularFile() }?.let { Files.readString(it).trim() }?.takeIf(REVIEW_RECORD::matches)
         if (name != null) return folder.resolve(name)
-        return nextRecord(folder).also { record ->
+        return nextRecord(folder, layout.effort).also { record ->
             Files.createDirectories(kept.parent)
             Files.writeString(kept, record.name + "\n")
         }
     }
 
-    /** The next record of a review in an effort's [folder]: `review-<n>.md`, one past the highest there, three digits at least. */
-    private fun nextRecord(folder: Path): Path {
-        val taken = folder.listDirectoryEntries("review-*.md").mapNotNull { REVIEW_RECORD.matchEntire(it.name)?.groupValues?.get(1)?.toInt() }
-        return folder.resolve("review-%03d.md".format((taken.maxOrNull() ?: 0) + 1))
+    /** Where the numbers of the stages' records are kept: under the seats' root, where no seat writes. */
+    private val records: Path get() = roots.seats.resolve(RECORDS)
+
+    /** Held while a record's number is taken: one at a time. */
+    private val recording = Any()
+
+    /**
+     * The next record of a review in an effort's [folder]: `review-<n>.md`, one past the highest there and the highest kept
+     * for a stage of [effort] (Amendment 63, Collite/keporkak#89: two stages in review at once), three digits at least.
+     */
+    private fun nextRecord(folder: Path, effort: String?): Path {
+        fun number(name: String) = REVIEW_RECORD.matchEntire(name)?.groupValues?.get(1)?.toInt()
+        val written = folder.listDirectoryEntries("review-*.md").mapNotNull { number(it.name) }
+        val kept = effort?.let { records.takeIf { it.isDirectory() }?.listDirectoryEntries("${it.lowercase()}-p*") }.orEmpty()
+            .filter { it.isRegularFile() }.mapNotNull { number(Files.readString(it).trim()) }
+        return folder.resolve("review-%03d.md".format(((written + kept).maxOrNull() ?: 0) + 1))
     }
 
     /**
-     * What the TeamLead may write in the project besides (contracts.md §2.2, Amendment 61), as globs: of each effort the
-     * office's project names, its `STATUS.md`, its `tasks-overview.md` and its stages' lists. None for another role.
+     * What the TeamLead and the Principal may write in the project besides (contracts.md §2.2, Amendments 61 and 62), as
+     * globs, of each effort the office's project names: the TeamLead its `STATUS.md`, its `tasks-overview.md` and its
+     * stages' lists; the Principal its stages' lists and its `_closed/` folder. None for another role.
      */
-    private fun ownGlobs(role: String): List<String> = if (role != TEAMLEAD) emptyList() else
-        efforts().values.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> TEAMLEAD_WRITES.map { folder.resolve(it).toString() } }
+    private fun ownGlobs(role: String): List<String> = OWN_GLOBS[role].orEmpty().let { globs ->
+        efforts().values.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> globs.map { folder.resolve(it).toString() } }
+    }
 
     private fun efforts(): Map<String, String> = rules()?.pool?.offices?.get(officeName)?.project?.efforts.orEmpty() + moreEfforts
 
@@ -785,6 +845,9 @@ class Seats(
         /** The adapter's way to compact a session (S2.4's probe): its `compact` command, sent as a prompt. */
         const val COMPACT = "/compact"
         private const val START = "seat.start"
+        private const val WAKE = "seat.wake"
+        private const val MODE = "mode"
+        private const val RULE = "rule"
         private const val RESEAT = "seat.reseat"
         private const val CANCEL = "seat.cancel"
         private const val KILL = "seat.kill"
@@ -800,7 +863,11 @@ class Seats(
         private const val TEAMLEAD = "teamlead"
         private const val PRINCIPAL = "principal"
         private const val POOL = "pool"
-        private val TEAMLEAD_WRITES = listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md")
+        /** What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62). */
+        private val OWN_GLOBS = mapOf(
+            TEAMLEAD to listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md"),
+            PRINCIPAL to listOf("tasks-p*-s*-*.md", "_closed/**"),
+        )
         private val REVIEW_RECORD = Regex("^review-([0-9]+)\\.md$")
         /** Under the seats' root: each stage's record of its review, by the stage's worktree name ([record]). */
         private const val RECORDS = "_records"

@@ -37,6 +37,8 @@ class ProjectWorld private constructor(
         override fun observedHead(message: String): String? = folded().observedHead(message)
         override fun lastDelivered(stage: String, kinds: Set<String>): String? = folded().lastDelivered(stage, kinds)
         override fun worktree(stage: String): MadeWorktree? = folded().worktree(stage)
+        override fun lastDeliveredId(stage: String, kind: String): String? = folded().lastDeliveredId(stage, kind)
+        override fun sections(message: String): kp.facts.RecordedSections? = folded().sections(message)
     }
     private val project = facts(log)
 

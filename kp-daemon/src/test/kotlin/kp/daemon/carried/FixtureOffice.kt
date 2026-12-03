@@ -57,9 +57,10 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * tools (`seat_path`, contracts.md §9, Amendment 54); without it, it names none, as master's `panda` does.
  *
  * S4.0: with [standing], the office names the standing seats dsk names (`standing`, contracts.md §9, Amendment 56) —
- * [STANDING] — and holds as many slots as dsk does; without it, none, as master's `panda` does.
+ * [STANDING] — and holds as many slots as dsk does; without it, none, as master's `panda` does. S4.10: [standingSeats] names
+ * others than [STANDING] — an office whose pool names no standing seat of a role.
  */
-class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: Boolean = false) : AutoCloseable {
+class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
     private val server = FakeApps.local()
@@ -117,7 +118,7 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: B
             .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"}")
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ServerSocket(0).use { it.localPort }}\"}")
             .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch}" + (seatPath?.let { "\n    seat_path: $it" } ?: "") +
-                (if (standing) "\n    standing:\n" + STANDING.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
+                (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
         offices.writeText(text.replace(panda, fixture))
         if (standing) pool.resolve("budgets.yaml").let { budgets ->
             val text = budgets.readText()
@@ -391,6 +392,20 @@ fun beforeS4_8(root: Path) {
     edit(root.resolve("rules/stage-lifecycle.yaml"), any to counted, not to "", ifNot to "  - count: seat_gone_events\n", counts = listOf(2, 2, 2))
     edit(root.resolve("robots/pool.yaml"), any to counted, not to "", counts = listOf(2, 2))
     edit(root.resolve("rules/message-kinds.yaml"), Regex("    - session-report\n    - retire\n") to "    - session-report\n", counts = listOf(1))
+}
+
+/**
+ * The office's personas — `agents/`, a copy where the fixture links the checkout's — edited by [edit] (S4.10): a persona's
+ * `deny:` as a case plays around it. The packaging data and the skills' folders come along, copied.
+ */
+fun FixtureOffice.personasEdited(edit: (Path) -> Unit) {
+    val copy = root.resolve("agents")
+    Files.delete(copy)
+    val agents = checkout.resolve("agents")
+    Files.walk(agents).use { paths ->
+        paths.forEach { path -> copy.resolve(agents.relativize(path).toString()).let { to -> if (Files.isDirectory(path)) to.createDirectories() else Files.copy(path, to) } }
+    }
+    edit(root)
 }
 
 /** The office's `rules/` and `robots/` the checkout's again, linked as [FixtureOffice] links them. */

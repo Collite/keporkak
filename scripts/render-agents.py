@@ -230,6 +230,11 @@ for r in sorted(have & seat_roles):
             if text in rendered: fail(f"{r}: robot rules {rendered[text]} and {item['id']} render as the same line")
             rendered.setdefault(text, item["id"])
     lines += ["", "## Messages that reach you", ", ".join(f"`{n}`" for n in R) or "-", ""]
+    # A copy the kind names `quiet` for the role wakes no seat (contracts.md §2.2, Amendment 61): the render says which (S4.10).
+    quiet = [n for n, k in R.items() if r in (k.get("quiet") or []) and r not in parties(k["to"])]
+    if quiet:
+        lines += ["Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: "
+                  + ", ".join(f"`{n}`" for n in quiet) + ".", ""]
     (out / f"{r}.md").write_text("\n".join(lines))
     print(f"ok   {r} [{fm.get('engine')}]: {len(fm['modes'])} modes · sends {len(S)} kinds · receives {len(R)} · level {fm['level']}")
 

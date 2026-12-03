@@ -43,7 +43,8 @@ class TheSeatEndsSpec : FreeSpec({
             office.log().story().takeLast(2) shouldBe listOf("assignment-proposal refused", "nudge by mailroom delivered")
             whileHeld shouldBe listOf(office.log().messages("assignment-proposal").single().id.value)
             office.rehearsal.office.state.openTickets() shouldBe emptyMap()
-            office.kp("inbox").text shouldBe "nothing waits for Bora\n"
+            // No ticket waits; the Deputy's digest of his absence is told to him, until he sees it (S4.10, Amendment 62).
+            office.kp("inbox").text.lines().filter { it.isNotEmpty() }.map { it.substringAfter(" · ") } shouldBe listOf("digest · no stage · from deputy")
         }
     }
 

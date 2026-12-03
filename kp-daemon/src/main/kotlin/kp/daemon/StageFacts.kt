@@ -88,6 +88,8 @@ object StageFacts {
         override fun observedHead(message: String): String? = observedHead(counted, message)
         override fun lastDelivered(stage: String, kinds: Set<String>): String? = state.lastDelivered(stage, kinds)
         override fun worktree(stage: String): MadeWorktree? = worktreeOf(counted, stage)
+        override fun lastDeliveredId(stage: String, kind: String): String? = state.lastDeliveredId(stage, kind)
+        override fun sections(message: String): kp.facts.RecordedSections? = sectionsOf(counted, message)
     }
 
     /** A value as `just facts` prints it: a text quoted, a set in brackets. */

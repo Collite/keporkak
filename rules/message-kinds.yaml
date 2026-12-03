@@ -1726,7 +1726,7 @@ kinds:
     max_fires: 40
     deadline: 30m
     on_expiry: nudge
-    reply: session-report
+    reply: session-report | retire
     replies:
     - session-report
     - retire
