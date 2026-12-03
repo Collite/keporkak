@@ -555,7 +555,7 @@ object FakeScripts {
             # Its robot's wakes (S4.10): `report` warns Bora with the numbers — a budget's by budget-warning (POOL-7), a seat's
             # by a status-report (POOL-9); `provision` says what can be done, never stretching a limit (POOL-16).
             for rule, mode, trigger in wakes:
-                said = re.match(r"^budget\.consumption\(subscription=([^,)]+)[^=]*\) = ([0-9.]+)", trigger)
+                said = re.match(r"^budget\.consumption\(subscription=([^,)]+)[^)]*\) = ([0-9.]+)", trigger)
                 if rule == "POOL-7" and said:
                     send("budget-warning", {"subscription": said.group(1), "threshold": said.group(2)}, "The subscription " + said.group(1) + " is at " + said.group(2) + " of its window.")
                 elif mode == "report":
