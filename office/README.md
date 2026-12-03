@@ -520,7 +520,9 @@ REGISTER is the daemon's, rebuilt, committed and pushed in the exit's tail. Its 
 `statuses` — as the Principal's does. What a seat may write in the project is its role's (Amendment 61): the coder its
 stage's list; the reviewer its record, the effort's next `review-<n>.md`; the TeamLead each effort's `STATUS.md`,
 `tasks-overview.md` and stage lists; the Principal and the Pool Manager's seat nothing. Every other write in the project
-is refused by the seat's border — the hook says which.
+is refused by the seat's border — the hook says which. The record's number is taken when the stage's first reviewer
+starts and kept beside the homes, in `seats/_records/<the stage's worktree>`: a re-seat, a restart of the daemon and a
+re-review of the stage write the same record.
 
 **Quiet copies (S4.8).** A copy a kind names `quiet` wakes nobody: the message is the seat's unread mail, read at its
 next wake. Quiet: the Principal's copy of a `review-request` and of a `re-verdict`; the coder's of a `review-bind` and

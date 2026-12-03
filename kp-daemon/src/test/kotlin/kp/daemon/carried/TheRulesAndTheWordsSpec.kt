@@ -170,6 +170,28 @@ class TheRulesAndTheWordsSpec : StringSpec({
         }
     }
 
+    // [Seats' record of a stage's review, kept under the seats' root · Seats.start's report · the re-seat's open · hooks/deny · CompiledAnswerer]
+    // B2 of review-044: the record a reviewer has written stays its own across the daemon's restart.
+    "writes: the stage's reviewer, re-seated by the daemon's restart after writing its record, may still write that record and not the next".config(timeout = 10.minutes) {
+        val office = FixtureOffice(standing = true)
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, office.folder.resolve("markers").createDirectories(), step = null))).use { s ->
+            s.start()
+            s.until("the stage building, the coder started and the reviewer's seat ready") {
+                s.fold().stage(CARRIED) == "building" && s.messages().any { it.kind == "started" } && s.fold().machine("seat", "reviewer-1")?.state == "ready"
+            }
+            listOf("toy/review-001.md", "toy/review-002.md").map { "before: ${s.asks("reviewer-1", it)}" } shouldBe
+                listOf("before: allowed", "before: refused by write-project-beyond-own-report")
+            // The reviewer writes its record; the daemon stops and starts, and the rules re-seat the stage's seats.
+            office.project.resolve("toy/review-001.md").toFile().writeText("# review-001 — toy#1 · $CARRIED · smoke\n")
+            s.stop()
+            s.start()
+            s.until("both seats re-seated") { s.reseated("coder-1") == 1 && s.reseated("reviewer-1") == 1 && s.fold().machine("seat", "reviewer-1")?.state == "ready" }
+
+            listOf("toy/review-001.md", "toy/review-002.md").map { "after: ${s.asks("reviewer-1", it)}" } shouldBe
+                listOf("after: allowed", "after: refused by write-project-beyond-own-report")
+        }
+    }
+
     // [kp rule <message id> <outcome> [text] · the ruling's {re: from} · FLAG_THREAD-01 · rules.diff: ruling's max_fires]
     "Bora's ruling on a seat's status-report is delivered to the seat with his words, and a fourth in the stage too".config(timeout = 5.minutes) {
         quietly().use { s ->

@@ -545,14 +545,30 @@ class Seats(
 
     /**
      * The project file [role] may write (contracts.md §2.2, Amendment 61) — which only a `…-beyond-own-…` word leaves
-     * writable (kp-driver's ConfigHomes): the reviewer its record, its stage's effort's next `review-<n>.md`; the Principal
-     * and the Pool Manager's seat none; the TeamLead none but its globs ([ownGlobs]); any other role its stage's list, as
-     * master has it — the coder's.
+     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Principal and the Pool Manager's seat
+     * none; the TeamLead none but its globs ([ownGlobs]); any other role its stage's list, as master has it — the coder's.
      */
     private fun ownFile(role: String, layout: Layout): Path? = when (role) {
-        REVIEWER -> layout.folder?.takeIf { it.isDirectory() }?.let(::nextRecord)
+        REVIEWER -> record(layout)
         TEAMLEAD, PRINCIPAL, POOL -> null
         else -> layout.list
+    }
+
+    /**
+     * The record of the review of [layout]'s stage (contracts.md §2.2, Amendment 61): its effort's next `review-<n>.md`
+     * when a reviewer of the stage is first opened, and the same record at every later open — a re-seat, the daemon's
+     * restart, a re-review — once the reviewer has written it too (review-044, B2). The number is kept under the seats'
+     * root, `_records/<the stage's worktree name>`, which no seat writes; none for a reviewer with no stage.
+     */
+    private fun record(layout: Layout): Path? {
+        val folder = layout.folder?.takeIf { it.isDirectory() } ?: return null
+        val kept = roots.seats.resolve(RECORDS).resolve(layout.worktree.name)
+        val name = kept.takeIf { it.isRegularFile() }?.let { Files.readString(it).trim() }?.takeIf(REVIEW_RECORD::matches)
+        if (name != null) return folder.resolve(name)
+        return nextRecord(folder).also { record ->
+            Files.createDirectories(kept.parent)
+            Files.writeString(kept, record.name + "\n")
+        }
     }
 
     /** The next record of a review in an effort's [folder]: `review-<n>.md`, one past the highest there, three digits at least. */
@@ -786,6 +802,8 @@ class Seats(
         private const val POOL = "pool"
         private val TEAMLEAD_WRITES = listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md")
         private val REVIEW_RECORD = Regex("^review-([0-9]+)\\.md$")
+        /** Under the seats' root: each stage's record of its review, by the stage's worktree name ([record]). */
+        private const val RECORDS = "_records"
         private const val SEAT_ROLE = "seat.role"
         private const val SEAT_MODEL = "seat.model"
         private const val SEAT_EFFORT = "seat.effort"
