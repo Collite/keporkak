@@ -304,6 +304,9 @@ class Seats(
     private fun perform(request: OperationRequest, done: (OperationResult) -> Unit, other: Operations) {
         val seat = (request.with.fields[SEAT] as? Datum.Text)?.value
         when {
+            // A robot's wake names a role, not a seat (contracts.md §2.2, Amendment 62): its role's standing seat is prompted.
+            seat == null && request.operation == WAKE && ROLE in request.with.fields ->
+                if (closing) done(OperationResult.Failed("the daemon is stopping")) else work.execute { done(robotWake(request)) }
             seat == null || !performs(request.operation) -> other.perform(request, done)
             closing -> done(OperationResult.Failed("the daemon is stopping"))
             request.operation == TOKEN_MINT -> work.execute { done(mint(seat)) }
@@ -323,6 +326,45 @@ class Seats(
                 result?.let(done)
             }
         }
+    }
+
+    /**
+     * A robot's wake (contracts.md §2.2, Amendment 62): `seat.wake` with `{role, mode, rule}` performed for the office's
+     * standing seat of that role — one prompt that names the rule, the mode, the rule's `when` and what triggered it, `ok`
+     * once it is on its way. A role no standing seat of the office holds is `failed`, naming the role; so is a wake of a
+     * seat with no session, or with a turn in flight: nothing waits to prompt it later.
+     */
+    private fun robotWake(request: OperationRequest): OperationResult {
+        fun text(name: String) = (request.with.fields[name] as? Datum.Text)?.value
+        val role = text(ROLE) ?: return OperationResult.Failed("seat.wake names no seat and no role")
+        val standing = rules()?.pool?.offices?.get(officeName)?.standing.orEmpty().firstOrNull { it.role == role }?.seat
+            ?: return OperationResult.Failed("no standing seat of office $officeName holds the role $role")
+        val session = held[standing]?.takeUnless { it.gone || it.ending } ?: return OperationResult.Failed("$standing, the standing seat of the role $role, has no session")
+        synchronized(session) {
+            if (session.busy) return OperationResult.Failed("$standing, the standing seat of the role $role, is not idle: a turn is in flight")
+            session.busy = true
+        }
+        return turn(standing, session, woken(text(RULE), text(MODE), request.cause), cause = request.cause)
+    }
+
+    /**
+     * The prompt of a robot's wake (contracts.md §2.2, Amendment 62): the rule and the mode it wakes the seat in, the rule's
+     * `when` as the robot's file writes it, and what triggered it — a fact the log reported, with its value and evidence;
+     * a message, with its kind, sender and stage; else the cause as the request names it.
+     */
+    private fun woken(rule: String?, mode: String?, cause: String): String {
+        val written = rules()?.robots?.values?.flatMap { it.rules }?.firstOrNull { it.id == rule }?.whenText
+        return "Wake $rule: your mode $mode.\nWhen: ${written ?: "the robot's file says nothing"}.\nTriggered by: ${trigger(cause)}.\n"
+    }
+
+    /** What [cause] — a request's cause — is, as the log has it: a fact reported, a message, or the cause as written. */
+    private fun trigger(cause: String): String {
+        val office = office ?: return cause
+        office.state.delivered[cause]?.let { message -> return "$cause, ${message.kind} from ${message.from}" + (message.stage?.let { " about $it" } ?: "") }
+        val reported = office.counted().filterIsInstance<kp.model.Fact>().lastOrNull { record ->
+            FactRef(record.fact, record.params.orEmpty().mapValues { (_, value) -> datum(value) ?: Datum.Null }).toString() == cause
+        } ?: return cause
+        return "$cause = ${reported.value}" + (reported.evidence?.let { " — $it" } ?: "")
     }
 
     /**
@@ -790,6 +832,9 @@ class Seats(
         /** The adapter's way to compact a session (S2.4's probe): its `compact` command, sent as a prompt. */
         const val COMPACT = "/compact"
         private const val START = "seat.start"
+        private const val WAKE = "seat.wake"
+        private const val MODE = "mode"
+        private const val RULE = "rule"
         private const val RESEAT = "seat.reseat"
         private const val CANCEL = "seat.cancel"
         private const val KILL = "seat.kill"

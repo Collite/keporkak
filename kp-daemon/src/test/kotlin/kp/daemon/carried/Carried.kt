@@ -509,6 +509,13 @@ object FakeScripts {
                     mails.append(json.loads(lines[at + 1]))
                 except ValueError:
                     pass
+        # A robot's wake of the seat (S4.10, Amendment 62): its rule and mode, and what triggered it.
+        wakes = []
+        for at, line in enumerate(lines):
+            woken = re.match(r"^Wake ([A-Z]+-[0-9]+): your mode ([a-z-]+)\.$", line)
+            if woken:
+                trigger = next((later[len("Triggered by: "):] for later in lines[at:] if later.startswith("Triggered by: ")), "")
+                wakes.append((woken.group(1), woken.group(2), trigger))
 
         def tool(name, arguments):
             body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).encode()
@@ -545,6 +552,17 @@ object FakeScripts {
                 args = mail.get("args") or {}
                 if mail["kind"] == "session-request" and args.get("action") == "add":
                     once("report-" + mail["id"], lambda mail=mail, args=args: reply(mail["id"], "session-report", {"seat": args["seat"], "role": args["role"]}))
+            # Its robot's wakes (S4.10): `report` warns Bora with the numbers — a budget's by budget-warning (POOL-7), a seat's
+            # by a status-report (POOL-9); `provision` says what can be done, never stretching a limit (POOL-16).
+            for rule, mode, trigger in wakes:
+                said = re.match(r"^budget\.consumption\(subscription=([^,)]+)[^=]*\) = ([0-9.]+)", trigger)
+                if rule == "POOL-7" and said:
+                    send("budget-warning", {"subscription": said.group(1), "threshold": said.group(2)}, "The subscription " + said.group(1) + " is at " + said.group(2) + " of its window.")
+                elif mode == "report":
+                    send("status-report", {"doing_now": "watching the seats: " + trigger, "bora_now": "nothing", "after_approval": "report again if it lasts"})
+                elif mode == "provision":
+                    send("status-report", {"doing_now": "holding the slots: " + trigger, "bora_now": "retire an idle seat, or raise the cap",
+                        "after_approval": "provision within the cap"})
 
         def triage(mail):
             # The Principal's triage (agents/principal `## triage`, S4.10): the Found lines of the stage's list moved out of its
