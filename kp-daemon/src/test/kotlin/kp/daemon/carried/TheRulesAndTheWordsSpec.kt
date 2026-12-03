@@ -121,7 +121,7 @@ class TheRulesAndTheWordsSpec : StringSpec({
     }
 
     // [Seats' own files by role · ConfigHomes · Packaging · permissions.json · hooks/deny · CompiledAnswerer]
-    "writes: the reviewer's record and the TeamLead's three kinds of file are allowed; a task line of another effort's list, plan.md, anything of the Principal's or the Pool Manager's seat is refused".config(timeout = 5.minutes) {
+    "writes: the reviewer's record and the TeamLead's three kinds of file are allowed; a task line of another effort's list, plan.md, a STATUS or plan.md of the Principal's, anything of the Pool Manager's seat is refused — each by its persona's word (S4.10)".config(timeout = 5.minutes) {
         quietly().use { s ->
             s.start()
             s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
@@ -145,17 +145,17 @@ class TheRulesAndTheWordsSpec : StringSpec({
                 "teamlead-1 writes toy/tasks-overview.md: allowed",
                 "teamlead-1 writes toy/tasks-p0-s0.2-smoke.md: allowed",
                 "teamlead-1 writes STATUS.md: allowed",
-                "teamlead-1 writes plan.md: refused by write-project-beyond-own-list",
-                "teamlead-1 writes toy/plan.md: refused by write-project-beyond-own-list",
-                "teamlead-1 writes elsewhere/tasks-p1-s1.0-another-effort.md: refused by write-project-beyond-own-list",
+                "teamlead-1 writes plan.md: refused by write-project-beyond-own-files",
+                "teamlead-1 writes toy/plan.md: refused by write-project-beyond-own-files",
+                "teamlead-1 writes elsewhere/tasks-p1-s1.0-another-effort.md: refused by write-project-beyond-own-files",
                 "coder-1 writes toy/tasks-p0-s0.2-smoke.md: allowed",
                 "coder-1 writes toy/tasks-p0-s0.1-skeleton.md: refused by outside-worktree",
                 "coder-1 writes toy/STATUS.md: refused by outside-worktree",
                 "reviewer-1 writes toy/review-001.md: allowed",
                 "reviewer-1 writes toy/review-002.md: refused by write-project-beyond-own-report",
                 "reviewer-1 writes toy/STATUS.md: refused by write-project-beyond-own-report",
-                "principal-1 writes toy/STATUS.md: refused by write-project",
-                "principal-1 writes plan.md: refused by write-project",
+                "principal-1 writes toy/STATUS.md: refused by write-project-beyond-own-files",
+                "principal-1 writes plan.md: refused by write-project-beyond-own-files",
                 "pool-1 writes toy/STATUS.md: refused by write-project",
             )
         }
