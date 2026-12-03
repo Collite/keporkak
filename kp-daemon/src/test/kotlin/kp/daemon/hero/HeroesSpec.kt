@@ -164,9 +164,11 @@ class HeroesSpec : FreeSpec({
             h2.at("07:30").shouldBeEmpty()
             h2.through(23) shouldBe listOf(
                 "fact bora.acted (bora) · presence absent→present",
-                "digest deputy→bora (robot:DEP-8): delivered, class C",
+                // A message to Bora that is no ticket is told to him: notify.bora for it (S4.10, Amendment 62).
+                "digest deputy→bora (robot:DEP-8): delivered, class C · asks notify.bora",
                 "classify-request reviewer-1→bora let go: delivered, class B, ticket #${h2.ticket(h2.id("classify-request"))}",
                 "merge teamlead→daemon, bora let go: delivered, class C, ticket #${h2.ticket(h2.id("merge"))} · tail passed→passed (merge_attempts 1) · asks git.merge",
+                "notify.bora ok",
             )
         }
         "Bora rules the classification as the shadow did, clears the anomaly — coder-2 resumes — and the tail merges" {
@@ -179,7 +181,8 @@ class HeroesSpec : FreeSpec({
                 "nudge mailroom→teamlead, board (effect:T-36): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
             )
             h2.log().messages("digest").size shouldBe 1
-            h2.kp("inbox").text shouldBe "nothing waits for Bora\n" // the merge the Deputy held was let go, and its ticket closed (S2.7 T3)
+            // The merge the Deputy held was let go, and its ticket closed (S2.7 T3); the digest is told to Bora until he sees it (S4.10).
+            h2.kp("inbox").text.lines().filter { it.isNotEmpty() }.map { it.substringAfter(" · ") } shouldBe listOf("digest · no stage · from deputy")
             h2.kp("status", "REHEARSAL").text.lines().filter { it.startsWith("Bora") || it.startsWith("stage") } shouldBe listOf(
                 "Bora: present",
                 "stage REHEARSAL/P0/S0.1: merged · merge_attempts 1",
