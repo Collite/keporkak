@@ -143,10 +143,12 @@ class Packaging private constructor(
 
     /**
      * What the session may write, as globs (contracts.md §10): each glob of the data's `writable` with its placeholders
-     * filled. A glob whose session value is empty — the own file of a seat that has none — is left out.
+     * filled. A glob whose session value is empty — the own file of a seat that has none, the working directory of a seat
+     * that does not write it (Amendment 63) — is left out.
      */
     private fun writable(profile: Profile, places: Places): Outcome<List<String>> {
-        val values = values(profile, places)
+        // A seat with no stage works in the project checkout and may not write there but its own files (Amendment 63).
+        val values = values(profile, places).let { if (places.writesItsWorkingDirectory) it else it + ("worktree" to null) }
         val problems = mutableListOf<String>()
         val globs = writable.flatMap { glob ->
             if (placeholdersIn(glob).any { it in SessionPlaceholders.names && values[it] == null }) emptyList()

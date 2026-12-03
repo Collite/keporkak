@@ -461,14 +461,19 @@ object FakeScripts {
      * The TeamLead (`agents/teamlead`): it [proposes] the toy's stage on its first turn, and when Bora approves asks the Pool
      * Manager for a coder's seat and a reviewer's; it sends `assign` on the `nudge` that names `SEAT-02` for the coder's seat
      * — or, one that does not [waits], on the coder's `session-report` alone; `review-bind` on a `review-request`, once a
-     * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS, and again on `T-37`'s nudge; on
+     * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS — refused, again on a `triage`'s copy
+     * after it (S4.10: a Found line not yet triaged) — and again on `T-37`'s nudge; on
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
      * seats (Amendment 58).
      */
     fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null): String =
         seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }), rateLimit)
 
-    /** The Principal (`agents/principal`): nothing it is sent asks it to send — its `triage` waits for S4.8 (D-143). */
+    /**
+     * The Principal (`agents/principal`, `## triage`; S4.10): a `found-batch` or a `stop` — each once — is triaged: the Found
+     * lines of the stage's list moved to the effort's `_closed/` through its seat's border, then a `triage` for each, its
+     * `since` the message it answers — `drop` for a Found line, `resume` for a stop. It answers nothing else.
+     */
     fun principal(office: FixtureOffice, markers: Path, usage: Long = 900): String = seat(office, markers, "principal-1", "principal", usage)
 
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
@@ -541,6 +546,42 @@ object FakeScripts {
                 if mail["kind"] == "session-request" and args.get("action") == "add":
                     once("report-" + mail["id"], lambda mail=mail, args=args: reply(mail["id"], "session-report", {"seat": args["seat"], "role": args["role"]}))
 
+        def triage(mail):
+            # The Principal's triage (agents/principal `## triage`, S4.10): the Found lines of the stage's list moved out of its
+            # Found section into the effort's `_closed/`, each with its outcome, through the seat's border, and nothing else of
+            # the list changed; then one `triage` per line, its `since` the message it answers — for a stop with none, one.
+            listed = project / "toy/tasks-p0-s0.2-smoke.md"
+            closed = project / "toy/_closed" / (listed.stem + "-found.md")
+            outcome = "resume" if mail["kind"] == "stop" else "drop"
+            for path in (listed, closed):
+                refused = border(path)
+                if refused:
+                    send("status-report", {"doing_now": "the triage of " + mail["id"], "bora_now": "triage it: " + refused, "after_approval": "nothing"})
+                    return
+            text = listed.read_text().split("\n")
+            start = next(at for at, line in enumerate(text) if line.startswith("## Found while doing"))
+            end = next((at for at in range(start + 1, len(text)) if text[at].startswith("## ")), len(text))
+            body = text[start + 1:end]
+            found = [line for line in body if line.startswith("- ") and line[2:].strip()]
+            if found:
+                kept = [line for line in body if line not in found]
+                if "-" not in kept:
+                    kept.insert(body.index(found[0]), "-")
+                closed.parent.mkdir(parents=True, exist_ok=True)
+                with closed.open("a") as notes:
+                    notes.writelines(line + " — " + outcome + " (" + mail["id"] + ")\n" for line in found)
+                listed.write_text("\n".join(text[:start + 1] + kept + text[end:]))
+            for number, line in enumerate(found, 1):
+                reply(mail["id"], "triage", {"outcome": outcome, "found": str(number), "since": mail["id"]}, "Triaged: " + line[2:])
+            if not found and mail["kind"] == "stop":
+                reply(mail["id"], "triage", {"outcome": outcome, "since": mail["id"]}, "Resume: assume what the stop says.")
+
+        def principal():
+            # It answers a Found line and a stop, and nothing else (S4.10).
+            for mail in mails:
+                if mail["kind"] in ("found-batch", "stop"):
+                    once("triaged-" + mail["id"], lambda mail=mail: triage(mail))
+
         def asked_for(thread):
             # The seat the TeamLead's own session-request in [thread] asked for: what a SEAT-02 nudge's thread says.
             messages = tool("thread", {"id": thread}).get("messages", [])
@@ -574,6 +615,13 @@ object FakeScripts {
                 status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")
             send("stage-exit", {})
 
+        def merge():
+            # A merge refused while a Found line waits for its triage is sent again when the triage's copy comes (S4.10).
+            if (marks / "merge").exists():
+                return
+            if send("merge", {}).get("status") != "refused":
+                (marks / "merge").touch()
+
         def teamlead():
             if "proposes" in options:
                 once("proposed", lambda: send("assignment-proposal", {"role": "coder", "level": "senior S", "seat": "coder-1"}))
@@ -597,7 +645,10 @@ object FakeScripts {
                     if not (marks / "asked-reviewer-1").exists() or (marks / "ready-reviewer-1").exists():
                         bind(mail["id"])
                 elif kind in ("verdict", "re-verdict") and args.get("verdict") == "PASS":
-                    once("merge", lambda: send("merge", {}))
+                    (marks / "passed").touch()
+                    merge()
+                elif kind == "triage" and (marks / "passed").exists():
+                    merge()
                 elif kind == "nudge" and args.get("rule") == "T-37":
                     once("merge-again-" + mail["id"], lambda: send("merge", {}))
                 elif kind == "nudge" and args.get("rule") == "T-36":
@@ -606,7 +657,7 @@ object FakeScripts {
                     for seat in ("coder-1", "reviewer-1"):
                         once("removed-" + seat, lambda seat=seat: send("session-request", {"action": "remove", "seat": seat}))
 
-        {"pool": pool, "teamlead": teamlead}.get(role, lambda: None)()
+        {"pool": pool, "teamlead": teamlead, "principal": principal}.get(role, lambda: None)()
     """.trimIndent() + "\n"
 }
 

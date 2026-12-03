@@ -393,7 +393,10 @@ class Seats(
             is Outcome.Failed -> return OperationResult.Failed(read.reason)
         }
         val profile = (profileOf ?: ::profile)(layout.effort) ?: return OperationResult.Failed("no profile in docs/profiles names the effort ${layout.effort}")
-        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role))
+        // A seat with no stage works in the project checkout and writes there only its own files (Amendment 63): its working
+        // directory is not in what it may write.
+        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role),
+            writesItsWorkingDirectory = binding.stage != null)
         val home = when (val built = ConfigHomes(keporkak, roots.seats).build(SeatId(seat), binding.role, profile, places, defaults)) {
             is Outcome.Ok -> built.value
             is Outcome.Failed -> return OperationResult.Failed("the home of $seat cannot be built: ${built.reason}")
@@ -545,8 +548,8 @@ class Seats(
 
     /**
      * The project file [role] may write (contracts.md §2.2, Amendment 61) — which only a `…-beyond-own-…` word leaves
-     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Principal and the Pool Manager's seat
-     * none; the TeamLead none but its globs ([ownGlobs]); any other role its stage's list, as master has it — the coder's.
+     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Pool Manager's seat none; the TeamLead and
+     * the Principal none but their globs ([ownGlobs]); any other role its stage's list, as master has it — the coder's.
      */
     private fun ownFile(role: String, layout: Layout): Path? = when (role) {
         REVIEWER -> record(layout)
@@ -578,11 +581,13 @@ class Seats(
     }
 
     /**
-     * What the TeamLead may write in the project besides (contracts.md §2.2, Amendment 61), as globs: of each effort the
-     * office's project names, its `STATUS.md`, its `tasks-overview.md` and its stages' lists. None for another role.
+     * What the TeamLead and the Principal may write in the project besides (contracts.md §2.2, Amendments 61 and 62), as
+     * globs, of each effort the office's project names: the TeamLead its `STATUS.md`, its `tasks-overview.md` and its
+     * stages' lists; the Principal its stages' lists and its `_closed/` folder. None for another role.
      */
-    private fun ownGlobs(role: String): List<String> = if (role != TEAMLEAD) emptyList() else
-        efforts().values.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> TEAMLEAD_WRITES.map { folder.resolve(it).toString() } }
+    private fun ownGlobs(role: String): List<String> = OWN_GLOBS[role].orEmpty().let { globs ->
+        efforts().values.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> globs.map { folder.resolve(it).toString() } }
+    }
 
     private fun efforts(): Map<String, String> = rules()?.pool?.offices?.get(officeName)?.project?.efforts.orEmpty() + moreEfforts
 
@@ -800,7 +805,11 @@ class Seats(
         private const val TEAMLEAD = "teamlead"
         private const val PRINCIPAL = "principal"
         private const val POOL = "pool"
-        private val TEAMLEAD_WRITES = listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md")
+        /** What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62). */
+        private val OWN_GLOBS = mapOf(
+            TEAMLEAD to listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md"),
+            PRINCIPAL to listOf("tasks-p*-s*-*.md", "_closed/**"),
+        )
         private val REVIEW_RECORD = Regex("^review-([0-9]+)\\.md$")
         /** Under the seats' root: each stage's record of its review, by the stage's worktree name ([record]). */
         private const val RECORDS = "_records"
