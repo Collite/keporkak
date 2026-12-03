@@ -482,8 +482,10 @@ class Mailroom private constructor(
         transitions(decision, id, now)
         effects(decision, id, now)
         if (raised == null && ticket != null && decision.messageClass == MessageClass.B) notify(ticket, id, now)
-        // What is told to Bora (contracts.md §2.2, Amendment 62): a message to him that is no ticket asks `notify.bora` too, its item the message.
-        if (message.to.value == BORA && ticket == null) request(NOTIFY_BORA, id, Datum.Fields(mapOf(ITEM to Datum.Text(id))), now)
+        // What is told to Bora (contracts.md §2.2, Amendment 62): a message to him that is no ticket asks `notify.bora` too, its item
+        // the message — its cause `#<id>`, as a ticket's is `#<ticket>`: the result of an operation caused by the message itself would
+        // close the message's wait (§2.2, Amendment 8).
+        if (message.to.value == BORA && ticket == null) request(NOTIFY_BORA, "#$id", Datum.Fields(mapOf(ITEM to Datum.Text(id))), now)
         // A wake is an operation of its own (contracts.md §4.4, Amendment 22) — unless the rules' effects already ask it.
         woke.filterNot { seat -> decision.effects.any { it is Requested.Do && it.operation == SEAT_WAKE && (it.with[SEAT] as? Datum.Text)?.value == seat } }
             .forEach { seat -> request(SEAT_WAKE, id, Datum.Fields(mapOf(SEAT to Datum.Text(seat))), now) }
