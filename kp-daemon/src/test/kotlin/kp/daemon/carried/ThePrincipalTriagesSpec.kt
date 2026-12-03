@@ -36,13 +36,14 @@ class ThePrincipalTriagesSpec : StringSpec({
         val office = FixtureOffice(standing = true)
         Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, office.markers(), found = "- the version could be read from the jar name too"))).use { s ->
             s.start()
-            s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
+            s.until("the Principal's triage judged", seconds = 300) { s.messages().any { it.kind == "triage" && s.judged(it) } }
 
             val batch = s.messages().single { it.kind == "found-batch" }
             val triage = s.messages().single { it.kind == "triage" }
             listOf(triage.from.value, triage.re?.value, triage.arg("outcome"), triage.arg("found"), triage.arg("since")) shouldBe
                 listOf("principal-1", batch.id.value, "drop", "1", batch.id.value)
-            s.lines().filterIsInstance<Delivered>().single { it.id == triage.id.value }.rule shouldBe "FOUND_ITEM-01"
+            s.lines().filterIsInstance<Delivered>().singleOrNull { it.id == triage.id.value }?.rule shouldBe "FOUND_ITEM-01"
+            s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
             s.recordedWith() shouldBe listOf("found-batch")
             office.list.readText() shouldNotContain "the jar name"
             office.project.resolve("toy/_closed").listDirectoryEntries().single().readText() shouldContain "- the version could be read from the jar name too"
@@ -241,6 +242,10 @@ private fun Serviced.recordedWith(): List<String> {
         cause?.let { byId[it]?.kind } ?: "a record with no message: $cause"
     }
 }
+
+/** Whether [message] was judged: delivered, or refused. */
+private fun Serviced.judged(message: Message): Boolean =
+    lines().any { it.json["id"] == JsonPrimitive(message.id.value) && it.json["event"] in listOf(JsonPrimitive("delivered"), JsonPrimitive("refused")) }
 
 /** Whether [message] was delivered. */
 private fun Serviced.delivered(message: Message): Boolean = lines().any { it is Delivered && it.id == message.id.value }
