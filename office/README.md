@@ -550,7 +550,7 @@ and a report's three parts:
 It stays until you answer it — `sudo kp rule <its id> <outcome> [text]` — or mark it seen: `sudo kp seen <id>…`, or
 `sudo kp seen all`. `notify.bora` is asked for each at its delivery: `kp inbox --follow` prints it once, and `kp-notify`
 raises it on the Mac, its id and kind the title. `kp inbox` writes nothing to the log; `kp seen` without `sudo` is
-refused and writes nothing either.
+refused, and in the daemon's journal — one line naming it, its words and your user — not in the log (Amendment 64).
 
 **How a stop and a Found line are triaged (S4.10).** When a coder stops, or hands over with a Found line, the mailroom
 records the stage's list as it stands — a `fact` record `list.sections`, each section's digest, its `cause` the `stop` or

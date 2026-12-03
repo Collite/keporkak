@@ -16,7 +16,7 @@ import kp.mailroom.Status
  * counts"); an unsigned one moves nothing. Nothing here decides: reads come from the folded state, and Bora's answers
  * are messages the mailroom judges like any other.
  */
-class KpCommands(private val office: Office, world: FactSource) : Commands {
+class KpCommands(private val office: Office, world: FactSource, private val say: (String) -> Unit = Journal::say) : Commands {
     private val views = Views(office, world)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
@@ -72,12 +72,17 @@ class KpCommands(private val office: Office, world: FactSource) : Commands {
 
     /**
      * `sudo kp seen <message id>… | all` (contracts.md §6, Amendment 62): Bora has seen what was told to him — the messages
-     * named, or all of them — and `kp inbox` shows them no more. Signed, as every answer of his: unsigned, nothing is
-     * written. A `read` record of his names them; a name that is no told message sends nothing, and the answer says so.
+     * named, or all of them — and `kp inbox` shows them no more. Signed, as every answer of his: unsigned, it is refused
+     * to its caller and marks nothing seen; it sends no message, so no `refused` record stands for it — the daemon's
+     * journal has one line of it instead, naming the command, its words and the peer's user (Amendment 64). Signed, a
+     * `read` record of his names them; a name that is no told message sends nothing, and the answer says so.
      */
     private fun seen(args: List<String>, peer: Peer, out: Out): Int {
+        if (!peer.root) return REFUSED.also {
+            say("${(listOf("kp", "seen") + args).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is marked seen")
+            out.line("kp: seen is Bora's answer and counts only under sudo — sudo kp seen …")
+        }
         if (args.isEmpty() || (ALL_WORD in args && args.size > 1)) return usage(out, "sudo kp seen <message id>… | all")
-        if (!peer.root) return REFUSED.also { out.line("kp: seen is Bora's answer and counts only under sudo — sudo kp seen …") }
         val told = views.told()
         val named = if (args == listOf(ALL_WORD)) told else args
         named.firstOrNull { it !in told }?.let { return NOT_FOUND.also { out.line("kp: $it is no message told to Bora and not yet seen — kp inbox lists them") } }

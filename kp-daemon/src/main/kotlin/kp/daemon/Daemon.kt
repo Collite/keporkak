@@ -35,13 +35,14 @@ class Daemon private constructor(val office: Office, private val socket: Control
         /**
          * Starts the daemon around [office]: its timers, then its control socket at [socketPath], whose peers [peers]
          * reads. [world] is what the office observes besides Bora's presence — the three lines of a stage list among it.
-         * [beside] runs beside the mailroom and is stopped, in order, before it.
+         * [beside] runs beside the mailroom and is stopped, in order, before it. [say] is the journal `kp`'s commands write
+         * to (Amendment 64: an unsigned `kp seen`).
          */
-        fun start(office: Office, world: FactSource, socketPath: Path, peers: PeerReader, beside: List<AutoCloseable> = emptyList()): Daemon {
+        fun start(office: Office, world: FactSource, socketPath: Path, peers: PeerReader, beside: List<AutoCloseable> = emptyList(), say: (String) -> Unit = Journal::say): Daemon {
             val timers = Thread.ofPlatform().name("kp-timers").daemon(true).unstarted { timers(office) }
             timers.start()
             val socket = try {
-                ControlSocket.open(socketPath, peers, KpCommands(office, world))
+                ControlSocket.open(socketPath, peers, KpCommands(office, world, say))
             } catch (error: Exception) {
                 timers.interrupt()
                 beside.forEach { runCatching(it::close) }

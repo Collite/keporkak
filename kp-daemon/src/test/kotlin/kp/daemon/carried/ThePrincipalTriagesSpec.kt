@@ -22,13 +22,14 @@ import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * KP/P4/S4.10 T1 — the Principal triages (D-143, D-148, D-150, D-152, D-154, D-155; contracts.md §2.2 "For S4.10" —
- * Amendment 62 — and "S4.8 as built, and what S4.10 takes from it" — Amendment 63; §4.4 `list.sections`,
- * `list.sections_changed`; §6 `kp inbox`, `kp seen`). Bora reads these. The seam: S3.5's fixture office started as the
- * service starts ([Serviced]) — the real mailroom, seat API, driver, facts and operations, S2.1's fake agent as every
- * seat, S4.0's fake standing seats, the fake Principal writing through its seat's border; `kp` asked as Bora asks it,
- * on the daemon's socket. The fact itself is kp-facts' suite's (`kp.facts.ThePrincipalTriagesSpec`); the QA queue's is
- * kp-mailroom's (`kp.mailroom.ThePrincipalTriagesSpec`). Each case names, above it, what it reaches.
+ * KP/P4/S4.10 T1 — the Principal triages (D-143, D-148, D-150, D-152, D-154, D-155, D-157; contracts.md §2.2 "For
+ * S4.10" — Amendment 62 — and "S4.8 as built, and what S4.10 takes from it" — Amendment 63; §4.4 `list.sections`,
+ * `list.sections_changed`; §6 `kp inbox`, `kp seen`, "Signed" — Amendment 64). Bora reads these. The seam: S3.5's
+ * fixture office started as the service starts ([Serviced]) — the real mailroom, seat API, driver, facts and
+ * operations, S2.1's fake agent as every seat, S4.0's fake standing seats, the fake Principal writing through its
+ * seat's border; `kp` asked as Bora asks it, on the daemon's socket. The fact itself is kp-facts' suite's
+ * (`kp.facts.ThePrincipalTriagesSpec`); the QA queue's is kp-mailroom's (`kp.mailroom.ThePrincipalTriagesSpec`). Each
+ * case names, above it, what it reaches.
  */
 class ThePrincipalTriagesSpec : StringSpec({
     // [Mailroom.settle: list.sections recorded with a found-batch · the fake Principal: _closed/, triage · FOUND_ITEM-01 · T-35, T-44]
@@ -154,6 +155,24 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.kp("rule", second, "proceed", "write", "it", "yourself", root = true)
             s.kp("inbox").text shouldBe "nothing waits for Bora\n"
             follow.stop().lines().count { "status-report" in it } shouldBe 2
+        }
+    }
+
+    // [KpCommands.seen unsigned: refused to its caller, nothing written to the log, the daemon's journal one line (Amendment 64)]
+    "an unsigned kp seen is refused to its caller, the message stays in kp inbox, the office's log gets no record and the daemon's journal one line naming the command, its words and the peer's user id".config(timeout = 5.minutes) {
+        quietly().use { s ->
+            s.start()
+            s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
+            val told = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "bora_now": "nothing", "after_approval": "nothing"}}""")
+            s.running!!.office.settle()
+
+            val before = s.lines().size
+            val unsigned = s.kp("seen", told)
+            unsigned.code shouldBe 1
+            unsigned.text shouldBe "kp: seen is Bora's answer and counts only under sudo — sudo kp seen …\n"
+            s.kp("inbox").text shouldContain "$told · status-report · no stage · from teamlead-1"
+            s.lines().size shouldBe before
+            s.said.filter { "kp seen" in it } shouldBe listOf("kp seen $told: refused, unsigned — peer user bora; nothing is marked seen")
         }
     }
 
