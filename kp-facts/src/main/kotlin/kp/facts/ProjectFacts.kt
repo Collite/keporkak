@@ -50,7 +50,19 @@ interface WhatTheLogKnows {
      * `failed` is none. The one reading of a stage's repository and branch: no reader takes them from the list again.
      */
     fun worktree(stage: String): MadeWorktree?
+
+    /** The id of [stage]'s last delivered message of [kind]; null when none was (S4.10, Amendment 62). */
+    fun lastDeliveredId(stage: String, kind: String): String? = null
+
+    /** The `list.sections` record the delivery of [message] wrote (S4.10, Amendment 62); null when the log holds none. */
+    fun sections(message: String): RecordedSections? = null
 }
+
+/**
+ * A list's sections as the log recorded them with a delivery (contracts.md §2.2, Amendment 62): the [stage] whose list it
+ * was, each section's digest by its name, and the [record] as evidence names it.
+ */
+data class RecordedSections(val stage: String, val sections: Map<String, String>, val record: String)
 
 /**
  * A stage's worktree as its `worktree.create` record names it (Amendment 40): the [repository] by its key in the office's

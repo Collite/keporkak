@@ -1,0 +1,273 @@
+package kp.daemon.carried
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kp.mailroom.Sender
+import kp.model.Delivered
+import kp.model.Message
+import kp.model.Op
+import kp.model.Refused
+import kotlin.io.path.createDirectories
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * KP/P4/S4.10 T1 — the Principal triages (D-143, D-148, D-150, D-152, D-154, D-155; contracts.md §2.2 "For S4.10" —
+ * Amendment 62 — and "S4.8 as built, and what S4.10 takes from it" — Amendment 63; §4.4 `list.sections`,
+ * `list.sections_changed`; §6 `kp inbox`, `kp seen`). Bora reads these. The seam: S3.5's fixture office started as the
+ * service starts ([Serviced]) — the real mailroom, seat API, driver, facts and operations, S2.1's fake agent as every
+ * seat, S4.0's fake standing seats, the fake Principal writing through its seat's border; `kp` asked as Bora asks it,
+ * on the daemon's socket. The fact itself is kp-facts' suite's (`kp.facts.ThePrincipalTriagesSpec`); the QA queue's is
+ * kp-mailroom's (`kp.mailroom.ThePrincipalTriagesSpec`). Each case names, above it, what it reaches.
+ */
+class ThePrincipalTriagesSpec : StringSpec({
+    // [Mailroom.settle: list.sections recorded with a found-batch · the fake Principal: _closed/, triage · FOUND_ITEM-01 · T-35, T-44]
+    "a stage with a Found line: at the found-batch the Principal moves the line to _closed/ and sends triage — delivered, list.found_untriaged 0, and the stage goes on to exited".config(timeout = 10.minutes) {
+        val office = FixtureOffice(standing = true)
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, office.markers(), found = "- the version could be read from the jar name too"))).use { s ->
+            s.start()
+            s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
+
+            val batch = s.messages().single { it.kind == "found-batch" }
+            val triage = s.messages().single { it.kind == "triage" }
+            listOf(triage.from.value, triage.re?.value, triage.arg("outcome"), triage.arg("found"), triage.arg("since")) shouldBe
+                listOf("principal-1", batch.id.value, "drop", "1", batch.id.value)
+            s.lines().filterIsInstance<Delivered>().single { it.id == triage.id.value }.rule shouldBe "FOUND_ITEM-01"
+            s.recordedWith() shouldBe listOf("found-batch")
+            office.list.readText() shouldNotContain "the jar name"
+            office.project.resolve("toy/_closed").listDirectoryEntries().single().readText() shouldContain "- the version could be read from the jar name too"
+            s.fact("list.found_untriaged(stage=$CARRIED)") shouldStartWith "list.found_untriaged(stage=$CARRIED) = 0 —"
+            s.messages().filter { it.by.startsWith("script:") || it.by.startsWith("hand:") }.shouldBeEmpty()
+        }
+    }
+
+    // [Mailroom.settle: list.sections recorded with a stop · list.sections_changed since its id · T-13 · triage's own requirement]
+    "a stopped stage: the triage resume is delivered and the coder goes on; the same triage after a task line was changed is refused, naming the section".config(timeout = 10.minutes) {
+        val office = FixtureOffice(standing = true)
+        val principal = Holding(wakes = { seat, message -> seat == "principal-1" && message.kind == "stop" })
+        val coder = FakeScripts.coder(office, office.markers(), found = "- SC-9 the fixture CI was down for an hour", step = "stop", resumed = true)
+        Serviced(office, mapOf("coder-1" to coder), hold = principal).use { s ->
+            s.start()
+            principal.awaitCome()
+            val task = "- [x] T2 — `gradle.properties` says `version=0.1.0`"
+            office.list.writeText(office.list.readText().replace(task, "$task, and in the README"))
+            principal.release()
+            s.until("the Principal's triage refused") { s.lines().any { it is Refused && it.id == s.messages().lastOrNull { m -> m.kind == "triage" }?.id?.value } }
+
+            val stop = s.messages().single { it.kind == "stop" }
+            val refused = s.messages().single { it.kind == "triage" }
+            s.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.sectionsChanged() shouldBe """["Tasks","Found while doing"]"""
+            office.list.writeText(office.list.readText().replace("$task, and in the README", task))
+            s.asThePrincipal(refused)
+            s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
+
+            val resumed = s.messages().last { it.kind == "triage" }
+            listOf(resumed.arg("outcome"), resumed.arg("since"), s.lines().filterIsInstance<Delivered>().single { it.id == resumed.id.value }.rule) shouldBe
+                listOf("resume", stop.id.value, "T-13")
+            s.messages().filter { it.from.value == "coder-1" }.map { it.kind } shouldBe listOf("started", "stop", "review-request")
+            (s.messages().single { it.kind == "review-request" }.seq.toLong() > resumed.seq.toLong()) shouldBe true
+            s.recordedWith() shouldBe listOf("stop")
+            s.messages().filter { it.by.startsWith("script:") || it.by.startsWith("hand:") }.shouldBeEmpty()
+        }
+    }
+
+    // [the rules decide which deliveries record list.sections: a kind whose replies a rule reads list.sections_changed for]
+    "list.sections is recorded with no found-batch when triage is taken out of its replies in a copy of the rules".config(timeout = 10.minutes) {
+        val office = FixtureOffice(standing = true)
+        office.rulesEdited { root -> root.resolve("rules/message-kinds.yaml").let { file ->
+            val text = file.readText()
+            val at = text.indexOf("\n  found-batch:\n")
+            file.writeText(text.substring(0, at) + text.substring(at).replaceFirst("    reply: triage\n    replies:\n    - triage\n", "    reply: '-'\n    replies: []\n"))
+        } }
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, office.markers(), found = "- a line nobody records"))).use { s ->
+            s.start()
+            s.until("the found-batch delivered", seconds = 300) { s.messages().any { it.kind == "found-batch" && s.delivered(it) } }
+
+            s.recordedWith().shouldBeEmpty()
+        }
+    }
+
+    // [Seats: seat.wake {role, mode, rule} performed for the office's standing seat · the prompt · the fake Pool Manager's report · POOL-7]
+    "a robot's wake reaches its role's standing seat with its rule, mode and trigger in one prompt; a role no seat holds fails, named; POOL-7's wake ends in a budget-warning the fake Pool Manager's seat sends".config(timeout = 10.minutes) {
+        // The TeamLead's turns report the vendor's window at 81 %: the daemon reports budget.consumption, and POOL-7 fires.
+        val office = FixtureOffice(standing = true)
+        Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.markers(), proposes = false, rateLimit = "0.81"))).use { s ->
+            s.start()
+            s.until("the budget-warning delivered") { s.messages().any { it.kind == "budget-warning" && s.delivered(it) } }
+
+            val woken = s.prompts("pool-1").filter { "POOL-7" in it }
+            woken.size shouldBe 1
+            woken.single() shouldContain "Wake POOL-7: your mode report."
+            woken.single() shouldContain "When: a budget threshold in pool/budgets.yaml is crossed."
+            woken.single() shouldContain "Triggered by: budget.consumption(subscription=claude, window=subscription) = 0.81"
+            s.messages().single { it.kind == "budget-warning" }.from.value shouldBe "pool-1"
+        }
+        // An office whose pool names no standing seat of the Pool Manager's role: the same wake fails, naming the role.
+        val bare = FixtureOffice(standing = true, standingSeats = STANDING.filter { it.second != "pool" })
+        Serviced(bare, mapOf("teamlead-1" to FakeScripts.teamlead(bare, bare.markers(), proposes = false, rateLimit = "0.81"))).use { s ->
+            s.start()
+            s.until("the wake for POOL-7 ended") { s.lines().any { it is Op && it.op == "seat.wake" && it.phase == "failed" } }
+
+            s.lines().filterIsInstance<Op>().single { it.op == "seat.wake" && it.phase == "failed" }.reason shouldBe "no standing seat of office panda holds the role pool"
+        }
+    }
+
+    // [Mailroom.settle: notify.bora for a message to Bora that is no ticket · Views: what is told to Bora · kp rule · kp seen · --follow]
+    "a status-report to Bora is in kp inbox and asks notify.bora; kp rule <its id> … and sudo kp seen each take it out; kp inbox --follow prints it once".config(timeout = 5.minutes) {
+        quietly().use { s ->
+            s.start()
+            s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
+            val follow = s.follow()
+            val first = s.asTheTeamLead("""{"kind": "status-report", "stage": "$CARRIED", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}""")
+            val second = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "bora_now": "nothing", "after_approval": "nothing"}}""")
+            s.running!!.office.settle()
+
+            val before = s.lines().size
+            val inbox = s.kp("inbox").text
+            s.lines().size shouldBe before
+            inbox shouldContain "$first · status-report · $CARRIED · from teamlead-1\n   rolls: none · live: none · touches: none"
+            inbox shouldContain "$second · status-report · no stage · from teamlead-1"
+            s.lines().filterIsInstance<Op>().filter { it.op == "notify.bora" && it.phase == "requested" }.map { it.with?.get("item")?.let { item -> (item as JsonPrimitive).content } } shouldBe listOf(first, second)
+            s.kp("rule", first, "proceed", "write", "it", "yourself", root = true)
+            s.kp("seen", second, root = true)
+            s.kp("inbox").text shouldBe "nothing waits for Bora\n"
+            follow.stop().lines().count { "status-report" in it } shouldBe 2
+        }
+    }
+
+    // [Seats' own files by role · rules-2.diff: each persona names its word · ConfigHomes · hooks/deny · CompiledAnswerer]
+    "writes: the reviewer, the TeamLead and the Principal each write a file their role keeps and are refused the one beside it, the refusal naming the role's word; a persona with no word about the project is refused both".config(timeout = 10.minutes) {
+        val asked = listOf(
+            "reviewer-1" to "toy/review-001.md", "reviewer-1" to "toy/review-002.md",
+            "teamlead-1" to "toy/STATUS.md", "teamlead-1" to "toy/plan.md",
+            "principal-1" to "toy/tasks-p0-s0.2-smoke.md", "principal-1" to "toy/_closed/tasks-p0-s0.2-smoke-found.md", "principal-1" to "toy/STATUS.md",
+        )
+        withAReviewer(quietly()).use { s ->
+            asked.map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe listOf(
+                "reviewer-1 writes toy/review-001.md: allowed",
+                "reviewer-1 writes toy/review-002.md: refused by write-project-beyond-own-report",
+                "teamlead-1 writes toy/STATUS.md: allowed",
+                "teamlead-1 writes toy/plan.md: refused by write-project-beyond-own-files",
+                "principal-1 writes toy/tasks-p0-s0.2-smoke.md: allowed",
+                "principal-1 writes toy/_closed/tasks-p0-s0.2-smoke-found.md: allowed",
+                "principal-1 writes toy/STATUS.md: refused by write-project-beyond-own-files",
+            )
+        }
+        // The three personas with their word about the project taken out: each seat is given write-project, and refused every write there.
+        withAReviewer(quietly { office -> office.personasEdited { root -> listOf("reviewer", "teamlead", "principal").forEach { role -> unworded(root, role) } } }).use { s ->
+            asked.map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe asked.map { (seat, file) -> "$seat writes $file: refused by write-project" }
+        }
+    }
+
+    // [Seats' record of a stage's review: the next over the effort's folder and the numbers kept for its stages (Amendment 63)]
+    "two stages of one effort, both reviewers opened before either writes: two record numbers".config(timeout = 5.minutes) {
+        quietly().use { s ->
+            s.start()
+            s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
+            listOf("toy-p0-s0.1", "toy-p0-s0.2").forEach { s.office.worktrees.resolve(it).createDirectories() }
+            s.asTheTeamLead("""{"kind": "session-request", "stage": "TOY/P0/S0.2", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}}""")
+            s.asTheTeamLead("""{"kind": "session-request", "stage": "TOY/P0/S0.1", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-2"}}""")
+            s.until("both reviewers ready") { listOf("reviewer-1", "reviewer-2").all { s.fold().machine("seat", it)?.state == "ready" } }
+
+            listOf("reviewer-1" to "toy/review-001.md", "reviewer-1" to "toy/review-002.md", "reviewer-2" to "toy/review-001.md", "reviewer-2" to "toy/review-002.md")
+                .map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe listOf(
+                    "reviewer-1 writes toy/review-001.md: allowed",
+                    "reviewer-1 writes toy/review-002.md: refused by write-project-beyond-own-report",
+                    "reviewer-2 writes toy/review-001.md: refused by write-project-beyond-own-report",
+                    "reviewer-2 writes toy/review-002.md: allowed",
+                )
+        }
+    }
+})
+
+/** The fixture office started as the service starts, its TeamLead proposing nothing: the standing seats alone. [edit] is made to the office first. */
+private fun quietly(edit: (FixtureOffice) -> Unit = {}): Serviced {
+    val office = FixtureOffice(standing = true).also(edit)
+    return Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.markers(), proposes = false)))
+}
+
+/** [s] started, its standing seats ready, and a reviewer's seat for the toy's stage as the TeamLead asks for one, in a worktree made by hand. */
+private fun withAReviewer(s: Serviced): Serviced = s.apply {
+    start()
+    until("the three standing seats ready") { STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" } }
+    office.worktrees.resolve("toy-p0-s0.2").createDirectories()
+    asTheTeamLead("""{"kind": "session-request", "stage": "$CARRIED", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}}""")
+    until("reviewer-1 ready") { fold().machine("seat", "reviewer-1")?.state == "ready" }
+}
+
+/** [role]'s persona under [root] with its word about the project taken out of its `deny:`. */
+private fun unworded(root: java.nio.file.Path, role: String) = root.resolve("agents/$role/AGENT.md").let { file ->
+    file.writeText(file.readText().replace(Regex("(?m)^(deny: \\[.*?), write-project[a-z-]*\\]$"), "$1]"))
+}
+
+/** The kinds of the messages whose delivery recorded `list.sections` (contracts.md §2.2, Amendment 62), in order. */
+private fun Serviced.recordedWith(): List<String> {
+    val byId = messages().associateBy { it.id.value }
+    return lines().filterIsInstance<kp.model.Fact>().filter { it.fact == "list.sections" }.map { record ->
+        val cause = (record.json["cause"] as? JsonPrimitive)?.contentOrNull
+        cause?.let { byId[it]?.kind } ?: "a record with no message: $cause"
+    }
+}
+
+/** Whether [message] was delivered. */
+private fun Serviced.delivered(message: Message): Boolean = lines().any { it is Delivered && it.id == message.id.value }
+
+/** The `list.sections_changed` a refusal observed, as its record writes it. */
+private fun Refused.sectionsChanged(): String? =
+    (json["observed"] as? JsonObject)?.entries?.singleOrNull { it.key.startsWith("list.sections_changed") }?.value?.toString()
+
+/** [refused] sent again by the Principal's seat as it sent it — its kind, `re`, stage, subject and args — as its `send` sends one. */
+private fun Serviced.asThePrincipal(refused: Message) {
+    val input = JsonObject(refused.json.filterKeys { it in setOf("kind", "re", "stage", "subject", "body", "args") })
+    running!!.office.submit(Sender.Seat("principal-1"), input)
+}
+
+/** [json] sent by the TeamLead's seat, as its `send` sends it; the message's id. */
+private fun Serviced.asTheTeamLead(json: String): String =
+    (running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(json) as JsonObject) as kp.mailroom.Offer.Answered).answer.id
+
+/** Whether [seat] has a session and no turn in flight, as the service's seats say. */
+private fun Serviced.idle(seat: String): Boolean = running?.seated?.seats?.idle(seat) == true
+
+/** `kp inbox --follow` on the service's socket, read as it prints until [Following.stop]. */
+private fun Serviced.follow(): Following = Following(
+    ProcessBuilder(listOf(kp.daemon.checkout.resolve("scripts/kp").toString(), "inbox", "--follow")).redirectErrorStream(true)
+        .apply { environment()["KP_SOCKET"] = office.socket.toString() }.start(),
+)
+
+/** A command left running: what it printed is kept as it comes; [stop] ends it, a moment after its last line, and gives what it printed. */
+private class Following(private val process: Process) {
+    private val printed = StringBuffer()
+    private val reader = Thread.ofPlatform().daemon(true).start { process.inputStream.bufferedReader().forEachLine { printed.append(it).append('\n') } }
+
+    fun stop(): String {
+        Thread.sleep(SETTLED_MILLIS)
+        process.destroy()
+        reader.join(SETTLED_MILLIS)
+        return printed.toString()
+    }
+
+    private companion object {
+        const val SETTLED_MILLIS = 3_000L
+    }
+}
+
+/** Every prompt [seat]'s fake agent was given, in order. */
+private fun Serviced.prompts(seat: String): List<String> =
+    agents.received(seat).filter { (it["event"] as? JsonPrimitive)?.contentOrNull == "session/prompt" }.mapNotNull { (it["text"] as? JsonPrimitive)?.contentOrNull }
+
+/** An argument of a message, as text. */
+private fun Message.arg(name: String): String? = (args?.get(name) as? JsonPrimitive)?.contentOrNull
+
+/** The fixture's markers folder. */
+private fun FixtureOffice.markers(): java.nio.file.Path = folder.resolve("markers").createDirectories()

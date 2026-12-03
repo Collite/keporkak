@@ -1,5 +1,6 @@
 package kp.daemon.carried
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -200,11 +201,17 @@ class Holding(
  * [fixFirst] first asks a fix — `FIX FIRST`, blocker B1, the head's changes requested — and, woken by `repair-done`,
  * approves the new head and sends `re-verdict` PASS. The standing seats — the Pool Manager's, the TeamLead, the
  * Principal — are [standing]'s.
+ *
+ * What a spec of S4.10 makes them do besides: the coder that stops is [resumed] by the Principal's triage and sends its
+ * `review-request` in the turn the triage wakes it for; the TeamLead's every turn reports the vendor's seven-day window
+ * at [rateLimit] — the fraction as the adapter gives it — as the pinned adapter passes the vendor's words on.
  */
 object FakeScripts {
     private const val TURNS = 8
     /** What the prompt of a turn the stage-exit woke holds: the kind and its sender. */
     private const val STAGE_EXIT = "stage-exit from teamlead"
+    /** What the prompt of a turn the Principal's triage woke holds: the kind and its sender. */
+    private const val TRIAGED = "triage from principal"
     /** What the prompt of a re-seat's one turn holds (contracts.md §4.4, Amendment 22). */
     const val RE_SEATED = "re-seated: your session was lost"
     /** What the prompt of the turn the `re-seated` copy wakes the seat for holds (POOL-14 sends it to the TeamLead, the seat in cc). */
@@ -213,7 +220,7 @@ object FakeScripts {
     fun coder(
         office: FixtureOffice, markers: Path, pause: Int = 3, usage: Long = 1100, leaves: String? = null, onTheExit: Pair<Int, Long>? = null,
         path: Path? = null, found: String? = null, step: String? = "review-request", holds: String? = null, release: Path? = null, sendsIn: String? = null,
-        refusedOnce: Boolean = false, repairs: Boolean = false, attests: Boolean = true,
+        refusedOnce: Boolean = false, repairs: Boolean = false, attests: Boolean = true, resumed: Boolean = false,
     ): String {
         val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, leaves, found?.let { it to markers.resolve("found") })) }
         val assigned = markers.resolve("assigned")
@@ -235,7 +242,12 @@ object FakeScripts {
                     if (attests) addAll(send(office, markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
                     else addAll(send(office, markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
                 }
-                "stop" -> addAll(send(office, markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
+                "stop" -> {
+                    addAll(send(office, markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
+                    // S4.10: resumed by the Principal's triage, it goes on and sends its review-request in the turn the triage wakes it for.
+                    if (resumed) addAll(send(office, markers.resolve("review-request"), "review-request",
+                        buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, TRIAGED))
+                }
                 else -> error("the fake coder sends review-request, stop or nothing, not $step")
             }
             if (repairs) {
@@ -425,6 +437,9 @@ object FakeScripts {
 
     // ---- The standing seats (S4.0 T5): the Pool Manager's, the TeamLead, the Principal
 
+    /** A turn's report of the vendor's seven-day window at `{utilization}`, which resets in 2100, as the pinned adapter passes it on (S3.13). */
+    private const val RATE_LIMIT = """{"do": "usage", "used": 1000, "size": 200000, "rate_limit": {"status": "allowed_warning", "rateLimitType": "seven_day", "utilization": {utilization}, "resetsAt": 4102444800}}"""
+
     /** How many turns a standing seat's script holds: one per mail, for as long as a spec plays. */
     private const val STANDING_TURNS = 120
 
@@ -450,20 +465,21 @@ object FakeScripts {
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
      * seats (Amendment 58).
      */
-    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true): String =
-        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }))
+    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null): String =
+        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }), rateLimit)
 
     /** The Principal (`agents/principal`): nothing it is sent asks it to send — its `triage` waits for S4.8 (D-143). */
     fun principal(office: FixtureOffice, markers: Path, usage: Long = 900): String = seat(office, markers, "principal-1", "principal", usage)
 
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
-    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList()): String {
+    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null): String {
         val program = office.folder.resolve("standing-seat.py").apply { writeText(STANDING_SEAT) }
         val own = markers.resolve(seat).createDirectories()
         val command = (listOf(checkout.resolve("build/python/bin/python").toString(), program.toString(), role, own.toString(), CARRIED, office.project.toString()) + options)
             .joinToString(" ") { "'$it'" }
         val turn = buildJsonArray {
             add(buildJsonObject { put("do", "shell"); put("command", command) })
+            rateLimit?.let { add(Json.parseToJsonElement(RATE_LIMIT.replace("{utilization}", it))) }
             add(end(usage))
         }
         val turns = JsonArray(List(STANDING_TURNS) { turn })

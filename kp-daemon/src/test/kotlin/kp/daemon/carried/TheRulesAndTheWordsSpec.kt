@@ -5,29 +5,20 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
 import kp.daemon.TestOffice
-import kp.daemon.checkout
 import kp.daemon.daemonLoad
 import kp.daemon.rewrite
 import kp.daemon.walkerOn
-import kp.driver.Answer
-import kp.driver.PermissionRequest
-import kp.driver.home.CompiledAnswerer
 import kp.mailroom.Sender
 import kp.model.Delivered
 import kp.model.Expired
 import kp.model.Message
-import kp.model.SeatId
 import kp.model.Transition
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.time.Duration.Companion.minutes
 
@@ -245,31 +236,6 @@ private fun Serviced.woke(seat: String): List<String> {
     val byId = messages().associateBy { it.id.value }
     return agents.received(seat).filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }.filterNot { FakeScripts.RE_SEATED in it }.flatMap { prompt ->
         Regex("Mail (m-[a-z0-9]+-[0-9]+): ").findAll(prompt).mapNotNull { byId[it.groupValues[1]]?.kind }.toList()
-    }
-}
-
-/**
- * What the packaging's two matchers say of [seat] writing [file] of the project (contracts.md §10, §11): the `deny` hook
- * with the seat's `permissions.json`, as Claude Code runs it before a call, and the driver's answerer, as it answers a
- * permission request — `allowed` when the hook says nothing and the answerer allows, `refused by <border>` when both deny
- * naming it; otherwise what each said.
- */
-private fun Serviced.asks(seat: String, file: String): String {
-    val path = office.project.resolve(file).toString()
-    val home = office.seats.resolve(seat)
-    val call = buildJsonObject { put("tool_name", "Write"); put("tool_input", buildJsonObject { put("file_path", path); put("content", "x") }) }
-    val hook = ProcessBuilder("/bin/sh", checkout.resolve("hooks/deny").toString(), home.resolve("permissions.json").toString()).redirectErrorStream(true).start().run {
-        outputStream.use { it.write(call.toString().toByteArray()) }
-        inputStream.bufferedReader().readText().also { check(waitFor(30, TimeUnit.SECONDS)) }
-    }
-    val answered = runBlocking {
-        CompiledAnswerer(office.seats).explained(PermissionRequest(SeatId(seat), "write-1", "Write $file", "edit", call["tool_input"], emptyList(), name = "Write"))
-    }
-    val border = Regex("border ([a-z-]+)").find(hook)?.groupValues?.get(1)
-    return when {
-        hook.isBlank() && answered.answer == Answer.ALLOW -> "allowed"
-        border != null && answered.answer == Answer.DENY && answered.because == "border $border" -> "refused by $border"
-        else -> "the hook said '${hook.trim()}', the answerer ${answered.answer} (${answered.because})"
     }
 }
 

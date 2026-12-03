@@ -109,6 +109,26 @@ class KnownLog(
         delivered += Triple(stage, kind, at)
     }
 
+    /** Each delivered message's id, with its stage and kind, in the order delivered (S4.10). */
+    val ids: MutableList<Triple<String, String, String>> = mutableListOf()
+
+    /** The `list.sections` records, by the message whose delivery wrote each (S4.10, Amendment 62). */
+    val recorded: MutableMap<String, RecordedSections> = mutableMapOf()
+
+    override fun lastDeliveredId(stage: String, kind: String): String? = ids.lastOrNull { it.first == stage && it.second == kind }?.third
+    override fun sections(message: String): RecordedSections? = recorded[message]
+
+    /** The message [id] of [kind] about [stage] was delivered, and its delivery recorded nothing of the list. */
+    fun delivery(stage: String, kind: String, id: String) {
+        ids += Triple(stage, kind, id)
+    }
+
+    /** The message [id] of [kind] about [stage] was delivered, and its delivery recorded the list's [sections] (Amendment 62). */
+    fun recorded(stage: String, kind: String, id: String, sections: Map<*, *>) {
+        delivery(stage, kind, id)
+        recorded[id] = RecordedSections(stage, sections.entries.associate { (name, digest) -> name as String to digest as String }, "the log's record of list.sections with $id")
+    }
+
     /** [stage] exited at [at], as the log dates it. */
     fun exited(stage: String, at: String) {
         states[stage] = "exited"
