@@ -158,8 +158,8 @@ class ThePrincipalTriagesSpec : StringSpec({
         }
     }
 
-    // [KpCommands.seen unsigned: refused to its caller, nothing written to the log, the daemon's journal one line (Amendment 64)]
-    "an unsigned kp seen is refused to its caller, the message stays in kp inbox, the office's log gets no record and the daemon's journal one line naming the command, its words and the peer's user id".config(timeout = 5.minutes) {
+    // [KpCommands.seen unsigned: refused to its caller, nothing written to the log, the daemon's journal one line (Amendment 64), each word a JSON string]
+    "an unsigned kp seen is refused to its caller, the message stays in kp inbox, the office's log gets no record and the daemon's journal one line naming the command, its words and the peer's user id — one line even when a word holds a newline".config(timeout = 5.minutes) {
         quietly().use { s ->
             s.start()
             s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
@@ -172,7 +172,12 @@ class ThePrincipalTriagesSpec : StringSpec({
             unsigned.text shouldBe "kp: seen is Bora's answer and counts only under sudo — sudo kp seen …\n"
             s.kp("inbox").text shouldContain "$told · status-report · no stage · from teamlead-1"
             s.lines().size shouldBe before
-            s.said.filter { "kp seen" in it } shouldBe listOf("kp seen $told: refused, unsigned — peer user bora; nothing is marked seen")
+            s.said.filter { "kp seen" in it } shouldBe listOf("kp seen \"$told\": refused, unsigned — peer user bora; nothing is marked seen")
+
+            // A word may hold a newline: the journal still gets one line, with the word in it as a JSON string.
+            s.kp("seen", "m-x\n2026-12-03T00:00:00Z kp-daemon: started: office forged").code shouldBe 1
+            s.said.filter { "forged" in it }.flatMap { it.lines() } shouldBe
+                listOf("""kp seen "m-x\n2026-12-03T00:00:00Z kp-daemon: started: office forged": refused, unsigned — peer user bora; nothing is marked seen""")
         }
     }
 

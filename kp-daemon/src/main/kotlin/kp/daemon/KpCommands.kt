@@ -74,12 +74,13 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
      * `sudo kp seen <message id>… | all` (contracts.md §6, Amendment 62): Bora has seen what was told to him — the messages
      * named, or all of them — and `kp inbox` shows them no more. Signed, as every answer of his: unsigned, it is refused
      * to its caller and marks nothing seen; it sends no message, so no `refused` record stands for it — the daemon's
-     * journal has one line of it instead, naming the command, its words and the peer's user (Amendment 64). Signed, a
-     * `read` record of his names them; a name that is no told message sends nothing, and the answer says so.
+     * journal has one line of it instead, naming the command, its words and the peer's user (Amendment 64) — each word
+     * as a JSON string, so that none can end the line or begin another. Signed, a `read` record of his names them; a
+     * name that is no told message sends nothing, and the answer says so.
      */
     private fun seen(args: List<String>, peer: Peer, out: Out): Int {
         if (!peer.root) return REFUSED.also {
-            say("${(listOf("kp", "seen") + args).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is marked seen")
+            say("${(listOf("kp", "seen") + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is marked seen")
             out.line("kp: seen is Bora's answer and counts only under sudo — sudo kp seen …")
         }
         if (args.isEmpty() || (ALL_WORD in args && args.size > 1)) return usage(out, "sudo kp seen <message id>… | all")
