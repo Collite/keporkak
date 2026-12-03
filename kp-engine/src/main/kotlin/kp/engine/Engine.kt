@@ -89,7 +89,7 @@ class Engine(private val rules: RuleSet) {
     /**
      * Whether the delivery of [kind] records its stage's list as it stands (contracts.md §2.2, Amendment 62): its `replies`
      * name a kind that a rule asks `list.sections_changed` of — the kind's own requirements, or those of a transition on
-     * it. Read from the rules, never written in the daemon: today `stop` and `found-batch`, which `triage` answers.
+     * it. Read from the rules, never written in the daemon (contracts.md §2.2, Amendment 62).
      */
     fun recordsTheList(kind: String): Boolean = rules.kinds[kind]?.replies.orEmpty().any { reply ->
         val kinds = rules.kinds[reply]?.require.orEmpty()
@@ -139,7 +139,7 @@ private fun reads(requirement: Requirement, fact: String): Boolean = when (requi
     else -> false
 }
 
-/** The fact a `triage` reads of the list as it stood (contracts.md §2.2, §4.4, Amendment 62). */
+/** The fact a rule reads of a list against what it was at a delivery (contracts.md §2.2, §4.4, Amendment 62). */
 private const val SECTIONS_CHANGED = "list.sections_changed"
 
 /**
