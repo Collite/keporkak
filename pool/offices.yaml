@@ -70,7 +70,7 @@ github:
     coder: {app: kp-coder, permissions: {contents: write, pull_requests: write, checks: read, actions: read, statuses: read}}
     reviewer: {app: kp-reviewer, permissions: {contents: read, pull_requests: write, checks: read}}
     gardener: {app: kp-gardener, permissions: {issues: write, pull_requests: read, contents: read}}
-    principal: {app: kp-reviewer, permissions: {contents: read, pull_requests: read}}
-    teamlead: {app: kp-reviewer, permissions: {contents: read, pull_requests: read}}
+    principal: {app: kp-reviewer, permissions: {contents: read, pull_requests: read, checks: read, actions: read, statuses: read}}
+    teamlead: {app: kp-reviewer, permissions: {contents: read, pull_requests: read, checks: read, actions: read, statuses: read}}
     deputy: {app: kp-reviewer, permissions: {contents: read, pull_requests: read}}
     retro: {app: kp-reviewer, permissions: {contents: read, pull_requests: read}}

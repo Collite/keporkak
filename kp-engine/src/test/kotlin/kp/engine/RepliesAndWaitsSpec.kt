@@ -18,7 +18,42 @@ class RepliesAndWaitsSpec : StringSpec({
 
         supervised().judge(waiting, Arrival(started), branch).answers shouldBe ASSIGN
         supervised().judge(over, Arrival(started), branch).answers shouldBe null
-        supervised().judge(waiting, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
+        // S4.8 (Amendment 61): with no re, the stage's one waiting message whose kind lists it, addressed to the sender — so
+        // while it waits; none once it is over.
+        supervised().judge(waiting, Arrival(message("started", from = "coder-1")), branch).answers shouldBe ASSIGN
+        supervised().judge(over, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
+    }
+    "a reply with no re answers its own stage's one waiting message: not another stage's, and none when two of its stage wait (S4.8)" {
+        fun assign(id: String, stage: String) = listOf(
+            """{"id":"$id","thread":"$id","from":"teamlead","to":"coder-1","kind":"assign","stage":"$stage","subject":"a","deadline":"2026-11-15T10:15:00Z","created":"$NOW","by":"seat:teamlead","args":{"seat":"coder-1"}}""",
+            """{"event":"delivered","id":"$id","to":["coder-1"],"class":"A"}""")
+        val elsewhere = "KP/P2/S2.9"
+        val one = folded(log(move("stage", STAGE, "planned", "assigned"), move("stage", elsewhere, "planned", "assigned"),
+            *assign(ASSIGN, STAGE).toTypedArray(), *assign("m-panda-000031", elsewhere).toTypedArray()))
+        val two = folded(log(move("stage", STAGE, "planned", "assigned"), *assign(ASSIGN, STAGE).toTypedArray(), *assign("m-panda-000031", STAGE).toTypedArray()))
+
+        supervised().judge(one, Arrival(message("started", from = "coder-1")), branch).answers shouldBe ASSIGN
+        supervised().judge(two, Arrival(message("started", from = "coder-1")), branch).answers shouldBe null
+    }
+    // B1 of review-044: the match's kind and its addressee each have a case — a delivered reply that misses only one of them answers nothing.
+    "a reply with no re answers no waiting message whose kind does not list it: the coder's stop, an assign waiting on it (S4.8)" {
+        val building = folded(log(move("stage", STAGE, "planned", "assigned"), assignLine, assignDelivered, move("stage", STAGE, "assigned", "building")))
+        val stop = supervised().judge(building, Arrival(message("stop", from = "coder-1", to = "principal", args = """{"sc": "SC-3"}""")),
+            table("now" to NOW, "list.stop_conditions" to listOf("SC-3")))
+
+        stop.outcome shouldBe Outcome.DELIVER
+        building.deadlines.keys shouldBe setOf(ASSIGN)
+        stop.answers shouldBe null
+    }
+    "a reply with no re answers no waiting message addressed to another: coder-1's started, the assign waiting on coder-2 (S4.8)" {
+        val toCoder2 = folded(log(move("stage", STAGE, "planned", "assigned"), assignLine.replace(""""to":"coder-1"""", """"to":"coder-2""""),
+            assignDelivered.replace("coder-1", "coder-2")))
+        val started = supervised().judge(toCoder2, Arrival(message("started", from = "coder-1")), branch)
+
+        started.outcome shouldBe Outcome.DELIVER
+        toCoder2.deadlines.getValue(ASSIGN).to shouldBe "coder-2"
+        started.answers shouldBe null
+        supervised().judge(toCoder2, Arrival(message("started", from = "coder-2")), branch).answers shouldBe ASSIGN
     }
     "an expiry of a kind with no {wait: again} ends the wait, and so does one at its cap" {
         val stop = """{"id":"m-panda-000040","thread":"m-panda-000040","from":"coder-1","to":"principal","kind":"stop","stage":"$STAGE","subject":"s","deadline":"2026-11-15T10:00:00Z","created":"$NOW","by":"seat:coder-1","args":{"sc":"SC-3"}}"""

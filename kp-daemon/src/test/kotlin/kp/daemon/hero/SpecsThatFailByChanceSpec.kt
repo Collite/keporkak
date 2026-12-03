@@ -54,9 +54,10 @@ private fun rulesCountingASeatGoneTwice(): Path {
     checkout.resolve("scripts/check-rules.py").copyTo(root.resolve("scripts").createDirectories().resolve("check-rules.py"))
     for (folder in listOf("robots", "pool", "agents")) root.resolve(folder).createSymbolicLinkPointingTo(checkout.resolve(folder))
     val lifecycle = root.resolve("rules/stage-lifecycle.yaml")
-    val once = "  - count: seat_gone_events\n  - do: seat.reseat\n"
+    // T-59's count, which counts a death in the daemon's life (S4.8, Amendment 57), and one more before it that counts every death.
+    val once = "  effects:\n  - count: seat_gone_events\n    if:\n"
     lifecycle.readText() shouldContain once
-    lifecycle.writeText(lifecycle.readText().replaceFirst(once, "  - count: seat_gone_events\n  - count: seat_gone_events\n  - do: seat.reseat\n"))
+    lifecycle.writeText(lifecycle.readText().replaceFirst(once, "  effects:\n  - count: seat_gone_events\n  - count: seat_gone_events\n    if:\n"))
     Runtime.getRuntime().addShutdownHook(Thread { root.deleteRecursively() })
     return root
 }

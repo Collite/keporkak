@@ -9,8 +9,6 @@ reads_at_start: [docs/wow/00-principles.md, docs/wow/20-planning.md, docs/wow/30
 skills: [planning]
 tools: {shell: ["git (read)", "gh (read)", "just"], mcp: ["messaging", "context7"]}
 deny: [side-channels, write-code, push-master, live-target, browser]
-subagents:
-  collector: "cheaper model: reads STATUS files, stage lists, review files and the inbox; returns a digest. It identifies; you decide."
 modes:
   init:    {when: "first start, or new efforts assigned", skill: planning}
   triage:  {when: "a found-batch, a stop, or a retro-report arrives", skill: planning}

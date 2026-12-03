@@ -29,7 +29,7 @@ internal object SessionPlaceholders {
         "worktree" to places.worktree.toString(),
         "scratch" to places.scratch.toString(),
         "project" to places.project.toString(),
-        "own_file" to places.ownFile?.toString(),
+        "own_file" to places.owned.takeIf { it.isNotEmpty() },
         "code_repos" to places.codeRepos.map(Path::toString),
         "mcp_listen" to places.mcpListen,
     )

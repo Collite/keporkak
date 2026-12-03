@@ -17,7 +17,9 @@ import kp.rules.Rules
  * simulated), and the clock is injected. Each step below plays the walk's steps it names and reads what the log then
  * tells: one line per message — sender→addressees, what became of it — with the moves and operations it caused.
  * Where a walk and its scenario differ, the walk is played and the step says so (Found lines of S1.6). The restart —
- * a daemon stopped after any line of H-1′ and started again — is S1.10's (D-75).
+ * a daemon stopped after any line of H-1′ and started again — is S1.10's (D-75). S4.8: a quiet copy wakes no seat
+ * (contracts.md §2.2, Amendment 61) — the coder's of a review-bind or a `re-seated`, the coder's and the reviewer's of a
+ * stage-exit — so a line names no wake for it.
  */
 class HeroesSpec : FreeSpec({
     extension(HeroReport) // what `just hero` prints
@@ -46,7 +48,7 @@ class HeroesSpec : FreeSpec({
                 "fact seat.process_gone (coder-1)",
                 "seat-gone pool→teamlead, board (robot:POOL-1): delivered · S2.1 building→paused (seat_gone_events 1) · seat coder-1 busy→gone · asks seat.reseat",
                 "seat.reseat ok",
-                "re-seated pool→teamlead, coder-1 (robot:POOL-14): delivered, woke coder-1 · S2.1 paused→building · seat coder-1 gone→ready",
+                "re-seated pool→teamlead, coder-1 (robot:POOL-14): delivered · S2.1 paused→building · seat coder-1 gone→ready",
             )
         }
         "3 · review-request → TeamLead; the mailroom fans out found-batch to the Principal" {
@@ -66,7 +68,7 @@ class HeroesSpec : FreeSpec({
         }
         "4 · review-bind by the TeamLead → FIX FIRST with B1, B2" {
             h1.through(19) shouldBe listOf(
-                "review-bind teamlead→reviewer-1, coder-1: delivered, woke reviewer-1, coder-1 · S2.1 ready_for_review→in_review",
+                "review-bind teamlead→reviewer-1, coder-1: delivered, woke reviewer-1 · S2.1 ready_for_review→in_review",
                 "verdict reviewer-1→coder-1, teamlead: delivered, woke coder-1 · S2.1 in_review→fix_round (fix_rounds 1)",
             )
         }
@@ -85,7 +87,7 @@ class HeroesSpec : FreeSpec({
         }
         "7 · rolls: none, live: none → stage-exit: REGISTER rebuilt, project committed and pushed by the daemon → exited" {
             h1.rest() shouldBe listOf(
-                "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered, woke coder-1, reviewer-1 · S2.1 merged→merged · asks worktree.remove",
+                "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered · S2.1 merged→merged · asks worktree.remove",
                 "worktree.remove ok · S2.1 merged→merged · asks register.rebuild",
                 "register.rebuild ok · S2.1 merged→merged · asks project.commit_push",
                 "project.commit_push ok · S2.1 merged→exited · seat coder-1 ready→idle · asks seat.wake (stage-retro)", // the re-seated coder goes idle at the exit (D-80)
@@ -124,7 +126,7 @@ class HeroesSpec : FreeSpec({
             h2.at("03:50").shouldBeEmpty() // the walk's `started` answers the assign (`re`): its wait is closed
             h2.through(9) shouldBe listOf(
                 "review-request coder-1→teamlead, principal: delivered · S2.2 building→ready_for_review (review_requests 1)",
-                "review-bind teamlead→reviewer-1, coder-1: delivered, woke reviewer-1, coder-1 · S2.2 ready_for_review→in_review",
+                "review-bind teamlead→reviewer-1, coder-1: delivered, woke reviewer-1 · S2.2 ready_for_review→in_review",
             )
         }
         "04:40 · classify-request → held by the Deputy, its shadow ruling logged; S2.2 waits in in_review" {
@@ -201,7 +203,7 @@ class HeroesSpec : FreeSpec({
         "review, PASS with a follow-up issue filed, merge, release" {
             h3.through(16) shouldBe listOf(
                 "review-request coder-1→teamlead, principal: delivered · S3.2 candidate_deployed→ready_for_review (review_requests 1)",
-                "review-bind teamlead→reviewer-1, coder-1: delivered, woke reviewer-1, coder-1 · S3.2 ready_for_review→in_review",
+                "review-bind teamlead→reviewer-1, coder-1: delivered, woke reviewer-1 · S3.2 ready_for_review→in_review",
                 "verdict reviewer-1→coder-1, teamlead: delivered, woke coder-1 · S3.2 in_review→passed · asks issue.file",
                 "issue.file ok",
                 "merge teamlead→daemon, bora: delivered, class C · S3.2 passed→passed (merge_attempts 1) · asks git.merge",
@@ -219,7 +221,7 @@ class HeroesSpec : FreeSpec({
                 "roll qa→daemon, bora: delivered, class C · S3.2 released→released · asks gitops.roll",
                 "gitops.roll ok · S3.2 released→released",
                 "deploy-done qa→teamlead, bora: delivered, class C · S3.2 released→deployed",
-                "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered, woke coder-1, reviewer-1 · S3.2 deployed→deployed · asks worktree.remove",
+                "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered · S3.2 deployed→deployed · asks worktree.remove",
                 "worktree.remove ok · S3.2 deployed→deployed · asks register.rebuild",
                 "register.rebuild ok · S3.2 deployed→deployed · asks project.commit_push",
                 "project.commit_push ok · S3.2 deployed→exited · seat coder-1 busy→idle",
@@ -247,7 +249,7 @@ class HeroesSpec : FreeSpec({
             noRoll.through(13)
             noRoll.rest() shouldBe listOf(
                 """stage-exit teamlead→principal: refused by T-44: {"any":[{"fact":"stage.live","eq":"none"},{"fact":"log.count","kind":"qa-report","scope":"stage","where":{"outcome":"pass","sha":{"fact":"pr.head"}},"gt":0}]}""",
-                "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered, woke coder-1, reviewer-1 · S3.2-no-roll-live merged→merged · asks worktree.remove",
+                "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered · S3.2-no-roll-live merged→merged · asks worktree.remove",
                 "worktree.remove ok · S3.2-no-roll-live merged→merged · asks register.rebuild",
                 "register.rebuild ok · S3.2-no-roll-live merged→merged · asks project.commit_push",
                 "project.commit_push ok · S3.2-no-roll-live merged→exited · seat coder-1 busy→idle",
@@ -269,12 +271,12 @@ class HeroesSpec : FreeSpec({
         sweep.onMaster shouldBe requirements.size
         sweep.swept shouldBe (requirements - sweep.exceptions.map { it.requirement }.toSet()).size
         sweep.reasons() shouldBe listOf(
-            "77 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
+            "78 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
                 "T-01#1-6 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
                 "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
                 "T-30#1 (ruling), T-31#1 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1,3 (stage-exit), T-47#1 (deploy-done), T-48#1,3 (stage-exit), " +
                 "T-50#3 (deploy-failed), T-51#1,3 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), " +
-                "T-60#1 (re-seated), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-2 (seat-gone), " +
+                "T-60#1 (re-seated), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-3 (seat-gone), " +
                 "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-5 (phase-exit-request), PHASE-02#1 (approval)",
             "36 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
                 "T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-63#1, T-64#1, T-65#1, T-66#1, T-67#1, T-68#1, " +
@@ -285,7 +287,7 @@ class HeroesSpec : FreeSpec({
                 "T-29#3 (T-34), T-34#3 (T-29), T-35#8 (T-38), T-38#1 (T-35), T-70#1 (T-72), T-72#1 (T-70)",
             "5 · judged when a deadline passes, which no message carries: nothing is refused — an expiry that breaks it fires nothing: T-32#1, FLAG_THREAD-04#1-2, FLAG_THREAD-05#1-2",
             "4 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome)",
-            "4 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3 (SEAT-06), T-82#3 (SEAT-06)",
+            "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
             "2 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
         )
@@ -334,19 +336,14 @@ class HeroesSpec : FreeSpec({
         // in flight, however many, ends as the uninterrupted run, its "same end" comparing the kinds delivered and the
         // operations in flight as well. None is left with its message unread.
         restarts.wakesInFlight.filterNot { it.endsAsUninterrupted }.map { "after line ${it.seq} (${it.told}): ${it.ending}" }.shouldBeEmpty()
-        // The cuts right after such a judgement, by what the start found in flight: the seven S1.10 counted among them —
-        // review-bind's with both the reviewer's wake and the coder's it copies — each held to the end above. Those two
-        // wakes run side by side, each on its seat's lane (Amendment 36): which ends first is the scheduler's, and the cut
-        // after the first result holds the other one's — of either seat (review-032, B1).
-        val oneOfReviewBinds = setOf("seat.wake of reviewer-1 for review-bind", "seat.wake of coder-1 for review-bind")
-        restarts.wakesInFlight.filter { it.told == "judged" }.map { it.flights.joinToString() }
-            .map { if (it in oneOfReviewBinds) ONE_OF_REVIEW_BINDS else it } shouldBe listOf(
+        // The cuts right after such a judgement, by what the start found in flight: the seven S1.10 counted among them, each
+        // held to the end above. S4.8: the coder's copies of the `re-seated` and the review-bind are quiet (Amendment 61) — the
+        // re-seated wakes no seat, and the review-bind the reviewer's alone, where S1.10 had two wakes side by side.
+        restarts.wakesInFlight.filter { it.told == "judged" }.map { it.flights.joinToString() } shouldBe listOf(
             "seat.wake of coder-1 for assign", // S1.10's
             "seat.wake of coder-1 for triage", // S1.10's: the resume
-            "seat.wake of coder-1 for re-seated",
             "seat.wake of coder-1 for triage", // S1.10's: the found-batch's triage
-            "seat.wake of coder-1 for review-bind, seat.wake of reviewer-1 for review-bind", // S1.10's: two wakes in flight
-            ONE_OF_REVIEW_BINDS, // one of the two judged, the other still in flight
+            "seat.wake of reviewer-1 for review-bind", // S1.10's, the reviewer's wake alone
             "seat.wake of coder-1 for verdict", // S1.10's
             "seat.wake of reviewer-1 for repair-done", // S1.10's
             "seat.wake of coder-1 for re-verdict", // S1.10's
@@ -356,5 +353,3 @@ class HeroesSpec : FreeSpec({
     }
 })
 
-/** The cut between review-bind's two wake results, as the restart case lists it: what is in flight there is either seat's wake. */
-private const val ONE_OF_REVIEW_BINDS = "one of review-bind's two seat.wakes, of either seat"

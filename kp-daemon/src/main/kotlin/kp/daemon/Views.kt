@@ -1,6 +1,7 @@
 package kp.daemon
 
 import kp.engine.Datum
+import kp.engine.Engine
 import kp.engine.FactRef
 import kp.engine.State
 import kp.engine.Ticket
@@ -19,10 +20,14 @@ import kp.model.Op
  * number is the `seq` of. A ticket is that `seq`: issued once, never renumbered (contracts.md §1, Amendment 15).
  */
 internal class Views(private val office: Office, private val world: FactSource) {
-    /** Bora's inbox: the open tickets — with [all], the answered ones too — each with its class, kind, stage, the list's three lines and the default. */
+    /**
+     * Bora's inbox: the open tickets — with [all], the answered ones and those its stage's end closed too — each with its
+     * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).
+     */
     fun inbox(all: Boolean): List<String> {
         val state = office.state
-        val tickets = state.tickets.filterValues { all || it.answeredBy == null }.toSortedMap()
+        val open = Engine(office.rules.ruleSet).tickets(state)
+        val tickets = state.tickets.filter { (number, _) -> all || number in open }.toSortedMap()
         if (tickets.isEmpty()) return listOf(if (all) "no ticket has been issued" else "nothing waits for Bora")
         val lines = Index(office.lines())
         return tickets.flatMap { (number, ticket) -> item(number, ticket, lines) }
@@ -48,7 +53,8 @@ internal class Views(private val office: Office, private val world: FactSource) 
         }
         val stage = message?.stage?.value
         val head = listOfNotNull("#$number", itemClass, message?.kind ?: "?", stage ?: "no stage", message?.from?.value?.let { "from $it" })
-            .joinToString(" · ") + (if (raised is Expired) " — its deadline passed" else "") + (ticket.answeredBy?.let { " — answered by $it" } ?: "")
+            .joinToString(" · ") + (if (raised is Expired) " — its deadline passed" else "") + (ticket.answeredBy?.let { " — answered by $it" } ?: "") +
+            (if (ticket.answeredBy == null && Engine(office.rules.ruleSet).ended(office.state, stage)) " — closed: its stage has ended" else "")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
         return listOfNotNull(head, three, default)
@@ -78,9 +84,9 @@ internal class Views(private val office: Office, private val world: FactSource) 
             stages.toSortedMap().forEach { (stage, machine) -> add("stage $stage: ${machine.state}" + counters(state, stage)) }
             seats.toSortedMap().forEach { (seat, machine) -> add("seat $seat: ${machine.state}" + counters(state, seat)) }
             add("held: " + state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.joinToString("; ") { (id, hold) -> "$id by ${hold.by} until ${hold.until}" }.ifEmpty { "none" })
-            add("waiting: " + state.deadlines.filterValues { inScope(it.stage) }.entries.joinToString("; ") { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" }.ifEmpty { "none" })
+            add("waiting: " + Engine(rules.ruleSet).waits(state).filterValues { inScope(it.stage) }.entries.joinToString("; ") { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" }.ifEmpty { "none" })
             add("operations in flight: " + state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.joinToString("; ") { "${it.op} for ${it.cause} since ${it.since}" }.ifEmpty { "none" })
-            add("open tickets: " + state.openTickets().keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })
+            add("open tickets: " + Engine(rules.ruleSet).tickets(state).keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })
             add("budgets: ${slots.total} slots · per subscription ${slots.perSubscription.entries.joinToString(", ") { "${it.key} ${it.value}" }}" +
                 " · per office ${slots.perOffice.entries.joinToString(", ") { "${it.key} ${it.value}" }} · ${slots.stagesInFlightPerEffort} stages in flight per effort")
             office.refusedReload?.let { refused ->

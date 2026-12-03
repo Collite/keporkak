@@ -72,3 +72,16 @@
   retro's triage, a change to the plan. Each D-n names its tier. A D-n that changes a seat's instructions says
   "→ rulebook"; `just owed <decision log>` lists each one no line of `CHANGELOG.md` names, and from P3's exit a
   phase does not exit while it lists one. `D-83, D-90`
+- **PL-24 Read back before it is handed over.** A list is handed over only after its last edit is read back where its
+  executor will read it. `D-97`
+- **PL-25 A worked edit says what ran its walks.** A worked edit of `rules/`, `robots/`, `pool/` or a walk says which of
+  the walker and the daemon's player ran its walks, and what the other would have to show. `D-124`
+- **PL-26 A carried list is read against its proposal.** A list a daemon will carry is read against
+  `assignment-proposal`'s requirements before it is handed over. `D-128`
+- **PL-27 A check's ready names its environment.** A check's "ready" names whose environment it ran in. A list for a
+  stage a seat carries is handed over only when its Pre-flight has been run from a seat's environment on that office.
+  `D-134`
+- **PL-28 Read the rulesets before a run that merges.** Before a run that merges, the repository's rulesets are read for
+  options its host has added since they were made. `D-137`
+- **PL-29 A decision says whether the rulebook gets it.** Every decision says `→ rulebook: yes` or `→ rulebook: no`; a
+  ruling says what it was checked against, or that it was not. A list has `## Where it breaks`. `D-141`

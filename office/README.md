@@ -480,7 +480,7 @@ in `kp.daemon.carried`): three bare remotes the spec builds, a local server for 
 requests, reviews and merges, and the fixture's own copies of the toy's plan, overview, list and STATUS. It reaches no
 network but that server, starts no real agent and spends no token.
 
-## 8. Running the office (S4.0)
+## 8. Running the office (S4.0, S4.8)
 
 From P4 the service carries a stage: the office's standing seats — the Pool Manager's seat, a TeamLead, a Principal —
 answer what the walk of §7 sent, under the rules, and no message is sent by a script (contracts.md §9, §12; Amendments
@@ -494,9 +494,12 @@ no record of — or holds `provisioned` with no start of it in flight, a start t
 (`pool.standing_missing`); POOL-17 answers with the Pool Manager's `session-report`, and the seat is started as any
 seat is — `seat.start`, `token.mint`, `ready` — with no stage: in the office's project checkout, its role's token for
 every repository the office names. Then every seat the log holds live and that has no process is reported gone — it
-died with the daemon before. A stage's seat is re-seated by its stage (POOL-1, `T-59`), each such death one of the
-stage's three; a standing seat by its own arrow (`SEAT-06`), with its session and its unread mail, counting no death
-and pausing no stage. `tmux attach -t kp` shows a pane per seat.
+died with the daemon before, and the report says so: `seat.ended_with_daemon` is true for it (S4.8, Amendment 57). A
+stage's seat is re-seated by its stage (POOL-1, `T-59`, `T-80`) and **no death is counted** for it, at the cap or under
+it — a stage's three deaths are deaths while the daemon lives: the agent's crash, the watchdog's kill, a closed
+protocol; a standing seat by its own arrow (`SEAT-06`), with its session and its unread mail. A start sends nothing
+about a stage that has ended: an `exited` or `closed` stage's waits do not run out — whether opened before its end or
+after — and its tickets are closed (S4.8, Amendments 57, 61). `tmux attach -t kp` shows a pane per seat.
 
 **The standing seats.** dsk names three: `pool-1` (the Pool Manager's seat, Haiku 5.5 at low — junior S),
 `teamlead-1` (Opus 5.5 at medium — senior M), `principal-1` (Opus 5.5 at xhigh, put there by `role_models`, D-140).
@@ -506,8 +509,32 @@ proposes the next stage and, once you approve it, asks the Pool Manager for a co
 mailroom's `nudge` tells it what an operation ended, and it waits for each: `assign` once `SEAT-02` says the coder's
 seat is ready, `review-bind` once the reviewer's is, `stage-exit` once `T-36` says the merge is done (`T-37`: it failed
 once — the TeamLead merges again), and once `T-45` says the stage is exited, a request to remove each of its seats,
-which POOL-8 answers with `retire`. The Principal's seat sends no `triage` until S4.8 (D-143): a stage's stop and its
-Found lines are the Planner's, by hand, as before — and `merge` and `stage-exit` wait until the list holds none.
+which POOL-8 answers with `retire` — the `retire` closes the request's wait. The Principal's seat sends no `triage`
+until S4.10 (D-143, D-148): a stage's stop and its Found lines are the Planner's, by hand, as before — and `merge` and
+`stage-exit` wait until the list holds none.
+
+**Who writes the STATUS entry (S4.8).** The TeamLead, itself — no sub-session, which its border `side-channels` denies:
+before its `stage-exit` it writes the entry (five lines at most: the PR, the merge sha, the CI run, the counts), puts
+the effort's STATUS front matter right and ticks the list's Exit lines and the stage's line in `tasks-overview.md`.
+REGISTER is the daemon's, rebuilt, committed and pushed in the exit's tail. Its token reads CI — `checks`, `actions` and
+`statuses` — as the Principal's does. What a seat may write in the project is its role's (Amendment 61): the coder its
+stage's list; the reviewer its record, the effort's next `review-<n>.md`; the TeamLead each effort's `STATUS.md`,
+`tasks-overview.md` and stage lists; the Principal and the Pool Manager's seat nothing. Every other write in the project
+is refused by the seat's border — the hook says which. The record's number is taken when the stage's first reviewer
+starts and kept beside the homes, in `seats/_records/<the stage's worktree>`: a re-seat, a restart of the daemon and a
+re-review of the stage write the same record.
+
+**Quiet copies (S4.8).** A copy a kind names `quiet` wakes nobody: the message is the seat's unread mail, read at its
+next wake. Quiet: the Principal's copy of a `review-request` and of a `re-verdict`; the coder's of a `review-bind` and
+of a `re-seated`; the coder's and the reviewer's of a `stage-exit` and of a `grant-request`; the TeamLead's of a `stop`,
+a `pause`, a `resume`, a `kill`, a `retire` and a `budget-warning`. The TeamLead's copy of a `verdict` and of a
+`re-verdict` wakes it: it merges on that copy.
+
+**Your word to a seat (S4.8).** `sudo kp rule <message id> <outcome> [text]` on a message a seat sent you — a
+`status-report` that asks you something — is a `ruling` on it, delivered to that seat with your text as its body. It
+closes the message's flag thread (`FLAG_THREAD-01`) and moves no stage unless an arrow reads its outcome; twelve a
+stage. What a seat sends you that waits for no ticket is not in `kp inbox` yet — `kp status` and the log show it; S4.10
+puts it there.
 
 **A standing seat replaced.** A standing seat that is retired, or whose re-seat failed, is not started again under its
 name: no arrow leaves `retired`. Name another in `pool/offices.yaml` — `principal-2` in place of `principal-1` — and the
@@ -520,13 +547,19 @@ gone, and the Pool Manager asks you for each further death: `kp inbox` shows one
        rolls: none · live: none · touches: none
        default: reseat
 
-— and does not name the seat. At a start the seats are reported gone in the order of their names, so the first ticket
-is `coder-1`'s and the next `reviewer-1`'s; `kp status TOY/P0/S0.2` shows both gone. `sudo kp rule <ticket> reseat
-seat=<seat>` grants one more re-seat (`SEAT-43`): the first returns the stage to where it was, the second moves its seat
-only. `sudo kp rule <ticket> recut` ends the stage. On dsk the toy's `TOY/P0/S0.2` waits so: `building`, both seats live,
-three deaths counted — `just run` makes them the fourth and fifth, and asks twice.
+— and does not name the seat. Two seats dead past the cap ask twice, the first ticket the first death's; `kp status
+<stage>` shows each seat gone. `sudo kp rule <ticket> reseat seat=<seat>` grants one more re-seat (`SEAT-43`): the first
+returns the stage to where it was, the second moves its seat only. A death the daemon's own stop caused is no such
+death: it asks you nothing (S4.8).
+
+**A recut (S4.8).** `sudo kp rule <ticket> recut` moves the stage to `recut` — past the cap from `paused` (`T-84`) or
+from an active state (`T-85`), and so does each other way there: Bora's `recut` on a ruling the stage waits for, a grant
+or a ruling asked and not given in time. The mailroom's `nudge` to the TeamLead, its text beginning "recut:", tells it:
+it tells you (`recut-notice`), closes the pull request (`close`), and asks the Pool Manager to remove each of the
+stage's seats. The `close`'s tail removes the worktree, rebuilds REGISTER and pushes the project; the stage is then
+`closed`, and a ticket of it still open — the other seat's ruling-request — closes with it.
 
 **`just stop`.** It stops the service cleanly: the seats die with it — the standing seats too — and the log still holds
-them live; the next `just run` reports each gone and re-seats it as above. A stage's seats re-seated so count against
-its three deaths: stop the service between stages, not in one, unless you mean to rule. `kp` asks the service, and a
-stopped one answers nothing — `kp status` among it; `just facts <stage>` and `just office-check` read without it.
+them live; the next `just run` reports each gone and re-seats it as above. Since S4.8 a stage's seats re-seated so
+count no death: a stop in a stage costs it nothing. `kp` asks the service, and a stopped one answers nothing — `kp
+status` among it; `just facts <stage>` and `just office-check` read without it.

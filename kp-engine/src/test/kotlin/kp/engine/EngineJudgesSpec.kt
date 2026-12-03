@@ -74,5 +74,9 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("H-3-rollback") shouldBe walkerTrace("H-3-rollback")
         engineTrace("no-roll-live-D-42") shouldBe walkerTrace("no-roll-live-D-42")
         engineTrace("reserved-model") shouldBe walkerTrace("reserved-model")
+        // S4.8's three walks that need no robot.
+        engineTrace("a-retired-seat-is-not-reported-gone") shouldBe walkerTrace("a-retired-seat-is-not-reported-gone")
+        engineTrace("a-teamlead-asks-eleven-times-in-a-day") shouldBe walkerTrace("a-teamlead-asks-eleven-times-in-a-day")
+        engineTrace("bora-answers-a-seat-four-times-in-a-stage") shouldBe walkerTrace("bora-answers-a-seat-four-times-in-a-stage")
     }
 })

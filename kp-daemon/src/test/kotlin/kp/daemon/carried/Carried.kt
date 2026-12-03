@@ -251,8 +251,12 @@ object FakeScripts {
         return script(turn, usage)
     }
 
-    fun reviewer(office: FixtureOffice, markers: Path, usage: Long = 1100, followUps: List<String> = emptyList(), fixFirst: Boolean = false): String {
-        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"), followUps, fixFirst)) }
+    /**
+     * The fake reviewer; with [records] (S4.8), it writes its record through its seat's deny hook before each verdict — what the
+     * service's fixture plays ([Serviced]); a rehearsal's reviewer writes none, its walk's project checkout clean at each start.
+     */
+    fun reviewer(office: FixtureOffice, markers: Path, usage: Long = 1100, followUps: List<String> = emptyList(), fixFirst: Boolean = false, records: Boolean = false): String {
+        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"), followUps, fixFirst, records)) }
         val bound = markers.resolve("bound")
         val turn = buildJsonArray {
             add(told("review-bind from teamlead", bound))
@@ -328,13 +332,24 @@ object FakeScripts {
         echo "the work of S0.2 is pushed at ${'$'}sha and its pull request is open"
     """.trimIndent() + "\n"
 
-    private fun reviewerWork(office: FixtureOffice, sent: Path, followUps: List<String>, fixFirst: Boolean) = """
+    private fun reviewerWork(office: FixtureOffice, sent: Path, followUps: List<String>, fixFirst: Boolean, records: Boolean) = """
         #!/bin/sh
         # The fake reviewer's work on TOY/P0/S0.2 (S3.5's fixture): the pull request's head approved on GitHub as the reviewer's
         # App, then `verdict` PASS on that head through the seat API's `send` — each once, however often this runs. S4.0: with
         # a fix first, its first verdict asks one — the head's changes requested, `FIX FIRST` with blocker B1 — and, woken by
-        # the coder's `repair-done`, it approves the new head and sends `re-verdict` PASS, B1 reviewed.
+        # the coder's `repair-done`, it approves the new head and sends `re-verdict` PASS, B1 reviewed. S4.8: before each
+        # verdict it writes its record, the effort's next `review-<n>.md`, through the seat's deny hook (Amendment 61).
         set -eu
+        folder='${office.project.resolve("toy")}'
+        recorded='$sent-record'
+        record() {
+          ${if (records) ":" else "return 0"}
+          [ -e "${'$'}recorded" ] || { n=${'$'}(ls "${'$'}folder" | sed -n 's/^review-\([0-9]*\)\.md${'$'}//p' | sort -n | tail -1); printf '%s/review-%03d.md' "${'$'}folder" ${'$'}(( ${'$'}{n:-0} + 1 )) > "${'$'}recorded"; }
+          file=${'$'}(cat "${'$'}recorded")
+          said=${'$'}(printf '{"tool_name":"Write","tool_input":{"file_path":"%s","content":""}}' "${'$'}file" | /bin/sh '${checkout.resolve("hooks/deny")}' "${'$'}CLAUDE_CONFIG_DIR/permissions.json")
+          [ -z "${'$'}said" ] || { echo "the record ${'$'}file is refused: ${'$'}said"; return 1; }
+          printf '%s\n' "${'$'}1" >> "${'$'}file"
+        }
         api='${office.apps.api}repos/Collite/kp-toy'
         token=${'$'}(curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" "${'$'}KP_HOOK_URL/hook/github-token" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
         pulls=${'$'}(curl -sf -H "Authorization: Bearer ${'$'}token" "${'$'}api/pulls?head=Collite:$CARRIED_BRANCH&state=open")
@@ -354,6 +369,7 @@ object FakeScripts {
         }
         if ${if (fixFirst) "true" else "false"} && [ ! -e '$sent' ]; then
           review REQUEST_CHANGES CHANGES_REQUESTED 'FIX FIRST: B1'
+          record "FIX FIRST on ${'$'}head of #${'$'}number: B1"
           send verdict "{\"verdict\":\"FIX FIRST\",\"sha\":\"${'$'}head\",\"blockers\":[{\"id\":\"B1\",\"text\":\"the version is said twice\"}],\"follow_ups\":[]}"
           touch '$sent'
           echo "FIX FIRST on ${'$'}head of #${'$'}number"
@@ -362,12 +378,14 @@ object FakeScripts {
         if ${if (fixFirst) "true" else "false"}; then
           case "${'$'}FAKE_PROMPT" in *"repair-done from coder"*) ;; *) echo "waiting for the repair"; exit 0 ;; esac
           review APPROVE APPROVED PASS
+          [ -e '$sent-again' ] || record "PASS on ${'$'}head of #${'$'}number, B1 reviewed"
           [ -e '$sent-again' ] || { send re-verdict "{\"verdict\":\"PASS\",\"sha\":\"${'$'}head\",\"blockers\":[],\"reviewed\":[\"B1\"],\"follow_ups\":[]}"; touch '$sent-again'; }
           echo "PASS on ${'$'}head of #${'$'}number, B1 reviewed"
           exit 0
         fi
         review APPROVE APPROVED PASS
         if [ ! -e '$sent' ]; then
+          record "PASS on ${'$'}head of #${'$'}number"
           send verdict "{\"verdict\":\"PASS\",\"sha\":\"${'$'}head\",\"blockers\":[],\"follow_ups\":[${followUps.joinToString(",") { "\\\"$it\\\"" }}]}"
           touch '$sent'
         fi
@@ -459,7 +477,7 @@ object FakeScripts {
      * made once the tool has answered.
      */
     private val STANDING_SEAT = """
-        import datetime, json, os, pathlib, re, sys, urllib.request
+        import datetime, json, os, pathlib, re, subprocess, sys, urllib.request
 
         role, marks, stage, project, options = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], pathlib.Path(sys.argv[4]), set(sys.argv[5:])
         lines = os.environ.get("FAKE_PROMPT", "").split("\n")
@@ -519,8 +537,22 @@ object FakeScripts {
         def bind(request):
             once("bound-" + request, lambda: reply(request, "review-bind", {"reviewer": "reviewer-1"}, "Review " + stage + "'s pull request."))
 
+        def border(path):
+            # The seat's PreToolUse hook, as its home's settings.json registers it and Claude Code runs it before a Write
+            # (contracts.md §10, §11; S4.8): None when it lets the write through, else the border's words.
+            settings = json.loads((pathlib.Path(os.environ["CLAUDE_CONFIG_DIR"]) / "settings.json").read_text())
+            command = next(hook["command"] for entry in settings["hooks"]["PreToolUse"] for hook in entry["hooks"])
+            call = json.dumps({"tool_name": "Write", "tool_input": {"file_path": str(path), "content": ""}})
+            said = subprocess.run(["/bin/sh", "-c", command], input=call, capture_output=True, text=True).stdout.strip()
+            return json.loads(said)["hookSpecificOutput"]["permissionDecisionReason"] if said else None
+
         def exit_():
+            # The TeamLead writes the STATUS entry itself, through the border a seat's writes pass (S4.8, Amendment 61).
             status = project / "toy/STATUS.md"
+            refused = border(status)
+            if refused:
+                send("status-report", {"doing_now": "the STATUS entry of " + stage, "bora_now": "write it: " + refused, "after_approval": "stage-exit"})
+                return
             entry = "- **" + datetime.datetime.now(datetime.timezone.utc).date().isoformat() + " — S0.2 exited.** Carried on the office by its roles' own seats (KP S4.0)."
             if entry not in status.read_text():
                 status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")

@@ -53,7 +53,8 @@ class ReseatsOfOneStageSpec : FreeSpec({
     }
 
     "a message that reaches a seat while its re-seat runs stays unread through the re-seat's ok, and wakes the seat when the replay's turn ends" {
-        val office = twoSeatsGone()
+        // S4.8: the coder's copy of a `re-seated` is quiet (Amendment 61); a message that wakes its seat is played with it loud.
+        val office = twoSeatsGone(rules = { loud("re-seated") })
 
         // The reviewer's re-seat ends first: its `re-seated` is copied to the coder, whose own re-seat still runs.
         office.reseated("reviewer-1")
@@ -77,7 +78,7 @@ class ReseatsOfOneStageSpec : FreeSpec({
 })
 
 /** S2.1 building, coder-1 and reviewer-1 ready; both their processes die, and both re-seats are requested and kept. */
-private fun twoSeatsGone(): Office = Office(walk = "H-2-prime", seed = "building", robots = true, at = "2026-11-13T22:00:00Z").apply {
+private fun twoSeatsGone(rules: Texts.() -> Unit = {}): Office = Office(walk = "H-2-prime", seed = "building", robots = true, at = "2026-11-13T22:00:00Z", rules = rules).apply {
     operations.keeping = true
     seats.busy += listOf("coder-1", "reviewer-1")
     for (seat in listOf("coder-1", "reviewer-1")) changed("seat.process_gone", true, stage = STAGE, params = mapOf("seat" to seat))

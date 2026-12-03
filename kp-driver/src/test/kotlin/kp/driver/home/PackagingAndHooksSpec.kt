@@ -62,16 +62,18 @@ class PackagingAndHooksSpec : StringSpec({
         }
     }
 
-    "a call no rule covers is answered by the default: allowed inside the working directory, denied outside" {
+    "a call no rule covers is answered by the default: allowed inside what the session may write, denied outside — and a write in the project is the border's (S4.8)" {
         Sources().use { sources ->
-            // The principal has no stage: its working directory is the project checkout, and no rule of its covers a write.
+            // The principal has no stage: its working directory is the project checkout, which makes nothing of the project
+            // writable (Amendment 61) — its border, write-project, refuses a write there; its scratch is the default's.
             val noStage = sources.places.copy(worktree = sources.places.project)
             ConfigHomes(sources.root, sources.seats).build(SeatId("principal-1"), "principal", "keporkak", noStage, allow).ok()
             val answerer = CompiledAnswerer(sources.seats)
             fun write(path: String) = PermissionRequest(SeatId("principal-1"), "t1", "Write", "edit", Json.parseToJsonElement("""{"file_path":"$path","content":"x"}"""),
                 listOf(OfferedOption("allow-once", "Yes", "allow_once"), OfferedOption("reject", "No", "reject_once")), name = "Write")
 
-            answerer.explained(write("${sources.places.project}/notes.md")) shouldBe Explained(Answer.ALLOW, "a write inside what the session may write")
+            answerer.explained(write("${sources.places.scratch}/notes.md")) shouldBe Explained(Answer.ALLOW, "a write inside what the session may write")
+            answerer.explained(write("${sources.places.project}/notes.md")) shouldBe Explained(Answer.DENY, "border write-project")
             answerer.explained(write("/tmp/elsewhere/notes.md")) shouldBe Explained(Answer.DENY, "a write outside what the session may write")
         }
     }

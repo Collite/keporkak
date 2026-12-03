@@ -94,9 +94,8 @@ class TheRehearsalsRecordSpec : StringSpec({
         parts.usage("coder-1") shouldBe listOf(
             "| coder-1 | 1 | 6 | 205 | 60000 | 9000 | 40 | 69211 | 18281 |",
             "| coder-1 | 2 | 4 | 100 | 69000 | 300 | not reported | 69404 | 7779 |",
-            "| coder-1 | 3 | 1 | 1 | not reported | not reported | not reported | 2 | 6 |",
-            "| coder-1 | 4 | 1 | 1 | not reported | not reported | not reported | 2 | 6 |",
-            "| coder-1 | 4 turns | 12 | 307 | 129000 (not reported in 2) | 9300 (not reported in 2) | 40 (not reported in 3) | 138619 | 26072 |",
+            // S4.8: the coder's copies of the review-bind and the stage-exit are quiet (Amendment 61) — no turn of their own.
+            "| coder-1 | 2 turns | 10 | 305 | 129000 | 9300 | 40 (not reported in 1) | 138615 | 26060 |",
         )
         parts.usage("reviewer-1") shouldBe listOf(
             "| reviewer-1 | 1 | 3 | 30 | 50000 | 7000 | 10 | 57033 | 13903 |",

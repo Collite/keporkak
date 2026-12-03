@@ -1,0 +1,64 @@
+# Bora's word to a seat is a `ruling` on the seat's own message (D-149, D-150): the rules deliver it — it closes that
+# message's flag thread, `FLAG_THREAD-01` — and the stage stays where it is. With no `max_fires` written a stage took
+# three of them; S4.0's certification used its third. Twelve now: the fourth is delivered.
+name: bora-answers-a-seat-four-times-in-a-stage
+stage: S9.9
+initial: merged
+final: merged
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts: {}
+steps:
+- id: said-1
+  who: teamlead
+  kind: status-report
+  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+- id: answered-1
+  who: bora
+  kind: ruling
+  signed: bora
+  re: said-1
+  args: {outcome: proceed}
+  expect:
+    state: merged
+    transitions: [FLAG_THREAD-01]
+- id: said-2
+  who: teamlead
+  kind: status-report
+  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+- id: answered-2
+  who: bora
+  kind: ruling
+  signed: bora
+  re: said-2
+  args: {outcome: proceed}
+  expect:
+    state: merged
+    transitions: [FLAG_THREAD-01]
+- id: said-3
+  who: teamlead
+  kind: status-report
+  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+- id: answered-3
+  who: bora
+  kind: ruling
+  signed: bora
+  re: said-3
+  args: {outcome: proceed}
+  expect:
+    state: merged
+    transitions: [FLAG_THREAD-01]
+- id: said-4
+  who: teamlead
+  kind: status-report
+  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+- id: answered-4
+  who: bora
+  kind: ruling
+  signed: bora
+  re: said-4
+  args: {outcome: proceed}
+  expect:
+    state: merged
+    transitions: [FLAG_THREAD-01]

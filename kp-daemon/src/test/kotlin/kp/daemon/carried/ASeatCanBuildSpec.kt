@@ -92,6 +92,9 @@ class ASeatCanBuildSpec : StringSpec({
     // [Player.await on the office · a turn in flight; the seat's process ended in it, POOL-1, its seat.reseat held on its lane (Holding)]
     "a seat whose turn is in flight or whose re-seat is on its way is waited for: ended in its turn, its re-seat held, it is re-seated and sends its step" {
         val office = FixtureOffice()
+        // S4.8: the `re-seated` copy to the coder is quiet and wakes it no more (Amendment 61); the Player's wait around a wake
+        // is played on the rules but that, where the copy still wakes the coder.
+        office.withCopiesWaking("re-seated")
         val markers = office.folder.resolve("markers").createDirectories()
         // The coder sends its step in a turn the `re-seated` copy wakes it for; the first such turn holds until its process is
         // ended. The re-seat after that death is held until the spec lets it go: the coder has no live session meanwhile, no
@@ -118,6 +121,9 @@ class ASeatCanBuildSpec : StringSpec({
     // [Player.await on the office · the coder idle, its seat.wake for the `re-seated` copy held on its lane (Holding), the copy unread]
     "a seat about to be woken — a wake of its own on its way, its mail unread — is waited for: woken, it sends its step" {
         val office = FixtureOffice()
+        // S4.8: the `re-seated` copy to the coder is quiet and wakes it no more (Amendment 61); the Player's wait around a wake
+        // is played on the rules but that, where the copy still wakes the coder.
+        office.withCopiesWaking("re-seated")
         val markers = office.folder.resolve("markers").createDirectories()
         val release = markers.resolve("release")
         // Re-seated, the coder holds its turn until the walk waits for its step, then ends it without the step: the `re-seated`
@@ -141,6 +147,9 @@ class ASeatCanBuildSpec : StringSpec({
     // [Player.await on the office · the coder idle, the `re-seated` copy unread, its seat.wake failed (Holding): no wake, no operation of its own]
     "a seat idle with mail unread has not ended its turn: when the wake for it fails, the run ends naming that seat.wake" {
         val office = FixtureOffice()
+        // S4.8: the `re-seated` copy to the coder is quiet and wakes it no more (Amendment 61); the Player's wait around a wake
+        // is played on the rules but that, where the copy still wakes the coder.
+        office.withCopiesWaking("re-seated")
         val markers = office.folder.resolve("markers").createDirectories()
         val release = markers.resolve("release")
         // As above, but the wake's prompt fails: the copy waits in the coder's inbox, and nothing is on its way to wake it.

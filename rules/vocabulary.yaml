@@ -194,6 +194,10 @@ facts:
     params: seat
     returns: bool
     source: O
+  seat.ended_with_daemon:
+    params: seat
+    returns: bool — the seat's process ended because the daemon's own did; reported at the daemon's start
+    source: O
   seat.protocol_closed:
     params: seat
     returns: bool

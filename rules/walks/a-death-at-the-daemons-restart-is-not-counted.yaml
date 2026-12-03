@@ -1,0 +1,204 @@
+# A death the daemon's own restart caused does not count (D-141): three deaths in the daemon's life reach the stage's
+# cap; a fourth that ended with the daemon is re-seated like the first and the count stays; a fifth in the daemon's
+# life is past the cap, as the-fourth-death has it — the stage is paused and Bora is asked.
+name: a-death-at-the-daemons-restart-is-not-counted
+stage: S9.9
+initial: building
+final: paused
+seats:
+  coder-1: coder
+facts:
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.ended_with_daemon: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: true
+  bora.present: true
+steps:
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: false
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-1
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- operation: seat.reseat
+  request: gone-1
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: false
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-2
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- operation: seat.reseat
+  request: gone-2
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: false
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-3
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- operation: seat.reseat
+  request: gone-3
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-4
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+- operation: seat.reseat
+  request: gone-4
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+    seat.ended_with_daemon: false
+  expect:
+    rules:
+    - POOL-11
+    sends:
+    - seat-gone
+    - ruling-request
+- id: gone-5
+  who: pool
+  by: robot:POOL-11
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-81
+    - SEAT-06
+    seats:
+      coder-1: gone

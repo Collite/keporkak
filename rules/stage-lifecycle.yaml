@@ -541,7 +541,12 @@ transitions:
   id: T-27
   'on': expiry
   require: []
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-27
+      failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
 - from: fix_round_3
   to: re_review
   kind: repair-done
@@ -610,7 +615,12 @@ transitions:
   - signed: bora
   - arg: outcome
     eq: recut
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-31
+      failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
 - from: ruling_pending
   to: recut
   kind: ruling-request
@@ -619,7 +629,12 @@ transitions:
   'on': expiry
   require:
   - fact: bora.present
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-32
+      failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
 - from: fix_round_4
   to: re_review
   kind: repair-done
@@ -1005,7 +1020,12 @@ transitions:
   - signed: bora
   - arg: outcome
     eq: recut
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-54
+      failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
 - from: frozen
   to: passed
   kind: ruling
@@ -1027,7 +1047,12 @@ transitions:
   - signed: bora
   - arg: outcome
     eq: recut
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-56
+      failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
 - from: recut
   to: recut
   kind: close
@@ -1073,11 +1098,20 @@ transitions:
     seat:
       arg: seat
     eq: 0
-  - counter: seat_gone_events
-    lt:
-      cap: seat_gone_events_per_stage
+  - any:
+    - counter: seat_gone_events
+      lt:
+        cap: seat_gone_events_per_stage
+    - fact: seat.ended_with_daemon
+      seat:
+        arg: seat
   effects:
   - count: seat_gone_events
+    if:
+      not:
+        fact: seat.ended_with_daemon
+        seat:
+          arg: seat
   - do: seat.reseat
     with:
       seat:
@@ -1328,11 +1362,20 @@ transitions:
     seat:
       arg: seat
     eq: 0
-  - counter: seat_gone_events
-    lt:
-      cap: seat_gone_events_per_stage
+  - any:
+    - counter: seat_gone_events
+      lt:
+        cap: seat_gone_events_per_stage
+    - fact: seat.ended_with_daemon
+      seat:
+        arg: seat
   effects:
   - count: seat_gone_events
+    if:
+      not:
+        fact: seat.ended_with_daemon
+        seat:
+          arg: seat
   - do: seat.reseat
     with:
       seat:
@@ -1358,6 +1401,10 @@ transitions:
   - counter: seat_gone_events
     gte:
       cap: seat_gone_events_per_stage
+  - not:
+      fact: seat.ended_with_daemon
+      seat:
+        arg: seat
   effects: []
 - from: paused
   to: paused
@@ -1380,6 +1427,10 @@ transitions:
   - counter: seat_gone_events
     gte:
       cap: seat_gone_events_per_stage
+  - not:
+      fact: seat.ended_with_daemon
+      seat:
+        arg: seat
   effects: []
 - from: paused
   to: recut
@@ -1394,7 +1445,12 @@ transitions:
   - counter: seat_gone_events
     gte:
       cap: seat_gone_events_per_stage
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-84
+      failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
 - from: '*active'
   to: recut
   kind: ruling
@@ -1408,7 +1464,12 @@ transitions:
   - counter: seat_gone_events
     gte:
       cap: seat_gone_events_per_stage
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-85
+      failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
 active_states:
 - assigned
 - building
@@ -1620,6 +1681,11 @@ seat:
     id: SEAT-06
     'on': message
     require:
+    - not:
+        fact: seat.state
+        seat:
+          arg: seat
+        eq: retired
     - any:
       - fact: seat.process_gone
         seat:

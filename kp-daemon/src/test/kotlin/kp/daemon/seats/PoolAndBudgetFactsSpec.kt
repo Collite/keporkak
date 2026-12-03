@@ -92,10 +92,11 @@ class PoolAndBudgetFactsSpec : StringSpec({
         try { hero.rest() } finally { hero.close() }
         val turns = hero.office.counted().filterIsInstance<Fact>().filter { it.fact == "seat.usage" }
 
-        turns.groupingBy { it.subject }.eachCount() shouldBe mapOf("coder-1, turn" to 4, "reviewer-1, turn" to 1)
+        // S4.8: no turn of the coder's on a quiet copy (Amendment 61).
+        turns.groupingBy { it.subject }.eachCount() shouldBe mapOf("coder-1, turn" to 2, "reviewer-1, turn" to 1)
         turns.first().value.toString() shouldBe "2400"
         turns.first().evidence shouldBe "turn ended: end_turn · input 100, output 10, cache write 1000, cache read 10000 · weighted 2400 by input 1, output 5, cache write 1.25, cache read 0.1 · subscription claude"
-        turns.drop(1).map { it.value.toString() } shouldBe listOf("0", "0", "0", "0")
+        turns.drop(1).map { it.value.toString() } shouldBe listOf("0", "0")
         scratch.listDirectoryEntries("thin-thread-*.md").single().readText() shouldContain "the seats used 2400 of the walk's 1500000"
 
         // In the seats' walk: a turn answered, one cancelled, one killed by the watchdog, one whose process ends.

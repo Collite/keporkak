@@ -150,7 +150,10 @@ class SeatFactsSpec : StringSpec({
 
     "the driver observes exactly the vocabulary's seat facts whose source is O, and each has a spec named after it" {
         val vocabulary = Yaml.default.parseToYamlNode(root("rules/vocabulary.yaml").readText()).yamlMap.get<com.charleskorn.kaml.YamlMap>("facts")!!
-        val observed = vocabulary.entries.filter { (name, fields) -> name.content.startsWith("seat.") && fields.yamlMap.getScalar("source")?.content == "O" }.keys.map { it.content }.toSet()
+        // `seat.ended_with_daemon` is the daemon's start's to say, not the driver's: whether a seat's process ended with the
+        // daemon before it (contracts.md §2.2, §4.4, Amendment 57) — kp-daemon's Seats answers it.
+        val observed = vocabulary.entries.filter { (name, fields) -> name.content.startsWith("seat.") && fields.yamlMap.getScalar("source")?.content == "O" }.keys.map { it.content }.toSet() -
+            "seat.ended_with_daemon"
 
         SeatFacts.names shouldBe observed
         val specs = Regex("^\\s*\"(seat\\.[a-z_]+) ", RegexOption.MULTILINE).findAll(root("kp-driver/src/test/kotlin/kp/driver/SeatFactsSpec.kt").readText()).map { it.groupValues[1] }.toSet()

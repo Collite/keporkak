@@ -449,6 +449,14 @@ for name, kind in K.items():
             for reply in kind["replies"]:
                 if not isinstance(reply, str): fail(f"{name}: replies's item must be text")
                 elif reply not in K: fail(f"{name}: unknown kind '{reply}'")
+    # The roles whose copy wakes no seat (contracts.md §2.2, Amendment 61): each is one the kind copies.
+    if "quiet" in kind:
+        if not isinstance(kind["quiet"], list):
+            fail(f"{name}: quiet must be a list")
+        else:
+            for role in kind["quiet"]:
+                if not isinstance(role, str): fail(f"{name}: quiet's item must be text")
+                elif role not in (kind.get("cc") or []): fail(f"{name}: quiet names '{role}', which is not in its cc")
     thresholds = sender_thresholds(kind.get("from"))
     check_requirements(kind.get("require", []), name, thresholds=thresholds)
     for effect in kind.get("expiry",[]):

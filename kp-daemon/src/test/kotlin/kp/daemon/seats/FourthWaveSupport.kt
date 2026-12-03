@@ -54,6 +54,8 @@ class ServiceOffice(
     budgets: (String) -> String = { it },
     then: Map<String, String> = emptyMap(),
     seats: List<SeatAt> = emptyList(),
+    /** S4.8: kinds whose copies wake their seats here, as before (Amendment 61). */
+    loud: List<String> = emptyList(),
 ) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "service-")
     val project: Path = repository(folder.resolve("project")).also { project ->
@@ -69,7 +71,7 @@ class ServiceOffice(
     val roots = Roots(folder.resolve("worktrees"), folder.resolve("scratch"), folder.resolve("seats"), FakeAgents.secrets(folder.resolve("secrets"))).also { roots ->
         stages.keys.forEach { stage -> roots.worktrees.resolve(Seats.worktree(stage)!!).createDirectories() }
     }
-    val root: Path = fixtureRoot(roster).also { root ->
+    val root: Path = fixtureRoot(loud, roster).also { root ->
         val offices = root.resolve("pool/offices.yaml")
         offices.writeText(offices.readText()
             .replace(Regex("(?m)^    project: \\{checkout: [^,]+,"), "    project: {checkout: \"$project\",")

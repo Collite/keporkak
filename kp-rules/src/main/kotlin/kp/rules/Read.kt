@@ -358,6 +358,9 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val from = doc.text(fields["from"], name, "from")?.split("|")?.map { it.trim() }
     val to = destination(doc, name, fields["to"])
     val cc = fields["cc"]?.let { doc.texts(it, name, "cc") } ?: emptyList()
+    // A quiet copy is a copy (contracts.md §2.2, Amendment 61): a role it names that the kind does not copy is refused.
+    val quiet = fields["quiet"]?.let { doc.texts(it, name, "quiet") } ?: emptyList()
+    quiet.filterNot { it in cc }.forEach { doc.problem(name, "quiet names '$it', which is not in its cc") }
     val prose = listOf("fires", "guard", "reply", "note", "on_expiry").associateWith { fields[it]?.let { node -> doc.text(node, name, it) } }
     val replies = fields["replies"]?.let { doc.texts(it, name, "replies") } ?: emptyList()
     val args = doc.mapping(fields["args"], name, "args")?.entries?.mapNotNull { (arg, spec) -> argSpec(doc, name, arg, spec)?.let { arg to it } }?.toMap() ?: emptyMap()
@@ -371,7 +374,7 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet)
 }
 
 private fun destination(doc: Doc, name: String, node: Node?): Destination? = when {

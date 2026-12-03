@@ -9,8 +9,6 @@ reads_at_start: [docs/wow/30-execution.md, docs/wow/50-pr-and-evidence.md, docs/
 skills: []
 tools: {shell: ["git (read)", "gh (read)", "just"], mcp: ["messaging"]}
 deny: [side-channels, write-code, live-target, browser, pin-files]
-subagents:
-  registrar: "cheaper model: rebuilds REGISTER and the board, writes the ≤5-line STATUS entry from the PR and the list"
 modes:
   propose:  {when: "a stage is planned, its predecessors exited, and a seat and a slot are free"}
   bind:     {when: "a review-request arrives"}
@@ -42,12 +40,15 @@ A `merge` delivered is a merge asked for: the mailroom's `nudge` that names `T-3
 `T-37` that it failed once — then send `merge` once more.
 
 ## exit
-Have the registrar write the STATUS entry (PR, merge sha, CI run, counts) and rebuild the register; the daemon commits
-and pushes `project`. Send `stage-exit`. At a phase's last exit: chart refreshed, STATUS rolled over, floors checked,
+Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — put the effort's
+STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
+for it, and REGISTER is not yours: the daemon rebuilds it, commits and pushes `project` in the exit's tail. Send
+`stage-exit`. At a phase's last exit: chart refreshed, STATUS rolled over, floors checked,
 retro delivered — then the `phase-exit-request`. When the mailroom's `nudge` that names `T-45`, `T-49` or `T-52` says
 the stage is exited, free its seats: a `session-request {action: remove, seat}` about that stage for each seat that
 worked on it. The office's standing seats are not a stage's.
 
 ## ahead
-Look one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early. A re-cut stage: close the
-PR, free the worktree, tell Bora.
+Look one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early. A re-cut stage — the
+mailroom's `nudge` whose text begins "recut:" tells you of one: tell Bora (`recut-notice`), close the PR (`close`), and
+ask the Pool Manager to remove each of its seats.

@@ -21,6 +21,7 @@ import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kp.daemon.checkout
+import kp.daemon.rootWithLoud
 
 /**
  * S2.9 T1 — after the reviews of S2.4 and S2.8: through S2.4's seam ([SeatsOffice]) — the daemon as a rehearsal starts
@@ -70,8 +71,8 @@ class AfterTheReviewsSpec : StringSpec({
 
                 office.ops("seat.reseat").filter { it.phase == "ok" }.map { it.result!!.text("seat") }.sortedBy { it } shouldBe listOf("coder-1", "coder-2", "reviewer-1")
                 office.reSeated().sorted() shouldBe listOf("coder-1", "coder-2", "reviewer-1")
-                // S2.4 lost two seats at once: two events, and it is building again.
-                office.office.state.counter(office.stage(), "seat_gone_events") shouldBe 2L
+                // S2.4 lost two seats at once, each with the daemon (S4.8, Amendment 57): no event counted, and it is building again.
+                office.office.state.counter(office.stage(), "seat_gone_events") shouldBe 0L
                 office.office.state.machine("stage", office.stage())!!.state shouldBe "building"
             }
         } finally {
@@ -110,8 +111,9 @@ class AfterTheReviewsSpec : StringSpec({
     }
 
     "two wakes of one message end apart, each by its seat" {
-        // A `review-bind` goes to the reviewer and is copied to the coder: both idle, both woken.
-        SeatsOffice(walk = "two-seats").use { office ->
+        // A `review-bind` goes to the reviewer and is copied to the coder: both idle, both woken — on rules where the coder's
+        // copy is not quiet (S4.8, Amendment 61).
+        SeatsOffice(walk = "two-seats", root = rootWithLoud("review-bind")).use { office ->
             val bind = office.send("teamlead", "review-bind", """{"reviewer": "reviewer-1"}""").id
             office.until("both wakes answered") { office.ops("seat.wake").count { it.cause == bind && it.phase == "ok" } == 2 }
 

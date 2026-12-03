@@ -35,7 +35,7 @@ class TriggersSpec : StringSpec({
         second.waitsForBora shouldBe true
     }
     "on: expiry — a {transition: …, if: …} of the kind's expiry fires only while its if holds, even where the transition itself requires nothing" {
-        val gateOnly = ruleSet(Edit("rules/stage-lifecycle.yaml", "  id: T-32\n  'on': expiry\n  require:\n  - fact: bora.present\n  effects: []", "  id: T-32\n  'on': expiry\n  require: []\n  effects: []"))
+        val gateOnly = ruleSet(Edit("rules/stage-lifecycle.yaml", "  id: T-32\n  'on': expiry\n  require:\n  - fact: bora.present\n  effects:", "  id: T-32\n  'on': expiry\n  require: []\n  effects:"))
         val asked = folded(log(move("stage", STAGE, "re_review", "ruling_pending"), *sent("m-panda-000030", "ruling-request", from = "principal", to = "bora")))
         val absent = folded(log(move("stage", STAGE, "re_review", "ruling_pending"), *sent("m-panda-000030", "ruling-request", from = "principal", to = "bora"), move("presence", "bora", "present", "absent")))
 

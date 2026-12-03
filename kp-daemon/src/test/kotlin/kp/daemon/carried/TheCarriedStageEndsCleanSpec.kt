@@ -60,6 +60,8 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
     // [Player's step that asks to remove a seat · the fake coder's turn the stage-exit woke, the evidence's turns]
     "a seat's turn the stage-exit woke, made slow, ends before the TeamLead asks to remove the seat, and its usage is in the evidence" {
         val office = FixtureOffice()
+        // S4.8: the coder's copy of the stage-exit is quiet (Amendment 61); a turn it wakes is played with it loud.
+        office.withCopiesWaking("stage-exit")
         // The coder's turn on the stage-exit takes 5 seconds and uses 4321 tokens: 3929 in, 392 out.
         Carried(office, coder = FakeScripts.coder(office, office.folder.resolve("markers").createDirectories(), onTheExit = 5 to 4321L)).use { carried ->
             carried.play() shouldBe true
@@ -95,27 +97,25 @@ class TheCarriedStageEndsCleanSpec : StringSpec({
     }
 
     // [the engine's waits: session-request's `expiry`, POOL-10 on assign's · a daemon started on the office's log, its clock]
-    "30 minutes after the play, a daemon started on the office's log: what the waits the walk left open do — said, not changed" {
+    "30 minutes after the play, a daemon started on the office's log: the walk left no wait open, and nothing of its exited stage expires" {
         Carried().use { carried ->
             carried.play() shouldBe true
             val before = carried.lines().size
-            val kinds = carried.lines().filterIsInstance<Message>().associate { it.id.value to it.kind }
+            // Every wait the walk opened was answered (S4.8): the assign's by the coder's `started`, sent with no `re` (Amendment
+            // 61); the two requests to remove by POOL-8's retire (Amendment 57).
+            kp.engine.fold(carried.lines()).deadlines.filterValues { it.stage == CARRIED }.keys shouldBe emptySet()
 
             carried.clock.pass(Duration.ofMinutes(30).plusSeconds(1))
             val rehearsal = carried.start()
-            carried.until { carried.lines().drop(before).count { it is kp.model.Expired } == 3 }
             rehearsal.awaitPlayed(60_000) shouldBe true
+            carried.until { rehearsal.office.nextDeadline()?.isAfter(carried.clock.now()) ?: true }
             rehearsal.close()
 
             val after = carried.lines().drop(before)
             println("what a daemon started 30 minutes after the play writes (S3.16 T1, for the hand-off):\n" + after.joinToString("\n") { "- ${carried.told(it)}" })
-            // The two remove requests' 30m waits, which no message answers (Amendment 51): each ends in its kind's nudge to the pool.
-            // The assign's 15m wait, which the fake coder's `started` — sent, not a reply — never answered: POOL-10 finds coder-1
-            // gone, for it has no process, and SEAT-06 takes the retired seat to gone (a Found line of S3.16).
-            after.filterIsInstance<kp.model.Expired>().map { "${kinds[it.id]} ${it.rule}" } shouldBe listOf("assign null", "session-request session-request", "session-request session-request")
-            after.filterIsInstance<Message>().map { "${it.kind} ${it.from.value}→${it.to.value} (${it.by}) re ${it.re?.value?.let(kinds::get)}" } shouldBe
-                listOf("seat-gone pool→teamlead (robot:POOL-10) re assign", "nudge mailroom→pool (expiry:session-request) re session-request", "nudge mailroom→pool (expiry:session-request) re session-request")
-            after.filterIsInstance<kp.model.Transition>().map { "${it.machine} ${it.subject} ${it.from}→${it.to} (${it.rule})" } shouldBe listOf("seat coder-1 retired→gone (SEAT-06)")
+            after.filterIsInstance<kp.model.Expired>() shouldBe emptyList()
+            after.filterIsInstance<Message>().map { "${it.kind} ${it.from.value}→${it.to.value} (${it.by})" } shouldBe emptyList()
+            after.filterIsInstance<kp.model.Transition>().map { "${it.machine} ${it.subject} ${it.from}→${it.to} (${it.rule})" } shouldBe emptyList()
         }
     }
 

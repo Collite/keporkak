@@ -50,7 +50,7 @@ class Serviced(
             "teamlead-1" -> FakeScripts.teamlead(office, markers)
             "principal-1" -> FakeScripts.principal(office, markers)
             "coder-1" -> FakeScripts.coder(office, markers)
-            else -> FakeScripts.reviewer(office, markers)
+            else -> FakeScripts.reviewer(office, markers, records = true)
         }
     } + given
     @Volatile var running: Service.Running? = null

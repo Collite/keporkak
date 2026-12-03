@@ -296,12 +296,12 @@ class Mailroom private constructor(
 
     /**
      * The threads with an open wait (contracts.md §2.2) that waits for [seat] — a message delivered to it — or that it
-     * waits on — a message it sent; each once, in the order the waits opened.
+     * waits on — a message it sent; each once, in the order the waits opened. A stage that has ended has none (Amendment 57).
      */
     @Synchronized
     fun open(seat: String): List<String> {
         val received = addressed[seat].orEmpty().toSet()
-        return folded.deadlines.filter { (id, wait) -> wait.from == seat || id in received }.keys.mapNotNull { messages[it]?.thread?.value }.distinct()
+        return Engine(rules).waits(folded).filter { (id, wait) -> wait.from == seat || id in received }.keys.mapNotNull { messages[it]?.thread?.value }.distinct()
     }
 
     /**
@@ -323,15 +323,16 @@ class Mailroom private constructor(
     /**
      * Fires every deadline the clock has passed, earliest first (architecture.md §3: deadlines are timers on the clock).
      * The timers are the state's open waits — what the log says, so they are rebuilt by any start. Each wait is looked
-     * at again before it fires: what an earlier expiry carried may have ended it or moved it.
+     * at again before it fires: what an earlier expiry carried may have ended it or moved it. A wait about a stage that has
+     * ended is no timer: when its deadline passes nothing is written and nothing is sent (contracts.md §2.2, Amendment 57).
      */
     @Synchronized
     fun tick() {
         val now = clock.now()
-        val due = folded.deadlines.filterValues { wait -> wait.deadline?.let { !instant(it).isAfter(now) } == true }
+        val due = Engine(rules).waits(folded).filterValues { wait -> wait.deadline?.let { !instant(it).isAfter(now) } == true }
             .entries.sortedWith(compareBy({ instant(it.value.deadline!!) }, { it.key })).map { it.key }
         due.forEach { id ->
-            val wait = folded.deadlines[id]?.deadline ?: return@forEach
+            val wait = Engine(rules).waits(folded)[id]?.deadline ?: return@forEach
             if (instant(wait).isAfter(now)) return@forEach
             unanswered("the expiry of $id") { judged { expire(id) } }
             drain()
@@ -340,7 +341,7 @@ class Mailroom private constructor(
 
     /** The earliest deadline of an open wait — when [tick] has something to fire — for the process to set its timer. */
     @Synchronized
-    fun nextDeadline(): Instant? = folded.deadlines.values.mapNotNull { it.deadline }.minOfOrNull(::instant)
+    fun nextDeadline(): Instant? = Engine(rules).waits(folded).values.mapNotNull { it.deadline }.minOfOrNull(::instant)
 
     /**
      * Reads the rule texts again and puts them through `kp-rules` (architecture.md §3, hot reload). A valid set is in
@@ -465,9 +466,11 @@ class Mailroom private constructor(
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
         // A delivery to an idle seat wakes it (contracts.md §4.4, Amendment 22): the addressee's, and each seat it copies — but
-        // not a seat its own judgement ends (Amendment 51): one it requests `seat.retire` or `seat.kill` for.
+        // not a seat its own judgement ends (Amendment 51): one it requests `seat.retire` or `seat.kill` for; nor one that gets
+        // it only as a quiet copy (§2.2, Amendment 61): that is its unread mail, read at its next wake.
         val ended = decision.effects.filterIsInstance<Requested.Do>().filter { it.operation in ENDS_A_SEAT }.mapNotNull { (it.with[SEAT] as? Datum.Text)?.value }.toSet()
-        val woke = addressees.filter { it !in ended && awake(it) }
+        val engine = Engine(rules)
+        val woke = addressees.filter { it !in ended && !engine.quietCopy(message.kind, message.to.value, it) && awake(it) }
         val raised = folded.tickets.entries.firstOrNull { it.value.item == id }?.key
         val ticket = raised ?: (writer.last + 1).takeIf { decision.waitsForBora }
         write(line(now, EVENT to text("delivered"), ID to text(id), TO to texts(addressees), WOKE to woke.takeIf { it.isNotEmpty() }?.let(::texts),
@@ -517,9 +520,13 @@ class Mailroom private constructor(
     private fun awake(seat: String): Boolean =
         seat !in PARTIES && folded.operations.none { it.op == SEAT_WAKE && (it.with.fields[SEAT] as? Datum.Text)?.value == seat } && deliveries.idle(seat)
 
-    /** [seat], idle with unread mail, is woken with the oldest (contracts.md §4.4, Amendment 22): `seat.wake` requested. */
+    /**
+     * [seat], idle with unread mail, is woken with the oldest (contracts.md §4.4, Amendment 22): `seat.wake` requested. A
+     * quiet copy wakes it for nothing (§2.2, Amendment 61): it waits, unread, for a wake that something else causes.
+     */
     private fun wakeOldest(seat: String) {
-        val oldest = folded.unread(seat).firstOrNull() ?: return
+        val engine = Engine(rules)
+        val oldest = folded.unread(seat).firstOrNull { id -> messages[id]?.let { !engine.quietCopy(it.kind, it.to.value, seat) } ?: true } ?: return
         if (awake(seat)) request(SEAT_WAKE, oldest, Datum.Fields(mapOf(SEAT to Datum.Text(seat))), now())
     }
 

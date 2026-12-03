@@ -23,13 +23,15 @@ class AfterTheFourthWaveSpec : StringSpec({
             office.started("reviewer-1", "reviewer", S31)
             office.started("coder-2", "coder", S32, level = "junior")
 
-            // Addressed to the reviewer, copied to the coder: T-18 reads `seat.name` of both, and each wakes its own seat.
+            // Addressed to the reviewer, copied to the coder: T-18 reads `seat.name` of both, and each reaches its own seat — the
+            // reviewer's woken, the coder's copy quiet (S4.8, Amendment 61): unread, it wakes no seat.
             val bind = office.send("teamlead", "review-bind", """{"reviewer": "reviewer-1"}""", S31)
             listOf(bind.status, bind.failed?.json()) shouldBe listOf(Status.DELIVERED, null)
             office.observed(bind.id)["seat.name(of=reviewer-1)"] shouldBe "\"reviewer-1\""
             office.observed(bind.id)["seat.name(of=coder)"] shouldBe "\"coder-1\""
             office.delivered(bind.id).to shouldBe listOf("reviewer-1", "coder-1")
-            office.delivered(bind.id).woke shouldBe listOf("reviewer-1", "coder-1")
+            office.delivered(bind.id).woke shouldBe listOf("reviewer-1")
+            office.office.state.unread("coder-1") shouldBe listOf(bind.id)
 
             // Two stages with a coder each: S3.2's coder is woken, S3.1's is not.
             val assign = office.send("teamlead", "assign", """{"seat": "coder-2"}""", S32)
@@ -42,14 +44,17 @@ class AfterTheFourthWaveSpec : StringSpec({
             office.delivered(none.id).to shouldBe listOf("reviewer", "coder", "teamlead")
             office.delivered(none.id).woke shouldBe null
 
-            // coder-2's process dies and the rules re-seat it; the Pool Manager's `re-seated`, copied to S3.2's coder, wakes its new process.
+            // coder-2's process dies and the rules re-seat it; the Pool Manager's `re-seated`, copied to S3.2's coder, reaches its new
+            // process — quietly (S4.8): unread, read at its next wake.
             val first = office.agents.pid("coder-2")
             office.seats.end("coder-2")
             office.until("coder-2 re-seated, and re-seated sent") { office.messages("re-seated").isNotEmpty() }
             val reseated = office.messages("re-seated").single()
             office.delivered(reseated).to shouldBe listOf("teamlead", "coder-2")
-            office.until("coder-2's new process prompted with re-seated") { office.prompts("coder-2").any { reseated in it.second } }
-            office.prompts("coder-2").single { reseated in it.second }.first shouldNotBe first
+            office.until("re-seated unread at coder-2, whose new process is prompted") {
+                reseated in office.office.state.unread("coder-2") && office.prompts("coder-2").any { it.first != first }
+            }
+            office.delivered(reseated).woke shouldBe null
         }
     }
 

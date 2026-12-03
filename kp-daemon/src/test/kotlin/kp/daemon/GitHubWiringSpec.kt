@@ -32,8 +32,8 @@ class GitHubWiringSpec : FreeSpec({
                 "  coder as kp-coder — actions read, checks read, contents write, pull_requests write, statuses read — can be minted",
                 "  reviewer as kp-reviewer — checks read, contents read, pull_requests write — can be minted",
                 "  gardener as kp-gardener — contents read, issues write, pull_requests read — can be minted",
-                "  principal as kp-reviewer — contents read, pull_requests read — can be minted",
-                "  teamlead as kp-reviewer — contents read, pull_requests read — can be minted",
+                "  principal as kp-reviewer — actions read, checks read, contents read, pull_requests read, statuses read — can be minted", // S4.8
+                "  teamlead as kp-reviewer — actions read, checks read, contents read, pull_requests read, statuses read — can be minted", // S4.8
                 "  deputy as kp-reviewer — contents read, pull_requests read — can be minted",
                 "  retro as kp-reviewer — contents read, pull_requests read — can be minted",
                 "apps: every answer is yes",

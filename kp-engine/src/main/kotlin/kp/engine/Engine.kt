@@ -54,6 +54,38 @@ class Engine(private val rules: RuleSet) {
         return Judgement(rules, state, context, facts).admission()
     }
 
+    /**
+     * Whether [stage] has ended (contracts.md §2.2, Amendment 57): it is in a state no transition leaves — a terminal state
+     * of the stage machine, today `exited` and `closed`. No stage — a message about none — never ends.
+     */
+    fun ended(state: State, stage: String?): Boolean = stage?.let(state::stage)?.let { rules.lifecycle.stage.states[it]?.terminal } == true
+
+    /**
+     * The open waits (contracts.md §2.2): the state's, but those about a stage that has ended — such a stage has none, and
+     * nothing of it expires, whether the wait was opened before its end or after (Amendment 57).
+     */
+    fun waits(state: State): Map<String, Wait> = state.deadlines.filterValues { !ended(state, it.stage) }
+
+    /**
+     * The tickets open in Bora's inbox (contracts.md §2.2): the state's open ones, but those about a stage that has ended —
+     * they end with its waits and leave the inbox (Amendment 61).
+     */
+    fun tickets(state: State): Map<Long, Ticket> = state.openTickets().filterValues { ticket ->
+        !ended(state, state.delivered[ticket.item]?.stage ?: state.pending[ticket.item]?.stage)
+    }
+
+    /**
+     * Whether [seat] gets a message of [kind] addressed to [to] only as a quiet copy (contracts.md §2.2, Amendment 61): it
+     * is not the addressee — [to] itself, or a seat of that role — and every role of the kind's `cc` it holds is one the
+     * kind names `quiet`. Such a copy wakes no seat: it is the seat's unread mail, read at its next wake.
+     */
+    fun quietCopy(kind: String, to: String, seat: String): Boolean {
+        val declared = rules.kinds[kind] ?: return false
+        if (declared.quiet.isEmpty() || roleOwns(to, seat)) return false
+        val copied = declared.cc.filter { roleOwns(it, seat) }
+        return copied.isNotEmpty() && copied.all { it in declared.quiet }
+    }
+
     /** The facts [react] will read that the table must supply: as [needs], for the robots' files. */
     fun hears(state: State, trigger: Trigger): List<Need> = RobotNeeds(rules, state, trigger).collect()
 
@@ -193,9 +225,18 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         )
     }
 
-    /** The waiting message this delivery answers (contracts.md §4.2): the one its `re` names, when it waits and its kind lists this one in `replies`. */
-    private fun answers(kind: Kind, message: View): String? = message.re?.takeIf { re ->
-        state.deadlines[re]?.let { wait -> kind.name in rules.kinds[wait.kind]?.replies.orEmpty() } == true
+    /**
+     * The waiting message this delivery answers (contracts.md §4.2, §2.2): the one its `re` names, when it waits and its kind
+     * lists this one in `replies`. With no `re` (Amendment 61): the one waiting message of its stage whose kind lists this
+     * one and whose addressee is the sender's role — the sender itself, or a role it holds; none when two or more wait, and
+     * none for a message about no stage, or about a stage that has ended.
+     */
+    private fun answers(kind: Kind, message: View): String? {
+        fun answered(wait: Wait) = kind.name in rules.kinds[wait.kind]?.replies.orEmpty()
+        message.re?.let { re -> return re.takeIf { state.deadlines[re]?.let(::answered) == true } }
+        val stage = message.stage ?: return null
+        return Engine(rules).waits(state).filter { (_, wait) -> wait.stage == stage && answered(wait) && (wait.to == message.from || roleOwns(wait.to, message.from)) }
+            .keys.singleOrNull()
     }
 
     /**

@@ -113,6 +113,11 @@ class Seats(
     /** The SHA-256 of every session token minted here: what lets a rehearsal's evidence find one without holding it (S2.5). */
     private val minted: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val compacts = ConcurrentHashMap<String, MutableList<(OperationResult) -> Unit>>()
+    /**
+     * The seats this daemon's start found gone because the daemon before it had ended (contracts.md §2.2, §4.4, Amendment
+     * 57): `seat.ended_with_daemon` is true for each until it is seated again, and false for every other seat.
+     */
+    private val endedWithDaemon: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var office: Office? = null
     /** What the log knows, from the office this reports to: a stage's `worktree.create` record among it (Amendment 40). */
     private val log = kp.daemon.OfficeLog()
@@ -388,7 +393,7 @@ class Seats(
             is Outcome.Failed -> return OperationResult.Failed(read.reason)
         }
         val profile = (profileOf ?: ::profile)(layout.effort) ?: return OperationResult.Failed("no profile in docs/profiles names the effort ${layout.effort}")
-        val places = Places(workingDirectory, layout.scratch, project, layout.list, codeRepos(rules), listen)
+        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role))
         val home = when (val built = ConfigHomes(keporkak, roots.seats).build(SeatId(seat), binding.role, profile, places, defaults)) {
             is Outcome.Ok -> built.value
             is Outcome.Failed -> return OperationResult.Failed("the home of $seat cannot be built: ${built.reason}")
@@ -406,6 +411,7 @@ class Seats(
         return when (started) {
             is Outcome.Ok -> {
                 held[seat] = Held(binding, started.value.sessionId)
+                endedWithDaemon -= seat
                 panes.open(seat, roots.seats.resolve("_transcripts/$seat.log"))
                 OperationResult.Ok(Datum.Fields(mapOf(SEAT to Datum.Text(seat), SESSION to Datum.Text(started.value.sessionId))))
             }
@@ -520,7 +526,7 @@ class Seats(
     // ---- the places (contracts.md §9, §10)
 
     /** Where a stage's seat works: its worktree, its scratch, its list and STATUS, and its effort. */
-    private class Layout(val worktree: Path, val scratch: Path, val list: Path?, val status: Path?, val effort: String?)
+    private class Layout(val worktree: Path, val scratch: Path, val list: Path?, val status: Path?, val effort: String?, val folder: Path? = null)
 
     /**
      * A stage's places: its worktree `<roots.worktrees>/<effort>-p<n>-s<n.m>` (lower case) and its scratch beside it under
@@ -534,8 +540,49 @@ class Seats(
         val folder = efforts()[effort]?.let(project::resolve)
         val list = folder?.takeIf { it.isDirectory() }?.listDirectoryEntries("tasks-p$phase-s$number-*.md")?.minByOrNull { it.name }
         val status = folder?.resolve("STATUS.md")?.takeIf { it.isRegularFile() }
-        return Layout(roots.worktrees.resolve(name), roots.scratch.resolve(name), list, status, effort)
+        return Layout(roots.worktrees.resolve(name), roots.scratch.resolve(name), list, status, effort, folder)
     }
+
+    /**
+     * The project file [role] may write (contracts.md §2.2, Amendment 61) — which only a `…-beyond-own-…` word leaves
+     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Principal and the Pool Manager's seat
+     * none; the TeamLead none but its globs ([ownGlobs]); any other role its stage's list, as master has it — the coder's.
+     */
+    private fun ownFile(role: String, layout: Layout): Path? = when (role) {
+        REVIEWER -> record(layout)
+        TEAMLEAD, PRINCIPAL, POOL -> null
+        else -> layout.list
+    }
+
+    /**
+     * The record of the review of [layout]'s stage (contracts.md §2.2, Amendment 61): its effort's next `review-<n>.md`
+     * when a reviewer of the stage is first opened, and the same record at every later open — a re-seat, the daemon's
+     * restart, a re-review — once the reviewer has written it too (review-044, B2). The number is kept under the seats'
+     * root, `_records/<the stage's worktree name>`, which no seat writes; none for a reviewer with no stage.
+     */
+    private fun record(layout: Layout): Path? {
+        val folder = layout.folder?.takeIf { it.isDirectory() } ?: return null
+        val kept = roots.seats.resolve(RECORDS).resolve(layout.worktree.name)
+        val name = kept.takeIf { it.isRegularFile() }?.let { Files.readString(it).trim() }?.takeIf(REVIEW_RECORD::matches)
+        if (name != null) return folder.resolve(name)
+        return nextRecord(folder).also { record ->
+            Files.createDirectories(kept.parent)
+            Files.writeString(kept, record.name + "\n")
+        }
+    }
+
+    /** The next record of a review in an effort's [folder]: `review-<n>.md`, one past the highest there, three digits at least. */
+    private fun nextRecord(folder: Path): Path {
+        val taken = folder.listDirectoryEntries("review-*.md").mapNotNull { REVIEW_RECORD.matchEntire(it.name)?.groupValues?.get(1)?.toInt() }
+        return folder.resolve("review-%03d.md".format((taken.maxOrNull() ?: 0) + 1))
+    }
+
+    /**
+     * What the TeamLead may write in the project besides (contracts.md §2.2, Amendment 61), as globs: of each effort the
+     * office's project names, its `STATUS.md`, its `tasks-overview.md` and its stages' lists. None for another role.
+     */
+    private fun ownGlobs(role: String): List<String> = if (role != TEAMLEAD) emptyList() else
+        efforts().values.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> TEAMLEAD_WRITES.map { folder.resolve(it).toString() } }
 
     private fun efforts(): Map<String, String> = rules()?.pool?.offices?.get(officeName)?.project?.efforts.orEmpty() + moreEfforts
 
@@ -565,6 +612,8 @@ class Seats(
         val seat = (fact.params[SEAT] as? Datum.Text)?.value
         when {
             seat == null -> other.observe(fact, stage)
+            // Never unknown (Amendment 57): what the world says — a walk's table in a rehearsal — else the daemon's own start.
+            fact.name == ENDED_WITH_DAEMON -> other.observe(fact, stage) ?: Datum.Bool(seat in endedWithDaemon)
             fact.name in SeatFacts.names -> observe(seat, fact)
             fact.name == MODEL_ALLOWED -> allowed(seat, stage, other)
             fact.name in BOUND -> held[seat]?.takeIf { !it.gone }?.binding?.let { bound ->
@@ -640,7 +689,8 @@ class Seats(
 
     /**
      * The seats' start, once the office is attached (contracts.md §4.4, Amendment 22): each seat the state holds live and
-     * the driver does not is reported gone — the daemon's seats died with it, and come back by the rules' re-seat. Then
+     * the driver does not is reported gone — the daemon's seats died with it, and come back by the rules' re-seat; with that
+     * report, `seat.ended_with_daemon` is true for it, so the rules count no death for it (Amendment 57). Then
      * the watch, every [watchEvery] of the injected clock (§9; issue #42, item 2): it reports when the clock has passed
      * the next `watch.every` since the start, and not between; a clock that passes several at once is reported once.
      */
@@ -649,6 +699,7 @@ class Seats(
         val log = SeatLog(office.counted())
         log.live.filterNot(held::containsKey).sorted().forEach { seat ->
             val stage = log.known[seat]?.stage ?: seeds[seat]?.stage
+            endedWithDaemon += seat
             office.changed(FactRef(SeatFacts.PROCESS_GONE, mapOf(SEAT to Datum.Text(seat))), Datum.Bool(true), stage,
                 "the daemon started; the seat's process did not outlive the one before it")
         }
@@ -742,6 +793,17 @@ class Seats(
         private val PERFORMED = setOf(START, RESEAT, CANCEL, KILL, RETIRE, COMPACT_OP)
         private const val TOKEN_MINT = "token.mint"
         private const val MODEL_ALLOWED = "roster.model_allowed"
+        /** A seat's process ended because the daemon's own did (contracts.md §4.4, Amendment 57): the daemon's start says so. */
+        private const val ENDED_WITH_DAEMON = "seat.ended_with_daemon"
+        /** The roles whose writes in the project Amendment 61 names, and what the TeamLead writes of each effort. */
+        private const val REVIEWER = "reviewer"
+        private const val TEAMLEAD = "teamlead"
+        private const val PRINCIPAL = "principal"
+        private const val POOL = "pool"
+        private val TEAMLEAD_WRITES = listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md")
+        private val REVIEW_RECORD = Regex("^review-([0-9]+)\\.md$")
+        /** Under the seats' root: each stage's record of its review, by the stage's worktree name ([record]). */
+        private const val RECORDS = "_records"
         private const val SEAT_ROLE = "seat.role"
         private const val SEAT_MODEL = "seat.model"
         private const val SEAT_EFFORT = "seat.effort"

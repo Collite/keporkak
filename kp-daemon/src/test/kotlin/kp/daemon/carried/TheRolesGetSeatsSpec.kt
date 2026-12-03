@@ -267,18 +267,22 @@ class TheRolesGetSeatsSpec : StringSpec({
         }
     }
 
-    // [a log as dsk's: S3.5's rehearsal twice · Service.start → both seats reported gone past the cap · POOL-11 · Bora's `kp rule … reseat` twice]
-    "a start on a log that holds the stage building, both seats live, three deaths counted — as dsk's — pauses it, asks Bora twice, and with reseat twice goes on to exited".config(timeout = 10.minutes) {
+    // [a log as dsk's: S3.5's rehearsal twice, under master's rules before S4.8 · Service.start → both seats reported gone at the cap, each ended with the daemon]
+    // S4.8 (Amendment 57): a death the daemon's own stop caused is re-seated and not counted — where S4.0 paused the stage and asked Bora twice.
+    "a start on a log that holds the stage building, both seats live, three deaths counted — as dsk's — re-seats both, asks Bora nothing, and goes on to exited".config(timeout = 10.minutes) {
         val office = FixtureOffice(standing = true)
         val markers = office.folder.resolve("markers").createDirectories()
-        // As dsk's was made: the walk to the coder's re-seat (one death), its coder sending nothing more — then going on, both
-        // seats reported gone at the start (two more) and re-seated, to the coder's review-request, refused for what it attests.
-        // Each play closes its rehearsal; the office — its remotes and its GitHub — stays open for the service below.
+        // As dsk's was made, under the rules of its day: the walk to the coder's re-seat (one death), its coder sending nothing
+        // more — then going on, both seats reported gone at the start (two more) and re-seated, to the coder's review-request,
+        // refused for what it attests. Each play closes its rehearsal; the office — its remotes and its GitHub — stays open for
+        // the service below, which starts under the rules as they are.
+        office.rulesEdited(::beforeS4_8)
         Carried(office, coder = FakeScripts.coder(office, markers, step = null)).play(cutAfter = 17) shouldBe null
         Carried(office, coder = FakeScripts.coder(office, markers, attests = false)).let { carried ->
             carried.play() shouldBe false
             carried.stopped() shouldContain "refused"
         }
+        office.rulesAsTheyAre()
         val log = kp.engine.fold(kp.daemon.OnTheOffice.lines(office.project, FIXTURE_OFFICE))
         withClue("the log as dsk's") {
             "${log.stage(CARRIED)}; coder-1 ${log.machine("seat", "coder-1")?.state}, reviewer-1 ${log.machine("seat", "reviewer-1")?.state}; deaths ${log.counter(CARRIED, "seat_gone_events")}" shouldBe
@@ -288,13 +292,11 @@ class TheRolesGetSeatsSpec : StringSpec({
         val before = log.seq
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false))).use { s ->
             s.start()
-            s.until("the stage paused with two rulings asked") { s.fold().stage(CARRIED) == "paused" && s.rulingsAsked().size == 2 }
-            // What Bora reads, for the hand-off: each ticket's line, and the stage with its seats gone.
-            println("Bora's inbox, the stage paused past the cap (S4.0 DONE):\n" + s.kp("inbox").text + "\nkp status $CARRIED:\n" + s.kp("status", CARRIED).text)
-            // The tickets come in the order the start reported the seats gone — by their names, coder-1 first.
-            s.rulingsAsked().map { it.second } shouldBe listOf("coder-1", "reviewer-1")
-            s.rulingsAsked().forEach { (ticket, seat) -> s.kp("rule", ticket.toString(), "reseat", "seat=$seat", root = true).code shouldBe 0 }
             s.carriedToExited()
+            // Both seats ended with the daemon before: each re-seated, no death counted, nothing asked of Bora.
+            s.messages().filter { it.seq.toLong() > before && it.kind == "re-seated" }.mapNotNull { it.arg("seat") }.take(2).sorted() shouldBe listOf("coder-1", "reviewer-1")
+            s.fold().counter(CARRIED, "seat_gone_events") shouldBe 3
+            s.messages().filter { it.seq.toLong() > before && it.kind == "ruling-request" }.shouldBeEmpty()
             // The log as dsk's holds the walk's lines; the service, started on it, sent none.
             s.messages().filter { it.seq.toLong() > before }.filter { it.by.startsWith("script:") || it.by.startsWith("hand:") }.shouldBeEmpty()
         }
@@ -424,13 +426,6 @@ private fun Serviced.sent(seat: String): List<String> = messages().filter { it.b
 
 /** The states the toy's stage went through, in order. */
 private fun Serviced.stageWent(): List<String> = lines().filterIsInstance<Transition>().filter { it.machine == "stage" && it.subject == CARRIED }.map { it.to }
-
-/** The open tickets that ask Bora's ruling, each with the seat it is about. */
-private fun Serviced.rulingsAsked(): List<Pair<Long, String?>> {
-    val state = fold()
-    return state.openTickets().filter { (_, ticket) -> state.delivered[ticket.item]?.kind == "ruling-request" }
-        .map { (ticket, item) -> ticket to (state.delivered[item.item]?.args?.fields?.get("seat") as? kp.engine.Datum.Text)?.value }
-}
 
 /** An argument of a message, as text. */
 private fun Message.arg(name: String): String? = (args?.get(name) as? JsonPrimitive)?.contentOrNull

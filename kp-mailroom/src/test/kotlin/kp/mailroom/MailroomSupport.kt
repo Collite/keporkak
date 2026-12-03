@@ -76,6 +76,20 @@ class Texts : RuleTexts {
         files[file] = text.replaceFirst(from, to)
     }
 
+    /**
+     * Every copy of [kind] wakes its seat, as before S4.8: its `quiet:` taken out of `message-kinds.yaml` (contracts.md §2.2,
+     * Amendment 61) — for a spec that plays how a copy wakes a seat, with a kind whose copy is quiet now.
+     */
+    fun loud(kind: String) {
+        val file = "rules/message-kinds.yaml"
+        val text = files.getValue(file)
+        val at = text.indexOf("\n  $kind:\n").also { check(it >= 0) { "$file has no kind $kind" } }
+        val end = Regex("\n  [a-z-]+:\n").find(text, at + 1)?.range?.first ?: text.length
+        val block = text.substring(at, end)
+        val quiet = Regex("    quiet:\n(    - .*\n)+").find(block) ?: error("$kind has no quiet copy")
+        files[file] = text.substring(0, at) + block.removeRange(quiet.range) + text.substring(end)
+    }
+
     /** The file [from] under the name [to], its text unchanged. */
     fun rename(from: String, to: String) {
         files[to] = files.remove(from) ?: error("$from is not a file of the rule set")
@@ -315,6 +329,8 @@ class Office(
     otherCounters: Map<String, String> = emptyMap(),
     /** Seats in another state than `ready`. */
     seatStates: Map<String, String> = emptyMap(),
+    /** An edit of master's rule texts, made before the mailroom starts. */
+    rules: Texts.() -> Unit = {},
 ) {
     val project: Path = throwawayProject()
     val texts = Texts()
@@ -333,6 +349,7 @@ class Office(
 
     init {
         opened += this
+        texts.rules()
         facts.set(this.walk.facts)
         // What an earlier, unseen part of the log left: one judgement, closed (contracts.md §3).
         LogWriter.open(project, panda).use { log ->
