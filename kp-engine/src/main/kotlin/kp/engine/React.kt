@@ -134,8 +134,9 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
     /**
      * The messages the robot of [asked] keeps whose holding has ended, in the order to deliver them. What its
      * `intercepts` took is released, in the order it was held, once the robot is no longer active. Its queue hands
-     * over one request at a time: none while the last one handed over still waits for its answer, none until its
-     * `next_when` holds for that last one; then the first waiting by the queue's order of kinds, then first come.
+     * over one request at a time: none while the last one handed over still waits for its answer — a wait as the engine
+     * has it, so none about a stage that has ended — none until its `next_when` holds for that last one; then the first
+     * waiting by the queue's order of kinds, then first come.
      */
     private fun freed(asked: Trigger.Release): Reaction {
         val robot = rules.robots[asked.robot] ?: return Reaction.NONE
@@ -150,7 +151,8 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
         val waiting = held.filterValues { it.by in queueIds }.keys.toList()
         if (queue != null && waiting.isNotEmpty()) {
             val job = asked.job
-            val free = job == null || (job !in state.deadlines && evaluation.holds(queue.nextWhen))
+            // The waits as the engine has them (contracts.md §2.2, Amendments 57 and 63): a job about a stage that has ended waits no more.
+            val free = job == null || (job !in Engine(rules).waits(state) && evaluation.holds(queue.nextWhen))
             observed.putAll(evaluation.observed)
             if (free) waiting.sortedBy { id -> state.pending[id]?.kind?.let(queue.order::indexOf) ?: Int.MAX_VALUE }.firstOrNull()?.let { released += it }
         }

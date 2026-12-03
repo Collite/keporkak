@@ -600,26 +600,39 @@ class Seats(
     }
 
     /**
-     * The record of the review of [layout]'s stage (contracts.md §2.2, Amendment 61): its effort's next `review-<n>.md`
-     * when a reviewer of the stage is first opened, and the same record at every later open — a re-seat, the daemon's
-     * restart, a re-review — once the reviewer has written it too (review-044, B2). The number is kept under the seats'
-     * root, `_records/<the stage's worktree name>`, which no seat writes; none for a reviewer with no stage.
+     * The record of the review of [layout]'s stage (contracts.md §2.2, Amendments 61 and 63): its effort's next
+     * `review-<n>.md` when a reviewer of the stage is first opened, and the same record at every later open — a re-seat,
+     * the daemon's restart, a re-review — once the reviewer has written it too (review-044, B2). The number is kept under
+     * the seats' root, `_records/<the stage's worktree name>`, which no seat writes; none for a reviewer with no stage. One
+     * record is taken at a time, so two reviewers opened together are given two.
      */
-    private fun record(layout: Layout): Path? {
+    private fun record(layout: Layout): Path? = synchronized(recording) {
         val folder = layout.folder?.takeIf { it.isDirectory() } ?: return null
-        val kept = roots.seats.resolve(RECORDS).resolve(layout.worktree.name)
+        val kept = records.resolve(layout.worktree.name)
         val name = kept.takeIf { it.isRegularFile() }?.let { Files.readString(it).trim() }?.takeIf(REVIEW_RECORD::matches)
         if (name != null) return folder.resolve(name)
-        return nextRecord(folder).also { record ->
+        return nextRecord(folder, layout.effort).also { record ->
             Files.createDirectories(kept.parent)
             Files.writeString(kept, record.name + "\n")
         }
     }
 
-    /** The next record of a review in an effort's [folder]: `review-<n>.md`, one past the highest there, three digits at least. */
-    private fun nextRecord(folder: Path): Path {
-        val taken = folder.listDirectoryEntries("review-*.md").mapNotNull { REVIEW_RECORD.matchEntire(it.name)?.groupValues?.get(1)?.toInt() }
-        return folder.resolve("review-%03d.md".format((taken.maxOrNull() ?: 0) + 1))
+    /** Where the numbers of the stages' records are kept: under the seats' root, where no seat writes. */
+    private val records: Path get() = roots.seats.resolve(RECORDS)
+
+    /** Held while a record's number is taken: one at a time. */
+    private val recording = Any()
+
+    /**
+     * The next record of a review in an effort's [folder]: `review-<n>.md`, one past the highest there and the highest kept
+     * for a stage of [effort] (Amendment 63, Collite/keporkak#89: two stages in review at once), three digits at least.
+     */
+    private fun nextRecord(folder: Path, effort: String?): Path {
+        fun number(name: String) = REVIEW_RECORD.matchEntire(name)?.groupValues?.get(1)?.toInt()
+        val written = folder.listDirectoryEntries("review-*.md").mapNotNull { number(it.name) }
+        val kept = effort?.let { records.takeIf { it.isDirectory() }?.listDirectoryEntries("${it.lowercase()}-p*") }.orEmpty()
+            .filter { it.isRegularFile() }.mapNotNull { number(Files.readString(it).trim()) }
+        return folder.resolve("review-%03d.md".format(((written + kept).maxOrNull() ?: 0) + 1))
     }
 
     /**
