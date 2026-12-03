@@ -126,7 +126,7 @@ class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
         if (problems.isNotEmpty()) return Outcome.Failed(problems.joinToString("; "))
         // Every seat is fenced in the project (contracts.md §2.2, Amendments 61 and 63): a persona that names no word for it is
         // given `write-project` — the word is the persona's, never the role's.
-        val words = persona.deny + listOfNotNull(projectWord(persona.deny, places))
+        val words = persona.deny + listOfNotNull(projectWord(persona.deny))
         // The own file is what a `…-beyond-own-…` word leaves writable (contracts.md §10, issue #24): a persona with none has no own file.
         val owned = if (words.any { OWN_FILE_WORD in it }) places else places.copy(ownFile = null, ownGlobs = emptyList())
         val permissions = packaging.permissions(words, values, owned, defaults).or("persona $role: ")
@@ -153,15 +153,11 @@ class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
 
     /**
      * The word added to a persona's [deny] to fence its writes in the project (contracts.md §2.2, Amendment 63; every other
-     * write in the project is refused by the border): `write-project` when the persona names no word about the project, and
-     * when it names a `…-beyond-own-…` word but the seat keeps no file there — that word's rule, with no own file to except,
-     * would be left out. Null otherwise: the persona's own word stands. No word is given by role.
+     * write in the project is refused by the border): `write-project` when the persona names no word about the project; null
+     * when it names one — the persona's own word stands. No word is given by role. A `…-beyond-own-…` word for a seat that
+     * keeps no file in the project builds no home: its placeholder `{own_file}` is filled by nothing.
      */
-    private fun projectWord(deny: List<String>, places: Places): String? = when {
-        deny.none { it == WRITE_PROJECT || it.startsWith("$WRITE_PROJECT-") } -> WRITE_PROJECT
-        deny.any { OWN_FILE_WORD in it } && places.owned.isEmpty() -> WRITE_PROJECT
-        else -> null
-    }
+    private fun projectWord(deny: List<String>): String? = if (deny.none { it == WRITE_PROJECT || it.startsWith("$WRITE_PROJECT-") }) WRITE_PROJECT else null
 
     /**
      * `settings.json`: each hook on the event the packaging data names, by absolute path — `deny` with this home's
