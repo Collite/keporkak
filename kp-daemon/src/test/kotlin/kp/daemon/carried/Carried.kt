@@ -70,6 +70,7 @@ class Carried(
         check(rehearsal.awaitPlayed(seconds * 1000)) { "the walk was not played in ${seconds}s:\n" + said.joinToString("\n") }
         val passed = rehearsal.passed
         rehearsal.close()
+        followTheirRenders()
         return passed
     }
 
@@ -126,10 +127,26 @@ class Carried(
         return read.mapValues { it.value.distinct() }
     }
 
+    /** What the office's renders name (S4.9 T3): made from its rules once a spec first asks. */
+    private val renders by lazy { Renders(office.root) }
+    @Volatile private var refusedOnce = false
+
+    /** Each message of a seat on the log that its render does not name — the role, the kind and the argument (S4.9 T3). */
+    fun refusedByTheirRenders(): List<String> = renders.refusals(lines().filterIsInstance<Message>())
+
+    /** The fixture refuses a fake's message its render does not name (S4.9 T3): red at once, when the spec waits or ends, naming each. */
+    fun followTheirRenders() {
+        if (refusedOnce || !office.project.resolve("mail").toFile().exists()) return
+        val refused = refusedByTheirRenders().ifEmpty { return }
+        refusedOnce = true
+        error("a fake seat sent what its render does not name:\n" + refused.joinToString("\n") { "  $it" })
+    }
+
     override fun close() {
         hold?.release()
         started.forEach { runCatching { it.close() } }
         office.close()
+        followTheirRenders()
     }
 }
 
@@ -464,7 +481,7 @@ object FakeScripts {
      * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS — refused, again on a `triage`'s copy
      * after it (S4.10: a Found line not yet triaged) — and again on `T-37`'s nudge; on
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
-     * seats (Amendment 58).
+     * seats (Amendment 58). One that [attests] (S4.9) puts `attest` in its proposal, which its render names none for.
      */
     fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false): String =
         seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }), rateLimit)
@@ -642,7 +659,9 @@ object FakeScripts {
 
         def teamlead():
             if "proposes" in options:
-                once("proposed", lambda: send("assignment-proposal", {"role": "coder", "level": "senior S", "seat": "coder-1"}))
+                # S4.9: a TeamLead that attests what its render names no attestation for — a fake the fixture refuses.
+                attest = {"attest": ["done_lines_hold"]} if "attests" in options else {}
+                once("proposed", lambda: send("assignment-proposal", {"role": "coder", "level": "senior S", "seat": "coder-1", **attest}))
             for mail in mails:
                 kind, args = mail["kind"], mail.get("args") or {}
                 if kind == "approval":
@@ -716,9 +735,11 @@ fun Carried.told(entry: Envelope): String = "seq ${entry.seq} " + when (entry) {
 fun Carried.until(done: () -> Boolean) {
     val end = System.nanoTime() + 60_000_000_000
     while (!done()) {
+        followTheirRenders()
         check(System.nanoTime() < end) { "it did not happen in 60s:\n" + said.joinToString("\n") }
         Thread.sleep(200)
     }
+    followTheirRenders()
 }
 
 /**

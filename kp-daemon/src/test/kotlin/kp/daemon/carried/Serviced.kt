@@ -132,9 +132,11 @@ class Serviced(
     fun until(what: String, seconds: Long = 120, done: () -> Boolean) {
         val end = System.nanoTime() + seconds * 1_000_000_000
         while (!done()) {
+            followTheirRenders()
             check(System.nanoTime() < end) { "$what did not happen in ${seconds}s" + why() }
             Thread.sleep(LOOK_MILLIS)
         }
+        followTheirRenders()
     }
 
     /** The log's last lines, told, and the journal's: what a spec that waited in vain shows. */
@@ -153,8 +155,24 @@ class Serviced(
         else -> entry.json["event"]?.toString() ?: "record"
     }
 
-    /** S4.9 T3: each message of a seat its render does not name — to be built. */
-    fun refusedByTheirRenders(): List<String> = TODO("S4.9 T3")
+    /** What the office's renders name (S4.9 T3): made from its rules once a spec first asks. */
+    private val renders by lazy { Renders(office.root) }
+    /** Whether the fixture has said already that a fake sent what its render does not name: it says it once. */
+    @Volatile private var refusedOnce = false
+
+    /** Each message of a seat on the log that its render does not name — the role, the kind and the argument (S4.9 T3). */
+    fun refusedByTheirRenders(): List<String> = renders.refusals(messages())
+
+    /**
+     * The fixture refuses a fake's message its render does not name (S4.9 T3): the spec is red at once, naming each —
+     * when it waits ([until]) or ends ([close]) — not at a timeout's end.
+     */
+    private fun followTheirRenders() {
+        if (refusedOnce || !office.project.resolve("mail").toFile().exists()) return
+        val refused = refusedByTheirRenders().ifEmpty { return }
+        refusedOnce = true
+        error("a fake seat sent what its render does not name:\n" + refused.joinToString("\n") { "  $it" })
+    }
 
     /** S4.9 T4: each message by a standing seat its own program did not send — to be built. */
     fun notSentByTheirSeats(): List<Message> = TODO("S4.9 T4")
@@ -164,6 +182,7 @@ class Serviced(
         (hold as? Holding)?.release()
         runCatching { stop() }
         office.close()
+        followTheirRenders()
     }
 
     private companion object {

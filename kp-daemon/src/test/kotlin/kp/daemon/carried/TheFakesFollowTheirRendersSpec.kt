@@ -48,7 +48,6 @@ class TheFakesFollowTheirRendersSpec : StringSpec({
 
             red.message shouldContain "teamlead (teamlead-1) sent assignment-proposal with attest, which renders/teamlead.md's column does not hold: role · level · seat"
             s.refusedByTheirRenders().map { it.substringBefore(",") } shouldBe listOf("teamlead (teamlead-1) sent assignment-proposal with attest")
-            runCatching { s.close() }
         }
     }
 
