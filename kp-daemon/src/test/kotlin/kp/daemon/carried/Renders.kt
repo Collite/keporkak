@@ -115,5 +115,16 @@ class Renders(private val root: Path) {
     }
 }
 
-/** S4.9 T5: [count] free ports — to be built. */
-fun freePorts(count: Int, open: () -> ServerSocket = { ServerSocket(0) }): List<Int> = TODO("S4.9 T5: $count ${open.javaClass}")
+/**
+ * [count] free ports of this machine, each a listening socket's [open] gives — all of them open when their ports are read,
+ * and closed only then (S4.9 T5): no port is handed twice, as one closed before the next is opened could be.
+ */
+fun freePorts(count: Int, open: () -> ServerSocket = { ServerSocket(0) }): List<Int> {
+    val sockets = ArrayList<ServerSocket>()
+    try {
+        repeat(count) { sockets += open() }
+        return sockets.map { it.localPort }
+    } finally {
+        sockets.forEach { runCatching { it.close() } }
+    }
+}

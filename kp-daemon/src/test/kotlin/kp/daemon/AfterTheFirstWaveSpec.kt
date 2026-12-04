@@ -66,7 +66,7 @@ class AfterTheFirstWaveSpec : FreeSpec({
         restart.outcomeAgain shouldBe restart.outcomeFirst
     }
 
-    "a view's ask of an unknown fact writes no journal line, however often it is asked; a judgement's ask writes one each time — `seat.name` of a role no seat holds too: of one role a message names, of two, and none from a view" {
+    "a view's ask of an unknown fact writes no journal line, however often it is asked; a judgement's ask writes one each time — but `seat.name` of a role no seat holds, once for that role and a start (S4.9): of one role a message names, of two, and none from a view" {
         // A ruling waits for Bora on S3.8, whose list has no `rolls:` line; S3.8 is building. The Principal's `parallelism`
         // names one role, the Team Lead; the coder's `stop` names two, the Principal and the Team Lead; no seat holds any
         // (S3.15 T3). A QA request on S3.8 — its judgement reads `stage.live` — is the judgement the log ends in: the
@@ -89,20 +89,21 @@ class AfterTheFirstWaveSpec : FreeSpec({
 
         inboxes.forEach { it shouldNotContain "deadline passed" }
         inboxes.map { it.lines().count { line -> line == "   rolls: unknown · live: unknown · touches: unknown" } } shouldBe listOf(1, 1, 1)
-        // Each ask of a judgement writes its line. The robots' rules read `seat.name` of the coder and of the Pool Manager:
-        // a judgement asks those once or twice — before its decision and after it, as the robots hear what became of the
-        // message. A delivery asks it once of each role the message names. `notify.bora`'s result, judged on its own
-        // thread, asks none: where it falls among the messages changes nothing here.
+        // Each ask of a judgement writes its line — but `seat.name` of a role, which is said once for that role and a start of
+        // the daemon (S4.9, Amendment 66). The robots' rules read `seat.name` of the coder and of the Pool Manager at every
+        // judgement, from the office's start on; a delivery asks it of each role the message names: the Team Lead's at
+        // `parallelism`, the Principal's at `stop`.
         val robots = listOf(seatName("coder"), seatName("pool"))
         firstTime.unknown() shouldContainExactly robots + // the office's start: its `rules` record
-            robots + // the ruling request, to Bora: a party, no role
-            robots + seatName("teamlead") + robots + // `parallelism`, to one role
-            robots + seatName("principal") + seatName("teamlead") + robots + // `stop`, to two roles
-            LIVE + robots + robots // the QA request, refused
+            seatName("teamlead") + // `parallelism`, to one role
+            seatName("principal") + // `stop`, to two roles: the Team Lead's said already
+            LIVE // the QA request, refused
         // The started daemon also reports the facts Amendment 45 names (S3.4), and one that takes no stage is judged about none:
         // what that judgement asks is about no stage. The asks about S3.8 are this case's: the QA request carried again, in
-        // the judgement the start's `rules` record opens — and none from the three views.
-        journal.unknown().filter { "KP/P3/S3.8" in it } shouldContainExactly LIVE + robots + robots + robots
+        // the judgement the start's `rules` record opens — and none from the three views. A start says each role again, once.
+        journal.unknown().filter { "KP/P3/S3.8" in it && "seat.name" !in it } shouldContainExactly LIVE
+        journal.unknown().filter { it.startsWith("facts: seat.name(") }.map { it.substringBefore(" for ") } shouldContainExactly
+            listOf("facts: seat.name(of=coder)", "facts: seat.name(of=pool)")
     }
 })
 

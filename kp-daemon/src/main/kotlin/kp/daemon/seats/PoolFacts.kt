@@ -400,9 +400,25 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         null -> null
         is Observation.Value -> Datum.of(answer.value)
         is Observation.Unknown -> {
-            if (journal) say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}")
+            if (journal && firstTime(fact)) say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}")
             null
         }
+    }
+
+    /** The roles whose unknown `seat.name` the journal has said since the daemon started (Amendment 66). */
+    private val unnamed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * Whether the journal says [fact]'s unknown this time (contracts.md §2.2 "For S4.9", Amendment 66): `seat.name` of a role
+     * — a persona declares it — once for that role and this start of the daemon, whatever stage asks; every other unknown
+     * fact each time, as before (Amendment 34). A start of the daemon is a new [PoolFacts]: it says each role again.
+     */
+    private fun firstTime(fact: FactRef): Boolean {
+        if (fact.name != SEAT_NAME) return true
+        val named = (fact.params[OF] ?: fact.params[SEAT]) as? Datum.Text ?: return true
+        val rules = reading?.rules() ?: return true
+        if ("agents/${named.value}/AGENT.md" !in rules.texts) return true
+        return unnamed.add(named.value)
     }
 
     companion object {
