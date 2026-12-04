@@ -32,7 +32,7 @@ internal class Views(private val office: Office, private val world: FactSource) 
         val told = told(state)
         if (tickets.isEmpty() && told.isEmpty()) return listOf(if (all) "no ticket has been issued" else "nothing waits for Bora")
         val lines = Index(office.lines())
-        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines) } + told(told, lines)
+        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines, open = number in open) } + told(told, lines)
     }
 
     /**
@@ -47,7 +47,10 @@ internal class Views(private val office: Office, private val world: FactSource) 
         return state.delivered.values.filter { it.to == BORA && it.id !in items && it.id in unread && it.id !in answered }.map { it.id }
     }
 
-    /** The told messages [ids], each as `kp inbox` shows it: its id, kind, stage and sender, its list's three lines, its report's three parts. */
+    /**
+     * The told messages [ids], each as `kp inbox` shows it: its id, kind, stage and sender, its list's three lines, its
+     * report's three parts, and the two commands that answer it (Amendment 66): a ruling on it, or marking it seen.
+     */
     fun told(ids: Collection<String>, lines: Index = Index(office.lines())): List<String> = ids.flatMap { id ->
         val message = lines.message(id) ?: return@flatMap listOf("$id · ? · not on the log")
         val stage = message.stage?.value
@@ -55,17 +58,19 @@ internal class Views(private val office: Office, private val world: FactSource) 
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val said = REPORT.map { (name, _) -> (message.args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content }
             .takeIf { parts -> parts.all { it != null } }?.let { parts -> "   " + REPORT.zip(parts).joinToString(" · ") { (part, text) -> "${part.second}: $text" } }
-        listOfNotNull(head, three, said)
+        listOfNotNull(head, three, said) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id").map { "   $it" }
     }
 
     /** The items of [numbers] — those `--follow` has not shown yet. */
     fun items(numbers: Collection<Long>): List<String> {
         val tickets = office.state.tickets
         val lines = Index(office.lines())
-        return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines) }.orEmpty() }
+        val open = Engine(office.rules.ruleSet).tickets(office.state)
+        return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }.orEmpty() }
     }
 
-    private fun item(number: Long, ticket: Ticket, lines: Index): List<String> {
+    /** A ticket's item as `kp inbox` shows it; under an [open] one, the commands that answer it ([answering]). */
+    private fun item(number: Long, ticket: Ticket, lines: Index, open: Boolean): List<String> {
         val message = lines.message(ticket.item)
         val raised = lines.seq[number]
         val itemClass = when (raised) {
@@ -82,7 +87,28 @@ internal class Views(private val office: Office, private val world: FactSource) 
             (if (ticket.answeredBy == null && Engine(office.rules.ruleSet).ended(office.state, stage)) " — closed: its stage has ended" else "")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
-        return listOfNotNull(head, three, default)
+        val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
+        return listOfNotNull(head, three, default) + answers
+    }
+
+    /**
+     * The commands that answer the item [message] of ticket [number] (contracts.md §6, Amendment 66): one for each kind among
+     * its kind's `replies` — read from the rules in force — that a command of `kp` sends, written out with the ticket. The
+     * ticket is its bare number: `#` would begin a comment in Bora's shell. A `ruling` on an item whose args name a seat
+     * names it too (`seat=`); `<outcome>`, `[reason]` and `[text]` are Bora's to fill. No command sends `queued-approval`:
+     * it is the Deputy's.
+     */
+    private fun answering(number: Long, message: Message): List<String> {
+        val replies = office.rules.ruleSet.kinds[message.kind]?.replies.orEmpty()
+        val seat = (message.args?.get(SEAT) as? kotlinx.serialization.json.JsonPrimitive)?.content
+        return replies.mapNotNull { reply ->
+            when (reply) {
+                APPROVAL -> "$SUDO approve $number"
+                DECLINE -> "$SUDO decline $number [reason]"
+                RULING -> listOfNotNull("$SUDO rule $number <outcome>", seat?.let { "seat=$it" }, "[text]").joinToString(" ")
+                else -> null
+            }
+        }
     }
 
     /** A line of the stage list's header (PL-9: `rolls:`, `live:`, `touches:`), as the fact `stage.<line>` gives it. */
@@ -146,5 +172,10 @@ internal class Views(private val office: Office, private val world: FactSource) 
         const val HASH = 12
         const val NOTIFY_BORA = "notify.bora"
         const val REQUESTED = "requested"
+        /** How each command that answers an item begins: Bora's answers count only under `sudo` (contracts.md §6). */
+        const val SUDO = "sudo kp"
+        const val APPROVAL = "approval"
+        const val DECLINE = "decline"
+        const val RULING = "ruling"
     }
 }

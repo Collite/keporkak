@@ -45,8 +45,9 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
     }
 
     /**
-     * `kp inbox [--all] [--follow]`: what waits for Bora; with `--follow`, then every item as it comes — a ticket, or a
-     * message told to him (Amendment 62) — each once, until kp is interrupted. It writes nothing.
+     * `kp inbox [--all] [--follow]`: what waits for Bora, each open item with the commands that answer it (Amendment 66);
+     * with `--follow`, then every item as it comes — a ticket, or a message told to him (Amendment 62) — each once, with
+     * those commands, until kp is interrupted. It writes nothing.
      */
     private fun inbox(args: List<String>, out: Out): Int {
         val unknown = args.filterNot { it in setOf(ALL, FOLLOW) }
@@ -190,7 +191,7 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
         const val FOLLOW = "--follow"
         const val FOLLOW_MILLIS = 30_000L
         val HELP = listOf(
-            "kp inbox [--all] [--follow]        what waits for Bora, by ticket",
+            "kp inbox [--all] [--follow]        what waits for Bora, by ticket, and the commands that answer it",
             "kp status [effort | stage | seat]  position, seats, budgets, held items",
             "kp check <log…>                    re-judges log files and prints every difference",
             "sudo kp approve <ticket>           approval on that item",
