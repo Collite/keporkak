@@ -23,6 +23,7 @@ class KpAndTheServiceSpec : FreeSpec({
                    rolls: none · live: none · touches: unknown
                    sudo kp approve ${office.ticket(office.id("assignment-proposal"))}
                    sudo kp decline ${office.ticket(office.id("assignment-proposal"))} [reason]
+                   kp show ${office.ticket(office.id("assignment-proposal"))}
 
             """.trimIndent()
         }

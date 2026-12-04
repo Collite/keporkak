@@ -20,10 +20,14 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
     private val views = Views(office, world)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
-        if (peer.root) office.acted()
+        // `kp show` is not signed and writes nothing, under sudo too (contracts.md §6, Amendment 68): it is no act of Bora's.
+        if (peer.root && request.cmd != SHOW) office.acted()
         val args = request.args
         return when (request.cmd) {
             "inbox" -> inbox(args, out)
+            SHOW -> if (args.size != 1) usage(out, "kp show <ticket | message id>")
+                else views.show(args.single())?.let { print(out, it) }
+                    ?: NOT_FOUND.also { out.line("kp: the log holds no message for ${printable(args.single())} — kp inbox --all lists the tickets") }
             "seen" -> seen(args, peer, out)
             "status" -> if (args.size > 1) usage(out, "kp status [effort | stage | seat]") else print(out, views.status(args.firstOrNull()))
             "help" -> print(out, HELP)
@@ -190,8 +194,10 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
         const val BORA = "bora"
         const val FOLLOW = "--follow"
         const val FOLLOW_MILLIS = 30_000L
+        const val SHOW = "show"
         val HELP = listOf(
             "kp inbox [--all] [--follow]        what waits for Bora, by ticket, and the commands that answer it",
+            "kp show <ticket | message id>      the message the log holds: head, subject, body, pointers, args",
             "kp status [effort | stage | seat]  position, seats, budgets, held items",
             "kp check <log…>                    re-judges log files and prints every difference",
             "sudo kp approve <ticket>           approval on that item",
