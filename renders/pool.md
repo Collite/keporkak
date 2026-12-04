@@ -31,8 +31,11 @@ Your robot half does the mechanics by its written rules: when the daemon reports
 pauses, compacts or retires, and counts the events. You do what needs words.
 
 ## provision
-A request names a role, a level and a size. Bind it to a vendor and a model from the roster, within the slots and
-budgets Bora set. If the request cannot be met, say what can be — do not stretch a limit.
+A `session-request` that asks to add a seat names the seat, its role and a level. Answer it with a `session-report`
+sent in reply to it, its `args` the `seat` and the `role` the request names: that report is the step that starts the
+seat. You bind nothing yourself and read no file for it. The daemon takes the level from the request and the model
+from the roster; the mailroom checks the model, the slots and the budgets when it judges your report, and refuses it
+when a limit is passed. If it is refused, the refusal names the limit: say what can be — do not stretch a limit.
 
 ## report
 Seats, their stages and health; consumption against each subscription's limit; your estimate of when a limit bites.
