@@ -33,6 +33,7 @@ class WhatAnswersAnItemSpec : StringSpec({
             val ruling = s.ticket(s.id("ruling-request", 1))
             val told = s.id("status-report")
 
+            s.settled()
             val before = s.lines()
             val inbox = s.kp("inbox").text
             s.lines() shouldBe before
@@ -152,6 +153,19 @@ class Socketed(val office: TestOffice = TestOffice()) : AutoCloseable {
     fun ticket(id: String) = office.ticket(id)
 
     fun messages() = office.messages()
+
+    /**
+     * Waits, at most ten seconds, until each `notify.bora` the log requests has its result: the office writes those on a
+     * thread of its own, and a spec that counts the log's lines around `kp inbox` must not count them.
+     */
+    fun settled() {
+        val end = System.nanoTime() + 10_000_000_000
+        fun notified(phase: String) = office.office.lines().map { it.entry }.count { it is kp.model.Op && it.op == "notify.bora" && it.phase == phase }
+        while (notified("requested") > notified("ok") + notified("failed")) {
+            check(System.nanoTime() < end) { "the office's notify.bora results did not come in 10s" }
+            Thread.sleep(100)
+        }
+    }
 
     /** The log's lines as written. */
     fun lines(): List<String> = office.office.lines().map { it.entry.json.toString() }

@@ -840,8 +840,26 @@ exceptions:
   - shape: comparison
     in: Views.items
     code: sorted()
-    line: return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines) }.orEmpty() }
+    line: return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }.orEmpty() }
     reason: '`kp inbox`: its items in the order of their tickets'
+  - shape: kind
+    in: Views.Companion.APPROVAL
+    code: '"approval"'
+    line: const val APPROVAL = "approval"
+    reason: '`kp inbox` (S4.9, Amendment 66): the kind `kp approve` sends — printed under an item whose kind''s replies
+      name it; which replies is the rules'''
+  - shape: kind
+    in: Views.Companion.DECLINE
+    code: '"decline"'
+    line: const val DECLINE = "decline"
+    reason: '`kp inbox` (S4.9, Amendment 66): the kind `kp decline` sends — printed under an item whose kind''s replies
+      name it; which replies is the rules'''
+  - shape: kind
+    in: Views.Companion.RULING
+    code: '"ruling"'
+    line: const val RULING = "ruling"
+    reason: '`kp inbox` (S4.9, Amendment 66): the kind `kp rule` sends — printed under an item whose kind''s replies name
+      it; which replies is the rules'''
   - shape: comparison
     in: Views.status
     code: sorted()
