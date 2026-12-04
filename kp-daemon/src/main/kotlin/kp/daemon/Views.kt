@@ -203,16 +203,20 @@ internal class Views(private val office: Office, private val world: FactSource) 
 }
 
 /**
- * [text] as one line of `kp`'s output that a reader cannot take for more (contracts.md §6, Amendment 68): every control
- * character — C0, DEL, C1 — the line and paragraph separators and the marks that turn a line's direction, written
- * `\uXXXX`, and `\` as `\\`, so that no escape can be faked. [json] text is JSON already — its `\` and C0 escaped — so
- * its `\` is left as it is.
+ * [text] as one line of `kp`'s output that a reader cannot take for more (contracts.md §6, Amendment 68): every character
+ * of [UNPRINTED]'s categories — a control (C0, DEL, C1), a format mark (those that turn a line's direction among them),
+ * a line or paragraph separator — written `\uXXXX`, and `\` as `\\`, so that no escape can be faked. [json] text is JSON
+ * already — its `\` and C0 escaped — so its `\` is left as it is.
  */
 internal fun printable(text: String, json: Boolean = false): String = buildString {
     for (c in text) when {
-        c == '\\' && !json -> append("\\\\")
-        c.code < 0x20 || c.code in 0x7f..0x9f || c in ' '..'‮' || c in '⁦'..'⁩' || c == '‎' || c == '‏' ->
-            append("\\u%04x".format(c.code))
+        c == BACKSLASH && !json -> append("\\\\")
+        c.category in UNPRINTED -> append("\\u%04x".format(c.code))
         else -> append(c)
     }
 }
+
+private const val BACKSLASH = '\\'
+
+/** The characters [printable] writes as escapes: none of them is shown as itself. */
+private val UNPRINTED = setOf(CharCategory.CONTROL, CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)

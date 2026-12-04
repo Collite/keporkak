@@ -195,6 +195,11 @@ exceptions:
     reason: '`kp status`: how many words the command takes'
   - shape: comparison
     in: KpCommands.run
+    code: args.size != 1
+    line: 'SHOW -> if (args.size != 1) usage(out, "kp show <ticket | message id>")'
+    reason: '`kp show` (contracts.md §6, Amendment 68): how many words the command takes — one ticket or message id'
+  - shape: comparison
+    in: KpCommands.run
     code: 1..1
     line: '"approve" -> answer(out, peer, args, 1..1, "kp approve <ticket>") { item -> message(APPROVAL, item) }'
     reason: '`kp approve`: how many words the command takes'
