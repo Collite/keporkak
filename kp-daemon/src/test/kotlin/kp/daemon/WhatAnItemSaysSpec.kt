@@ -10,30 +10,37 @@ import io.kotest.matchers.string.shouldContain
  * KP/P4/S4.11 T1 — what an item says (contracts.md §6, §2.2 "For S4.11" — Amendment 68; S4.9's run, finding 5). A ticket
  * showed Bora its kind and its stage, never what it is about. `kp show <ticket | message id>` prints the message the log
  * holds: its head — id, kind, stage, sender, addressee, time — then its subject, body, pointers and args. It is not
- * signed and writes nothing, under `sudo` too. What a seat wrote is text, never a line of `kp`'s own: a body's lines are
+ * signed and writes nothing; under `sudo` it counts as Bora acting, as every signed command does (§6, Presence). What a seat wrote is text, never a line of `kp`'s own: a body's lines are
  * printed under `   | `, every control character escaped (review-045, B3). The seam: `scripts/kp` as Bora runs it, over
  * the control socket of a daemon on a log the spec writes ([Socketed]).
  */
 class WhatAnItemSaysSpec : StringSpec({
-    "kp show <ticket> and kp show <message id> print that message's head, subject, body, pointers and args, and write nothing — under sudo too" {
+    "kp show <ticket> and kp show <message id> print that message's head, subject, body, pointers and args, and write nothing; under sudo it counts as Bora's act, as kp inbox does" {
         Socketed().use { s ->
             s.send("teamlead", PROPOSAL)
             val id = s.id("assignment-proposal")
             val ticket = s.ticket(id)
             val at = s.messages().single { it.id.value == id }.at.value
-            // Bora away: a command that counted as his act would bring him back, and write it (contracts.md §6) — kp show does not.
+            // Bora away: an unsigned show is no act of his and leaves him away, writing nothing.
             s.kp("away", root = true).code shouldBe 0
             s.settled()
             val before = s.lines()
-            val presence = s.kp("status").presence
+            val away = s.kp("status").presence
 
             val byTicket = s.kp("show", "$ticket")
             val byHash = s.kp("show", "#$ticket")
             val byId = s.kp("show", id)
-            val signed = s.kp("show", id, root = true)
 
             s.lines() shouldBe before
-            s.kp("status").presence shouldBe presence
+            s.kp("status").presence shouldBe away
+            // Under sudo every command is Bora acting, a read too (contracts.md §6, Presence; triage m-dsk-001159): a signed
+            // show moves his presence as a signed kp inbox does.
+            val signed = s.kp("show", id, root = true)
+            val afterShow = s.kp("status").presence
+            s.kp("away", root = true).code shouldBe 0
+            s.kp("inbox", root = true).code shouldBe 0
+            afterShow shouldNotBe away
+            s.kp("status").presence shouldBe afterShow
             listOf(byTicket.code, byHash.code, byId.code, signed.code) shouldBe listOf(0, 0, 0, 0)
             listOf(byHash.text, byId.text, signed.text) shouldBe List(3) { byTicket.text }
             byTicket.text shouldBe """

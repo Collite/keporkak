@@ -575,7 +575,8 @@ stage, prints none; `kp inbox --all` shows those without them. `kp inbox` still 
 **What an item says (S4.11).** `kp show <ticket | message id>` — the last line under each item of `kp inbox` — prints
 the message the log holds: its head (id, kind, stage, sender, addressee, time and the message it answers), then its
 subject, its body, its pointers and its args. Read it before you answer: a ticket's line says what kind of thing waits,
-the body says what it is about. It needs no `sudo` and writes nothing, under `sudo` too; a ticket or an id the log does
+the body says what it is about. It needs no `sudo` and writes nothing; run with `sudo` it counts as your act, as every
+signed command does — a read too (contracts.md §6, Presence) — like `sudo kp inbox`. A ticket or an id the log does
 not hold is said so, and `kp` ends with 1. What a seat wrote is text, never a line of `kp`'s own: each line of a body
 is printed under `   | `, and every control character — a carriage return, a terminal's escape, a bell, a line
 separator, a mark that turns a line's direction — is written `\uXXXX`, a `\` as `\\`.

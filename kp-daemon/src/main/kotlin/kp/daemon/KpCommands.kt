@@ -20,8 +20,7 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
     private val views = Views(office, world)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
-        // `kp show` is not signed and writes nothing, under sudo too (contracts.md §6, Amendment 68): it is no act of Bora's.
-        if (peer.root && request.cmd != SHOW) office.acted()
+        if (peer.root) office.acted()
         val args = request.args
         return when (request.cmd) {
             "inbox" -> inbox(args, out)
