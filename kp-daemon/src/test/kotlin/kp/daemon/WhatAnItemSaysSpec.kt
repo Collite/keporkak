@@ -21,8 +21,11 @@ class WhatAnItemSaysSpec : StringSpec({
             val id = s.id("assignment-proposal")
             val ticket = s.ticket(id)
             val at = s.messages().single { it.id.value == id }.at.value
+            // Bora away: a command that counted as his act would bring him back, and write it (contracts.md §6) — kp show does not.
+            s.kp("away", root = true).code shouldBe 0
             s.settled()
             val before = s.lines()
+            val presence = s.kp("status").presence
 
             val byTicket = s.kp("show", "$ticket")
             val byHash = s.kp("show", "#$ticket")
@@ -30,6 +33,7 @@ class WhatAnItemSaysSpec : StringSpec({
             val signed = s.kp("show", id, root = true)
 
             s.lines() shouldBe before
+            s.kp("status").presence shouldBe presence
             listOf(byTicket.code, byHash.code, byId.code, signed.code) shouldBe listOf(0, 0, 0, 0)
             listOf(byHash.text, byId.text, signed.text) shouldBe List(3) { byTicket.text }
             byTicket.text shouldBe """
