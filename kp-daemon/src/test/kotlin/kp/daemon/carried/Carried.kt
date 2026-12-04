@@ -393,8 +393,11 @@ object FakeScripts {
           esac
         }
         send() {
+          # S4.9: the id of each message it sent, kept — what tells its own from one a spec sent in its name.
+          mkdir -p '${sent.parent.resolve("reviewer-1")}'
           curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "${'$'}KP_HOOK_URL/mcp" \
-            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"${'$'}1\",\"subject\":\"${'$'}1\",\"args\":${'$'}2}}}" > /dev/null
+            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"${'$'}1\",\"subject\":\"${'$'}1\",\"args\":${'$'}2}}}" \
+            | grep -o 'm-[a-z0-9]*-[0-9][0-9]*' | head -1 >> '${sent.parent.resolve("reviewer-1/sent")}'
         }
         if ${if (fixFirst) "true" else "false"} && [ ! -e '$sent' ]; then
           review REQUEST_CHANGES CHANGES_REQUESTED 'FIX FIRST: B1'
@@ -445,8 +448,11 @@ object FakeScripts {
           touch '${markers.resolve("answered")}'
         fi
         if [ ! -e '${markers.resolve("repair-done")}' ]; then
+          # S4.9: the id of the message it sent, kept — what tells its own from one a spec sent in its name.
+          mkdir -p '${markers.resolve("coder-1")}'
           curl -sf -X POST -H "Authorization: Bearer ${'$'}KP_SESSION_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "${'$'}KP_HOOK_URL/mcp" \
-            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"repair-done\",\"subject\":\"repair-done\",\"args\":{\"verdict\":\"${'$'}verdict\"}}}}" > /dev/null
+            -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"repair-done\",\"subject\":\"repair-done\",\"args\":{\"verdict\":\"${'$'}verdict\"}}}}" \
+            | grep -o 'm-[a-z0-9]*-[0-9][0-9]*' | head -1 >> '${markers.resolve("coder-1/sent")}'
           touch '${markers.resolve("repair-done")}'
         fi
         echo "B1 repaired at ${'$'}(git rev-parse HEAD); repair-done for ${'$'}verdict"
@@ -545,10 +551,12 @@ object FakeScripts {
             said = result["content"][0]["text"]
             print(name, arguments.get("kind", arguments.get("id")), "->", said)
             answered = json.loads(said) if not result.get("isError") else {"error": said}
-            # S4.9: each message the seat itself sent, by its id — what tells its own from one a spec sent in its name.
-            if name in ("send", "reply") and answered.get("id"):
+            # S4.9: each message the seat itself sent, by its id — what tells its own from one a spec sent in its name. A
+            # refused one is on the log too, its id in the answer the tool gives as an error.
+            sent_id = answered.get("id") or next(iter(re.findall(r"m-[a-z0-9]+-[0-9]+", said)), None)
+            if name in ("send", "reply") and sent_id:
                 with (marks / "sent").open("a") as sent:
-                    sent.write(answered["id"] + "\n")
+                    sent.write(sent_id + "\n")
             return answered
 
         def once(mark, act):

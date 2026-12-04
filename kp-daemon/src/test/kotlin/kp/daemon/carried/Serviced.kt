@@ -176,15 +176,20 @@ class Serviced(
 
     /**
      * The messages of the run a seat did not send itself (S4.9 T4; review-045, #91 item 1): each by a script or a hand, and
-     * each in a standing seat's name that its program did not send — it keeps the id of each it sent, under its markers.
+     * each in a seat's name that its fake did not send. Each fake keeps the id of each message it sent: the standing seats'
+     * program and the coder's and reviewer's shell sends under the seat's markers (`<seat>/sent`), and the fake agent, for
+     * each `send` or `reply` step of a script, in its own record — the tool's answer, which names the id.
      */
     fun notSentByTheirSeats(): List<Message> {
-        val standing = STANDING.map { it.first }.associateWith { seat ->
-            markers.resolve(seat).resolve("sent").toFile().takeIf { it.exists() }?.readLines().orEmpty().toSet()
+        val sent = scripts.keys.associateWith { seat ->
+            val kept = markers.resolve(seat).resolve("sent").toFile().takeIf { it.exists() }?.readLines().orEmpty()
+            val called = agents.received(seat).filter { (it["event"] as? JsonPrimitive)?.content == "mcp" && (it["tool"] as? JsonPrimitive)?.content in setOf("send", "reply") }
+                .mapNotNull { (it["result"] as? JsonPrimitive)?.content?.let { said -> ID.find(said)?.value } }
+            (kept + called).map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         }
         return messages().filter { message ->
             val by = message.by
-            by.startsWith("script:") || by.startsWith("hand:") || standing[by.removePrefix("seat:")]?.let { sent -> message.id.value !in sent } == true
+            by.startsWith("script:") || by.startsWith("hand:") || sent[by.removePrefix("seat:")]?.let { ids -> message.id.value !in ids } == true
         }
     }
 
@@ -198,6 +203,8 @@ class Serviced(
 
     private companion object {
         const val LOOK_MILLIS = 200L
+        /** A message's id, as a tool's answer names it. */
+        val ID = Regex("m-[a-z0-9]+-[0-9]+")
         const val LOG_TAIL = 30
         const val JOURNAL_TAIL = 40
     }
