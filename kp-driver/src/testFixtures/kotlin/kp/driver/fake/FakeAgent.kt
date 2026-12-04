@@ -255,10 +255,15 @@ private class FakeAgent(private val script: JsonObject) {
                 step["raw"]?.let { put("rawOutput", it) }
             })
             // `rate_limit`: the vendor's words on the subscription, where the pinned adapter puts them (S3.13): `_meta["_claude/rateLimit"]`.
+            // `cost` and `origin` (S4.11 T5): what the pinned adapter (0.106.0) sends at the result of a model turn Claude Code started
+            // with no prompt open — a task's notification — and nothing else of it: the session's cost so far in USD, and the turn's
+            // origin under `_meta["_claude/origin"]`. No token is in it.
             "usage" -> emit(buildJsonObject {
                 used = step.long("used"); size = step.long("size")
                 put("sessionUpdate", "usage_update"); put("used", step.long("used")); put("size", step.long("size"))
-                step["rate_limit"]?.let { said -> put("_meta", buildJsonObject { put("_claude/rateLimit", said) }) }
+                step["cost"]?.let { amount -> put("cost", buildJsonObject { put("amount", amount); put("currency", "USD") }) }
+                val meta = listOfNotNull(step["rate_limit"]?.let { "_claude/rateLimit" to it }, step.string("origin")?.let { "_claude/origin" to buildJsonObject { put("kind", it) } })
+                if (meta.isNotEmpty()) put("_meta", JsonObject(meta.toMap()))
             })
             // Holds the turn in flight until the file `until` exists, or the turn is cancelled (S2.4: a busy seat).
             "hold" -> {

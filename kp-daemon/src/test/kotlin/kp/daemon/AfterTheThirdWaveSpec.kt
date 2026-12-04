@@ -221,9 +221,13 @@ class AfterTheThirdWaveSpec : FreeSpec({
     }
 })
 
-/** The office's own `gh`, by its full path — the first on the machine's path — as a seat that skips its home's would run it. */
-private val OFFICE_GH: String = System.getenv("PATH").orEmpty().split(':').map { java.nio.file.Path.of(it, "gh") }.firstOrNull { java.nio.file.Files.isExecutable(it) }?.toString()
+/** The office's own `gh`, by its full path ([officeGh]) — as a seat that skips its home's would run it. */
+private val OFFICE_GH: String = officeGh(System.getenv())
     ?: error("no gh on the machine's path: the office's gh is what this spec runs by its full path")
+
+/** The office's `gh` on [environment]'s path, by its full path: the first on the path. */
+internal fun officeGh(environment: Map<String, String>): String? =
+    environment["PATH"].orEmpty().split(':').map { java.nio.file.Path.of(it, "gh") }.firstOrNull { java.nio.file.Files.isExecutable(it) }?.toString()
 
 private infix fun List<String>.shouldContainLine(line: String) = this.filter { it == line } shouldBe listOf(line)
 

@@ -130,6 +130,32 @@ class SeatFactsSpec : StringSpec({
         }
     }
 
+    "seat.usage after a turn's report — a model turn Claude Code starts with no prompt, to answer a task's notification — holds what the pinned adapter reports of it: no token, only the session's cost and the turn's origin; so it counts each reported turn once and guesses nothing (S4.11 T5)" {
+        // What the pinned adapter (0.106.0, `dist/v1/acp-agent.js`, its `result` case) sends for such a turn: its result is
+        // `isAutonomousResult`, its tokens kept out of the next prompt's usage, and "reported separately via the usage_update" —
+        // which holds the context used, its size, `cost` (the session's `total_cost_usd`) and `_meta["_claude/origin"]`.
+        Office().use { office ->
+            val agent = office.agent("""{"turns": [
+                [{"do": "end", "usage": {"input": 100, "output": 20, "total": 120}},
+                 {"do": "tool", "id": "t9", "title": "tail -c 300 check.log"}, {"do": "tool_update", "id": "t9", "status": "completed"},
+                 {"do": "usage", "used": 120000, "size": 200000, "cost": 4.25, "origin": "task-notification"}],
+                [{"do": "end", "usage": {"input": 50, "output": 5, "total": 55}}]]}""")
+            val driver = office.driver()
+            driver.start(office.session("coder-1", agent)).ok()
+
+            driver.prompt(seat, "one").ok()
+            eventually(10.seconds) { driver.observe(seat, "seat.context_used").ok().value shouldBe JsonPrimitive(0.6) }
+            val between = driver.fact("seat.usage", UsageWindow.SESSION)
+            driver.prompt(seat, "two").ok()
+
+            // 100 + 5 × 20 = 200 after the first report, and nothing more for what came after it; then 50 + 5 × 5 = 75.
+            between shouldBe """{"fact":"seat.usage","subject":"coder-1","value":200,"evidence":"1 turns ended in this session, 1 with usage reported, each counted by its parts weighted"}"""
+            driver.fact("seat.usage", UsageWindow.SESSION) shouldBe
+                """{"fact":"seat.usage","subject":"coder-1","value":275,"evidence":"2 turns ended in this session, 2 with usage reported, each counted by its parts weighted"}"""
+            driver.observe(seat, "seat.usage", UsageWindow.TURN).ok().value shouldBe JsonPrimitive(75)
+        }
+    }
+
     "seat.usage counts a turn's four parts by the weights in force when it ended — a cache read a tenth of an input token — and nothing without weights" {
         Office().use { office ->
             val agent = office.agent("""{"turns": [[{"do": "end", "usage": {"input": 100, "output": 10, "cache_write": 1000, "cache_read": 10000, "total": 11110}}]]}""")
