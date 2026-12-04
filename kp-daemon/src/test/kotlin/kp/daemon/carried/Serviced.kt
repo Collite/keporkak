@@ -132,9 +132,11 @@ class Serviced(
     fun until(what: String, seconds: Long = 120, done: () -> Boolean) {
         val end = System.nanoTime() + seconds * 1_000_000_000
         while (!done()) {
+            followTheirRenders()
             check(System.nanoTime() < end) { "$what did not happen in ${seconds}s" + why() }
             Thread.sleep(LOOK_MILLIS)
         }
+        followTheirRenders()
     }
 
     /** The log's last lines, told, and the journal's: what a spec that waited in vain shows. */
@@ -153,15 +155,56 @@ class Serviced(
         else -> entry.json["event"]?.toString() ?: "record"
     }
 
+    /** What the office's renders name (S4.9 T3): made from its rules once a spec first asks. */
+    private val renders by lazy { Renders(office.root) }
+    /** Whether the fixture has said already that a fake sent what its render does not name: it says it once. */
+    @Volatile private var refusedOnce = false
+
+    /** Each message of a seat on the log that its render does not name — the role, the kind and the argument (S4.9 T3). */
+    fun refusedByTheirRenders(): List<String> = renders.refusals(messages())
+
+    /**
+     * The fixture refuses a fake's message its render does not name (S4.9 T3): the spec is red at once, naming each —
+     * when it waits ([until]) or ends ([close]) — not at a timeout's end.
+     */
+    private fun followTheirRenders() {
+        if (refusedOnce || !office.project.resolve("mail").toFile().exists()) return
+        val refused = refusedByTheirRenders().ifEmpty { return }
+        refusedOnce = true
+        error("a fake seat sent what its render does not name:\n" + refused.joinToString("\n") { "  $it" })
+    }
+
+    /**
+     * The messages of the run a seat did not send itself (S4.9 T4; review-045, #91 item 1): each by a script or a hand, and
+     * each in a seat's name that its fake did not send. Each fake keeps the id of each message it sent: the standing seats'
+     * program and the coder's and reviewer's shell sends under the seat's markers (`<seat>/sent`), and the fake agent, for
+     * each `send` or `reply` step of a script, in its own record — the tool's answer, which names the id.
+     */
+    fun notSentByTheirSeats(): List<Message> {
+        val sent = scripts.keys.associateWith { seat ->
+            val kept = markers.resolve(seat).resolve("sent").toFile().takeIf { it.exists() }?.readLines().orEmpty()
+            val called = agents.received(seat).filter { (it["event"] as? JsonPrimitive)?.content == "mcp" && (it["tool"] as? JsonPrimitive)?.content in setOf("send", "reply") }
+                .mapNotNull { (it["result"] as? JsonPrimitive)?.content?.let { said -> ID.find(said)?.value } }
+            (kept + called).map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+        return messages().filter { message ->
+            val by = message.by
+            by.startsWith("script:") || by.startsWith("hand:") || sent[by.removePrefix("seat:")]?.let { ids -> message.id.value !in ids } == true
+        }
+    }
+
     override fun close() {
         closed = true
         (hold as? Holding)?.release()
         runCatching { stop() }
         office.close()
+        followTheirRenders()
     }
 
     private companion object {
         const val LOOK_MILLIS = 200L
+        /** A message's id, as a tool's answer names it. */
+        val ID = Regex("m-[a-z0-9]+-[0-9]+")
         const val LOG_TAIL = 30
         const val JOURNAL_TAIL = 40
     }

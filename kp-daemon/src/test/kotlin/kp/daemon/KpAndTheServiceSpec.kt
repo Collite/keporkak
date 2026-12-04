@@ -21,6 +21,8 @@ class KpAndTheServiceSpec : FreeSpec({
             inbox.text shouldBe """
                 #${office.ticket(office.id("assignment-proposal"))} · B · assignment-proposal · REHEARSAL/P2/S2.1 · from teamlead
                    rolls: none · live: none · touches: unknown
+                   sudo kp approve ${office.ticket(office.id("assignment-proposal"))}
+                   sudo kp decline ${office.ticket(office.id("assignment-proposal"))} [reason]
 
             """.trimIndent()
         }

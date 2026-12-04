@@ -73,7 +73,8 @@ class AfterTheFourthWaveSpec : StringSpec({
 
             office.ask("seat.name", "of" to "coder", stage = S33) shouldBe null
             office.ask("seat.effort", "of" to "reviewer", stage = S32) shouldBe null
-            office.journal shouldContain "facts: seat.name(of=coder) for KP/P3/S3.3 is unknown — no seat is bound to the role coder in KP/P3/S3.3"
+            // `seat.name` of a role is said once for a start of the daemon (S4.9, Amendment 66): the coder's was said before S3.3 asked.
+            office.journal.count { it.startsWith("facts: seat.name(of=coder) for ") } shouldBe 1
             office.journal shouldContain "facts: seat.effort(of=reviewer) for KP/P3/S3.2 is unknown — no seat is bound to the role reviewer in KP/P3/S3.2"
         }
     }

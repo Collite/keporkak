@@ -47,6 +47,23 @@ class EveryKindSpec : StringSpec({
         // The day is the sender's own: the TeamLead's first is not counted against the Principal's three.
         supervised().judge(asked, asking("teamlead-1"), table("now" to "2026-11-14T23:59:00Z")).outcome shouldBe Outcome.DELIVER
     }
+    "max_fires within the stage, for a message about no stage: none of the sender's deliveries of the kind about a stage that day is counted (S4.9, Amendment 60; #87 item 2)" {
+        val args = """{"default": "reseat", "citation": "T-81"}"""
+        // On 2026-11-14 the Principal asked three rulings about a stage and two about none: its fourth about none is its third.
+        val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args),
+            *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args),
+            *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args),
+            *sent("m-panda-000054", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
+            *sent("m-panda-000055", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null)))
+        val more = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
+            *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
+            *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null)))
+        val asking = Arrival(message("ruling-request", from = "principal-1", to = "bora", args = args, stage = null))
+        val day = table("now" to "2026-11-14T23:59:00Z")
+
+        supervised().judge(asked, asking, day).outcome shouldBe Outcome.DELIVER
+        supervised().judge(more, asking, day) should refusedBy("ruling-request", "max_fires: 3, window: stage")
+    }
     "max_fires within the stage, for a message about a stage: the kind's deliveries about it, whoever sent them, on any day — as before (S4.0)" {
         val args = """{"default": "reseat", "citation": "T-81"}"""
         val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args),

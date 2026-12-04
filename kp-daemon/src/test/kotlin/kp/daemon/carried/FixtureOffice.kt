@@ -19,7 +19,6 @@ import kp.daemon.rewrite
 import kp.ops.FakeApps
 import kp.ops.Remote
 import kp.ops.git
-import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -79,7 +78,12 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: B
     val worktrees: Path = folder.resolve("worktrees").createDirectories()
     val scratch: Path = folder.resolve("scratch").createDirectories()
     val seats: Path = folder.resolve("seats").createDirectories()
-    val listen = "127.0.0.1:${ServerSocket(0).use { it.localPort }}"
+    /**
+     * The ports of the office's two listeners, the seat API's and the board's (S4.9 T5): both sockets held open while their
+     * ports are read, so the system cannot hand the second the port the first just freed.
+     */
+    val ports: List<Int> = freePorts(2)
+    val listen = "127.0.0.1:${ports[0]}"
     val root: Path = rules(watch, seatPath, standing)
     /** A Unix socket's path has at most 107 bytes: the daemon's is under the system's temporary folder. */
     val socket: Path = Files.createTempDirectory("kp-carried-").resolve("kp.sock")
@@ -116,7 +120,7 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: B
             .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"$secrets\"")
             .replace(Regex("(?m)^    project: .*$"), "    project: {checkout: \"$project\", efforts: {KP: \".\", TOY: toy}}")
             .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"}")
-            .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ServerSocket(0).use { it.localPort }}\"}")
+            .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ports[1]}\"}")
             .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch}" + (seatPath?.let { "\n    seat_path: $it" } ?: "") +
                 (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
         offices.writeText(text.replace(panda, fixture))

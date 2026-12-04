@@ -38,7 +38,7 @@
      "required": ["machine", "subject", "from", "to", "cause"]},
     {"properties": {"event": {"const": "fact"},
        "fact": {"type": "string"}, "subject": {"type": "string"}, "value": {}, "evidence": {"type": "string"},
-       "params": {"type": "object"}, "stage": {"type": ["string", "null"]}},
+       "params": {"type": "object"}, "stage": {"type": ["string", "null"]}, "cause": {"type": "string"}},
      "required": ["fact", "subject", "value"]},
     {"properties": {"event": {"const": "op"},
        "op": {"type": "string"}, "phase": {"enum": ["requested", "ok", "failed"]},
