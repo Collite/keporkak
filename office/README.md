@@ -480,7 +480,7 @@ in `kp.daemon.carried`): three bare remotes the spec builds, a local server for 
 requests, reviews and merges, and the fixture's own copies of the toy's plan, overview, list and STATUS. It reaches no
 network but that server, starts no real agent and spends no token.
 
-## 8. Running the office (S4.0, S4.8, S4.10)
+## 8. Running the office (S4.0, S4.8, S4.10, S4.9)
 
 From P4 the service carries a stage: the office's standing seats — the Pool Manager's seat, a TeamLead, a Principal —
 answer what the walk of §7 sent, under the rules, and no message is sent by a script (contracts.md §9, §12; Amendments
@@ -546,12 +546,29 @@ and a report's three parts:
     m-dsk-000330 · status-report · TOY/P0/S0.2 · from teamlead-1
        rolls: none · live: none · touches: none
        doing now: the STATUS entry · Bora now: write it · after approval: stage-exit
+       sudo kp rule m-dsk-000330 <outcome> [text]
+       sudo kp seen m-dsk-000330
 
 It stays until you answer it — `sudo kp rule <its id> <outcome> [text]` — or mark it seen: `sudo kp seen <id>…`, or
 `sudo kp seen all`. `notify.bora` is asked for each at its delivery: `kp inbox --follow` prints it once, and `kp-notify`
 raises it on the Mac, its id and kind the title. `kp inbox` writes nothing to the log; `kp seen` without `sudo` is
 refused, and in the daemon's journal — one line naming it, its words (each a JSON string, so none can break the line)
 and your user — not in the log (Amendment 64).
+
+**What answers an item (S4.9).** Under each item that waits for you, `kp inbox` — and `kp inbox --follow`, with each
+new one — prints the commands that answer it, written out with that item's own ticket or id: paste one, put your word
+where `<outcome>` stands, and drop or fill what is in brackets. A ticket gets one line for each kind its kind's `replies`
+names that a command of `kp` sends — the rules say which, not the view: a proposal `sudo kp approve <ticket>` and
+`sudo kp decline <ticket> [reason]` (no command sends `queued-approval`: it is the Deputy's); a `ruling-request`
+`sudo kp rule <ticket> <outcome> [text]`, with `seat=<seat>` when the request names a seat — the Pool Manager's about a
+seat past its deaths. A message told to you gets `sudo kp rule <id> <outcome> [text]` and `sudo kp seen <id>`. The
+ticket is printed bare, `151` and not `#151`: in a shell `#` begins a comment. An item answered, or closed with its
+stage, prints none; `kp inbox --all` shows those without them. `kp inbox` still writes nothing.
+
+    #151 · B · ruling-request · TOY/P0/S0.2 · from pool
+       rolls: none · live: none · touches: none
+       default: reseat
+       sudo kp rule 151 <outcome> seat=coder-1 [text]
 
 **How a stop and a Found line are triaged (S4.10).** When a coder stops, or hands over with a Found line, the mailroom
 records the stage's list as it stands — a `fact` record `list.sections`, each section's digest, its `cause` the `stop` or
@@ -587,9 +604,10 @@ gone, and the Pool Manager asks you for each further death: `kp inbox` shows one
     #151 · B · ruling-request · TOY/P0/S0.2 · from pool
        rolls: none · live: none · touches: none
        default: reseat
+       sudo kp rule 151 <outcome> seat=coder-1 [text]
 
-— and does not name the seat. Two seats dead past the cap ask twice, the first ticket the first death's; `kp status
-<stage>` shows each seat gone. `sudo kp rule <ticket> reseat seat=<seat>` grants one more re-seat (`SEAT-43`): the first
+— the seat named in its `kp rule` line (S4.9). Two seats dead past the cap ask twice, the first ticket the first
+death's; `kp status <stage>` shows each seat gone. `sudo kp rule <ticket> reseat seat=<seat>` grants one more re-seat (`SEAT-43`): the first
 returns the stage to where it was, the second moves its seat only. A death the daemon's own stop caused is no such
 death: it asks you nothing (S4.8).
 
