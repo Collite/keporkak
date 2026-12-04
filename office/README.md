@@ -480,7 +480,7 @@ in `kp.daemon.carried`): three bare remotes the spec builds, a local server for 
 requests, reviews and merges, and the fixture's own copies of the toy's plan, overview, list and STATUS. It reaches no
 network but that server, starts no real agent and spends no token.
 
-## 8. Running the office (S4.0, S4.8, S4.10, S4.9)
+## 8. Running the office (S4.0, S4.8, S4.10, S4.9, S4.11)
 
 From P4 the service carries a stage: the office's standing seats — the Pool Manager's seat, a TeamLead, a Principal —
 answer what the walk of §7 sent, under the rules, and no message is sent by a script (contracts.md §9, §12; Amendments
@@ -548,6 +548,7 @@ and a report's three parts:
        doing now: the STATUS entry · Bora now: write it · after approval: stage-exit
        sudo kp rule m-dsk-000330 <outcome> [text]
        sudo kp seen m-dsk-000330
+       kp show m-dsk-000330
 
 It stays until you answer it — `sudo kp rule <its id> <outcome> [text]` — or mark it seen: `sudo kp seen <id>…`, or
 `sudo kp seen all`. `notify.bora` is asked for each at its delivery: `kp inbox --follow` prints it once, and `kp-notify`
@@ -569,6 +570,40 @@ stage, prints none; `kp inbox --all` shows those without them. `kp inbox` still 
        rolls: none · live: none · touches: none
        default: reseat
        sudo kp rule 151 <outcome> seat=coder-1 [text]
+       kp show 151
+
+**What an item says (S4.11).** `kp show <ticket | message id>` — the last line under each item of `kp inbox` — prints
+the message the log holds: its head (id, kind, stage, sender, addressee, time and the message it answers), then its
+subject, its body, its pointers and its args. Read it before you answer: a ticket's line says what kind of thing waits,
+the body says what it is about. It needs no `sudo` and writes nothing, under `sudo` too; a ticket or an id the log does
+not hold is said so, and `kp` ends with 1. What a seat wrote is text, never a line of `kp`'s own: each line of a body
+is printed under `   | `, and every control character — a carriage return, a terminal's escape, a bell, a line
+separator, a mark that turns a line's direction — is written `\uXXXX`, a `\` as `\\`.
+
+    m-dsk-000697 · status-report · KP/P4/S4.9 · from teamlead-1 · to bora · 2026-12-04T13:19:00Z
+    subject: the coder's stop
+    body:
+       | The border refuses project/./tasks-p4-s4.9-the-checks.md.
+    pointers:
+       - project:tasks-p4-s4.9-the-checks.md
+    args:
+       {"doing_now":"…","bora_now":"…","after_approval":"…"}
+
+**A stage's scratch is removed at its exit.** `worktree.remove`, in the exit's tail, deletes the stage's worktree and
+its scratch folder beside it (§7) — whatever a seat left there. Nothing to keep may be parked in the scratch: a file a
+seat put there "for Bora to copy in" is gone once the stage ends (S4.9: the reviewer's record, written there when the
+border refused it its own, was lost so and taken back from its transcript). What a seat must keep it writes where its
+border lets it — the coder its list, the reviewer its record — or in its pull request.
+
+**A KP seat's `permissions.json`, corrected by hand before S4.11.** Until S4.11's `Seats.layout` was installed, a KP
+stage's coder and reviewer (the effort whose folder is `.`) were given their own file as `<project>/./tasks-…` and
+`<project>/./review-<n>.md`, which no path the border reads is: the coder was refused its list, the reviewer its record
+(S4.9's run, finding 5). It was corrected by hand in the seat's home, `<roots.seats>/<seat>/permissions.json`, at its
+start and again after each re-seat — every re-seat builds the home again: the `/./` taken out of the own file's path
+in `writable`, and in the `except` of the `outside-worktree` rule and of the `write-project-beyond-own-…` rule — the
+path a pattern, its `.` written `\.` — and nothing else changed. Once a daemon with S4.11 runs, no seat needs it: the
+folder is normalized before the list or the record is joined to it (Amendment 68). A project checkout reached through
+a symbolic link is another matter: `normalize()` removes `.` and `..`, and follows no link.
 
 **How a stop and a Found line are triaged (S4.10).** When a coder stops, or hands over with a Found line, the mailroom
 records the stage's list as it stands — a `fact` record `list.sections`, each section's digest, its `cause` the `stop` or
@@ -605,6 +640,7 @@ gone, and the Pool Manager asks you for each further death: `kp inbox` shows one
        rolls: none · live: none · touches: none
        default: reseat
        sudo kp rule 151 <outcome> seat=coder-1 [text]
+       kp show 151
 
 — the seat named in its `kp rule` line (S4.9). Two seats dead past the cap ask twice, the first ticket the first
 death's; `kp status <stage>` shows each seat gone. `sudo kp rule <ticket> reseat seat=<seat>` grants one more re-seat (`SEAT-43`): the first
