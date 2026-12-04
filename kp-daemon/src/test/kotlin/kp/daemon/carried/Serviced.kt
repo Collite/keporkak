@@ -153,6 +153,12 @@ class Serviced(
         else -> entry.json["event"]?.toString() ?: "record"
     }
 
+    /** S4.9 T3: each message of a seat its render does not name — to be built. */
+    fun refusedByTheirRenders(): List<String> = TODO("S4.9 T3")
+
+    /** S4.9 T4: each message by a standing seat its own program did not send — to be built. */
+    fun notSentByTheirSeats(): List<Message> = TODO("S4.9 T4")
+
     override fun close() {
         closed = true
         (hold as? Holding)?.release()

@@ -466,8 +466,8 @@ object FakeScripts {
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
      * seats (Amendment 58).
      */
-    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null): String =
-        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }), rateLimit)
+    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false): String =
+        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }), rateLimit)
 
     /**
      * The Principal (`agents/principal`, `## triage`; S4.10): a `found-batch` or a `stop` — each once — is triaged: the Found

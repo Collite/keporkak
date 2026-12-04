@@ -80,6 +80,8 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: B
     val scratch: Path = folder.resolve("scratch").createDirectories()
     val seats: Path = folder.resolve("seats").createDirectories()
     val listen = "127.0.0.1:${ServerSocket(0).use { it.localPort }}"
+    /** S4.9 T5: the two listeners' ports — to be built. */
+    val ports: List<Int> get() = TODO("S4.9 T5")
     val root: Path = rules(watch, seatPath, standing)
     /** A Unix socket's path has at most 107 bytes: the daemon's is under the system's temporary folder. */
     val socket: Path = Files.createTempDirectory("kp-carried-").resolve("kp.sock")

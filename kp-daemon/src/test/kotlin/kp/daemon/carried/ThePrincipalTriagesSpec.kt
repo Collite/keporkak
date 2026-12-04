@@ -1,5 +1,6 @@
 package kp.daemon.carried
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -53,8 +54,31 @@ class ThePrincipalTriagesSpec : StringSpec({
         }
     }
 
-    // [Mailroom.settle: list.sections recorded with a stop · list.sections_changed since its id · T-13 · triage's own requirement]
-    "a stopped stage: the triage resume is delivered and the coder goes on; the same triage after a task line was changed is refused, naming the section".config(timeout = 10.minutes) {
+    // [Mailroom.settle: list.sections recorded with a stop · the fake Principal's triage alone · T-13 · review-045, #91 item 1]
+    "a stopped stage is triaged by the fake Principal alone and reaches exited: the triage resume is delivered, the coder goes on, and no message of the run is sent by the spec in a seat's name".config(timeout = 10.minutes) {
+        val office = FixtureOffice(standing = true)
+        val coder = FakeScripts.coder(office, office.markers(), found = "- SC-9 the fixture CI was down for an hour", step = "stop", resumed = true)
+        Serviced(office, mapOf("coder-1" to coder)).use { s ->
+            s.start()
+            // The Principal's turn on the stop has ended: its triage is on the log now, or it never will be — red here, not at a timeout's end.
+            s.until("the Principal woken by the stop and its turn ended", seconds = 300) { s.prompts("principal-1").any { STOPPED in it } && s.idle("principal-1") }
+            val stop = s.messages().single { it.kind == "stop" }
+            val triage = s.messages().filter { it.kind == "triage" && it.from.value == "principal-1" }
+            withClue("the Principal's turn on ${stop.id.value} ended and it sent no triage") { triage.size shouldBe 1 }
+            s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
+
+            val resumed = triage.single()
+            listOf(resumed.arg("outcome"), resumed.arg("since"), resumed.re?.value, s.lines().filterIsInstance<Delivered>().single { it.id == resumed.id.value }.rule) shouldBe
+                listOf("resume", stop.id.value, stop.id.value, "T-13")
+            s.messages().filter { it.from.value == "coder-1" }.map { it.kind } shouldBe listOf("started", "stop", "review-request")
+            (s.messages().single { it.kind == "review-request" }.seq.toLong() > resumed.seq.toLong()) shouldBe true
+            s.recordedWith() shouldBe listOf("stop")
+            s.notSentByTheirSeats().shouldBeEmpty()
+        }
+    }
+
+    // [Mailroom.settle: list.sections recorded with a stop · list.sections_changed since its id · triage's own requirement]
+    "a stopped stage whose task line is changed before the Principal triages it: the triage is refused, naming the section".config(timeout = 10.minutes) {
         val office = FixtureOffice(standing = true)
         val principal = Holding(wakes = { seat, message -> seat == "principal-1" && message.kind == "stop" })
         val coder = FakeScripts.coder(office, office.markers(), found = "- SC-9 the fixture CI was down for an hour", step = "stop", resumed = true)
@@ -66,21 +90,11 @@ class ThePrincipalTriagesSpec : StringSpec({
             principal.release()
             s.until("the Principal's triage refused") { s.lines().any { it is Refused && it.id == s.messages().lastOrNull { m -> m.kind == "triage" }?.id?.value } }
 
-            val stop = s.messages().single { it.kind == "stop" }
             val refused = s.messages().single { it.kind == "triage" }
             s.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.told() shouldBe
                 """triage · failed {"fact":"list.sections_changed","since":{"arg":"since"},"in":["Found while doing"]} · observed ["Tasks","Found while doing"]"""
-            office.list.writeText(office.list.readText().replace("$task, and in the README", task))
-            s.asThePrincipal(refused)
-            s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
-
-            val resumed = s.messages().last { it.kind == "triage" }
-            listOf(resumed.arg("outcome"), resumed.arg("since"), s.lines().filterIsInstance<Delivered>().single { it.id == resumed.id.value }.rule) shouldBe
-                listOf("resume", stop.id.value, "T-13")
-            s.messages().filter { it.from.value == "coder-1" }.map { it.kind } shouldBe listOf("started", "stop", "review-request")
-            (s.messages().single { it.kind == "review-request" }.seq.toLong() > resumed.seq.toLong()) shouldBe true
             s.recordedWith() shouldBe listOf("stop")
-            s.messages().filter { it.by.startsWith("script:") || it.by.startsWith("hand:") }.shouldBeEmpty()
+            s.notSentByTheirSeats().shouldBeEmpty()
         }
     }
 
@@ -124,6 +138,14 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.until("POOL-7's wake ended") { s.wakeOf("POOL-7") != null }
 
             s.wakeOf("POOL-7") shouldBe "failed: no standing seat of office panda holds the role pool"
+            // Nothing follows from it (Amendment 62; review-045, #91 item 2): no message, no ticket, no operation after it.
+            val failed = s.lines().filterIsInstance<Op>().single { it.op == "seat.wake" && it.phase == "failed" && it.with?.get("seat") == null }
+            s.running!!.office.settle()
+            Thread.sleep(QUIET_MILLIS)
+            s.running!!.office.settle()
+            val after = s.lines().filter { it.seq.toLong() > failed.seq.toLong() }
+            after.filter { it is Message || it is Op }.map { s.told(it) }.shouldBeEmpty()
+            s.fold().tickets.keys.filter { it > failed.seq.toLong() }.shouldBeEmpty()
         }
     }
 
@@ -295,12 +317,6 @@ private fun Refused.told(): String =
     "${json["rule"]?.let { (it as JsonPrimitive).content }} · failed ${json["failed"]} · observed " +
         (json["observed"] as? JsonObject)?.entries?.singleOrNull { it.key.startsWith("list.sections_changed") }?.value
 
-/** [refused] sent again by the Principal's seat as it sent it — its kind, `re`, stage, subject and args — as its `send` sends one. */
-private fun Serviced.asThePrincipal(refused: Message) {
-    val input = JsonObject(refused.json.filterKeys { it in setOf("kind", "re", "stage", "subject", "body", "args") })
-    running!!.office.submit(Sender.Seat("principal-1"), input)
-}
-
 /** [json] sent by the TeamLead's seat, as its `send` sends it; the message's id. */
 private fun Serviced.asTheTeamLead(json: String): String =
     (running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(json) as JsonObject) as kp.mailroom.Offer.Answered).answer.id
@@ -348,6 +364,12 @@ private fun Serviced.prompts(seat: String): List<String> =
 
 /** An argument of a message, as text. */
 private fun Message.arg(name: String): String? = (args?.get(name) as? JsonPrimitive)?.contentOrNull
+
+/** What the prompt of a turn the coder's `stop` woke holds: the kind and its sender. */
+private const val STOPPED = "stop from coder"
+
+/** How long a spec lets the office go on after a failed wake before it reads what followed it. */
+private const val QUIET_MILLIS = 10_000L
 
 /** The fixture's markers folder. */
 private fun FixtureOffice.markers(): java.nio.file.Path = folder.resolve("markers").createDirectories()
