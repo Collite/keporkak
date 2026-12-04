@@ -174,8 +174,19 @@ class Serviced(
         error("a fake seat sent what its render does not name:\n" + refused.joinToString("\n") { "  $it" })
     }
 
-    /** S4.9 T4: each message by a standing seat its own program did not send — to be built. */
-    fun notSentByTheirSeats(): List<Message> = TODO("S4.9 T4")
+    /**
+     * The messages of the run a seat did not send itself (S4.9 T4; review-045, #91 item 1): each by a script or a hand, and
+     * each in a standing seat's name that its program did not send — it keeps the id of each it sent, under its markers.
+     */
+    fun notSentByTheirSeats(): List<Message> {
+        val standing = STANDING.map { it.first }.associateWith { seat ->
+            markers.resolve(seat).resolve("sent").toFile().takeIf { it.exists() }?.readLines().orEmpty().toSet()
+        }
+        return messages().filter { message ->
+            val by = message.by
+            by.startsWith("script:") || by.startsWith("hand:") || standing[by.removePrefix("seat:")]?.let { sent -> message.id.value !in sent } == true
+        }
+    }
 
     override fun close() {
         closed = true

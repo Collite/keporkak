@@ -544,7 +544,12 @@ object FakeScripts {
             result = json.loads(data)["result"]
             said = result["content"][0]["text"]
             print(name, arguments.get("kind", arguments.get("id")), "->", said)
-            return json.loads(said) if not result.get("isError") else {"error": said}
+            answered = json.loads(said) if not result.get("isError") else {"error": said}
+            # S4.9: each message the seat itself sent, by its id — what tells its own from one a spec sent in its name.
+            if name in ("send", "reply") and answered.get("id"):
+                with (marks / "sent").open("a") as sent:
+                    sent.write(answered["id"] + "\n")
+            return answered
 
         def once(mark, act):
             if (marks / mark).exists():
