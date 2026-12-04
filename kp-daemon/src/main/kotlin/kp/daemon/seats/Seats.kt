@@ -582,7 +582,8 @@ class Seats(
         val match = stage?.let(STAGE_FORM::matchEntire) ?: return Layout(project, roots.scratch.resolve("seats"), null, null, efforts().keys.firstOrNull())
         val (effort, phase, number) = match.destructured
         val name = worktree(stage)!!
-        val folder = efforts()[effort]?.let(project::resolve)
+        // Normalized, as the border reads a path (Amendment 68): KP's folder `.` names `<project>/tasks-…`, never `<project>/./tasks-…`.
+        val folder = efforts()[effort]?.let { project.resolve(it).normalize() }
         val list = folder?.takeIf { it.isDirectory() }?.listDirectoryEntries("tasks-p$phase-s$number-*.md")?.minByOrNull { it.name }
         val status = folder?.resolve("STATUS.md")?.takeIf { it.isRegularFile() }
         return Layout(roots.worktrees.resolve(name), roots.scratch.resolve(name), list, status, effort, folder)
