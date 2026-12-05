@@ -429,10 +429,15 @@ class Seats(
         wakes.forEach { it.answer(OperationResult.Failed(why)) }
     }
 
-    /** [seat] has a session and no turn after its start or a re-seat that sent nothing: a wake kept for it is performed. */
-    private fun idleAfter(seat: String) {
+    /**
+     * [seat] has a session and no turn after its start or a re-seat that sent nothing: a wake kept for it is performed. After
+     * a re-seat ([reseated]), when none is, the mailroom is told the seat is idle: mail that is not a quiet copy and came while
+     * its session loaded — when no seat could be woken with it — wakes it now, as it would a live seat (Amendment 70;
+     * review-048 B1). A start's `ok` is the mailroom's own word for that.
+     */
+    private fun idleAfter(seat: String, reseated: Boolean = false) {
         val session = held[seat] ?: return
-        work.execute { keptWake(seat, session) }
+        work.execute { if (!keptWake(seat, session) && reseated && !closing) office?.idle(seat) }
     }
 
     /**
@@ -519,7 +524,7 @@ class Seats(
         val prompts = crashed.remove(seat) or inTurn(seat) or (office?.waking(seat) == true)
         val opened = open(seat, binding, session = known?.session ?: before?.session)
         if (opened !is OperationResult.Ok) return opened.also { failKept(seat, "the re-seat of $seat failed: ${(it as OperationResult.Failed).reason}") }
-        if (!prompts) return opened.also { idleAfter(seat) }
+        if (!prompts) return opened.also { idleAfter(seat, reseated = true) }
         val session = held.getValue(seat).also { it.busy = true }
         val unread = office?.unread(seat).orEmpty()
         // The replayed mail is marked read once the prompt is sent, before its turn's end can wake the seat with any of it.

@@ -89,6 +89,32 @@ class ARestartCostsNoTurnSpec : StringSpec({
         }
     }
 
+    // [Seats.reseat: mail that is not a quiet copy, arriving while the session loads — review-048 B1]
+    "a message that is not a quiet copy, arriving while an idle seat's re-seat loads its session, prompts the seat once the re-seat ends".config(timeout = 10.minutes) {
+        val loaded = Path.of(System.getProperty("java.io.tmpdir")).resolve("kp-s4.13-loaded-${System.nanoTime()}")
+        restarting(withoutTheList = true, loadHold = loaded).use { s ->
+            try {
+                s.start()
+                s.standingIdle()
+                val before = s.prompts()
+                s.stop()
+                s.start()
+                // The TeamLead had nothing to read: its re-seat sends no prompt, and its session is still loading when the mail comes.
+                s.until("teamlead-1's session held in its load") { s.agents.received("teamlead-1").any { it.text("event") == "load_hold" } }
+                val sent = s.send(Sender.Seat("principal-1"), PARALLELISM)
+                loaded.writeText("")
+                s.until("teamlead-1 prompted with the parallelism") { s.prompts().getValue("teamlead-1") > before.getValue("teamlead-1") }
+                s.standingIdle()
+                Thread.sleep(SETTLE)
+                s.prompts() shouldBe before + ("teamlead-1" to before.getValue("teamlead-1") + 1)
+                ("Mail $sent: parallelism from principal" in s.lastPrompt("teamlead-1")) shouldBe true
+                s.running!!.office.unread("teamlead-1").map { it.id.value }.contains(sent) shouldBe false
+            } finally {
+                loaded.writeText("")
+            }
+        }
+    }
+
     // [Reports.seated → plan.proposable · TL-1 · Seats.robotWake kept while the re-seat is in flight (Amendment 71)]
     "at a start that finds a stage to propose, TL-1 wakes the TeamLead's seat in propose once, after its re-seat".config(timeout = 10.minutes) {
         restarting(withoutTheList = false).use { s ->
@@ -141,11 +167,15 @@ class ARestartCostsNoTurnSpec : StringSpec({
     }
 }
 
-/** The fixture office's service, its TeamLead proposing nothing; [withoutTheList], the toy's list taken out of the project checkout. */
-private fun restarting(withoutTheList: Boolean, holdOn: Pair<String, Path>? = null): Serviced {
+/**
+ * The fixture office's service, its TeamLead proposing nothing; [withoutTheList], the toy's list taken out of the project checkout;
+ * [loadHold], the TeamLead's session load held until that file exists.
+ */
+private fun restarting(withoutTheList: Boolean, holdOn: Pair<String, Path>? = null, loadHold: Path? = null): Serviced {
     val office = FixtureOffice(standing = true)
     val markers = office.folder.resolve("markers").createDirectories()
     val teamlead = FakeScripts.teamlead(office, markers, proposes = false).let { script -> holdOn?.let { (prompt, until) -> holding(script, prompt, until) } ?: script }
+        .let { script -> loadHold?.let { JsonObject(Json.parseToJsonElement(script).jsonObject + ("load_hold" to JsonPrimitive(it.toString()))).toString() } ?: script }
     listText[office] = office.list.readText()
     if (withoutTheList) office.list.deleteExisting()
     return Serviced(office, mapOf("teamlead-1" to teamlead))

@@ -191,6 +191,12 @@ private class FakeAgent(private val script: JsonObject) {
         note("session/load", "sessionId" to JsonPrimitive(wanted), "cwd" to params.getValue("cwd"), "mcpServers" to hidden(params.getValue("mcpServers")))
         val history = historyFile(wanted)
         if (script.boolean("loadable") == false || history == null || !history.exists()) return fail(id, -32002, "Resource not found: session $wanted")
+        // Holds the load until the file `load_hold` exists (S4.13): a session that takes its time to come up, as a real agent's does.
+        script.string("load_hold")?.let { path ->
+            val until = File(path)
+            note("load_hold", "until" to JsonPrimitive(until.path))
+            while (!until.exists()) Thread.sleep(25)
+        }
         session = wanted
         loaded = true
         history.readLines().filter { it.isNotBlank() }.forEach { send(update(Json.parseToJsonElement(it).jsonObject)) }
