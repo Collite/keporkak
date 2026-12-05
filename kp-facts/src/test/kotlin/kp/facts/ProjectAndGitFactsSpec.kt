@@ -18,7 +18,7 @@ import kotlin.io.path.walk
  * the daemon asks them — is `kp-daemon`'s `ProjectAndGitFactsSpec`.
  */
 class ProjectAndGitFactsSpec : FreeSpec({
-    "every fact Amendment 32 defines is answered and has a spec named after it, and Amendment 62's two; the one not read yet is unknown, with the amendment's reason" {
+    "every fact Amendment 32 defines is answered and has a spec named after it, and Amendment 62's two and Amendment 70's one; the one not read yet is unknown, with the amendment's reason" {
         val amendment32 = listOf(
             "plan.predecessors_exited", "plan.stage_has_list", "plan.last_stage_exited", "plan.in_current_wave", "plan.wave_of", "plan.chart_fresh",
             "list.fence_complete", "list.stop_conditions", "list.tasks_open", "list.tasks_total", "list.task_exists", "list.done_item_exists",
@@ -28,11 +28,13 @@ class ProjectAndGitFactsSpec : FreeSpec({
         )
         // A list as it stood (Amendment 62, S4.10): recorded with a delivery, and compared with since.
         val amendment62 = listOf("list.sections", "list.sections_changed")
+        // What can be proposed (Amendment 70, S4.13): reported when it changes, and read when a rule asks.
+        val amendment70 = listOf("plan.proposable")
         val office = Office(tempdir())
 
-        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62).sorted()
+        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70).sorted()
         ProjectFacts.NOT_READ_YET.keys.sorted() shouldBe listOf("git.pin_files_touched")
-        specNames() shouldContainAll amendment32 + amendment62 + ProjectFacts.NOT_READ_YET.keys
+        specNames() shouldContainAll amendment32 + amendment62 + amendment70 + ProjectFacts.NOT_READ_YET.keys
         office.observe("git.pin_files_touched", "pr" to "Collite/keporkak#50").missing!! shouldContain "waits for the ruling on pin stages"
     }
 
@@ -109,7 +111,7 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val answers = ProjectFacts.ANSWERED.keys.sorted().map { fact -> office.facts().observe(fact, mapOf("stage" to "KP/P3/S3.1", "phase" to "KP/P3", "effort" to "KP", "office" to "panda", "id" to "T1")) }
 
         listOf(office.project, office.keporkak, office.toy).map { it.state() } shouldBe before
-        answers.size shouldBe 27 // Amendment 32's 25 and Amendment 62's two
+        answers.size shouldBe 28 // Amendment 32's 25, Amendment 62's two and Amendment 70's one
     }
 
     "with no `git` on the path, a fact read through git is unknown and says so; nothing is thrown" {

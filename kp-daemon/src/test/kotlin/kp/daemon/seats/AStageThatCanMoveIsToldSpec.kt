@@ -6,6 +6,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kp.daemon.Reports
 import kp.daemon.write
+import kp.daemon.refusedBy
+import io.kotest.matchers.should
+import kp.engine.Datum
+import kp.mailroom.FactSource
 import kp.model.Envelope
 import kp.model.Fact
 import kp.model.Message
@@ -29,7 +33,7 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
                 reports.seated()
                 office.reported(PROPOSABLE) shouldBe listOf("effort=KP 1")
                 office.records().filterIsInstance<Fact>().single { it.fact == PROPOSABLE }.evidence shouldBe
-                    "plan.md: planned, with a list and their predecessors exited — S3.1 (plan.md:5)"
+                    "plan.md: planned, with a list and their predecessors exited — S3.1 (plan.md#L5)"
                 office.wakes() shouldBe listOf("teamlead propose TL-1")
                 reports.watched()
                 reports.watched()
@@ -51,8 +55,8 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
                 office.reported(PROPOSABLE) shouldBe listOf("effort=KP 0", "effort=KP 1")
                 office.wakes() shouldBe listOf("teamlead propose TL-1")
 
-                // The TeamLead's proposal, refused: it names no seat. The plan is as it was; nothing is reported, nobody woken.
-                office.send("teamlead", "assignment-proposal", """{"role": "coder"}""").status.name shouldBe "REFUSED"
+                // The TeamLead's proposal, refused: it names no level. The plan is as it was; nothing is reported, nobody woken.
+                office.send("teamlead", "assignment-proposal", """{"role": "coder"}""") should refusedBy("assignment-proposal", "args: 'level' is required")
                 reports.moved()
                 reports.watched()
                 office.reported(PROPOSABLE) shouldBe listOf("effort=KP 0", "effort=KP 1")
@@ -119,6 +123,8 @@ private class SpecClock(at: String) {
 /** The office's [Reports] as the service makes them, `stage.quiet_for` read by the seats' reading on [clock] — [inTurn] stands for the seats. */
 private fun PoolOffice.quietReports(clock: SpecClock, inTurn: (String) -> Boolean): Reports {
     val quiet = StageQuiet({ office }, { clock.now }, inTurn)
+    // The robot's `if` asks the fact again: the seats answer it, as in the service (Seats.facts).
+    seats = FactSource { fact, stage -> if (fact.name == StageQuiet.QUIET_FOR) quiet.of((fact.params["stage"] as? Datum.Text)?.value ?: stage!!)?.let { Datum.Text(StageQuiet.written(it.first)) } else null }
     return Reports(office, world, pool, quiet = quiet::of).also { office.reports = it }
 }
 

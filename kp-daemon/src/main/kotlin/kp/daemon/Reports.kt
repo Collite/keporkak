@@ -10,7 +10,9 @@ import kp.facts.Observation
  * The four facts the daemon reports when they change (contracts.md §4.4, Amendment 45; S3.4 T5): `git.stray_changes`
  * for each stage in an active state, `budget.slots_over` for each dimension, `budget.consumption` and
  * `budget.vs_daily_median` for each subscription. And, at a start and when the pool is read again, the office's standing
- * seats the log does not hold live — `pool.standing_missing` (Amendment 56; S4.0). A robot's rule `on: {fact: …}` waits for such a report. This is the
+ * seats the log does not hold live — `pool.standing_missing` (Amendment 56; S4.0). Since S4.13 (Amendment 70) two more:
+ * `plan.proposable` for each effort of the office's project, and `stage.quiet_for` for each stage in an active state, each
+ * ten minutes it enters. A robot's rule `on: {fact: …}` waits for such a report. This is the
  * one place that holds what was last reported of each; a report is a `fact` record, written through
  * [Office.recorded], with the value and the evidence an ask would answer.
  *
@@ -56,9 +58,10 @@ class Reports(
     /**
      * The seats have started (Amendment 70): `plan.proposable` of each effort, once, as it reads now. Reported after the
      * standing seats were reported missing and the seats the log holds live were reported gone, so that the start or the
-     * re-seat of the seat a robot's rule wakes on it is in flight, and the wake is kept for it (Amendment 71).
+     * re-seat of the seat a robot's rule wakes on it is in flight, and the wake is kept for it (Amendment 71). Once: a
+     * judgement of the start that moved a seat may have reported it already, and nothing was reported before the start.
      */
-    fun seated() = report(proposable(), always = true)
+    fun seated() = report(proposable())
 
     /** The watch, every `watch.every` (§9): `git.stray_changes` for each stage in an active state, when it changed for it. */
     fun watched() {

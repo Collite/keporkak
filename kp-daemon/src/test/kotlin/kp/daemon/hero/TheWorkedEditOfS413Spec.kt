@@ -2,6 +2,13 @@ package kp.daemon.hero
 
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kp.engine.Datum
+import kp.model.Delivered
+import kp.model.Message
+import kp.model.Op
+import java.time.Instant
 
 /**
  * KP/P4/S4.13 T1 — the worked edit played (D-167, D-168; contracts.md §2.2, Amendments 70 and 71). The seam: the daemon as
@@ -31,7 +38,43 @@ class TheWorkedEditOfS413Spec : FreeSpec({
             ends("a-push-fails-at-the-exit-and-the-exit-is-sent-again") shouldBe listOf(mapOf("S9.9" to "exited") to mapOf("teamlead-1" to "ready"))
         }
         "a retired seat's name is not asked for again: the request is refused, another name is delivered" {
-            ends("a-retired-seats-name-is-not-asked-for-again") shouldBe listOf(mapOf("S9.9" to "planned") to mapOf("coder-1" to "retired", "teamlead-1" to "provisioned"))
+            ends("a-retired-seats-name-is-not-asked-for-again") shouldBe listOf(mapOf("S9.9" to "planned") to mapOf("coder-1" to "retired", "teamlead-1" to "ready"))
+        }
+    }
+
+    "what no walk can play, on the daemon's clock and past the walk's end" - {
+        "a session-request that runs out nudges the pool and the TeamLead, each naming session-request-expiry" {
+            Hero("a-retired-seats-name-is-not-asked-for-again").use { hero ->
+                hero.rest()
+                val request = hero.office.counted().filterIsInstance<Message>().last { it.kind == "session-request" }.id.value
+                val deadline = hero.office.counted().filterIsInstance<Delivered>().single { it.id == request }.deadline!!.value
+                hero.at(Instant.parse(deadline).plusSeconds(60).toString())
+                hero.office.counted().filterIsInstance<Message>().filter { it.kind == "nudge" && it.re?.value == request }.map { nudge ->
+                    "${nudge.to.value} ${(nudge.args?.get("rule") as? JsonPrimitive)?.contentOrNull}"
+                }.sorted() shouldBe listOf("pool session-request-expiry", "teamlead session-request-expiry")
+            }
+        }
+        "a push that fails at three exits keeps the stage merged, the TeamLead nudged with T-86 each time; a fourth stage-exit is refused by its cap" {
+            val walk = kp.daemon.Walk.read(Hero.walkFile("a-push-fails-at-the-exit-and-the-exit-is-sent-again"))
+            val failed = walk.steps.take(4)
+            fun round(n: Int) = failed.map { step ->
+                val again = step.with("id", Datum.Text(step.id!!.replace("-1", "-$n")))
+                if (step.text("request") != null) again.with("request", Datum.Text("exit-$n"))
+                else again.with("expect", Datum.Fields(mapOf("state" to Datum.Text("merged"), "transitions" to Datum.Items(listOf(Datum.Text("T-44"))))))
+            }
+            val fourth = walk.steps.first().with("id", Datum.Text("exit-4")).with("expect", Datum.Fields(mapOf("refused" to Datum.Bool(true), "refused_by" to Datum.Text("stage-exit"), "state" to Datum.Text("merged"))))
+            Hero(walk.name, amend = { w ->
+                kp.daemon.Walk(w.name, w.stage, w.seats, w.facts, failed + round(2) + round(3) + fourth, w.initial, w.stages, Datum.Text("merged"), w.expectedCounts, w.claudeSeats, w.fixtures, w.file)
+            }).use { hero ->
+                hero.rest()
+                val lines = hero.office.counted()
+                lines.filterIsInstance<Message>().filter { it.kind == "nudge" }.mapNotNull { (it.args?.get("rule") as? JsonPrimitive)?.contentOrNull } shouldBe listOf("T-86", "T-86", "T-86")
+                // The fourth, refused by the kind's cap: its step expects it (`refused_by: stage-exit`).
+                lines.filterIsInstance<Message>().count { it.kind == "stage-exit" } shouldBe 4
+                hero.office.state.stage(hero.stage()) shouldBe "merged"
+                // The operation's record keeps why the push failed.
+                lines.filterIsInstance<Op>().filter { it.op == "project.commit_push" && it.phase == "failed" }.size shouldBe 3
+            }
         }
     }
 })

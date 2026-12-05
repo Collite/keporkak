@@ -290,7 +290,10 @@ class PoolOffice(log: FixtureLog = FixtureLog(), budgets: String = BUDGETS, repo
     val journal = java.util.concurrent.CopyOnWriteArrayList<String>()
     val world: ProjectWorld = ProjectWorld.of(inForce(root), "panda", project) { journal += it }
     val pool = PoolFacts("panda") { journal += it }
+    /** S4.13: what the seats answer in the service — `stage.quiet_for` among it — as a spec gives it; asked first. */
+    @Volatile var seats: FactSource? = null
     private val facts = FactSource { fact, stage ->
+        seats?.observe(fact, stage)?.let { return@FactSource it }
         when {
             fact.name in ProjectFacts.ANSWERED -> world.observe(fact, stage)
             fact.name in PoolFacts.ANSWERED -> pool.observe(fact, stage)

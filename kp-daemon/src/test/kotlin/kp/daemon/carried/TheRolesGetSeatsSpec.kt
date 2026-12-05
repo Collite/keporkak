@@ -278,11 +278,17 @@ class TheRolesGetSeatsSpec : StringSpec({
         // the service below, which starts under the rules as they are.
         office.rulesEdited(::beforeS4_8)
         Carried(office, coder = FakeScripts.coder(office, markers, step = null)).play(cutAfter = 17) shouldBe null
+        // S4.13 (Amendment 70): a re-seat prompts only a seat whose process ended in a turn, or with mail to wake it. dsk's
+        // coder ended in its turn; its play here ends with its turn ended — the mark the daemon keeps of a turn in flight
+        // (`seats/_turns/<seat>`) stands for it, so the next start's re-seat prompts it as dsk's did.
+        office.seats.resolve("_turns").createDirectories().resolve("coder-1").writeText("")
         Carried(office, coder = FakeScripts.coder(office, markers, attests = false)).let { carried ->
             carried.play() shouldBe false
             carried.stopped() shouldContain "refused"
         }
         office.rulesAsTheyAre()
+        // So does the coder's turn, refused, end: dsk's coder ended in it, and the service's re-seat below prompts it to send again.
+        office.seats.resolve("_turns").createDirectories().resolve("coder-1").writeText("")
         val log = kp.engine.fold(kp.daemon.OnTheOffice.lines(office.project, FIXTURE_OFFICE))
         withClue("the log as dsk's") {
             "${log.stage(CARRIED)}; coder-1 ${log.machine("seat", "coder-1")?.state}, reviewer-1 ${log.machine("seat", "reviewer-1")?.state}; deaths ${log.counter(CARRIED, "seat_gone_events")}" shouldBe

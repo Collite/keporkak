@@ -475,7 +475,7 @@ class FakeSeating(
 
     override fun secrets(root: Path, home: Path, office: String): Path = FakeAgents.secrets(home.resolve("secrets"))
 
-    override fun die(seat: String, seats: Seats, agent: Agent): Boolean = (agent as FakeAgents).die(seat)
+    override fun die(seat: String, seats: Seats, agent: Agent): Boolean = seats.crashing(seat).let { (agent as FakeAgents).die(seat) }
 }
 
 /**

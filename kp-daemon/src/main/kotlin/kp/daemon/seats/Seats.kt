@@ -446,6 +446,18 @@ class Seats(
             .onFailure { say("seats: the mark of $seat's turn could not be ${if (now) "made" else "taken away"}: ${it.message}") }
     }
 
+    /**
+     * A rehearsal crashes [seat] — through [end], or its fake agent's death: it stands for the agent's crash, which ends a seat
+     * while it runs, in a turn, and its re-seat prompts it (Amendment 70). Kept apart from the turn's mark, which a turn
+     * ending as the kill lands would take away.
+     */
+    internal fun crashing(seat: String) {
+        crashed.add(seat)
+    }
+
+    /** Seats a rehearsal crashed ([crashing]) whose re-seat has not yet prompted them. */
+    private val crashed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** Where a seat's turn in flight is marked: under the seats' root, where no seat writes. */
     private val marks: Path get() = roots.seats.resolve(TURNS)
 
@@ -486,8 +498,10 @@ class Seats(
 
     /**
      * `seat.reseat` (contracts.md §4.4, Amendment 22): the session the log names loaded into a fresh process — or, when it
-     * cannot be loaded, a new session started as a start starts one; then one prompt: pointers to the seat's list and to
-     * STATUS, and every unread message, which that prompt marks read. Its `ok` names the seat and its session.
+     * cannot be loaded, a new session started as a start starts one; then, for a seat whose process ended in a turn or that
+     * holds unread mail that is not a quiet copy (Amendment 70), one prompt: pointers to the seat's list and to STATUS, and
+     * every unread message, which that prompt marks read. Otherwise nothing is sent, and a robot's wake kept for the seat
+     * is performed (Amendment 71). Its `ok` names the seat and its session.
      */
     private fun reseat(seat: String): OperationResult {
         val log = office?.let { SeatLog(it.counted()) }
@@ -502,7 +516,7 @@ class Seats(
         }
         // Its one prompt only for a seat whose process ended in a turn, or that holds mail that is not a quiet copy (Amendment
         // 70): otherwise the session is loaded, nothing is sent, and its quiet copies wait as a live seat's do.
-        val prompts = inTurn(seat) || office?.waking(seat) == true
+        val prompts = crashed.remove(seat) or inTurn(seat) or (office?.waking(seat) == true)
         val opened = open(seat, binding, session = known?.session ?: before?.session)
         if (opened !is OperationResult.Ok) return opened.also { failKept(seat, "the re-seat of $seat failed: ${(it as OperationResult.Failed).reason}") }
         if (!prompts) return opened.also { idleAfter(seat) }
@@ -909,6 +923,7 @@ class Seats(
      */
     fun end(seat: String): Boolean {
         if (held[seat]?.takeIf { !it.gone } == null) return false
+        crashing(seat)
         return blocking { driver.kill(SeatId(seat), Duration.ZERO) } is Outcome.Ok
     }
 
