@@ -34,10 +34,11 @@ class AJudgementIsWholeSpec : FreeSpec({
         val judgements = office.readBack().judgements()
         // Each idle addressee's wake is requested in the judgement that delivers to it (S2.4, Amendment 22).
         // S4.8: the Principal's copy of the review-request is quiet (Amendment 61) — the found-batch addressed to it wakes it.
+        // S4.13: a seat-gone goes to the board, the TeamLead's copy quiet — it wakes nobody (Amendment 70).
         judgements shouldContain listOf("review-request by seat:coder-1", "delivered", "transition building→ready_for_review", "op seat.wake requested",
             "found-batch by effect:T-17", "delivered", "op seat.wake requested", "judged")
         judgements shouldContain listOf("fact seat.process_gone", "seat-gone by robot:POOL-1", "delivered", "transition ready_for_review→paused",
-            "transition ready→gone", "op seat.reseat requested", "op seat.wake requested", "judged")
+            "transition ready→gone", "op seat.reseat requested", "judged")
     }
 
     "a mailroom stopped between any two lines of a judgement starts with that judgement voided and its first line carried again, and ends where the uninterrupted one does" {

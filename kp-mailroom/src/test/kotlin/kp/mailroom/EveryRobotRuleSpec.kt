@@ -157,6 +157,9 @@ class EveryRobotRuleSpec : StringSpec() {
                 changed("pool.standing_missing", true, params = mapOf("seat" to "teamlead-1", "role" to "teamlead"))
             }
         }
+        rule("POOL-18", "a stage in an active state with nothing in flight past the stall threshold: a ruling-request to Bora (S4.13)") {
+            night().apply { changed("stage.quiet_for", "70m", stage = STAGE, params = mapOf("stage" to STAGE)) }
+        }
         rule("POOL-9", "a tool call open past the watch limit: the report mode woken") {
             night().apply { changed("seat.tool_call_open_for", "61m", stage = STAGE, params = mapOf("seat" to "coder-1")) }
         }
@@ -167,6 +170,12 @@ class EveryRobotRuleSpec : StringSpec() {
                 clock.advance(16.minutes)
                 mailroom.tick()
             }
+        }
+
+        // ---- the TeamLead (robots/teamlead.yaml, S4.13): always active, wakes its own seat only
+
+        rule("TL-1", "the plan holds a stage that can be proposed: the TeamLead's seat woken in propose") {
+            night(seed = null).apply { changed("plan.proposable", 1, params = mapOf("effort" to "KP")) }
         }
 
         // ---- the Retro (robots/retro.yaml): always active, wakes its own seat only
@@ -196,7 +205,7 @@ class EveryRobotRuleSpec : StringSpec() {
         }
 
         "every executed robot rule on master is triggered by a spec named after it" {
-            val executed = listOf("deputy", "pool", "retro", "qa").flatMap { robot -> Office.robotRules("robots/$robot.yaml").filterValues { persona -> !persona }.keys }
+            val executed = listOf("deputy", "pool", "retro", "qa", "teamlead").flatMap { robot -> Office.robotRules("robots/$robot.yaml").filterValues { persona -> !persona }.keys }
 
             named shouldBe executed.toSet()
         }

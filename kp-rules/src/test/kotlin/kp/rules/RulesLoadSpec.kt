@@ -41,7 +41,7 @@ class RulesLoadSpec : StringSpec({
         problemsAfter("rules/stage-lifecycle.yaml", "emit: grant-request\n    to: principal", "emit: grant-request\n    to: principle") shouldContain
             "rules/stage-lifecycle.yaml: T-24: unknown destination 'principle'"
         problemsAfter("robots/pool.yaml", "to: teamlead", "to: teamleed") shouldContain
-            "robots/pool.yaml: POOL-1: unknown destination 'teamleed'"
+            "robots/pool.yaml: POOL-17: unknown destination 'teamleed'"
         problemsAfter("robots/pool.yaml", "robot: watchdog_silence", "robot: flap_window") shouldContain
             "robots/pool.yaml: POOL-2: unknown robot threshold 'flap_window'"
     }

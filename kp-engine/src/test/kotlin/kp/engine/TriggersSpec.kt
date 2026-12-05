@@ -54,7 +54,7 @@ class TriggersSpec : StringSpec({
     "*active is any active state: a seat gone pauses a building stage, and leaves a planned one where it is" {
         val building = folded(log(move("stage", STAGE, "assigned", "building"), move("seat", "coder-1", "ready", "busy")))
         val planned = folded(log(move("seat", "coder-1", "ready", "busy")))
-        val seatGone = Arrival(message("seat-gone", from = "pool", args = """{"seat": "coder-1"}"""))
+        val seatGone = Arrival(message("seat-gone", from = "pool", args = """{"seat": "coder-1"}""", to = "board"))
 
         supervised().judge(building, seatGone, gone).fired() shouldBe listOf("T-59 stage $STAGE: building → paused", "SEAT-06 seat coder-1: busy → gone")
         supervised().judge(building, seatGone, gone).effects shouldBe listOf(Requested.Do("T-59", "seat.reseat", mapOf("seat" to Datum.Text("coder-1"))))
@@ -62,7 +62,7 @@ class TriggersSpec : StringSpec({
     }
     "*previous is the state the stage was in before paused" {
         val paused = folded(log(move("stage", STAGE, "in_review", "paused", extra = ""","counted":{"seat_gone_events":1}"""), move("seat", "reviewer-1", "busy", "gone")))
-        val reseated = Arrival(message("re-seated", from = "pool", args = """{"seat": "reviewer-1"}"""))
+        val reseated = Arrival(message("re-seated", from = "pool", args = """{"seat": "reviewer-1"}""", to = "board"))
 
         supervised().judge(paused, reseated, table("now" to NOW)).fired() shouldBe listOf("T-60 stage $STAGE: paused → in_review", "SEAT-07 seat reviewer-1: gone → ready")
     }

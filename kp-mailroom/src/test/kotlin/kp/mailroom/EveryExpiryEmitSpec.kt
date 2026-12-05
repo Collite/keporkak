@@ -102,14 +102,14 @@ class EveryExpiryEmitSpec : StringSpec({
         office.emits("roll") shouldBe listOf("expiry:roll → qa, board")
     }
 
-    "session-request: on expiry the Pool Manager is nudged" {
+    "session-request: on expiry the Pool Manager is nudged, and the TeamLead who asked (S4.13)" {
         val office = Office()
         office.send("teamlead", """{"kind": "session-request", "subject": "a coder", "args": {"action": "add", "seat": "coder-2", "role": "coder"}}""")
 
         office.clock.advance(30.minutes)
         office.mailroom.tick()
 
-        office.emits("session-request") shouldBe listOf("expiry:session-request → pool-1, board")
+        office.emits("session-request") shouldBe listOf("expiry:session-request → pool-1, board", "expiry:session-request → teamlead, board")
     }
 })
 

@@ -27,7 +27,7 @@ class NamesResolveSpec : StringSpec({
             "rules/stage-lifecycle.yaml: T-24: unknown destination 'principle'"
         problemsAfterExpanded(KINDS, "\"emit\": \"nudge\", \"to\": \"teamlead\"", "\"emit\": \"nudge\", \"to\": \"teamleed\"").any { it.endsWith("unknown destination 'teamleed'") } shouldBe true
         problemsAfterExpanded("robots/pool.yaml", "\"to\": \"teamlead\"", "\"to\": \"teamleed\"") shouldContain
-            "robots/pool.yaml: POOL-1: unknown destination 'teamleed'"
+            "robots/pool.yaml: POOL-17: unknown destination 'teamleed'"
     }
 
     "a {robot: …} resolves against the thresholds of that robot only" {
