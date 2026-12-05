@@ -182,10 +182,10 @@ class HeroesSpec : FreeSpec({
             )
             h2.log().messages("digest").size shouldBe 1
             // The merge the Deputy held was let go, and its ticket closed (S2.7 T3); the digest is told to Bora until he sees it (S4.10).
-            // Under it, the commands that answer it (S4.9, Amendment 66).
+            // Under it, the commands that answer it (S4.9, Amendment 66), and the one that shows it (S4.11, Amendment 68).
             val digest = h2.log().messages("digest").single().id.value
             h2.kp("inbox").text.lines().filter { it.isNotEmpty() }.map { it.substringAfter(" · ") } shouldBe
-                listOf("digest · no stage · from deputy", "   sudo kp rule $digest <outcome> [text]", "   sudo kp seen $digest")
+                listOf("digest · no stage · from deputy", "   sudo kp rule $digest <outcome> [text]", "   sudo kp seen $digest", "   kp show $digest")
             h2.kp("status", "REHEARSAL").text.lines().filter { it.startsWith("Bora") || it.startsWith("stage") } shouldBe listOf(
                 "Bora: present",
                 "stage REHEARSAL/P0/S0.1: merged · merge_attempts 1",

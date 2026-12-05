@@ -221,9 +221,27 @@ class AfterTheThirdWaveSpec : FreeSpec({
     }
 })
 
-/** The office's own `gh`, by its full path — the first on the machine's path — as a seat that skips its home's would run it. */
-private val OFFICE_GH: String = System.getenv("PATH").orEmpty().split(':').map { java.nio.file.Path.of(it, "gh") }.firstOrNull { java.nio.file.Files.isExecutable(it) }?.toString()
+/** The office's own `gh`, by its full path ([officeGh]) — as a seat that skips its home's would run it. */
+private val OFFICE_GH: String = officeGh(System.getenv())
     ?: error("no gh on the machine's path: the office's gh is what this spec runs by its full path")
+
+/**
+ * The office's `gh` on [environment]'s path, by its full path: the first `gh` there that is no seat's wrapper (S4.11 T4).
+ * In a seat its home's `bin` is first on the path, and its `gh` is `seat/gh` — which asks the daemon for a token and so
+ * would be logged in. A wrapper is known by the words `seat/gh` begins with, not by where it lies: a seat's home may be
+ * anywhere. The seat's run is given none of the caller's `GH_CONFIG_DIR` or `GH_TOKEN` ([IdentityOffice] clears it).
+ */
+internal fun officeGh(environment: Map<String, String>): String? =
+    environment["PATH"].orEmpty().split(':').filter { it.isNotEmpty() }.map { java.nio.file.Path.of(it, "gh") }
+        .firstOrNull { java.nio.file.Files.isExecutable(it) && !isSeatsGh(it) }?.toString()
+
+/** Whether [gh] is a seat's wrapper: its head holds the line `seat/gh` names itself with. */
+private fun isSeatsGh(gh: java.nio.file.Path): Boolean =
+    java.nio.file.Files.newInputStream(gh).use { String(it.readNBytes(SEAT_GH_HEAD)) }.lines().any { it.startsWith(SEAT_GH_MARK) }
+
+/** How `seat/gh` names itself, on its second line, and how far into a file it is looked for. */
+private const val SEAT_GH_MARK = "# gh — a seat's gh"
+private const val SEAT_GH_HEAD = 512
 
 private infix fun List<String>.shouldContainLine(line: String) = this.filter { it == line } shouldBe listOf(line)
 

@@ -43,19 +43,23 @@ class WhatAnswersAnItemSpec : StringSpec({
                    rolls: none · live: none · touches: unknown
                    sudo kp approve $proposal
                    sudo kp decline $proposal [reason]
+                   kp show $proposal
                 #$onASeat · B · ruling-request · KP/P2/S2.1 · from principal
                    rolls: none · live: none · touches: unknown
                    default: reseat
                    sudo kp rule $onASeat <outcome> seat=coder-1 [text]
+                   kp show $onASeat
                 #$ruling · B · ruling-request · KP/P2/S2.1 · from principal
                    rolls: none · live: none · touches: unknown
                    default: cut the owning stage
                    sudo kp rule $ruling <outcome> [text]
+                   kp show $ruling
                 $told · status-report · KP/P2/S2.1 · from teamlead
                    rolls: none · live: none · touches: unknown
                    doing now: the STATUS entry · Bora now: say how · after approval: stage-exit
                    sudo kp rule $told <outcome> [text]
                    sudo kp seen $told
+                   kp show $told
 
             """.trimIndent()
         }

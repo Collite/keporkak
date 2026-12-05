@@ -49,7 +49,8 @@ internal class Views(private val office: Office, private val world: FactSource) 
 
     /**
      * The told messages [ids], each as `kp inbox` shows it: its id, kind, stage and sender, its list's three lines, its
-     * report's three parts, and the two commands that answer it (Amendment 66): a ruling on it, or marking it seen.
+     * report's three parts, and the two commands that answer it (Amendment 66): a ruling on it, or marking it seen; then
+     * `kp show <id>`, which prints it (Amendment 68).
      */
     fun told(ids: Collection<String>, lines: Index = Index(office.lines())): List<String> = ids.flatMap { id ->
         val message = lines.message(id) ?: return@flatMap listOf("$id · ? · not on the log")
@@ -58,7 +59,7 @@ internal class Views(private val office: Office, private val world: FactSource) 
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val said = REPORT.map { (name, _) -> (message.args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content }
             .takeIf { parts -> parts.all { it != null } }?.let { parts -> "   " + REPORT.zip(parts).joinToString(" · ") { (part, text) -> "${part.second}: $text" } }
-        listOfNotNull(head, three, said) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id").map { "   $it" }
+        listOfNotNull(head, three, said) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id", "$SHOW $id").map { "   $it" }
     }
 
     /** The items of [numbers] — those `--follow` has not shown yet. */
@@ -69,7 +70,7 @@ internal class Views(private val office: Office, private val world: FactSource) 
         return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }.orEmpty() }
     }
 
-    /** A ticket's item as `kp inbox` shows it; under an [open] one, the commands that answer it ([answering]). */
+    /** A ticket's item as `kp inbox` shows it; under an [open] one, the commands that answer it ([answering]); under each, `kp show <ticket>`. */
     private fun item(number: Long, ticket: Ticket, lines: Index, open: Boolean): List<String> {
         val message = lines.message(ticket.item)
         val raised = lines.seq[number]
@@ -88,7 +89,7 @@ internal class Views(private val office: Office, private val world: FactSource) 
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
-        return listOfNotNull(head, three, default) + answers
+        return listOfNotNull(head, three, default) + answers + "   $SHOW $number"
     }
 
     /**
@@ -109,6 +110,25 @@ internal class Views(private val office: Office, private val world: FactSource) 
                 else -> null
             }
         }
+    }
+
+    /**
+     * `kp show` (contracts.md §6, Amendment 68): the message the log holds for [named] — a ticket, `5` or `#5`, or a message
+     * id — its head (id, kind, stage, sender, addressee, time), then its subject, body, pointers and args; null when the log
+     * holds none. What a seat wrote is printed as text ([printable]): each line of the body under `   | `, every control
+     * character escaped, so that no line of it can be taken for `kp`'s own (review-045, B3). It writes nothing.
+     */
+    fun show(named: String): List<String>? {
+        val number = named.removePrefix("#").toLongOrNull()
+        val id = if (number != null) office.state.tickets[number]?.item ?: return null else named
+        val message = Index(office.lines()).message(id) ?: return null
+        val head = listOfNotNull(message.id.value, message.kind, message.stage?.value ?: "no stage", "from ${message.from.value}",
+            "to ${(listOf(message.to.value) + message.cc.orEmpty().map { "cc ${it.value}" }).joinToString(", ")}", message.at.value,
+            message.re?.let { "re ${it.value}" }).joinToString(" · ") { printable(it) }
+        val body = message.body?.split('\n')?.map { "   | ${printable(it)}" } ?: listOf("   (none)")
+        val pointers = message.pointers?.takeIf { it.isNotEmpty() }?.map { "   - ${printable(it.value)}" } ?: listOf("   (none)")
+        val args = message.args?.takeIf { it.isNotEmpty() }?.let { listOf("   ${printable(it.toString(), json = true)}") } ?: listOf("   (none)")
+        return listOf(head, "subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args
     }
 
     /** A line of the stage list's header (PL-9: `rolls:`, `live:`, `touches:`), as the fact `stage.<line>` gives it. */
@@ -174,8 +194,29 @@ internal class Views(private val office: Office, private val world: FactSource) 
         const val REQUESTED = "requested"
         /** How each command that answers an item begins: Bora's answers count only under `sudo` (contracts.md §6). */
         const val SUDO = "sudo kp"
+        /** The command that prints an item's message (Amendment 68): a read, not signed. */
+        const val SHOW = "kp show"
         const val APPROVAL = "approval"
         const val DECLINE = "decline"
         const val RULING = "ruling"
     }
 }
+
+/**
+ * [text] as one line of `kp`'s output that a reader cannot take for more (contracts.md §6, Amendment 68): every character
+ * of [UNPRINTED]'s categories — a control (C0, DEL, C1), a format mark (those that turn a line's direction among them),
+ * a line or paragraph separator — written `\uXXXX`, and `\` as `\\`, so that no escape can be faked. [json] text is JSON
+ * already — its `\` and C0 escaped — so its `\` is left as it is.
+ */
+internal fun printable(text: String, json: Boolean = false): String = buildString {
+    for (c in text) when {
+        c == BACKSLASH && !json -> append("\\\\")
+        c.category in UNPRINTED -> append("\\u%04x".format(c.code))
+        else -> append(c)
+    }
+}
+
+private const val BACKSLASH = '\\'
+
+/** The characters [printable] writes as escapes: none of them is shown as itself. */
+private val UNPRINTED = setOf(CharCategory.CONTROL, CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)

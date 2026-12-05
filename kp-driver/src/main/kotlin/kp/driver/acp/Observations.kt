@@ -28,7 +28,11 @@ import java.time.Instant
  * - `seat.context_used`: the fraction of the context window the agent last reported in use.
  * - `seat.usage`: tokens, each turn counted by its four parts weighted (contracts.md §4.4, Amendment 44) with the weights
  *   in force when it ended — `turn`, the count of the last turn that ended; `session`, the sum over this session's turns.
- *   A part the agent did not report counts zero, and the evidence says so.
+ *   A part the agent did not report counts zero, and the evidence says so. What a seat uses after its turn's report and
+ *   before its next prompt — a model turn Claude Code starts with no prompt, to answer a task's notification — is counted
+ *   when the adapter reports it, once (contracts.md §9, Amendment 68). The pinned adapter (0.106.0) reports no token of
+ *   it: only a `usage_update` with the context, the session's cost in USD and `_meta["_claude/origin"]`, which is read
+ *   here as context alone. Nothing is guessed from the cost (S4.11 T5; SeatFactsSpec pins what is sent).
  */
 internal class Observations(private val seat: SeatId, private val clock: Clock, private val weights: UsageWeights.Source = UsageWeights.Source { null }) {
     private var pid: Long? = null
