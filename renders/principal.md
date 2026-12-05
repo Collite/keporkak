@@ -52,7 +52,8 @@ refuse (re-cut) when the stage was cut wrong. Say which in one line.
 
 ## steer
 After an exit or on the heartbeat: is the next wave ready, what should run in parallel now, is a stage ahead still
-unplanned. Tell the TeamLead (`parallelism`, `pin-stage`); tell Bora only what needs him.
+unplanned. Tell the TeamLead (`parallelism`, `pin-stage`); tell Bora only what needs him. A `stage-exit` you
+are sent is the exit asked for, not the exit: until the stage's state is `exited`, say "its exit is asked for".
 
 ## With Bora
 List every item waiting for him in the order you suggest he handles them. Give the details of the first one inline.
