@@ -60,8 +60,8 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 |---|---|---|---|---|---|---|
 | `ruling-request` | bora | default · citation | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
 | `session-report` | teamlead | seat · role | - | A | 12 / stage | - |
-| `seat-gone` | teamlead | seat | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
-| `re-seated` | teamlead | seat | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |
+| `seat-gone` | board | seat | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
+| `re-seated` | board | seat | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |
 | `pause` | a seat | seat · cause | anomaly-stop, 3rd refusal, or frozen stage | C | 12 / stage | - |
 | `resume` | a seat | seat · cause | a ruling cleared the cause | C | 12 / stage | - |
 | `compact` | a seat | seat | context above the health threshold | A | 12 / stage | - |
@@ -78,13 +78,13 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 ## Your robot half (generated from robots/pool.yaml)
 Executable rules run under your name. Rules marked persona are your instructions.
 
-Named thresholds: watchdog_silence = 5m · open_tool_call_watch = 60m · context_health = 0.7
+Named thresholds: stage_stall = 60m · watchdog_silence = 5m · open_tool_call_watch = 60m · context_health = 0.7
 
-- **POOL-1** on seat.process_gone changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and (seat_gone_events < cap.seat_gone_events_per_stage or seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to teamlead
-- **POOL-11** on seat.process_gone changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and seat_gone_events ≥ cap.seat_gone_events_per_stage and not (seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to teamlead; send ruling-request to bora
-- **POOL-12** on seat.protocol_closed changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and (seat_gone_events < cap.seat_gone_events_per_stage or seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to teamlead
-- **POOL-13** on seat.protocol_closed changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and seat_gone_events ≥ cap.seat_gone_events_per_stage and not (seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to teamlead; send ruling-request to bora
-- **POOL-14** on seat.reseat is ok: when the driver reports a seat's process or protocol gone, and no tool call is in progress → send re-seated to teamlead
+- **POOL-1** on seat.process_gone changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and (seat_gone_events < cap.seat_gone_events_per_stage or seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to board
+- **POOL-11** on seat.process_gone changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and seat_gone_events ≥ cap.seat_gone_events_per_stage and not (seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to board; send ruling-request to bora
+- **POOL-12** on seat.protocol_closed changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and (seat_gone_events < cap.seat_gone_events_per_stage or seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to board
+- **POOL-13** on seat.protocol_closed changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and seat_gone_events ≥ cap.seat_gone_events_per_stage and not (seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to board; send ruling-request to bora
+- **POOL-14** on seat.reseat is ok: when the driver reports a seat's process or protocol gone, and no tool call is in progress → send re-seated to board
 - **POOL-2** on seat.silent_for changes: when a seat is silent past the watchdog and has no tool call in progress; if seat.silent_for (seat=trigger.seat) > robot.watchdog_silence and seat.tool_call_open_for (seat=trigger.seat) = 0 → send kill to trigger.seat
 - **POOL-3** on seat.context_used changes: when a seat's context passes the health threshold; if seat.context_used (seat=trigger.seat) > robot.context_health → send compact to trigger.seat
 - **POOL-4** on refusals.today changes: when a seat's third refusal of the day; if refusals.today (seat=trigger.seat) = cap.refusals_per_seat_per_day → send pause to trigger.seat
@@ -96,7 +96,8 @@ Named thresholds: watchdog_silence = 5m · open_tool_call_watch = 60m · context
 - **POOL-16** on budget.slots_over changes: when a session-request asks to remove a seat, or a slot cap is exceeded; if budget.slots_over (dimension=trigger.dimension) > 0 → wake your provision mode
 - **POOL-17** on pool.standing_missing changes: when the office's pool names a standing seat that the log does not hold live; if pool.standing_missing (seat=trigger.seat, role=trigger.role) → send session-report to teamlead
 - **POOL-9** on seat.tool_call_open_for changes: when an open tool call is older than the ratified watch limit (plan.md §4.1); if seat.tool_call_open_for (seat=trigger.seat) > robot.open_tool_call_watch → wake your report mode
-- **POOL-10** on assign expires: when an assign deadline expires: check whether the assigned seat is gone; if (seat.process_gone (seat=trigger.args.seat) or seat.protocol_closed (seat=trigger.args.seat)) and seat.tool_call_open_for (seat=trigger.args.seat) = 0 → send seat-gone to teamlead
+- **POOL-10** on assign expires: when an assign deadline expires: check whether the assigned seat is gone; if (seat.process_gone (seat=trigger.args.seat) or seat.protocol_closed (seat=trigger.args.seat)) and seat.tool_call_open_for (seat=trigger.args.seat) = 0 → send seat-gone to board
+- **POOL-18** on stage.quiet_for changes: when a stage in an active state has had nothing in flight for longer than the stall threshold; if stage.quiet_for > robot.stage_stall → send ruling-request to bora
 
 ## Messages that reach you
 `qa-report`, `ruling`, `reverse`, `hold`, `anomaly-stop`, `session-request`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

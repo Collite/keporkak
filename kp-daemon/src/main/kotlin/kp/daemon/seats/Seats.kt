@@ -207,6 +207,7 @@ class Seats(
         val sent = CompletableFuture<String?>()
         later {
             driver.prompt(SeatId(seat), text) {
+                inTurn(seat, true)
                 onSent?.let { task -> reporter.execute { task() } }
                 sent.complete(null)
             }
@@ -215,6 +216,9 @@ class Seats(
             // A prompt never sent began no turn (contracts.md §4.4, Amendment 30): its caller hears it failed, and the seat
             // is idle again without being said to be — it is not woken again for that message until another arrival.
             val unsent = sent.complete((outcome as? Outcome.Failed)?.reason ?: "the turn ended before the prompt was sent")
+            // Only a turn that ended with the agent's answer is unmarked (Amendment 70): one the daemon's stop cut, or whose
+            // process ended in it, stays marked, and the seat's re-seat sends its prompt.
+            if (!closing && outcome is Outcome.Ok<*>) inTurn(seat, false)
             reporter.execute {
                 if (!unsent) {
                     then.turn(outcome)
@@ -244,7 +248,10 @@ class Seats(
         }
         waiting?.forEach { it(OperationResult.Failed("seat $seat has no session")) }
         session.busy = false
-        if (turned && !closing) office?.idle(seat)
+        // A robot's wake kept for the seat is performed first (Amendment 71); its turn's end tells the mailroom in turn.
+        if (closing || session.gone || session.ending) return
+        if (keptWake(seat, session)) return
+        if (turned) office?.idle(seat)
     }
 
     /**
@@ -306,15 +313,15 @@ class Seats(
         when {
             // A robot's wake names a role, not a seat (contracts.md §2.2, Amendment 62): its role's standing seat is prompted.
             seat == null && request.operation == WAKE && ROLE in request.with.fields ->
-                if (closing) done(OperationResult.Failed("the daemon is stopping")) else work.execute { done(robotWake(request)) }
+                if (closing) done(OperationResult.Failed("the daemon is stopping")) else work.execute { robotWake(request, done) }
             seat == null || !performs(request.operation) -> other.perform(request, done)
             closing -> done(OperationResult.Failed("the daemon is stopping"))
             request.operation == TOKEN_MINT -> work.execute { done(mint(seat)) }
             else -> work.execute {
                 val result = try {
                     when (request.operation) {
-                        START -> start(seat, request)
-                        RESEAT -> reseat(seat)
+                        START -> opening(seat) { start(seat, request) }.also { if (it is OperationResult.Ok) idleAfter(seat) else failKept(seat, "the start of $seat failed") }
+                        RESEAT -> opening(seat) { reseat(seat) }
                         CANCEL -> cancel(seat)
                         KILL -> kill(seat)
                         RETIRE -> retire(seat)
@@ -334,18 +341,113 @@ class Seats(
      * once it is on its way. A role no standing seat of the office holds is `failed`, naming the role; so is a wake of a
      * seat with no session, or with a turn in flight: nothing waits to prompt it later.
      */
-    private fun robotWake(request: OperationRequest): OperationResult {
+    private fun robotWake(request: OperationRequest, done: (OperationResult) -> Unit) {
         fun text(name: String) = (request.with.fields[name] as? Datum.Text)?.value
-        val role = text(ROLE) ?: return OperationResult.Failed("seat.wake names no seat and no role")
+        val role = text(ROLE) ?: return done(OperationResult.Failed("seat.wake names no seat and no role"))
         val standing = rules()?.pool?.offices?.get(officeName)?.standing.orEmpty().firstOrNull { it.role == role }?.seat
-            ?: return OperationResult.Failed("no standing seat of office $officeName holds the role $role")
-        val session = held[standing]?.takeUnless { it.gone || it.ending } ?: return OperationResult.Failed("$standing, the standing seat of the role $role, has no session")
-        synchronized(session) {
-            if (session.busy) return OperationResult.Failed("$standing, the standing seat of the role $role, is not idle: a turn is in flight")
-            session.busy = true
+            ?: return done(OperationResult.Failed("no standing seat of office $officeName holds the role $role"))
+        val wake = Kept(request, text(RULE), text(MODE))
+        synchronized(kept) {
+            val session = held[standing]?.takeUnless { it.gone || it.ending }
+            when {
+                standing !in opening && session != null && synchronized(session) { if (session.busy) false else true.also { session.busy = true } } -> Unit
+                standing in opening -> {
+                    val rules = kept.getOrPut(standing) { LinkedHashMap() }
+                    rules[wake.rule]?.let { it.dones += done } ?: run { rules[wake.rule] = wake.also { it.dones += done } }
+                    return
+                }
+                // In a turn, or with its re-seat or provisioning in flight: kept, one per seat and rule, and performed when
+                // the seat is next idle (Amendment 71) — a second firing meanwhile is answered with the first's result.
+                session != null || seating(standing) -> {
+                    val rules = kept.getOrPut(standing) { LinkedHashMap() }
+                    rules[wake.rule]?.let { it.dones += done } ?: run { rules[wake.rule] = wake.also { it.dones += done } }
+                    return
+                }
+                else -> return done(OperationResult.Failed("$standing, the standing seat of the role $role, has no session"))
+            }
         }
-        return turn(standing, session, woken(text(RULE), text(MODE), request.cause), cause = request.cause)
+        done(prompted(standing, wake))
     }
+
+    /** [act] — a start or a re-seat of [seat] — while a robot's wake of the seat waits for it (Amendment 71). */
+    private fun opening(seat: String, act: () -> OperationResult): OperationResult {
+        opening += seat
+        return try { act() } finally { opening -= seat }
+    }
+
+    /** [wake]'s one prompt to [standing], which is marked busy already: `ok` once it is on its way. */
+    private fun prompted(standing: String, wake: Kept): OperationResult {
+        val session = held[standing] ?: return OperationResult.Failed("$standing has no session")
+        return turn(standing, session, woken(wake.rule, wake.mode, wake.request.cause), cause = wake.request.cause)
+    }
+
+    /**
+     * A robot's wake waiting for its standing seat (Amendment 71): the request, its rule and mode, and every caller its rule
+     * asked it of while it waited — each hears the one result.
+     */
+    private class Kept(val request: OperationRequest, val rule: String?, val mode: String?) {
+        val dones = ArrayList<(OperationResult) -> Unit>()
+
+        fun answer(result: OperationResult) = dones.forEach { it(result) }
+    }
+
+    /** `stage.quiet_for` as the daemon reads it now (Amendment 70): a seat bound to the stage in a turn is what [held] says. */
+    private val quietness = StageQuiet({ office }, { clock.now() }) { stage -> held.values.any { it.busy && !it.gone && it.binding.stage == stage } }
+
+    /** [stage]'s quiet now, with its evidence: what `stage.quiet_for` answers and the watch reports. */
+    fun quiet(stage: String): Pair<Duration, String>? = quietness.of(stage)
+
+    /** The robots' wakes kept, by standing seat and rule, oldest first (Amendment 71). */
+    private val kept = HashMap<String, LinkedHashMap<String?, Kept>>()
+
+    /** The seats whose start or re-seat this daemon is performing now: a robot's wake waits for it to end (Amendment 71). */
+    private val opening: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Whether [seat]'s re-seat or start is in flight, as the log holds its operations: requested and not yet ended. */
+    private fun seating(seat: String): Boolean = office?.state?.operations.orEmpty().any { operation ->
+        operation.op in SEATING && (operation.with.fields[SEAT] as? Datum.Text)?.value == seat
+    }
+
+    /**
+     * [seat] is idle: the oldest robot's wake kept for it is performed — the seat busy at once, its prompt sent. False when
+     * none is kept, or the seat cannot take it now.
+     */
+    private fun keptWake(seat: String, session: Held): Boolean {
+        val wake = synchronized(kept) {
+            val rules = kept[seat]?.takeIf { it.isNotEmpty() } ?: return false
+            if (!synchronized(session) { if (session.busy || session.gone || session.ending) false else true.also { session.busy = true } }) return false
+            val first = rules.keys.first()
+            rules.remove(first)!!.also { if (rules.isEmpty()) kept.remove(seat) }
+        }
+        work.execute { wake.answer(prompted(seat, wake)) }
+        return true
+    }
+
+    /** Every robot's wake kept for [seat] is `failed`, naming the seat (Amendment 71): it is retired, or its re-seat failed. */
+    private fun failKept(seat: String, why: String) {
+        val wakes = synchronized(kept) { kept.remove(seat)?.values.orEmpty().toList() }
+        wakes.forEach { it.answer(OperationResult.Failed(why)) }
+    }
+
+    /** [seat] has a session and no turn after its start or a re-seat that sent nothing: a wake kept for it is performed. */
+    private fun idleAfter(seat: String) {
+        val session = held[seat] ?: return
+        work.execute { keptWake(seat, session) }
+    }
+
+    /**
+     * Whether [seat]'s process ended in a turn (Amendment 70): a mark under the seats' root, made when a prompt is sent and
+     * taken away when its turn ends with the agent's answer — kept across the daemon's stop, which the log cannot tell.
+     */
+    private fun inTurn(seat: String): Boolean = Files.exists(marks.resolve(seat))
+
+    private fun inTurn(seat: String, now: Boolean) {
+        runCatching { if (now) Files.createDirectories(marks).also { Files.write(marks.resolve(seat), ByteArray(0)) } else Files.deleteIfExists(marks.resolve(seat)) }
+            .onFailure { say("seats: the mark of $seat's turn could not be ${if (now) "made" else "taken away"}: ${it.message}") }
+    }
+
+    /** Where a seat's turn in flight is marked: under the seats' root, where no seat writes. */
+    private val marks: Path get() = roots.seats.resolve(TURNS)
 
     /**
      * The prompt of a robot's wake (contracts.md §2.2, Amendment 62): the rule and the mode it wakes the seat in, the rule's
@@ -398,8 +500,12 @@ class Seats(
             before.ending = true
             blocking { driver.kill(SeatId(seat), KILL_GRACE) }
         }
+        // Its one prompt only for a seat whose process ended in a turn, or that holds mail that is not a quiet copy (Amendment
+        // 70): otherwise the session is loaded, nothing is sent, and its quiet copies wait as a live seat's do.
+        val prompts = inTurn(seat) || office?.waking(seat) == true
         val opened = open(seat, binding, session = known?.session ?: before?.session)
-        if (opened !is OperationResult.Ok) return opened
+        if (opened !is OperationResult.Ok) return opened.also { failKept(seat, "the re-seat of $seat failed: ${(it as OperationResult.Failed).reason}") }
+        if (!prompts) return opened.also { idleAfter(seat) }
         val session = held.getValue(seat).also { it.busy = true }
         val unread = office?.unread(seat).orEmpty()
         // The replayed mail is marked read once the prompt is sent, before its turn's end can wake the seat with any of it.
@@ -499,6 +605,8 @@ class Seats(
         val ended = if (session != null && !session.gone) blocking { driver.kill(SeatId(seat), KILL_GRACE) } else Outcome.Ok(Unit)
         held.remove(seat)
         panes.close(seat)
+        inTurn(seat, false)
+        failKept(seat, "$seat is retired")
         return when (ended) {
             is Outcome.Ok -> OperationResult.Ok(Datum.Fields(mapOf(SEAT to Datum.Text(seat))))
             is Outcome.Failed -> OperationResult.Failed(ended.reason)
@@ -672,6 +780,9 @@ class Seats(
     fun facts(other: FactSource): FactSource = FactSource { fact, stage ->
         val seat = (fact.params[SEAT] as? Datum.Text)?.value
         when {
+            // What the world says — a walk's table in a rehearsal — else the daemon's own reading (Amendment 70).
+            fact.name == StageQuiet.QUIET_FOR -> other.observe(fact, stage)
+                ?: ((fact.params[STAGE_PARAM] as? Datum.Text)?.value ?: stage)?.let { quiet(it) }?.let { Datum.Text(StageQuiet.written(it.first)) }
             seat == null -> other.observe(fact, stage)
             // Never unknown (Amendment 57): what the world says — a walk's table in a rehearsal — else the daemon's own start.
             fact.name == ENDED_WITH_DAEMON -> other.observe(fact, stage) ?: Datum.Bool(seat in endedWithDaemon)
@@ -855,6 +966,11 @@ class Seats(
         private const val RETIRE = "seat.retire"
         private const val COMPACT_OP = "seat.compact"
         private val PERFORMED = setOf(START, RESEAT, CANCEL, KILL, RETIRE, COMPACT_OP)
+        /** What brings a seat's session up: a robot's wake of it waits while one is in flight (Amendment 71). */
+        private val SEATING = setOf(START, RESEAT)
+        /** Under the seats' root: a mark for each seat with a turn in flight, by its name ([inTurn]). */
+        private const val TURNS = "_turns"
+        private const val STAGE_PARAM = "stage"
         private const val TOKEN_MINT = "token.mint"
         private const val MODEL_ALLOWED = "roster.model_allowed"
         /** A seat's process ended because the daemon's own did (contracts.md §4.4, Amendment 57): the daemon's start says so. */

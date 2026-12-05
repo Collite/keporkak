@@ -253,6 +253,16 @@ class Mailroom private constructor(
     fun unread(seat: String): List<Message> = folded.unread(seat).map(messages::getValue)
 
     /**
+     * Whether [seat] holds unread mail that is not a quiet copy (contracts.md §2.2, §4.4, Amendments 61 and 70): mail that
+     * would wake it. A quiet copy waits, unread, for a wake that something else causes — a re-seat's among them.
+     */
+    @Synchronized
+    fun waking(seat: String): Boolean {
+        val engine = Engine(rules)
+        return folded.unread(seat).any { id -> messages[id]?.let { !engine.quietCopy(it.kind, it.to.value, seat) } ?: true }
+    }
+
+    /**
      * [seat] has seen [ids] — a re-seat's prompt replayed them (contracts.md §4.4, Amendment 22): a `read` record names
      * those still unread, a judgement of its own.
      */

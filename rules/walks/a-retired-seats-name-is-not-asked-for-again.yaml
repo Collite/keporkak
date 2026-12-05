@@ -1,0 +1,46 @@
+# D-162 (finding 3), D-167: the TeamLead asked the pool to add `coder-1`, a retired seat's name. No arrow leaves `retired`,
+# so the report that answers such a request would be refused, thirty minutes later. The request itself is refused now.
+name: a-retired-seats-name-is-not-asked-for-again
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  coder-1: coder
+  teamlead-1: teamlead
+facts:
+  budget.slots_over: 1
+  budget.slot_open: true
+steps:
+- id: retire-1
+  who: pool
+  kind: retire
+  args:
+    seat: coder-1
+  expect:
+    seats:
+      coder-1: retired
+- operation: seat.retire
+  request: retire-1
+  result: ok
+- who: teamlead
+  kind: session-request
+  args:
+    action: add
+    role: coder
+    level: senior M
+    seat: coder-1
+  expect:
+    refused: true
+    refused_by: session-request
+    state: planned
+    seats:
+      coder-1: retired
+- who: teamlead
+  kind: session-request
+  args:
+    action: add
+    role: coder
+    level: senior M
+    seat: coder-2
+  expect:
+    state: planned

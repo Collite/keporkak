@@ -35,6 +35,8 @@ class Reports(
     private val pool: PoolFacts,
     private val write: (FactRef, Datum, String?, String?) -> Unit = office::recorded,
     private val journal: (String) -> Unit = Journal::say,
+    /** `stage.quiet_for` of a stage as the daemon reads it now, with its evidence (Amendment 70): the seats'. */
+    private val quiet: (String) -> Pair<java.time.Duration, String>? = { null },
 ) {
     /** What was last reported, by the fact as read and the stage it was reported for. */
     private val last = HashMap<Pair<FactRef, String?>, Any>()
@@ -51,15 +53,25 @@ class Reports(
         standing()
     }
 
+    /**
+     * The seats have started (Amendment 70): `plan.proposable` of each effort, once, as it reads now. Reported after the
+     * standing seats were reported missing and the seats the log holds live were reported gone, so that the start or the
+     * re-seat of the seat a robot's rule wakes on it is in flight, and the wake is kept for it (Amendment 71).
+     */
+    fun seated() = report(proposable(), always = true)
+
     /** The watch, every `watch.every` (§9): `git.stray_changes` for each stage in an active state, when it changed for it. */
     fun watched() {
         val active = activeStages()
-        synchronized(last) { last.keys.removeAll { (fact, stage) -> fact.name == STRAY && stage !in active } }
-        report(strays(active))
+        synchronized(last) { last.keys.removeAll { (fact, stage) -> fact.name in BY_STAGE && stage !in active } }
+        report(strays(active) + proposable() + quiets(active))
     }
 
-    /** A judgement moved a seat or a stage: `budget.slots_over` for each dimension, when it changed. */
-    fun moved() = report(slots())
+    /**
+     * A judgement moved a seat or a stage: `budget.slots_over` for each dimension, and `plan.proposable` for each effort
+     * (Amendment 70) — each when it changed.
+     */
+    fun moved() = report(slots() + proposable())
 
     /** The pool was reloaded: `budget.slots_over` for each dimension, when it changed; then the standing seats the log does not hold live. */
     fun reloaded() {
@@ -152,6 +164,29 @@ class Reports(
         return stages.map { stage -> Reading(fact, stage, value, NO_PATH, ::equal) }
     }
 
+    /**
+     * `plan.proposable` of each effort of the office's project (Amendment 70), as the project reads it now: the checkout
+     * changes it as much as a message does, so the watch reads it too. One that is unknown is left out.
+     */
+    private fun proposable(): List<Reading> {
+        val world = project ?: return emptyList()
+        val efforts = office.rules.ruleSet.pool.offices[office.name]?.project?.efforts?.keys.orEmpty()
+        return efforts.mapNotNull { effort ->
+            val (asked, read) = world.observation(FactRef(PROPOSABLE, mapOf(EFFORT to Datum.Text(effort))), null) ?: return@mapNotNull null
+            (read as? Observation.Value)?.let { Reading(asked, null, it, null, ::equal) }
+        }
+    }
+
+    /**
+     * `stage.quiet_for` of each stage of [stages] (Amendment 70), reported when it enters another ten minutes — a stage that
+     * becomes active is reported once it is quiet ten — and compared with no threshold: POOL-18 does that.
+     */
+    private fun quiets(stages: List<String>): List<Reading> = stages.mapNotNull { stage ->
+        val (duration, evidence) = quiet(stage) ?: return@mapNotNull null
+        val value = Observation.Value(kp.daemon.seats.StageQuiet.written(duration), evidence)
+        Reading(FactRef(QUIET_FOR, mapOf(STAGE to Datum.Text(stage))), stage, value, kp.daemon.seats.StageQuiet.written(java.time.Duration.ZERO), ::sameTen)
+    }
+
     private fun slots(): List<Reading> = DIMENSIONS.mapNotNull { dimension -> read(FactRef(SLOTS_OVER, mapOf(DIMENSION to Datum.Text(dimension))), ::equal) }
 
     private fun consumptions(): List<Reading> = subscriptions().mapNotNull { subscription ->
@@ -182,6 +217,11 @@ class Reports(
         const val CONSUMPTION = "budget.consumption"
         const val VS_DAILY_MEDIAN = "budget.vs_daily_median"
         const val MISSING = "pool.standing_missing"
+        const val PROPOSABLE = "plan.proposable"
+        const val QUIET_FOR = "stage.quiet_for"
+        const val EFFORT = "effort"
+        /** The facts reported for each stage in an active state: forgotten for a stage that is no longer one. */
+        val BY_STAGE = setOf(STRAY, QUIET_FOR)
         const val SEAT = "seat"
         const val ROLE = "role"
         const val STAGE = "stage"
@@ -194,5 +234,13 @@ class Reports(
         const val NO_PATH = 0
 
         fun equal(now: Any?, before: Any?): Boolean = now == before
+
+        /** Two quiets in the same ten minutes: what is reported is each ten entered (Amendment 70). */
+        fun sameTen(now: Any?, before: Any?): Boolean = tens(now) == tens(before)
+
+        private fun tens(written: Any?): Long? = (written as? String)?.let { text ->
+            val number = text.dropLast(1).toLongOrNull() ?: return null
+            when (text.last()) { 'h' -> number * 60; 'm' -> number; 's' -> number / 60; else -> null }
+        }?.div(10)
     }
 }

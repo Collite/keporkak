@@ -1,0 +1,23 @@
+# D-167: nothing made the TeamLead look at the plan (S4.9's finding 1; Bora's ruling started S4.9 and S4.11). The daemon
+# reports `plan.proposable` when it changes and at its start; the TeamLead's robot wakes its own seat to propose.
+name: a-stage-that-can-be-proposed-wakes-the-teamlead
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  plan.proposable: 0
+steps:
+- who: daemon
+  event:
+    fact: plan.proposable
+  facts:
+    plan.proposable: 1
+  expect:
+    rules:
+    - TL-1
+    sends: []
+    wakes:
+    - propose

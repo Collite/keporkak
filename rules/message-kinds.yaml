@@ -1267,7 +1267,7 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: 1
+    max_fires: 3
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1765,12 +1765,25 @@ kinds:
           - not:
               fact: budget.slot_open
               dimension: effort
+    - any:
+      - arg: action
+        eq: remove
+      - not:
+          fact: seat.state
+          seat:
+            arg: seat
+          eq: retired
     expiry:
     - emit: nudge
       to: pool
       args:
         rule: session-request-expiry
         failed_guard: nudge
+    - emit: nudge
+      to: teamlead
+      args:
+        rule: session-request-expiry
+        failed_guard: 'not answered: your request to the Pool Manager ran out — ask once more, then tell Bora'
   session-report:
     from: pool
     to: teamlead
@@ -1804,9 +1817,11 @@ kinds:
     expiry: []
   seat-gone:
     from: pool
-    to: teamlead
+    to: board
     cc:
-    - board
+    - teamlead
+    quiet:
+    - teamlead
     fires: '*active→paused | seat *→gone'
     guard: pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone
     class:
@@ -1848,10 +1863,12 @@ kinds:
     expiry: []
   re-seated:
     from: pool
-    to: teamlead
+    to: board
     cc:
+    - teamlead
     - coder
     quiet:
+    - teamlead
     - coder
     fires: paused→*previous | gone→ready
     guard: inbox replayed · ≤ 3 events per stage

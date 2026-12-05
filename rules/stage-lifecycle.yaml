@@ -1151,6 +1151,21 @@ transitions:
   effects:
   - do: project.commit_push
     with: {}
+- from: merged
+  to: merged
+  kind: stage-exit
+  guard: the exit's push failed (observed) · the stage stays; the TeamLead is told and sends stage-exit again (D-165)
+  id: T-86
+  'on': op-result
+  require:
+  - op: project.commit_push
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-86
+      failed_guard: 'the push of the project failed: send stage-exit once more; if it fails again, ask Bora'
 - from: released
   to: released
   kind: stage-exit
@@ -1175,6 +1190,21 @@ transitions:
   effects:
   - do: project.commit_push
     with: {}
+- from: released
+  to: released
+  kind: stage-exit
+  guard: the exit's push failed (observed) · the stage stays; the TeamLead is told and sends stage-exit again (D-165)
+  id: T-87
+  'on': op-result
+  require:
+  - op: project.commit_push
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-87
+      failed_guard: 'the push of the project failed: send stage-exit once more; if it fails again, ask Bora'
 - from: deployed
   to: deployed
   kind: stage-exit
@@ -1201,6 +1231,21 @@ transitions:
   effects:
   - do: project.commit_push
     with: {}
+- from: deployed
+  to: deployed
+  kind: stage-exit
+  guard: the exit's push failed (observed) · the stage stays; the TeamLead is told and sends stage-exit again (D-165)
+  id: T-88
+  'on': op-result
+  require:
+  - op: project.commit_push
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-88
+      failed_guard: 'the push of the project failed: send stage-exit once more; if it fails again, ask Bora'
 - from: recut
   to: recut
   kind: close

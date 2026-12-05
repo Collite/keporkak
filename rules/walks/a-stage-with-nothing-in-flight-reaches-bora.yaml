@@ -1,0 +1,31 @@
+# D-162 (finding 4), D-165, D-167: a stage stood still for 78 minutes on 4 December and for nine hours and a half on
+# 5 December, and nobody was told. The daemon reports `stage.quiet_for`; past the threshold the pool's robot asks Bora.
+name: a-stage-with-nothing-in-flight-reaches-bora
+stage: S9.9
+initial: merged
+final: merged
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  stage.quiet_for: 0m
+  bora.present: true
+steps:
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  facts:
+    stage.quiet_for: 70m
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: merged

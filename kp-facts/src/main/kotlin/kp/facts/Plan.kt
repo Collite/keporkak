@@ -186,6 +186,30 @@ internal fun Reading.lastStageExited(): Observation {
     return Observation.Value(exits.all { it.second.value }, exits.joinToString("; ") { "${it.first.local}: ${it.second.evidence}" })
 }
 
+/**
+ * `plan.proposable(effort)` (contracts.md §2.2, §4.4, Amendment 70): how many stages of the effort's plan are `planned` — the
+ * log's state, or for a stage the log holds no record of, not past — have a list, and have every predecessor exited. A
+ * row that cannot be read, or a stage with two lists, leaves the fact unknown: nothing is guessed (Amendment 32).
+ */
+internal fun Reading.proposable(): Observation {
+    val effort = asked.text("effort")
+    val plan = waves.plan(effort)
+    val ready = plan.rows.filter { row ->
+        val stage = StageId.of(plan.id(row))
+        val state = log.state(stage.id)?.state
+        val planned = if (state != null) state == PLANNED else !waves.past(plan, row).value
+        planned && plan.predecessors(row).all { waves.exited(plan, it).value } && listFiles(stage).second.let { files ->
+            if (files.size > 1) throw Missing("${files.size} list files for ${stage.local}: ${files.joinToString(", ")}")
+            files.size == 1
+        }
+    }
+    val evidence = if (ready.isEmpty()) "${plan.text.path}: no stage is planned with a list and its predecessors exited"
+    else "${plan.text.path}: planned, with a list and their predecessors exited — " + ready.joinToString(", ") { "${it.local} (${plan.text.cite(it.index)})" }
+    return Observation.Value(ready.size, evidence)
+}
+
+private const val PLANNED = "planned"
+
 /** The list files of [stage] in its effort's folder: `tasks-p<n>-s<n.m>-*.md`, sorted, each by its path in the checkout. */
 internal fun Reading.listFiles(stage: StageId): Pair<String, List<String>> {
     val folder = Folder.of(where, stage.effort)

@@ -1,0 +1,57 @@
+# D-165, D-167: S4.11's exit. The push of the project fails at the exit; the stage stays `merged`, the TeamLead is told
+# (T-86) and sends `stage-exit` once more; the second push holds and the stage exits.
+name: a-push-fails-at-the-exit-and-the-exit-is-sent-again
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+steps:
+- id: exit-1
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- id: removed-1
+  operation: worktree.remove
+  request: exit-1
+- id: registered-1
+  operation: register.rebuild
+  request: exit-1
+- id: pushed-1
+  operation: project.commit_push
+  request: exit-1
+  result: failed
+  expect:
+    state: merged
+    transitions:
+    - T-86
+- id: exit-2
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+    transitions:
+    - T-44
+- id: removed-2
+  operation: worktree.remove
+  request: exit-2
+- id: registered-2
+  operation: register.rebuild
+  request: exit-2
+- id: pushed-2
+  operation: project.commit_push
+  request: exit-2
+  expect:
+    state: exited
+    transitions:
+    - T-45

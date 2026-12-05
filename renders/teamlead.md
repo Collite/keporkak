@@ -78,7 +78,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `merge` | daemon | nothing | Bora present (deadman) · second key (different reviewer seat, rank ≥ coder, model ≥ review floor; D-45) else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) | C; B if not (engagement.second_key holds) | 2 / stage | - |
 | `release` | daemon | nothing | stage rolls: ≠ none · build green · tag | C | 2 / stage | - |
 | `deploy-request` | qa | pin · smoke | stage released · live: target named · Bora present (deadman) | C | 2 / stage | deploy-done \| deploy-failed |
-| `stage-exit` | principal | nothing | STATUS per R4.9 · REGISTER rebuilt · project committed and pushed (D-27 m) · Found all triaged | A | 1 / stage | - |
+| `stage-exit` | principal | nothing | STATUS per R4.9 · REGISTER rebuilt · project committed and pushed (D-27 m) · Found all triaged | A | 3 / stage | - |
 | `close` | daemon | nothing | PR closed · worktree freed | A | 1 / stage | - |
 | `recut-notice` | bora | nothing | stage in recut | B | 1 / stage | - |
 | `unplanned-stage-ahead` | bora | stage | the next wave has a stage without a list | C | 1 / day | - |
@@ -95,4 +95,4 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 ## Messages that reach you
 `queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
 
-Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `stop`, `pause`, `resume`, `kill`, `retire`, `budget-warning`.
+Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `stop`, `seat-gone`, `re-seated`, `pause`, `resume`, `kill`, `retire`, `budget-warning`.
