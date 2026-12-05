@@ -3,6 +3,7 @@ package kp.daemon.carried
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain as shouldHave
 import io.kotest.matchers.collections.shouldContainInOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -248,19 +249,23 @@ class TheRolesGetSeatsSpec : StringSpec({
     }
 
     // [Seats' report of a process gone · POOL-1, POOL-14 · seat-gone and re-seated of a seat with no stage]
-    "a standing seat's process ends and it is re-seated with its session and its unread mail, no stage paused and no death counted" {
+    "a standing seat's process ends and it is re-seated with its session, its copy of seat-gone unread, no stage paused and no death counted" {
         quiet().use { s ->
             s.start()
             s.standingReady()
+            // S4.13 (Amendment 70): its process ends between turns — a turn a wake at the start began has ended first.
+            s.until("teamlead-1 idle") { s.running!!.seated.seats.idle("teamlead-1") }
             val session = s.running!!.seated.seats.session("teamlead-1")
             s.agents.die("teamlead-1") shouldBe true
             s.until("teamlead-1 re-seated") { s.messages().any { it.kind == "re-seated" && it.arg("seat") == "teamlead-1" } && s.fold().machine("seat", "teamlead-1")?.state == "ready" }
             val gone = s.messages().single { it.kind == "seat-gone" }
             gone.stage shouldBe null
-            // SEAT-06 asked for the re-seat (Amendment 58); its seat-gone, addressed to the TeamLead and unread, is replayed to it.
+            // SEAT-06 asked for the re-seat (Amendment 58). S4.13 (Amendment 70): the seat-gone is the board's, the TeamLead's copy
+            // quiet — it ended in no turn and holds no mail to wake it, so its re-seat sends no prompt, and the copy waits unread.
             s.lines().filterIsInstance<Op>().single { it.op == "seat.reseat" && it.phase == "requested" }.cause shouldBe gone.id.value
             s.agents.received("teamlead-1").filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }
-                .single { FakeScripts.RE_SEATED in it } shouldContain "Mail ${gone.id.value}: seat-gone from pool"
+                .filter { FakeScripts.RE_SEATED in it }.shouldBeEmpty()
+            s.running!!.office.unread("teamlead-1").map { it.id.value } shouldHave gone.id.value
             s.fold().counters.values.flatMap { it.keys }.filter { it == "seat_gone_events" }.shouldBeEmpty()
             s.lines().filterIsInstance<Op>().single { it.op == "seat.reseat" && it.phase == "ok" }.result?.get("session")?.jsonPrimitive?.content shouldBe session
             s.lines().filterIsInstance<Transition>().filter { it.machine == "stage" && it.to == "paused" }.shouldBeEmpty()
