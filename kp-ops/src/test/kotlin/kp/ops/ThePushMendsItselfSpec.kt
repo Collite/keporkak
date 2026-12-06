@@ -112,6 +112,34 @@ class ThePushMendsItselfSpec : FreeSpec({
             project.checkout.resolve("mail/KP/p4-s4.14.jsonl").readText() shouldBe "{\"seq\":1}\n{\"seq\":2}\n"
             project.remote.head() shouldBe remoteBefore
         }
+        for ((side, name) in listOf("origin" to "./mail/KP/p4-s4.14.jsonl", "office" to "tasks/../mail/KP/p4-s4.14.jsonl")) {
+            "$side: [$name] — a file of mail/ as git resolves the name: failed, no merge in progress, the log's file byte for byte" {
+                val project = Mending()
+                project.remote.moves(mapOf("plan.md" to "# plan, origin's\n"))
+                append(project.checkout, "mail/KP/p4-s4.14.jsonl", "{\"seq\":2}\n")
+                val remoteBefore = project.remote.head()
+
+                val pushed = if (side == "origin") project.push.commitPush("m-dsk-000108 (stage-exit of KP/P4/S4.14)", origin = listOf(name))
+                    else project.push.commitPush("m-dsk-000108 (stage-exit of KP/P4/S4.14)", office = listOf(name))
+
+                pushed shouldBe Performed.Failed("the merge of origin/master was given up: mail/KP/p4-s4.14.jsonl is a file of the log, of which no side is taken")
+                project.checkout.resolve(".git/MERGE_HEAD").exists() shouldBe false
+                project.checkout.resolve("mail/KP/p4-s4.14.jsonl").readText() shouldBe "{\"seq\":1}\n{\"seq\":2}\n"
+                project.remote.head() shouldBe remoteBefore
+            }
+        }
+        "a name that leaves the checkout, or names the whole of it — ../x, ., /etc/hosts — failed naming it, no merge in progress" {
+            for (name in listOf("../keporkak-project.git/HEAD", ".", "/etc/hosts")) {
+                val project = Mending()
+                project.remote.moves(mapOf("plan.md" to "# plan, origin's\n"))
+                append(project.checkout, "STATUS.md", "- the office's line\n")
+
+                project.push.commitPush("m-dsk-000109 (stage-exit of KP/P4/S4.14)", office = listOf(name)) shouldBe
+                    Performed.Failed("the merge of origin/master was given up: $name names no file of the checkout")
+                project.checkout.resolve(".git/MERGE_HEAD").exists() shouldBe false
+                project.checkout.resolve("STATUS.md").readText() shouldBe "# KP — status\n- the office's line\n"
+            }
+        }
         "office: [\"*\"] — only a file literally so named is taken: no other tracked file is removed" {
             val project = Mending()
             project.remote.moves(mapOf("plan.md" to "# plan, origin's\n"))

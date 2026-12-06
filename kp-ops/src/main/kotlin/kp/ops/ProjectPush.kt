@@ -132,11 +132,12 @@ class ProjectPush(
 
     /**
      * Merges [upstream] in, as a merge and never a rebase: given up when the remote moved in a file of `mail/` — merging
-     * would rewrite a file the log's writer holds open — or when a conflict is left once each file of [office] and [origin]
-     * is taken whole from its side and each conflicted file of the office's own is settled ([settle]). Given up, nothing of
-     * the merge is left in progress.
+     * would rewrite a file the log's writer holds open — when a file [named] for the office's side or [origined] for origin's
+     * is no file of the checkout or one of `mail/`, or when a conflict is left once each such file is taken whole from its
+     * side and each conflicted file of the office's own is settled ([settle]). Given up, nothing of the merge is left in
+     * progress.
      */
-    private fun merged(upstream: String, cause: String, office: List<String>, origin: List<String>): Merge {
+    private fun merged(upstream: String, cause: String, named: List<String>, origined: List<String>): Merge {
         val theirs = read("diff", "--name-only", "HEAD...$upstream").orEmpty().lines().filter { it.isNotBlank() }
         theirs.filter { it.startsWith(MAIL) }.takeIf { it.isNotEmpty() }?.let { log ->
             return Merge.Failed(Performed.Failed("$CONFLICT: the remote moved in ${log.joinToString(", ")} — a file of the log, which no merge rewrites"))
@@ -147,9 +148,16 @@ class ProjectPush(
             val forward = run("merge", "--ff-only", "--quiet", upstream)
             return if (forward.ok) Merge.Done(emptyMap()) else Merge.Failed(Performed.Failed("the merge of $upstream was given up: ${forward.output.trim()}"))
         }
-        // A named side is a file, and never one of the log's (review-049 B1): taking a side of `mail/` would rewrite a file the
-        // log's writer holds open. Refused before anything is merged.
-        (office + origin).firstOrNull { it.startsWith(MAIL) }?.let { log ->
+        // A named side is a file of the checkout, and never one of the log's (review-049 B1): each name is normalized as git
+        // resolves a path — `./`, `<dir>/..` — and only that name reaches git; one that leaves the checkout, or lands under
+        // `mail/` — a file the log's writer holds open — gives the merge up before anything is merged.
+        fun files(names: List<String>): List<String> = names.map { Path.of(it).normalize().toString() }
+        val office = files(named)
+        val origin = files(origined)
+        (named + origined).zip(office + origin).firstOrNull { (_, file) -> file.isEmpty() || Path.of(file).isAbsolute || file == ".." || file.startsWith("../") }?.let { (name, _) ->
+            return Merge.Failed(Performed.Failed("the merge of $upstream was given up: $name names no file of the checkout"))
+        }
+        (office + origin).firstOrNull { it.startsWith(MAIL) || it == MAIL.trimEnd('/') }?.let { log ->
             return Merge.Failed(Performed.Failed("the merge of $upstream was given up: $log is a file of the log, of which no side is taken"))
         }
         val origins = read("rev-parse", upstream).orEmpty()
