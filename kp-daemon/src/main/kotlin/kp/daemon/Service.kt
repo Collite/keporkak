@@ -45,7 +45,7 @@ object Service {
         agent: Agent = ClaudeAgent(root.resolve("office/adapter")), api: URI = GitHubApps.GITHUB, clock: Clock = serviceClock,
         panes: Panes = Panes(say = Journal::say), peers: PeerReader = SoPeerCred, say: (String) -> Unit = Journal::say, hold: Seated.Hold? = null,
     ): Running {
-        val performers = OfficeOperations(root, office, project, api = api)
+        val performers = OfficeOperations(root, office, project, api = api, say = say)
         val github = GitHubOperations.of(office, performers, api)
         val operations: Operations = github
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
@@ -69,6 +69,8 @@ object Service {
             reports.started()
             seated.start()
             reports.seated()
+            // The office's project follows its origin (Amendment 73): no rule asks it, and no message is sent.
+            seated.follow { performers.follow() }
         } catch (error: Exception) {
             seated.close()
             seated.office.close()

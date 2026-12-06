@@ -31,6 +31,9 @@ internal class Answers(private val evaluation: Evaluation) {
             "log.count" -> count(ref)
             "request.open" -> stage?.let { at -> param("kind")?.let { kind -> Datum.Bool(state.delivered.values.any { it.kind == kind && it.stage == at && it.id !in state.answered }) } }
             "review.open_blockers" -> stage?.let(::openBlockers)
+            // How the stage's last push ended (contracts.md §4.4, Amendment 73): false before any.
+            "project.push_conflict" -> stage?.let { Datum.Bool(state.pushes[it]?.conflict == true) }
+            "project.push_settled" -> stage?.let { Datum.Bool(state.pushes[it]?.settled == true) }
             "refusals.today" -> param("seat")?.let { seat -> now()?.let { Datum.of(state.refusalsOn(seat, utc(it).toLocalDate().toString())) } }
             else -> null
         }
