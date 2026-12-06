@@ -1,0 +1,37 @@
+# D-167, D-170: the push met a conflict in files the office writes, kept the office's lines and went on. The stage
+# exits; T-45 nudges the TeamLead a second time when `project.push_settled` holds. The walker plays no emit: that the
+# second nudge is sent, and only then, is the player's to show (S4.14's T1).
+name: a-settled-push-is-told-to-the-teamlead
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+steps:
+- id: exit-1
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit-1
+- operation: register.rebuild
+  request: exit-1
+- operation: project.commit_push
+  request: exit-1
+  facts:
+    project.push_settled: true
+  expect:
+    state: exited
+    transitions:
+    - T-45

@@ -1585,7 +1585,7 @@ def check_offices(offices, vendors):
         watch = office.get("watch") if isinstance(office.get("watch"), dict) else {}
         every = comparable(watch.get("every")) if isinstance(watch.get("every"), str) else None
         if not isinstance(every, float) or every <= 0: fail(f"{label}: {name}: watch.every must be a duration such as 30s")
-        for key in sorted(set(watch) - {"every"}): fail(f"{label}: {name}: unknown field 'watch.{key}'")
+        for key in sorted(set(watch) - {"every", "origin_every"}): fail(f"{label}: {name}: unknown field 'watch.{key}'")
         # The folders of the office's build tools, on every seat's PATH (contracts.md §9, Amendment 54): a list of folders,
         # each absolute or `~/…` — the office user's home — and none holding ':'. An office may leave the key out.
         if "seat_path" in office:

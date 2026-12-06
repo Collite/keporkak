@@ -150,7 +150,11 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         val watch = (read?.get("watch") as? Node.Mapping)?.entries.orEmpty()
         val every = (watch["every"] as? Node.Scalar)?.text
         if (every == null || duration(every)?.isPositive() != true) doc.problem(name, "watch.every must be a duration such as 30s")
-        (watch.keys - setOf("every")).forEach { doc.problem(name, "unknown field 'watch.$it'") }
+        // How often the daemon follows the project's origin (contracts.md §7, §10, Amendment 73): a positive duration, or left out.
+        val originEvery = watch["origin_every"]?.let { node ->
+            (node as? Node.Scalar)?.text.also { if (it == null || duration(it)?.isPositive() != true) doc.problem(name, "watch.origin_every must be a duration such as 2m") }
+        }
+        (watch.keys - setOf("every", "origin_every")).forEach { doc.problem(name, "unknown field 'watch.$it'") }
         // The folders of the office's build tools, on every seat's PATH (contracts.md §9, Amendment 54): a list of folders,
         // each absolute or `~/…` — the office user's home — and none holding ':'. An office may leave the key out.
         val seatPath = read?.get("seat_path")?.let { node ->
@@ -167,7 +171,7 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         val standing = read?.get("standing")?.let { doc.standing(name, it, personas) }.orEmpty()
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing)
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery)
     }.associateBy { it.name }
 }
 
