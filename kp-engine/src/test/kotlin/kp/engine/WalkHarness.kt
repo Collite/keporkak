@@ -139,7 +139,15 @@ private class WalkThrough(private val walk: Datum.Fields) {
         val request = ids.getValue(step["request"].text()!!)
         val operation = step["operation"].text()!!
         val ok = (step["result"].text() ?: "ok") == "ok"
-        write("""{"event":"op","op":"$operation","phase":"${if (ok) "ok" else "failed"}","cause":"$request"}""")
+        // The push's two facts are the engine's (S4.14, Amendment 73): the record says what the step's facts say of it.
+        val facts = step["facts"].fields()
+        fun holds(fact: String) = operation == "project.commit_push" && facts[fact] == Datum.Bool(true)
+        val told = when {
+            !ok && holds("project.push_conflict") -> ""","reason":"conflict: (the walk's)""""
+            ok && holds("project.push_settled") -> ""","result":{"settled":"(the walk's)"}"""
+            else -> ""
+        }
+        write("""{"event":"op","op":"$operation","phase":"${if (ok) "ok" else "failed"}","cause":"$request"$told}""")
         val trigger = Trigger.Result(request, operation, ok)
         val decision = engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger), ::observe))
         record(decision, request)

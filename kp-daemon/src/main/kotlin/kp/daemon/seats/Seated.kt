@@ -31,6 +31,17 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
      */
     fun start(every: Duration? = watchEvery()) = seats.start(every)
 
+    /**
+     * The follow of the project's origin every `watch.origin_every` of the office (contracts.md §7, Amendment 73) — or
+     * [every], when the caller sets it; none for an office that names no period.
+     */
+    fun follow(every: Duration? = originEvery(), act: () -> Unit) {
+        every?.let { seats.follow(it, act) }
+    }
+
+    /** The office's `watch.origin_every` (contracts.md §7, §10, Amendment 73); null when it names none. */
+    fun originEvery(): Duration? = office.rules.ruleSet.pool.offices[office.name]?.originEvery?.let(::duration)?.toJavaDuration()
+
     /** The office's `watch.every` (contracts.md §9, Amendment 22). */
     fun watchEvery(): Duration? = office.rules.ruleSet.pool.offices[office.name]?.watchEvery?.let(::duration)?.toJavaDuration()
 

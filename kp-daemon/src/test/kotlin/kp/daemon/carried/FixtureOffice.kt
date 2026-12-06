@@ -55,11 +55,17 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * S3.17: with [seatPath] — the YAML value as `pool/offices.yaml` writes it — the office names the folders of its build
  * tools (`seat_path`, contracts.md §9, Amendment 54); without it, it names none, as master's `panda` does.
  *
+ * S4.14: with [originEvery], the office follows its project's origin that often (`watch.origin_every`, Amendment 73);
+ * without it, it does not — the other specs' project origin never moves.
+ *
  * S4.0: with [standing], the office names the standing seats dsk names (`standing`, contracts.md §9, Amendment 56) —
  * [STANDING] — and holds as many slots as dsk does; without it, none, as master's `panda` does. S4.10: [standingSeats] names
  * others than [STANDING] — an office whose pool names no standing seat of a role.
  */
-class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING) : AutoCloseable {
+class FixtureOffice(
+    watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING,
+    originEvery: String? = null,
+) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
     private val server = FakeApps.local()
@@ -84,7 +90,7 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: B
      */
     val ports: List<Int> = freePorts(2)
     val listen = "127.0.0.1:${ports[0]}"
-    val root: Path = rules(watch, seatPath, standing)
+    val root: Path = rules(watch, seatPath, standing, originEvery)
     /** A Unix socket's path has at most 107 bytes: the daemon's is under the system's temporary folder. */
     val socket: Path = Files.createTempDirectory("kp-carried-").resolve("kp.sock")
     /** A `tmux` that does nothing: the panes are not this fixture's to show. */
@@ -102,7 +108,7 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: B
      * `offices.yaml` naming this fixture's checkouts, roots, secrets, listener and watch for [FIXTURE_OFFICE] — and its
      * `seat_path`, when [seatPath] gives one; with [standing], its standing seats, and `pool/budgets.yaml` giving it dsk's slots.
      */
-    private fun rules(watch: String, seatPath: String?, standing: Boolean): Path {
+    private fun rules(watch: String, seatPath: String?, standing: Boolean, originEvery: String?): Path {
         val root = folder.resolve("keporkak-root").createDirectories()
         listOf("agents", "renders", "skills", "hooks", "docs", "scripts", "seat", "office", "rules", "robots", "schemas").forEach { name ->
             root.resolve(name).createSymbolicLinkPointingTo(checkout.resolve(name))
@@ -121,7 +127,7 @@ class FixtureOffice(watch: String = "30s", seatPath: String? = null, standing: B
             .replace(Regex("(?m)^    project: .*$"), "    project: {checkout: \"$project\", efforts: {KP: \".\", TOY: toy}}")
             .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"}")
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ports[1]}\"}")
-            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch}" + (seatPath?.let { "\n    seat_path: $it" } ?: "") +
+            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch${originEvery?.let { ", origin_every: $it" }.orEmpty()}}" + (seatPath?.let { "\n    seat_path: $it" } ?: "") +
                 (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
         offices.writeText(text.replace(panda, fixture))
         if (standing) pool.resolve("budgets.yaml").let { budgets ->

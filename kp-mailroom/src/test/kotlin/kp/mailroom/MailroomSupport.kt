@@ -309,6 +309,7 @@ val WHERE_THE_LOG_ENDS = Projection(
         "refusals" to "not compared: a seat's refusals of the day are not asked for — a Found line of S2.8",
         "sessions" to "not compared: where a seat's session window begins is not asked for — a Found line of S2.8",
         "wakes" to "not compared: where a robot's own seat was last woken is not asked for — a Found line of S2.8",
+        "pushes" to "not compared: how a stage's last push ended is read back from its record, which a restart keeps — the stage's machine is compared (S4.14)",
     ),
 )
 

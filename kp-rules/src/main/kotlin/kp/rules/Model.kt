@@ -273,6 +273,11 @@ data class Office(
      * each a seat and its role, in the file's order (contracts.md §9, Amendment 56). Empty for an office without the key.
      */
     val standing: List<Standing> = emptyList(),
+    /**
+     * `watch.origin_every`: how often the daemon brings the office's project checkout up to its origin (contracts.md §7, §10,
+     * Amendment 73), as the file writes it; null for an office without the key — it does not follow origin.
+     */
+    val originEvery: String? = null,
 )
 
 /** A standing seat of an office (contracts.md §9, Amendment 56): its name, and the role a persona declares for it. */

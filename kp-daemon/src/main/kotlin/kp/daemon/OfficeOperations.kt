@@ -18,6 +18,7 @@ import kp.ops.Worktrees
 import kp.facts.noWorktreeRecord
 import kp.rules.Office as OfficeEntry
 import java.net.URI
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.isDirectory
@@ -55,12 +56,38 @@ class OfficeOperations(
             NOTIFY_BORA -> OperationResult.Ok()
             WORKTREE_CREATE -> worktree(request) { placed -> Worktrees(git).create(placed.worktree).named(placed) }
             WORKTREE_REMOVE -> removed(request)
-            REGISTER_REBUILD -> entry()?.let { entry -> Register(keporkak.resolve(REGISTER_SCRIPT), say = say).rebuild(project, entry.project.efforts.toList()).answer() }
+            REGISTER_REBUILD -> entry()?.let { entry -> synchronized(onProject) { Register(keporkak.resolve(REGISTER_SCRIPT), say = say).rebuild(project, entry.project.efforts.toList()) }.answer() }
                 ?: OperationResult.Failed(noOffice())
-            PROJECT_COMMIT_PUSH -> ProjectPush(project, ::mint, git, say).commitPush(cause(request)).answer()
+            PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
     }
+
+    /**
+     * The follow of origin (contracts.md §7, Amendment 73), on the watch every `watch.origin_every`: the project checkout
+     * fast-forwarded to its upstream when it is strictly behind, and nothing else; what it did, or why not, in the journal.
+     * One at a time with the project's push and the register's rebuild: they work on the same checkout.
+     */
+    fun follow() {
+        if (entry() == null) return say("the project checkout did not follow origin: ${noOffice()}")
+        synchronized(onProject) { push().follow() }?.let(say)
+    }
+
+    /** Held while the project checkout is worked on: by its push, the register's rebuild and the follow of origin. */
+    private val onProject = Any()
+
+    /**
+     * The project's push, on the project checkout, with the office's own files read from where the border reads them
+     * ([Seats.officeFiles], Amendment 73): a conflict in one is settled for the office's lines.
+     */
+    private fun push(): ProjectPush {
+        val globs = Seats.officeFiles(entry()?.project?.efforts?.values.orEmpty()).map { FileSystems.getDefault().getPathMatcher("glob:$it") }
+        return ProjectPush(project, ::mint, git, own = { file -> globs.any { it.matches(Path.of(file)) } }, say = say)
+    }
+
+    /** The files [request] names for a side, [key] (Amendment 73): the `stage-exit`'s list, handed on; none when it names none. */
+    private fun files(request: OperationRequest, key: String): List<String> =
+        (request.with.fields[key] as? Datum.Items)?.items.orEmpty().mapNotNull { (it as? Datum.Text)?.value }
 
     /**
      * What [request] works on (contracts.md §7, Amendment 36): a stage's worktree operations, the main checkout of its
@@ -208,6 +235,8 @@ class OfficeOperations(
         private const val PROJECT_COMMIT_PUSH = "project.commit_push"
         private const val BOARD_REGENERATE = "board.regenerate"
         private const val STAGE = "stage"
+        private const val OFFICE = "office"
+        private const val ORIGIN = "origin"
         private const val REPOSITORY = "repository"
         private const val BRANCH = "branch"
         private const val WORKTREE = "worktree"

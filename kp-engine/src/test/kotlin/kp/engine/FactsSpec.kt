@@ -84,6 +84,33 @@ class FactsSpec : StringSpec({
         requiring("{fact: review.open_blockers, eq: {arg: items}}").failure(state = verdicts, args = """{"items": ["B2"]}""") shouldBe null
         requiring("{fact: review.open_blockers, eq: {arg: items}}").failure(state = verdicts, args = """{"items": ["B1", "B2"]}""") shouldBe "{fact: review.open_blockers, eq: {arg: items}}"
     }
+    "project.push_conflict and project.push_settled: read from the record of the stage's last project.commit_push — an exit's, a recut's close, a phase's approval (S4.14 T6)" {
+        fun op(id: String, phase: String, rest: String = "") = """{"event":"op","op":"project.commit_push","phase":"$phase","cause":"$id"$rest}"""
+        val conflict = """{fact: project.push_conflict}"""
+        val settled = """{fact: project.push_settled}"""
+        val none = "{not: {fact: project.push_conflict}}"
+        val unsettled = "{not: {fact: project.push_settled}}"
+        for (kind in listOf("stage-exit", "close", "approval")) {
+            val failed = folded(log(*sent("m-panda-000001", kind, from = "teamlead", to = "mailroom"), op("m-panda-000001", "requested"),
+                op("m-panda-000001", "failed", ""","reason":"conflict: contracts.md"""")))
+            requiring(conflict, unsettled).failure(state = failed) shouldBe null
+            val refused = folded(log(*sent("m-panda-000001", kind, from = "teamlead", to = "mailroom"), op("m-panda-000001", "requested"),
+                op("m-panda-000001", "failed", ""","reason":"the push to origin was refused: protected"""")))
+            requiring(none, unsettled).failure(state = refused) shouldBe null
+            val settledOk = folded(log(*sent("m-panda-000001", kind, from = "teamlead", to = "mailroom"), op("m-panda-000001", "requested"),
+                op("m-panda-000001", "failed", ""","reason":"conflict: contracts.md""""), *sent("m-panda-000003", kind, from = "teamlead", to = "mailroom"),
+                op("m-panda-000003", "requested"), op("m-panda-000003", "ok", ""","result":{"sha":"abc","settled":"STATUS.md","origin_commit":"def"}""")))
+            requiring(none, settled).failure(state = settledOk) shouldBe null
+            val plain = folded(log(*sent("m-panda-000001", kind, from = "teamlead", to = "mailroom"), op("m-panda-000001", "requested"),
+                op("m-panda-000001", "ok", ""","result":{"sha":"abc"}""")))
+            requiring(none, unsettled).failure(state = plain) shouldBe null
+        }
+        // Another stage's push says nothing of this one's; none at all is false, never unknown.
+        val other = folded(log(*sent("m-panda-000001", "stage-exit", from = "teamlead", to = "mailroom", stage = "KP/P1/S1.9"), op("m-panda-000001", "requested"),
+            op("m-panda-000001", "failed", ""","reason":"conflict: contracts.md"""")))
+        requiring(none, unsettled).failure(state = other) shouldBe null
+        requiring(none, unsettled).failure(state = State()) shouldBe null
+    }
     "the machines' states: stage.state, phase.state, seat.state; bora.present and bora.absent_since from the presence machine" {
         val state = folded(log(move("stage", "KP/P1/S1.3", "planned", "assigned"), move("phase", "KP/P1", "open", "exit_pending"), move("seat", "coder-1", "ready", "busy"),
             move("presence", "bora", "present", "absent")))

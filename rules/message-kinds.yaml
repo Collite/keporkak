@@ -1279,6 +1279,14 @@ kinds:
           - done_lines_hold
           - introduced_by_fix
           - floors_checked
+      office:
+        type: array
+        items:
+          type: string
+      origin:
+        type: array
+        items:
+          type: string
     window: stage
     require:
     - fact: status.entry_present
@@ -1339,6 +1347,41 @@ kinds:
       if:
         fact: bora.present
   # ---- Principal ↔ TeamLead (RV-10)
+  settle:
+    from: principal
+    to: teamlead
+    fires: '-'
+    guard: a conflict the push met outside the office's own files · each file whole from the side named · the TeamLead
+      sends stage-exit with the same two lists
+    class:
+      default: A
+      cases: []
+    max_fires: 2
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      office:
+        type: array
+        items:
+          type: string
+      origin:
+        type: array
+        items:
+          type: string
+    window: stage
+    require:
+    - any:
+      - arg: office
+      - arg: origin
+    expiry: []
   parallelism:
     from: principal
     to: teamlead

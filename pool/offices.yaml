@@ -25,7 +25,7 @@ offices:
     qa: {vendor: claude}
     listen: {mcp: "127.0.0.1:7711", board: "127.0.0.1:7712"}
     # How often the daemon reports the facts of its seats with a turn in flight (contracts.md §9, Amendment 22).
-    watch: {every: 30s}
+    watch: {every: 30s, origin_every: 2m}
   dsk:
     os: linux
     # Under D-19 every seat runs as Bora's OS user; the split is v1.1's first item (D-46).
@@ -46,7 +46,7 @@ offices:
     qa: {vendor: claude}
     listen: {mcp: "127.0.0.1:7711", board: "127.0.0.1:7712"}
     # How often the daemon reports the facts of its seats with a turn in flight (contracts.md §9, Amendment 22).
-    watch: {every: 30s}
+    watch: {every: 30s, origin_every: 2m}
     # The folders of the office's build tools, put on a seat's PATH after its own programs and before the system's
     # (contracts.md §9, Amendment 54; D-135). On dsk the JDK, just and node are mise's: its shims.
     seat_path: ["~/.local/share/mise/shims"]

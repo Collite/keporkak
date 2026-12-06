@@ -623,9 +623,18 @@ class Player internal constructor(private val script: Script, val office: Office
             ?: throw WalkFailure(at(number, step) + ": no $operation request of $cause waits for its result — requested: " +
                 lines().filterIsInstance<Op>().filter { it.cause == cause }.joinToString { "${it.op} ${it.phase}" })
         val failed = step.text(RESULT) == FAILED
-        done(if (failed) OperationResult.Failed(step.text(REASON) ?: "failed in the walk") else OperationResult.Ok())
+        done(if (failed) OperationResult.Failed(step.text(REASON) ?: pushed(operation, step, PUSH_CONFLICT)?.let { "conflict: $it" } ?: "failed in the walk")
+            else OperationResult.Ok(Datum.Fields(pushed(operation, step, PUSH_SETTLED)?.let { mapOf(kp.ops.ProjectPush.SETTLED to Datum.Text(it)) }.orEmpty())))
         return cause to (if (failed) FAILED else OK)
     }
+
+    /**
+     * The push's two facts (contracts.md §4.4, Amendment 73) are the engine's, read from the record of the stage's last
+     * `project.commit_push`, not from a table: a step that gives the push its result with [fact] true in its `facts:` gives
+     * the record that says so — failed on a conflict, or ok with a file settled. What it names: the walk's, no file.
+     */
+    private fun pushed(operation: String, step: Walk.Step, fact: String): String? =
+        "(the walk's)".takeIf { operation == COMMIT_PUSH && step.facts[fact] == Datum.Bool(true) }
 
     /** A fact the walk reports: `bora.acted` is Bora acting; any other fact is reported as its table now gives it. */
     private fun fact(number: Int, step: Walk.Step): Pair<String?, String?> {
@@ -959,6 +968,9 @@ class Player internal constructor(private val script: Script, val office: Office
         const val SIGNED = "signed"
         const val REQUEST = "request"
         const val RESULT = "result"
+        private const val COMMIT_PUSH = "project.commit_push"
+        private const val PUSH_CONFLICT = "project.push_conflict"
+        private const val PUSH_SETTLED = "project.push_settled"
         const val SESSION_REQUEST = "session-request"
         /** The kinds a TeamLead sends only once the Principal has triaged every Found line: `merge`, `stage-exit` (Amendment 54). */
         val TRIAGED = setOf("merge", "stage-exit")

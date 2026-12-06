@@ -45,6 +45,10 @@ refuse (re-cut) when the stage was cut wrong. Say which in one line.
 After an exit or on the heartbeat: is the next wave ready, what should run in parallel now, is a stage ahead still
 unplanned. Tell the TeamLead (`parallelism`, `pin-stage`); tell Bora only what needs him. A `stage-exit` you
 are sent is the exit asked for, not the exit: until the stage's state is `exited`, say "its exit is asked for".
+A `nudge` that begins "conflict:" says the push of `project` met a conflict in a file the office does not write.
+Read both sides. When one side can stand whole and nothing of the other is lost, send the TeamLead a `settle`
+that names each file under `office` or `origin`. When neither can, it is Bora's: a `ruling-request` with the
+files, both sides' lines and your default — then turn his answer into a `settle`. You write none of these files.
 
 ## With Bora
 List every item waiting for him in the order you suggest he handles them. Give the details of the first one inline.

@@ -83,12 +83,15 @@ class PoolValidationTests(unittest.TestCase):
         self.edit_office("panda", 'board: "127.0.0.1:7712"', 'board: "0.0.0.0:7712"')
         self.assertEqual(self.failures(), ["pool/offices.yaml: panda: listen.board must be 127.0.0.1:<port>"])
 
-    def test_the_watch_period_is_a_positive_duration_with_no_other_field(self):
-        # S2.4 (contracts.md §9, Amendment 22): how often the daemon reports its seats' facts.
-        self.edit_office("panda", "watch: {every: 30s}", "watch: {every: 30}")
+    def test_the_watch_period_is_a_positive_duration_and_origin_every_its_one_other_field(self):
+        # S2.4 (contracts.md §9, Amendment 22): how often the daemon reports its seats' facts. S4.14 (Amendment 73): how often
+        # it follows the project's origin, `origin_every`, is the one other field the walker knows.
+        self.edit_office("panda", "watch: {every: 30s, origin_every: 2m}", "watch: {every: 30}")
         self.assertEqual(self.failures(), ["pool/offices.yaml: panda: watch.every must be a duration such as 30s"])
         self.edit_office("panda", "watch: {every: 30}", "watch: {every: 0s, limit: 5m}")
         self.assertEqual(self.failures(), ["pool/offices.yaml: panda: watch.every must be a duration such as 30s", "pool/offices.yaml: panda: unknown field 'watch.limit'"])
+        self.edit_office("panda", "watch: {every: 0s, limit: 5m}", "watch: {every: 30s, origin_every: 2m}")
+        self.assertEqual(self.failures(), [])
 
     def test_a_seat_path_left_out_or_empty_passes_and_one_null_or_of_other_than_folders_fails(self):
         # S3.17 (contracts.md §9, Amendment 54): an office may leave seat_path out or name no folder; a value that is no
