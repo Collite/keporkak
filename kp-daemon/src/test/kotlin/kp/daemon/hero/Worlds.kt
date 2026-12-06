@@ -184,7 +184,15 @@ data class World(
                 }
                 if (lines.isNotEmpty()) judgement.close(NOW)
             }
-            val operations = Operations { request, done -> done(if (results[request.operation] == false) OperationResult.Failed("failed in the sweep") else OperationResult.Ok()) }
+            // The push's two facts are the engine's, read from its record (S4.14, Amendment 73): the result is the record the world's table says.
+            fun pushed(request: kp.mailroom.OperationRequest, fact: String) = request.operation == "project.commit_push" && facts[fact] == Datum.Bool(true)
+            val operations = Operations { request, done ->
+                done(when {
+                    results[request.operation] == false -> OperationResult.Failed(if (pushed(request, "project.push_conflict")) "conflict: (the sweep's)" else "failed in the sweep")
+                    pushed(request, "project.push_settled") -> OperationResult.Ok(Datum.Fields(mapOf("settled" to Datum.Text("(the sweep's)"))))
+                    else -> OperationResult.Ok()
+                })
+            }
             val office = Office.start(OFFICE, project, root, TableFacts(facts), operations, NoSeats, Clock { Instant.parse(NOW) })
             return office.use {
                 val before = office.state.seq
