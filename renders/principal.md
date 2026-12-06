@@ -54,6 +54,10 @@ refuse (re-cut) when the stage was cut wrong. Say which in one line.
 After an exit or on the heartbeat: is the next wave ready, what should run in parallel now, is a stage ahead still
 unplanned. Tell the TeamLead (`parallelism`, `pin-stage`); tell Bora only what needs him. A `stage-exit` you
 are sent is the exit asked for, not the exit: until the stage's state is `exited`, say "its exit is asked for".
+A `nudge` that begins "conflict:" says the push of `project` met a conflict in a file the office does not write.
+Read both sides. When one side can stand whole and nothing of the other is lost, send the TeamLead a `settle`
+that names each file under `office` or `origin`. When neither can, it is Bora's: a `ruling-request` with the
+files, both sides' lines and your default — then turn his answer into a `settle`. You write none of these files.
 
 ## With Bora
 List every item waiting for him in the order you suggest he handles them. Give the details of the first one inline.
@@ -75,6 +79,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 |---|---|---|---|---|---|---|
 | `triage` | coder | outcome: resume, recut, issue, stage or drop | outcome ∈ {resume, recut, issue, stage, drop} · task-count diff within R4.11 · no edit outside the Found section (observed) · resumes ≤ 2 then Bora | A; C if arg.outcome = stage; B if arg.outcome = recut | 6 / stage | - |
 | `grant` | reviewer | outcome: grant or refuse | outcome ∈ {grant, refuse} · within deadline | C | 1 / stage | - |
+| `settle` | teamlead | nothing | a conflict the push met outside the office's own files · each file whole from the side named · the TeamLead sends stage-exit with the same two lists | A | 2 / stage | - |
 | `parallelism` | teamlead | stages (a list) · wave | names stages and a desired wave | A | 4 / day | - |
 | `pin-stage` | teamlead | stage · reason | a new stage list in the owning plan (R4.7) | C | 2 / day | - |
 | `ruling-request` | bora | default · citation | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |

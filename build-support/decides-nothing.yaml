@@ -937,6 +937,11 @@ exceptions:
     code: toJavaDuration()
     line: 'fun watchEvery(): Duration? = office.rules.ruleSet.pool.offices[office.name]?.watchEvery?.let(::duration)?.toJavaDuration()'
     reason: 'the watch''s period: `watch.every` of offices.yaml (contracts.md §9), the rules'' value'
+  - shape: timer
+    in: Seated.originEvery
+    code: toJavaDuration()
+    line: 'fun originEvery(): Duration? = office.rules.ruleSet.pool.offices[office.name]?.originEvery?.let(::duration)?.toJavaDuration()'
+    reason: 'the follow''s period: `watch.origin_every` of offices.yaml (contracts.md §7, §10, Amendment 73), the rules'' value'
   kp-daemon/src/main/kotlin/kp/daemon/seats/Seats.kt:
   - shape: comparison
     in: Seats.nextRecord
@@ -950,6 +955,15 @@ exceptions:
     line: 'private val later: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "kp-seats-watch").apply
       { isDaemon = true } }'
     reason: 'the watch (S2.9 T5): the one thread that looks at the injected clock every LOOK_MILLIS and reports at `watch.every`'
+  - shape: timer
+    in: Seats.following
+    code: newSingleThreadScheduledExecutor { Thread(it, "kp-project-follow").apply { isDaemon = true } }
+    line: 'private val following: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "kp-project-follow").apply
+      { isDaemon = true } }'
+    reason: 'the follow of origin (S4.14 T3, Amendment 73): its own thread, which looks at the injected clock every LOOK_MILLIS and
+      follows at `watch.origin_every`, so that a fetch never holds the watch. A fast-forward of a checkout strictly behind decides
+      nothing: it has one outcome and changes no line of the office''s — it is how the daemon reads the project, as a fetch
+      reads a remote (design/22-the-push-mends-itself.md §1)'
   - shape: timer
     in: Seats.turn
     code: get(SEND_WAIT_SECONDS, TimeUnit.SECONDS)
@@ -1018,6 +1032,21 @@ exceptions:
     code: isBefore(next)
     line: if (!closing && !now.isBefore(next)) {
     reason: 'the watch (S2.9 T5): whether the injected clock has reached the next `watch.every` — when to report, no limit'
+  - shape: timer
+    in: Seats.follow
+    code: 'scheduleWithFixedDelay({ runCatching { val now = clock.now() if (!closing && !now.isBefore(next)) { next = began.plus(every.multipliedBy(Duration.between(began,
+      now).dividedBy(every) + 1)) act() } }.onFailure { say("follow: ${it.message}") } }, LOOK_MILLIS, LOOK_MILLIS, TimeUnit.MILLISECONDS)'
+    line: 'following.scheduleWithFixedDelay({ runCatching { val now = clock.now() if (!closing && !now.isBefore(next)) { next = began.plus(every.multipliedBy(Duration.between(began,
+      now).dividedBy(every) + 1)) act() } }.onFailure { say("follow: ${it.message}") } }, LOOK_MILLIS, LOOK_MILLIS, TimeUnit.MILLISECONDS)'
+    reason: 'the follow of origin (S4.14 T3, Amendment 73): it looks at the injected clock every LOOK_MILLIS and follows once the next
+      `watch.origin_every` is reached, as the watch reports — a period of the rules, no limit. What it does decides nothing: a
+      fast-forward of a checkout strictly behind has one outcome and changes no line of the office''s (design/22 §1)'
+  - shape: comparison
+    in: Seats.follow
+    code: isBefore(next)
+    line: if (!closing && !now.isBefore(next)) {
+    reason: 'the follow of origin (S4.14 T3): whether the injected clock has reached the next `watch.origin_every` — when to follow, no
+      limit'
   - shape: timer
     in: Seats.close
     code: awaitTermination(REPORTER_WAIT, TimeUnit.SECONDS)
@@ -1363,15 +1392,28 @@ exceptions:
     reason: 'git''s subcommand that gives up a merge an earlier run was cut off in (contracts.md §7, Amendment 43), not the message
       kind `merge`'
   - shape: kind
-    in: ProjectPush.merged
+    in: ProjectPush.follow
     code: '"merge"'
-    line: 'val merging = run("merge", "--no-edit", "--no-stat", "--message", "${PROJECT}merges $upstream — $cause", upstream)'
-    reason: 'git''s subcommand that merges the upstream into the project checkout (contracts.md §7, Amendment 36), not the message kind `merge`'
+    line: val forward = run("merge", "--ff-only", "--quiet", upstream.ref)
+    reason: 'git''s subcommand that fast-forwards the project checkout to its origin when it is strictly behind (contracts.md §7,
+      Amendment 73), not the message kind `merge`'
   - shape: kind
     in: ProjectPush.merged
     code: '"merge"'
-    line: 'if (inProgress()) run("merge", "--abort")'
-    reason: 'git''s subcommand that gives up a merge that conflicts, not the message kind `merge`'
+    line: val forward = run("merge", "--ff-only", "--quiet", upstream)
+    reason: 'git''s subcommand that fast-forwards the project checkout when it holds nothing origin lacks (contracts.md §7, Amendment
+      36), not the message kind `merge`'
+  - shape: kind
+    in: ProjectPush.merged
+    code: '"merge"'
+    line: val merging = run("merge", "--no-commit", "--no-ff", "--no-stat", upstream)
+    reason: 'git''s subcommand that merges the upstream into the project checkout, to be settled before it is committed (contracts.md
+      §7, Amendments 36, 73), not the message kind `merge`'
+  - shape: kind
+    in: ProjectPush.merged
+    code: '"merge"'
+    line: run("merge", "--abort")
+    reason: 'git''s subcommand that gives up a merge with a conflict left, not the message kind `merge`'
   kp-ops/src/main/kotlin/kp/ops/Register.kt:
   - shape: timer
     in: Register.Companion.LIMIT

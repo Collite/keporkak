@@ -480,7 +480,7 @@ in `kp.daemon.carried`): three bare remotes the spec builds, a local server for 
 requests, reviews and merges, and the fixture's own copies of the toy's plan, overview, list and STATUS. It reaches no
 network but that server, starts no real agent and spends no token.
 
-## 8. Running the office (S4.0, S4.8, S4.10, S4.9, S4.11, S4.13)
+## 8. Running the office (S4.0, S4.8, S4.10, S4.9, S4.11, S4.13, S4.14)
 
 From P4 the service carries a stage: the office's standing seats — the Pool Manager's seat, a TeamLead, a Principal —
 answer what the walk of §7 sent, under the rules, and no message is sent by a script (contracts.md §9, §12; Amendments
@@ -624,8 +624,33 @@ background is not in a turn to the daemon, so a long wait can raise a request yo
 — `merged`, `released` or `deployed` — and the TeamLead is nudged (`T-86`, `T-87`, `T-88`); the operation's record in
 the log keeps why it failed. The TeamLead sends `stage-exit` once more; `stage-exit` may be sent three times a stage. If
 that fails too it sends you a `ruling-request` naming the stage and what the nudge said: see why in `kp status
-<stage>` or the log, mend the checkout — a conflict at the push is S4.14's — and answer the request. Each `stage-exit`
-wakes the Principal's seat, which says "its exit is asked for" until the stage is `exited`.
+<stage>` or the log, mend the checkout and answer the request. Each `stage-exit` wakes the Principal's seat, which says
+"its exit is asked for" until the stage is `exited`. A conflict at the push is no longer yours to mend first (S4.14, below).
+
+**The office follows origin (S4.14).** Every `watch.origin_every` of the office (2 minutes, `pool/offices.yaml`) the
+daemon fetches the project checkout's upstream with `kp-merger`'s token and, when the checkout is strictly behind,
+fast-forwards it — never a merge, never a commit, and no message sent; no rule asks it. So a list you push from
+elsewhere is in the office's checkout within two minutes, `plan.proposable` changes, and the TeamLead is woken to
+propose it (`TL-1`): there is no pull to run on the office. The journal (`just logs`) has a line for each follow made,
+and one for each not made: a file the office has changed that origin changed too — git refuses to overwrite it, nothing
+is touched, and the next push merges it — origin that moved in `mail/`, a fetch that failed. A follow that fails is
+tried again at the next period.
+
+**A conflict at the push (S4.14).** When the push of `project` merges origin and a file conflicts:
+- *in a file the office writes* — `STATUS.md`, `tasks-overview.md`, a stage's list, `_closed/`, `review-*.md`,
+  `REGISTER.md`, in each effort's folder: the push settles it. Where both sides changed the same lines the office's
+  stand; the rest is merged as git merges it; a file one side deleted keeps the office's state. The push ends `ok`, its
+  merge's message and its record name the files and origin's commit, and the stage exits. The TeamLead is nudged a
+  second time, "settled:" (`T-45`, `T-49`, `T-52`): it reads origin's side, takes into its own files what origin added
+  and says in its `status-report` what was overridden. Nothing reaches you; read the report when you want to.
+- *in any other file* — `contracts.md`, `plan.md`, the control room: the push ends `failed`, leaves no merge in progress,
+  and its record names the files. The stage stays where it is and the Principal is nudged, "conflict:" (`T-89`, `T-90`,
+  `T-91`; `T-86`…`T-88` do not fire). When one side can stand whole, the Principal sends the TeamLead a `settle` naming
+  each file under `office` or `origin`, and the TeamLead's next `stage-exit` carries those lists to the push, which
+  takes each file whole from its side. When neither can, it is yours: a `ruling-request` with the files, both sides'
+  lines and its default. Answer with a side, which the Principal turns into a `settle` — or merge by hand on the office
+  and rule `proceed`. For a recut's close and a phase's exit the Principal is told (`T-92`, `PHASE-05`), and nothing
+  sends the push again.
 
 **How a stop and a Found line are triaged (S4.10).** When a coder stops, or hands over with a Found line, the mailroom
 records the stage's list as it stands — a `fact` record `list.sections`, each section's digest, its `cause` the `stop` or

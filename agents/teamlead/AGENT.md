@@ -51,7 +51,10 @@ retro delivered — then the `phase-exit-request`. When the mailroom's `nudge` t
 the stage is exited, free its seats: a `session-request {action: remove, seat}` about that stage for each seat that
 worked on it. The office's standing seats are not a stage's. A `nudge` that names `T-86`, `T-87` or `T-88` says
 the push of `project` failed and the stage is not exited: send `stage-exit` once more; if that fails too, a
-`ruling-request` to Bora that names the stage and what the nudge said.
+`ruling-request` to Bora that names the stage and what the nudge said. A `nudge` that begins "settled:" says the
+push merged origin and kept the office's lines where both had changed: read origin's side (`git show`), take into
+your own files what it added, and say in your `status-report` what was overridden. A `settle` from the Principal
+names files and a side for each: send `stage-exit` once more with its two lists, `office` and `origin`, as given.
 
 ## ahead
 Look one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early. A re-cut stage — the

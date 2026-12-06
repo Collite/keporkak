@@ -108,6 +108,8 @@ class Seats(
     /** Where everything that reaches the mailroom from the driver goes, in order: a driver's thread never waits for the mailroom. */
     private val reporter = Executors.newSingleThreadExecutor { Thread(it, "kp-seats-report").apply { isDaemon = true } }
     private val later: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "kp-seats-watch").apply { isDaemon = true } }
+    /** The follow of the project's origin ([follow]): a thread of its own, so that a fetch never holds the watch. */
+    private val following: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "kp-project-follow").apply { isDaemon = true } }
     private val held = ConcurrentHashMap<String, Held>()
     private val minting = ConcurrentHashMap<String, Binding>()
     /** The SHA-256 of every session token minted here: what lets a rehearsal's evidence find one without holding it (S2.5). */
@@ -757,7 +759,7 @@ class Seats(
      */
     private fun nextRecord(folder: Path, effort: String?): Path {
         fun number(name: String) = REVIEW_RECORD.matchEntire(name)?.groupValues?.get(1)?.toInt()
-        val written = folder.listDirectoryEntries("review-*.md").mapNotNull { number(it.name) }
+        val written = folder.listDirectoryEntries(REVIEW_GLOB).mapNotNull { number(it.name) }
         val kept = effort?.let { records.takeIf { it.isDirectory() }?.listDirectoryEntries("${it.lowercase()}-p*") }.orEmpty()
             .filter { it.isRegularFile() }.mapNotNull { number(Files.readString(it).trim()) }
         return folder.resolve("review-%03d.md".format(((written + kept).maxOrNull() ?: 0) + 1))
@@ -910,6 +912,26 @@ class Seats(
     }
 
     /**
+     * The follow of the project's origin (contracts.md §7, Amendment 73): [act] every [every] of the injected clock, as the
+     * watch is timed — once the clock has passed the next period since this began, and not between; a clock that passes
+     * several at once follows once. A follow that throws is said in the journal and tried at the next period: it never
+     * stops the watch.
+     */
+    fun follow(every: Duration, act: () -> Unit) {
+        val began = clock.now()
+        var next = began.plus(every)
+        following.scheduleWithFixedDelay({
+            runCatching {
+                val now = clock.now()
+                if (!closing && !now.isBefore(next)) {
+                    next = began.plus(every.multipliedBy(Duration.between(began, now).dividedBy(every) + 1))
+                    act()
+                }
+            }.onFailure { say("follow: ${it.message}") }
+        }, LOOK_MILLIS, LOOK_MILLIS, TimeUnit.MILLISECONDS)
+    }
+
+    /**
      * A rehearsal's seat, started outside the rules — as an earlier part of the log would have left it: no `op` record,
      * and its binding is its [Seed]. Null when it started, else why not.
      */
@@ -956,6 +978,7 @@ class Seats(
     override fun close() {
         closing = true
         later.shutdownNow()
+        following.shutdownNow()
         held.keys.forEach(panes::close)
         driver.close()
         reporter.shutdown()
@@ -1006,6 +1029,22 @@ class Seats(
             PRINCIPAL to listOf("tasks-p*-s*-*.md", "_closed/**"),
         )
         private val REVIEW_RECORD = Regex("^review-([0-9]+)\\.md$")
+        /** A review's record in an effort's folder (Amendment 63), as a glob. */
+        private const val REVIEW_GLOB = "review-*.md"
+        /** What the daemon writes in the project besides its log: the register (contracts.md §7, `register.rebuild`). */
+        private const val REGISTER = "REGISTER.md"
+        /**
+         * The office's own files in each effort's folder (contracts.md §7, Amendment 73): each role's globs ([OWN_GLOBS]), the
+         * reviewer's record and the register — what the project's push settles a conflict in for the office's lines.
+         */
+        private val OFFICE_GLOBS: List<String> = (OWN_GLOBS.values.flatten() + REVIEW_GLOB + REGISTER).distinct()
+
+        /**
+         * The office's own files of the project (contracts.md §7, Amendment 73) as globs relative to the project checkout, of
+         * each effort folder of [efforts] — `.` the checkout itself: read from where the border reads a seat's own files.
+         */
+        fun officeFiles(efforts: Collection<String>): List<String> =
+            efforts.map { Path.of(it).normalize() }.distinct().flatMap { folder -> OFFICE_GLOBS.map { folder.resolve(it).toString() } }
         /** Under the seats' root: each stage's record of its review, by the stage's worktree name ([record]). */
         private const val RECORDS = "_records"
         private const val SEAT_ROLE = "seat.role"

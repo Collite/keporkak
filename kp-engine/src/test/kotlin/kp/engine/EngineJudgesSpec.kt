@@ -78,5 +78,8 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-retired-seat-is-not-reported-gone") shouldBe walkerTrace("a-retired-seat-is-not-reported-gone")
         engineTrace("a-teamlead-asks-eleven-times-in-a-day") shouldBe walkerTrace("a-teamlead-asks-eleven-times-in-a-day")
         engineTrace("bora-answers-a-seat-four-times-in-a-stage") shouldBe walkerTrace("bora-answers-a-seat-four-times-in-a-stage")
+        // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
+        engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
+        engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")
     }
 })

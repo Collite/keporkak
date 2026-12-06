@@ -1,0 +1,68 @@
+# D-167, D-170: a conflict the push meets in a file the office does not write. The stage stays `merged`; the Principal
+# is told (T-89), names a side with `settle`; the TeamLead's next `stage-exit` carries the two lists to the push.
+name: a-conflict-outside-the-offices-files-goes-to-the-principal
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+  principal-1: principal
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+steps:
+- id: exit-1
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit-1
+- operation: register.rebuild
+  request: exit-1
+- operation: project.commit_push
+  request: exit-1
+  result: failed
+  facts:
+    project.push_conflict: true
+  expect:
+    state: merged
+    transitions:
+    - T-89
+- id: settle-1
+  who: principal
+  kind: settle
+  args:
+    office:
+    - contracts.md
+  expect:
+    state: merged
+- id: exit-2
+  who: teamlead
+  kind: stage-exit
+  args:
+    office:
+    - contracts.md
+  expect:
+    state: merged
+    transitions:
+    - T-44
+- operation: worktree.remove
+  request: exit-2
+- operation: register.rebuild
+  request: exit-2
+- operation: project.commit_push
+  request: exit-2
+  facts:
+    project.push_conflict: false
+  expect:
+    state: exited
+    transitions:
+    - T-45

@@ -13,6 +13,8 @@ facts:
   list.found_untriaged: 0
   stage.rolls: none
   stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
 steps:
 - id: exit-1
   who: teamlead

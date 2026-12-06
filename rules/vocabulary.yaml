@@ -333,6 +333,16 @@ facts:
     returns: duration — since the last record about a stage in an active state, while no wait is open for it, no operation
       of it is in flight and no seat of it is in a turn; zero otherwise
     source: L+O
+  project.push_conflict:
+    params: stage
+    returns: bool — the last `project.commit_push` requested for the stage ended `failed` on a conflict in a file
+      outside the office's own
+    source: L
+  project.push_settled:
+    params: stage
+    returns: bool — the last `project.commit_push` requested for the stage ended `ok` and settled a conflict for
+      the office's side
+    source: L
   plan.wave_of:
     params: stage
     returns: past · current · next · later

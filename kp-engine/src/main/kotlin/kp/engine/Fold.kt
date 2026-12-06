@@ -27,6 +27,13 @@ data class Wait(val kind: String, val stage: String?, val from: String, val to: 
 /** An operation requested and not yet `ok` or `failed`: which, for which message ([cause]), with what, since when. */
 data class InFlight(val op: String, val cause: String, val with: Datum.Fields, val since: String)
 
+/**
+ * How the last `project.commit_push` requested for a stage ended (contracts.md §4.4, Amendment 73), as its record says it:
+ * [conflict] — `failed` on a conflict, its reason `conflict: <files>`; [settled] — `ok`, naming files settled for the
+ * office's lines.
+ */
+data class Push(val conflict: Boolean, val settled: Boolean)
+
 /** A held message: which robot held it, what releases it, since when. */
 data class Hold(val by: String, val until: String, val since: String)
 
@@ -88,6 +95,8 @@ data class State(
     val sessions: Map<String, String> = emptyMap(),
     /** The operations in flight, in the order they were requested (contracts.md §4.4). */
     val operations: List<InFlight> = emptyList(),
+    /** stage → how its last `project.commit_push` ended (Amendment 73): the stage its cause, a delivered message, names. */
+    val pushes: Map<String, Push> = emptyMap(),
     /**
      * role → mode → how many messages had been delivered when that robot's own seat was last woken in that mode: a
      * wake is an `op` `seat.wake` with its `role` and `mode`, counted when it is `ok` (`log.count … since: {wake: …}`).
@@ -229,6 +238,11 @@ private class Folding(state: State) {
                 s = if (line.phase == REQUESTED) s.copy(operations = s.operations + InFlight(line.op, line.cause, Datum.of(line.plain()[WITH] ?: emptyMap<String, Any?>()) as Datum.Fields, at))
                 else s.copy(deadlines = if (line.op == SEAT_WAKE) s.deadlines else s.deadlines - line.cause, operations = s.operations.minusFirst { it === ended })
                 if (line.op == SEAT_START && line.phase == OK) seatUp(line)?.let { seat -> s = s.copy(sessions = s.sessions + (seat to at)) }
+                if (line.op == COMMIT_PUSH && line.phase != REQUESTED) s.delivered[line.cause]?.stage?.let { stage ->
+                    val settled = ((line.plain()[RESULT] as? Map<*, *>)?.get(SETTLED) as? String).orEmpty().isNotEmpty()
+                    val conflict = line.phase == FAILED && line.reason.orEmpty().startsWith(CONFLICT)
+                    s = s.copy(pushes = s.pushes + (stage to Push(conflict, line.phase == OK && settled)))
+                }
             }
             is Read -> {
                 val seen = line.ids.toSet()
@@ -287,6 +301,12 @@ private const val ROLE = "role"
 private const val MODE = "mode"
 private const val REQUESTED = "requested"
 private const val OK = "ok"
+private const val FAILED = "failed"
+private const val COMMIT_PUSH = "project.commit_push"
+/** What a push's records say (contracts.md §7, Amendment 73): `failed` with `conflict: <files>`; `ok` naming what it settled. */
+private const val CONFLICT = "conflict:"
+private const val SETTLED = "settled"
+private const val RESULT = "result"
 private const val SEAT = "seat"
 private const val WITH = "with"
 

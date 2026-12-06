@@ -17,17 +17,17 @@ private const val PROBE = """  probe:
     expiry: []
 """
 
-/** Master's rule set with one more kind, `probe`, and one more transition, T-90 (planned → exited on a probe), that requires [requirements]. */
+/** Master's rule set with one more kind, `probe`, and one more transition, T-990 (planned → exited on a probe), that requires [requirements]. */
 fun requiring(vararg requirements: String): Engine = supervised(ruleSet(
     Edit("rules/message-kinds.yaml", "kinds:\n", "kinds:\n$PROBE"),
     Edit("rules/stage-lifecycle.yaml", "\nactive_states:",
-        "\n- {id: T-90, from: planned, to: exited, kind: probe, 'on': message, guard: the probe, require: [${requirements.joinToString(", ")}], effects: []}\nactive_states:"),
+        "\n- {id: T-990, from: planned, to: exited, kind: probe, 'on': message, guard: the probe, require: [${requirements.joinToString(", ")}], effects: []}\nactive_states:"),
 ))
 
-/** A probe from [from] with [args], judged on [state] with [facts]: what failed, or null when T-90 fired. */
+/** A probe from [from] with [args], judged on [state] with [facts]: what failed, or null when T-990 fired. */
 fun Engine.failure(facts: Facts = table("now" to NOW), args: String = "{}", state: State = State(), from: String = "coder-1", re: String? = null, signed: Boolean = false): String? {
     val decision = judge(state, Trigger.Arrival(message("probe", from = from, args = args, re = re, signed = signed)), facts)
-    return if (decision.outcome == Outcome.DELIVER && decision.rule == "T-90") null else decision.failed?.flow()
+    return if (decision.outcome == Outcome.DELIVER && decision.rule == "T-990") null else decision.failed?.flow()
 }
 
 /** T2: every requirement form of contracts.md §4.1 — each holds, and each fails and is the one reported. */
