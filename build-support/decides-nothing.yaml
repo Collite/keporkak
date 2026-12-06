@@ -1051,6 +1051,37 @@ exceptions:
     code: private const val REPORTER_WAIT = 10L
     line: private const val REPORTER_WAIT = 10L
     reason: 'the seats'' stop: how long the reporter is given to hand on what it holds'
+  kp-daemon/src/main/kotlin/kp/daemon/seats/StageQuiet.kt:
+  - shape: timer
+    in: StageQuiet.of
+    code: 'Duration.between(last.second, now())'
+    line: 'val quiet = Duration.between(last.second, now()).coerceAtLeast(Duration.ZERO)'
+    reason: '`stage.quiet_for` (contracts.md §4.4, Amendment 70): the time since the stage''s last record, which the daemon reports; a clock read before it is the last record''s own is none — POOL-18 compares, not this'
+  - shape: comparison
+    in: StageQuiet.of
+    code: 'coerceAtLeast(Duration.ZERO)'
+    line: 'val quiet = Duration.between(last.second, now()).coerceAtLeast(Duration.ZERO)'
+    reason: '`stage.quiet_for` (contracts.md §4.4, Amendment 70): the time since the stage''s last record, which the daemon reports; a clock read before it is the last record''s own is none — POOL-18 compares, not this'
+  - shape: comparison
+    in: StageQuiet.Companion.written
+    code: 'duration.toSeconds() % 60 == 0L'
+    line: 'fun written(duration: Duration): String = if (duration.toSeconds() % 60 == 0L && !duration.isZero) "${duration.toMinutes()}m" else "${duration.toSeconds()}s"'
+    reason: 'how `stage.quiet_for` is written, as the rules write a duration: whole minutes, else seconds — a form, compared with nothing'
+  - shape: timer
+    in: StageQuiet.Companion.written
+    code: 'toSeconds()'
+    line: 'fun written(duration: Duration): String = if (duration.toSeconds() % 60 == 0L && !duration.isZero) "${duration.toMinutes()}m" else "${duration.toSeconds()}s"'
+    reason: 'how `stage.quiet_for` is written, as the rules write a duration: whole minutes, else seconds — a form, compared with nothing'
+  - shape: comparison
+    in: StageQuiet.Companion.written
+    code: 'duration.isZero'
+    line: 'fun written(duration: Duration): String = if (duration.toSeconds() % 60 == 0L && !duration.isZero) "${duration.toMinutes()}m" else "${duration.toSeconds()}s"'
+    reason: 'how `stage.quiet_for` is written, as the rules write a duration: whole minutes, else seconds — a form, compared with nothing'
+  - shape: timer
+    in: StageQuiet.Companion.written
+    code: 'toMinutes()'
+    line: 'fun written(duration: Duration): String = if (duration.toSeconds() % 60 == 0L && !duration.isZero) "${duration.toMinutes()}m" else "${duration.toSeconds()}s"'
+    reason: 'how `stage.quiet_for` is written, as the rules write a duration: whole minutes, else seconds — a form, compared with nothing'
   kp-driver/src/main/kotlin/kp/driver/acp/AgentBinding.kt:
   - shape: comparison
     in: Environment.toString

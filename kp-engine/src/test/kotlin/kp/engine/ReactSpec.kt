@@ -27,9 +27,9 @@ class ReactSpec : StringSpec({
         engine.react(delivered, Trigger.Delivered("m-panda-000010"), table("now" to NOW)).said() shouldBe
             listOf("""POOL-5: pause to coder-2 {"seat":"coder-2","cause":"anomaly-stop"}""")
         engine.react(assigned, Trigger.Expiry("m-panda-000010"), table("now" to NOW, "seat.process_gone(seat=coder-1)" to true, "seat.protocol_closed(seat=coder-1)" to false,
-            "seat.tool_call_open_for(seat=coder-1)" to 0)).said() shouldBe listOf("""POOL-10: seat-gone to teamlead {"seat":"coder-1"}""")
+            "seat.tool_call_open_for(seat=coder-1)" to 0)).said() shouldBe listOf("""POOL-10: seat-gone to board {"seat":"coder-1"}""")
         engine.react(gone, Trigger.Result("m-panda-000010", "seat.reseat", ok = true), table("now" to NOW)).said() shouldBe
-            listOf("""POOL-14: re-seated to teamlead {"seat":"coder-1"}""")
+            listOf("""POOL-14: re-seated to board {"seat":"coder-1"}""")
     }
 
     "an arrival is heard by an active robot only; a send in reply to it is `re` it, and presence is heard as it was before it moved" {

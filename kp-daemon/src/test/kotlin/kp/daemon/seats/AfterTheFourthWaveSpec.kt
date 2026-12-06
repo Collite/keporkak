@@ -50,7 +50,7 @@ class AfterTheFourthWaveSpec : StringSpec({
             office.seats.end("coder-2")
             office.until("coder-2 re-seated, and re-seated sent") { office.messages("re-seated").isNotEmpty() }
             val reseated = office.messages("re-seated").single()
-            office.delivered(reseated).to shouldBe listOf("teamlead", "coder-2")
+            office.delivered(reseated).to shouldBe listOf("board", "teamlead", "coder-2")
             office.until("re-seated unread at coder-2, whose new process is prompted") {
                 reseated in office.office.state.unread("coder-2") && office.prompts("coder-2").any { it.first != first }
             }

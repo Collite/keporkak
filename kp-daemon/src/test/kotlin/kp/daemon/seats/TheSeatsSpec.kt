@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainInOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.collections.shouldBeIn
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kp.daemon.checkout
@@ -162,10 +163,12 @@ class TheSeatsSpec : StringSpec({
 
                 office.lines().filterIsInstance<Fact>().filter { it.fact == "seat.process_gone" }.map { it.subject }.sorted() shouldBe listOf("coder-1", "coder-2")
                 office.ops("seat.reseat").filter { it.phase == "ok" }.mapNotNull { it.result?.text("seat") }.sorted() shouldBe listOf("coder-1", "coder-2")
-                // Its wake's `ok` is written once the prompt is on the wire; the fake agent records it once it has read it (S3.11 T2).
-                office.prompted("coder-1", "the copy of its re-seated") { "re-seated" in it }
-                office.prompts("coder-1").last() shouldContain "re-seated"
+                // S4.13 (Amendment 70): neither seat ended in a turn nor holds mail that wakes it — the copy of its re-seated is
+                // quiet — so its re-seat sends nothing: the copy waits, unread, and no turn is taken.
                 office.seats.live() shouldBe setOf("coder-1", "coder-2")
+                Thread.sleep(2000)
+                listOf("coder-1", "coder-2").forEach { seat -> office.prompts(seat).filter { "re-seated" in it }.shouldBeEmpty() }
+                office.office.unread("coder-1").map { it.kind } shouldContain "re-seated"
             }
         } finally {
             project.toFile().deleteRecursively()

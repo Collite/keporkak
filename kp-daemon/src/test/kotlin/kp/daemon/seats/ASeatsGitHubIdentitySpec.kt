@@ -233,11 +233,16 @@ class ASeatsGitHubIdentitySpec : StringSpec({
                 first.project.resolve("tasks-p2-s2.4-seats.md").writeText("# KP-kp-toy-P2 · S2.4 — Seats            (PR: feat/kp-kp-toy-p2-s2.4-seats)\n")
                 val transcript = first.project.resolve("office/seats/_transcripts/coder-1.log")
                 printing = transcript.readText().lines().size
+                // S4.13 (Amendment 70): a re-seat prompts a seat whose process ended in a turn — as each daemon's stop here
+                // leaves it: the mark the daemon keeps of a turn in flight (`seats/_turns/<seat>`), made before each start.
+                val inTurn = first.project.resolve("office/seats/_turns/coder-1").also { java.nio.file.Files.createDirectories(it.parent) }
+                inTurn.writeText("")
                 // The second re-seats it in a new session, which the log names; the re-seat's prompt is the turn that prints.
                 second = first.again(scripts = mapOf("coder-1" to turn), github = true)
                 second.until("coder-1 re-seated, its turn ended") { transcript.readText().lines().drop(printing).any { " coder-1 turn ended" in it } }
                 second.close()
                 loading = transcript.readText().lines().size
+                inTurn.writeText("")
                 // The third re-seats it with that session loaded: its agent replays the history, then the re-seat's prompt ends.
                 third = second.again(github = true)
                 third.until("coder-1 re-seated, its session loaded, its turn ended") { transcript.readText().lines().drop(loading).any { " coder-1 turn ended" in it } }

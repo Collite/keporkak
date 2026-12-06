@@ -476,11 +476,22 @@ private class Sweeper(private val root: Path) {
      */
     private fun breakOnly(owned: Owned, control: World): World? {
         val ways = make(owned.requirement, holds = false, control).flatMap { listOfNotNull(it, parked(owned, it)) }
-        val judged = ways.map { it to it.judge(rules) }
+        val judged = ways.map { it to it.judge(rules) }.let { judged ->
+            // Where the control holds two requirements of its owner by the same branch of their `any` — `session-request`'s two by
+            // `action: remove` (S4.13) — breaking one breaks the other: its owner's other requirements are made to hold again.
+            if (judged.any { (_, decision) -> names(decision, owned) }) judged
+            else judged + ways.flatMap { way -> siblings(owned).fold(listOf(way)) { worlds, other -> worlds.flatMap { world -> make(other.requirement, true, world).ifEmpty { listOf(world) } }.take(WAYS) } }
+                .map { it to it.judge(rules) }
+        }
         return (judged.firstOrNull { (_, decision) -> names(decision, owned) }
             ?: judged.firstOrNull { (_, decision) -> decision.outcome == Outcome.REFUSE && decision.failed == owned.form }
             ?: judged.firstOrNull { (_, decision) -> decision.outcome == Outcome.REFUSE } ?: judged.firstOrNull())?.first
     }
+
+    /** The other requirements of [owned]'s owner. */
+    private fun siblings(owned: Owned): List<Owned> = everyRequirement.filter { it.owner == owned.owner && it.index != owned.index }
+
+    private val everyRequirement: List<Owned> by lazy { requirements() }
 
     /** [world] with every machine but [owned]'s that moves on its message put in a state no transition of the kind leaves; null when one cannot be. */
     private fun parked(owned: Owned, world: World): World? {

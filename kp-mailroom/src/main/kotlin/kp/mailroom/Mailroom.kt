@@ -253,6 +253,16 @@ class Mailroom private constructor(
     fun unread(seat: String): List<Message> = folded.unread(seat).map(messages::getValue)
 
     /**
+     * Whether [seat] holds unread mail that is not a quiet copy (contracts.md §2.2, §4.4, Amendments 61 and 70): mail that
+     * would wake it. A quiet copy waits, unread, for a wake that something else causes — a re-seat's among them.
+     */
+    @Synchronized
+    fun waking(seat: String): Boolean {
+        val engine = Engine(rules)
+        return folded.unread(seat).any { id -> messages[id]?.let { !engine.quietCopy(it.kind, it.to.value, seat) } ?: true }
+    }
+
+    /**
      * [seat] has seen [ids] — a re-seat's prompt replayed them (contracts.md §4.4, Amendment 22): a `read` record names
      * those still unread, a judgement of its own.
      */
@@ -1002,7 +1012,16 @@ class Mailroom private constructor(
 
     /** [needs] collected: what is [known] already, `now` from the clock, the others from the world about [stage]. */
     private fun table(needs: List<Need>, stage: String?, now: String, known: Map<FactRef, Datum> = emptyMap()): Facts =
-        Facts.collect(needs) { fact -> known[fact] ?: if (fact.name == NOW) Datum.Text(now) else facts.observe(fact, stage) }
+        Facts.collect(needs) { fact -> known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else facts.observe(fact, stage) }
+
+    /**
+     * A fact reported, asked again by a rule it triggers with parameters left out (S4.13, Amendment 70: `TL-1` asks
+     * `plan.proposable` with no `effort`, and the report is about no stage to take it from): the reported value, when every
+     * parameter the rule gives is the report's own.
+     */
+    private fun reported(fact: FactRef, known: Map<FactRef, Datum>): Datum? = known.entries.firstOrNull { (ref, _) ->
+        ref.name == fact.name && fact.params.size < ref.params.size && fact.params.all { (name, value) -> ref.params[name] == value }
+    }?.value
 
     /**
      * One `transition` record per machine the decision moves, caused by [cause]. A move of Bora's presence is heard by

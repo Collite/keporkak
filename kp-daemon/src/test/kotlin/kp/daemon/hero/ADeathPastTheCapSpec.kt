@@ -85,7 +85,7 @@ class ADeathPastTheCapSpec : FreeSpec({
         // the Pool Manager's ruling-request; the cuts from it up to that request, each ending as the uncut run.
         val message = Regex("^[a-z-]+ [a-z0-9-]+→[a-z0-9-]+$")
         val between = restarts.cuts.indices.filter { at ->
-            restarts.cuts[at].told == "seat-gone pool→teamlead" && restarts.cuts.drop(at + 1).firstOrNull { message.matches(it.told) }?.told == "ruling-request pool→bora"
+            restarts.cuts[at].told == "seat-gone pool→board" && restarts.cuts.drop(at + 1).firstOrNull { message.matches(it.told) }?.told == "ruling-request pool→bora"
         }.map { at -> restarts.cuts.drop(at).takeWhile { it.told != "ruling-request pool→bora" } }
         between.size shouldBe 2 // the fourth death's and the fifth's
         between.flatten().filterNot { it.endsAsUninterrupted }.map { "after line ${it.seq} (${it.told}): ${it.ending}" } shouldBe emptyList()

@@ -78,7 +78,7 @@ class AfterTheFifthWaveSpec : StringSpec({
             val reseated = office.send("pool", "re-seated", """{"seat": "reviewer-6"}""", S36)
             val grant = office.send("principal", "grant", """{"outcome": "grant"}""", S36)
             listOf(reseated, grant).map { listOf(it.status, it.failed?.json()) } shouldBe List(2) { listOf(Status.DELIVERED, null) }
-            office.delivered(reseated.id).to shouldBe listOf("teamlead", "coder-6")
+            office.delivered(reseated.id).to shouldBe listOf("board", "teamlead", "coder-6")
             office.delivered(grant.id).to shouldBe listOf("reviewer", "coder-6", "teamlead")
             listOf(office.delivered(reseated.id).woke, office.delivered(grant.id).woke) shouldBe listOf(null, null)
             office.read("coder-6") shouldBe emptyList()

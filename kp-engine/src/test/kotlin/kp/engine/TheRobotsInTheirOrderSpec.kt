@@ -49,8 +49,8 @@ class TheRobotsInTheirOrderSpec : StringSpec({
         holder(ruleSet(*poolTakesIt, *exchanged), away) shouldBe "robot:POOL-90"
     }
 
-    "the rule set keeps the robots lowest first; master's four files load with 1, 2, 3, 4" {
-        master.robots.values.map { it.file to it.order } shouldBe listOf("deputy.yaml" to 1, "pool.yaml" to 2, "qa.yaml" to 3, "retro.yaml" to 4)
-        ruleSet(*exchanged).robots.values.map { it.file } shouldBe listOf("pool.yaml", "deputy.yaml", "qa.yaml", "retro.yaml")
+    "the rule set keeps the robots lowest first; master's five files load with 1, 2, 3, 4, 5" {
+        master.robots.values.map { it.file to it.order } shouldBe listOf("deputy.yaml" to 1, "pool.yaml" to 2, "qa.yaml" to 3, "retro.yaml" to 4, "teamlead.yaml" to 5)
+        ruleSet(*exchanged).robots.values.map { it.file } shouldBe listOf("pool.yaml", "deputy.yaml", "qa.yaml", "retro.yaml", "teamlead.yaml")
     }
 })

@@ -323,6 +323,16 @@ facts:
     params: —
     returns: time
     source: —
+  plan.proposable:
+    params: effort
+    returns: int — stages in `planned` whose list is cut and whose predecessors have exited; reported when it changes
+      and at the daemon's start
+    source: P+L
+  stage.quiet_for:
+    params: stage
+    returns: duration — since the last record about a stage in an active state, while no wait is open for it, no operation
+      of it is in flight and no seat of it is in a turn; zero otherwise
+    source: L+O
   plan.wave_of:
     params: stage
     returns: past · current · next · later

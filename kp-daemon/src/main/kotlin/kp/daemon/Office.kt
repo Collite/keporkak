@@ -100,6 +100,9 @@ class Office private constructor(
     /** [seat]'s unread messages, oldest first, not marked read: what a re-seat replays. */
     fun unread(seat: String): List<kp.model.Message> = mailroom.unread(seat)
 
+    /** Whether [seat] holds unread mail that is not a quiet copy: what a re-seat's prompt is sent for (Amendment 70). */
+    fun waking(seat: String): Boolean = mailroom.waking(seat)
+
     /** [seat] has seen [ids]: a re-seat's prompt replayed them (contracts.md §4.4, Amendment 22). */
     fun read(seat: String, ids: List<String>) {
         mailroom.read(seat, ids)

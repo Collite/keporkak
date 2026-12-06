@@ -76,7 +76,7 @@ class ExpiriesSpec : StringSpec({
         office.mailroom.tick()
 
         office.readBack().expired(request.id).map { it.deadline } shouldBe listOf(null)
-        office.readBack().sent("nudge").map { "${it.by} ${it.to.value} ${it.re?.value}" } shouldBe listOf("expiry:session-request pool ${request.id}")
+        office.readBack().sent("nudge").map { "${it.by} ${it.to.value} ${it.re?.value}" } shouldBe listOf("expiry:session-request pool ${request.id}", "expiry:session-request teamlead ${request.id}")
     }
 
     "a stage's fourth nudge is delivered: a kind only the mailroom sends has no count of its own (S1.8, Amendment 16)" {
@@ -88,8 +88,9 @@ class ExpiriesSpec : StringSpec({
         office.clock.advance(30.minutes)
         office.mailroom.tick()
 
+        // S4.13: each expiry nudges the Pool Manager and the TeamLead — eight, the fourth of each delivered.
         val nudges = office.readBack().sent("nudge").map { it.id.value }
-        nudges.size shouldBe 4
+        nudges.size shouldBe 8
         office.readBack().records<Delivered>().map { it.id }.filter { it in nudges } shouldBe nudges
     }
 

@@ -46,6 +46,32 @@ class PlanFactsSpec : FreeSpec({
         office.observe("plan.predecessors_exited", "stage" to "KP/P3/S3.1").shouldBeInstanceOf<Observation.Unknown>()
     }
 
+    "`plan.proposable` counts the effort's stages planned with a list and their predecessors exited; a stage with two lists, or whose predecessors cannot be read, leaves it unknown (S4.13, Amendment 70)" {
+        val office = planned(Office(tempdir()))
+
+        office.observe("plan.proposable", "effort" to "KP").let { count ->
+            count.value shouldBe 0
+            count.evidence shouldBe "plan.md: no stage is planned with a list and its predecessors exited"
+        }
+        office.project.write("tasks-p1-s1.1-one.md", "# S1.1\n")
+        office.project.write("tasks-p1-s1.2-two.md", "# S1.2\n")
+        office.observe("plan.proposable", "effort" to "KP").let { count ->
+            count.value shouldBe 1
+            count.evidence shouldContain "S1.1 (plan.md#L5)"
+        }
+        // S1.1 exited: it is past, and S1.2 — after S1.1 — is the one to propose.
+        office.log.exited("KP/P1/S1.1", "2026-11-10T09:00:00Z")
+        office.observe("plan.proposable", "effort" to "KP").let { count ->
+            count.value shouldBe 1
+            count.evidence shouldContain "S1.2 (plan.md#L6)"
+        }
+        // A list cut for a stage of a table with no column `after`: its predecessors cannot be read, nothing is guessed.
+        office.project.write("tasks-p2-s2.1-three.md", "# S2.1\n")
+        office.observe("plan.proposable", "effort" to "KP").missing shouldBe "plan.md#L8: the table of S2.1 has no column 'after'"
+        office.project.write("tasks-p2-s2.1-three-again.md", "# S2.1\n")
+        office.observe("plan.proposable", "effort" to "KP").missing shouldBe "two list files for S2.1: tasks-p2-s2.1-three-again.md, tasks-p2-s2.1-three.md"
+    }
+
     "`plan.in_current_wave` is true when every stage named is current — one stage or a list of them; a list that names none is unknown" {
         val office = planned(Office(tempdir()))
 

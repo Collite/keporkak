@@ -480,7 +480,7 @@ in `kp.daemon.carried`): three bare remotes the spec builds, a local server for 
 requests, reviews and merges, and the fixture's own copies of the toy's plan, overview, list and STATUS. It reaches no
 network but that server, starts no real agent and spends no token.
 
-## 8. Running the office (S4.0, S4.8, S4.10, S4.9, S4.11)
+## 8. Running the office (S4.0, S4.8, S4.10, S4.9, S4.11, S4.13)
 
 From P4 the service carries a stage: the office's standing seats — the Pool Manager's seat, a TeamLead, a Principal —
 answer what the walk of §7 sent, under the rules, and no message is sent by a script (contracts.md §9, §12; Amendments
@@ -497,7 +497,11 @@ every repository the office names. Then every seat the log holds live and that h
 died with the daemon before, and the report says so: `seat.ended_with_daemon` is true for it (S4.8, Amendment 57). A
 stage's seat is re-seated by its stage (POOL-1, `T-59`, `T-80`) and **no death is counted** for it, at the cap or under
 it — a stage's three deaths are deaths while the daemon lives: the agent's crash, the watchdog's kill, a closed
-protocol; a standing seat by its own arrow (`SEAT-06`), with its session and its unread mail. A start sends nothing
+protocol; a standing seat by its own arrow (`SEAT-06`), with its session. **A restart takes no turn (S4.13, Amendment
+70):** a re-seat sends its one prompt — where its list and STATUS are, and its unread mail — only to a seat whose process
+ended in a turn, or that holds unread mail that is not a quiet copy; any other is loaded and sent nothing. That a seat
+was in a turn is kept across the stop beside the homes, in `seats/_turns/<seat>`. `seat-gone` and `re-seated` go to the
+board, and the TeamLead's copy of each is quiet: on 4 December a start cost three turns, now none. A start sends nothing
 about a stage that has ended: an `exited` or `closed` stage's waits do not run out — whether opened before its end or
 after — and its tickets are closed (S4.8, Amendments 57, 61). `tmux attach -t kp` shows a pane per seat.
 
@@ -505,7 +509,7 @@ after — and its tickets are closed (S4.8, Amendments 57, 61). `tmux attach -t 
 `teamlead-1` (Opus 5.5 at medium — senior M), `principal-1` (Opus 5.5 at xhigh, put there by `role_models`, D-140).
 They take three of dsk's eight slots, are woken by the mail their role is sent — a message to a role whose stage has
 no seat for it reaches the office's standing seat of that role — and are not retired at a stage's exit. The TeamLead
-proposes the next stage and, once you approve it, asks the Pool Manager for a coder's seat and a reviewer's; the
+proposes the next stage — its robot wakes it to (below) — and, once you approve it, asks the Pool Manager for a coder's seat and a reviewer's; the
 mailroom's `nudge` tells it what an operation ended, and it waits for each: `assign` once `SEAT-02` says the coder's
 seat is ready, `review-bind` once the reviewer's is, `stage-exit` once `T-36` says the merge is done (`T-37`: it failed
 once — the TeamLead merges again), and once `T-45` says the stage is exited, a request to remove each of its seats,
@@ -531,7 +535,8 @@ one effort in review at once are given two numbers.
 **Quiet copies (S4.8).** A copy a kind names `quiet` wakes nobody: the message is the seat's unread mail, read at its
 next wake. Quiet: the Principal's copy of a `review-request` and of a `re-verdict`; the coder's of a `review-bind` and
 of a `re-seated`; the coder's and the reviewer's of a `stage-exit` and of a `grant-request`; the TeamLead's of a `stop`,
-a `pause`, a `resume`, a `kill`, a `retire` and a `budget-warning`. The TeamLead's copy of a `verdict` and of a
+a `pause`, a `resume`, a `kill`, a `retire` and a `budget-warning`; since S4.13 its copy of a `seat-gone` and of a
+`re-seated`, which are addressed to the board. The TeamLead's copy of a `verdict` and of a
 `re-verdict` wakes it: it merges on that copy.
 
 **Your word to a seat (S4.8).** `sudo kp rule <message id> <outcome> [text]` on a message a seat sent you — a
@@ -596,15 +601,31 @@ seat put there "for Bora to copy in" is gone once the stage ends (S4.9: the revi
 border refused it its own, was lost so and taken back from its transcript). What a seat must keep it writes where its
 border lets it — the coder its list, the reviewer its record — or in its pull request.
 
-**A KP seat's `permissions.json`, corrected by hand before S4.11.** Until S4.11's `Seats.layout` was installed, a KP
-stage's coder and reviewer (the effort whose folder is `.`) were given their own file as `<project>/./tasks-…` and
-`<project>/./review-<n>.md`, which no path the border reads is: the coder was refused its list, the reviewer its record
-(S4.9's run, finding 5). It was corrected by hand in the seat's home, `<roots.seats>/<seat>/permissions.json`, at its
-start and again after each re-seat — every re-seat builds the home again: the `/./` taken out of the own file's path
-in `writable`, and in the `except` of the `outside-worktree` rule and of the `write-project-beyond-own-…` rule — the
-path a pattern, its `.` written `\.` — and nothing else changed. Once a daemon with S4.11 runs, no seat needs it: the
-folder is normalized before the list or the record is joined to it (Amendment 68). A project checkout reached through
-a symbolic link is another matter: `normalize()` removes `.` and `..`, and follows no link.
+**Who proposes (S4.13).** Nobody has to tell the TeamLead. The daemon reports `plan.proposable` of each effort — how many
+stages are `planned`, have a list and have every predecessor exited — once the seats have started, and whenever it
+changes: a list cut in the project checkout is read by the watch, an exit by the judgement that makes it. On a count
+above zero the TeamLead's robot (`robots/teamlead.yaml`, `TL-1`) wakes its standing seat in its mode `propose`, once.
+A robot's wake of a standing seat that is being started or re-seated, or that is in a turn, is kept — one per seat and
+rule — and performed when the seat is next idle (Amendment 71): the wake at a start reaches the TeamLead after its
+re-seat, and one at an exit after the turn it is in. A proposal you decline changes no count, and wakes it no second
+time. A request it sent the Pool Manager that runs out unanswered is told to it as well: it asks once more, then you.
+It asks for a seat by a name no seat has had — a retired seat's name is refused.
+
+**A stage that stands still (S4.13).** The daemon reports `stage.quiet_for` of each stage in an active state every ten
+minutes it enters: how long since the last record about the stage while no wait is open for it, no operation of it is
+in flight and no seat bound to it is in a turn. Past `stage_stall` (60 minutes, `robots/pool.yaml`) the Pool Manager's
+robot sends you a `ruling-request` about the stage (`POOL-18`, default `wait`): `kp inbox` shows it with its ticket.
+Read the stage's log (`kp status <stage>`) and answer `sudo kp rule <ticket> wait` to let it stand, or with what
+should happen; the open request is a wait, so the quiet is zero until you answer, and you are asked once. A coder that
+waits for CI has no turn open: CI's job is bound to 45 minutes, under the threshold. A seat waiting on a call in the
+background is not in a turn to the daemon, so a long wait can raise a request you answer with `wait`.
+
+**A push that fails at an exit (S4.13).** When the push of `project` fails in an exit's tail, the stage stays where it is
+— `merged`, `released` or `deployed` — and the TeamLead is nudged (`T-86`, `T-87`, `T-88`); the operation's record in
+the log keeps why it failed. The TeamLead sends `stage-exit` once more; `stage-exit` may be sent three times a stage. If
+that fails too it sends you a `ruling-request` naming the stage and what the nudge said: see why in `kp status
+<stage>` or the log, mend the checkout — a conflict at the push is S4.14's — and answer the request. Each `stage-exit`
+wakes the Principal's seat, which says "its exit is asked for" until the stage is `exited`.
 
 **How a stop and a Found line are triaged (S4.10).** When a coder stops, or hands over with a Found line, the mailroom
 records the stage's list as it stands — a `fact` record `list.sections`, each section's digest, its `cause` the `stop` or

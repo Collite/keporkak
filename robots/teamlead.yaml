@@ -1,0 +1,18 @@
+# TeamLead robot — wakes its own seat when the plan holds a stage that can be proposed (D-167).
+role: teamlead
+order: 5
+active_when:
+  always: true
+intercepts: []
+rules:
+- id: TL-1
+  when: the plan holds a stage that can be proposed, where it held none or fewer
+  note: wake the TeamLead's seat to propose
+  'on':
+    fact: plan.proposable
+  if:
+  - fact: plan.proposable
+    gt: 0
+  then:
+  - wake: propose
+thresholds: {}

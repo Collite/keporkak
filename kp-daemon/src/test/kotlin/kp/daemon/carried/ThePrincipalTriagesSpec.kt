@@ -133,6 +133,9 @@ class ThePrincipalTriagesSpec : StringSpec({
         }
         // An office whose pool names no standing seat of the Pool Manager's role: the same wake fails, naming the role.
         val bare = FixtureOffice(standing = true, standingSeats = STANDING.filter { it.second != "pool" })
+        // S4.13: with no stage to propose — the toy's list taken out — TL-1 does not wake the TeamLead at the start, and
+        // nothing but the failed wake's own lines is on the log after it.
+        java.nio.file.Files.delete(bare.list)
         Serviced(bare, mapOf("teamlead-1" to FakeScripts.teamlead(bare, bare.markers(), proposes = false, rateLimit = "0.81"))).use { s ->
             s.start()
             s.until("POOL-7's wake ended") { s.wakeOf("POOL-7") != null }

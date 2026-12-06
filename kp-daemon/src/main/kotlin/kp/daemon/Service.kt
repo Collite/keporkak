@@ -65,8 +65,10 @@ object Service {
         say(world.project.reads)
         try {
             // The four facts reported when they change (Amendment 45): once each as they read at the start, then as they change.
-            Reports(seated.office, world.project, pool, journal = say).also { seated.office.reports = it }.started()
+            val reports = Reports(seated.office, world.project, pool, journal = say, quiet = { stage -> driving?.quiet(stage) }).also { seated.office.reports = it }
+            reports.started()
             seated.start()
+            reports.seated()
         } catch (error: Exception) {
             seated.close()
             seated.office.close()

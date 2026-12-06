@@ -95,11 +95,17 @@ class Orders(val walk: String, val played: List<Played>) {
         fun of(file: Path, walker: Path = checkout): Orders {
             val walk = Walk.read(file)
             val walkers = walker(file, walker)
+            // The state the walker gives a seat no step moved: the walk's `seats_start`, else `ready` (check-rules.py's seat_default).
+            val unmoved = Regex("(?m)^seats_start: *([a-z_]+) *$").find(file.toFile().readText())?.groupValues?.get(1) ?: "ready"
             val played = walk.orders().map { order ->
                 val hero = Hero(file.name.removeSuffix(".yaml"), amend = { order.walk })
                 hero.use {
                     hero.rest()
-                    Played(order.labels, ended(hero, walk), walkers[order.labels])
+                    val end = ended(hero, walk)
+                    // S4.13 (Bora, m-dsk-001609): a seat the walk does not declare and no step moved is left out on both sides — the
+                    // walker keeps a seat a step only names (`args.seat`) at its default; a declared seat, or one moved, is compared.
+                    val walkersEnd = walkers[order.labels]?.let { at -> at.copy(seats = at.seats.filter { (seat, state) -> seat in walk.seats || seat in end.seats || state != unmoved }) }
+                    Played(order.labels, end, walkersEnd)
                 }
             }
             return Orders(walk.name, played)
@@ -137,7 +143,8 @@ class Orders(val walk: String, val played: List<Played>) {
                 ("effort" to effortCounters.associateWith { state.counter(hero.stage().substringBefore('/'), it).toInt() }.filterValues { it != 0 })
             return End(
                 stages = walk.stageNames.associateWith { name -> state.stage(hero.stage(name)) ?: Walk.PLANNED },
-                seats = walk.seats.keys.associateWith { seat -> state.machine("seat", seat)?.state ?: "provisioned" },
+                seats = walk.seats.keys.associateWith { seat -> state.machine("seat", seat)?.state ?: "provisioned" } +
+                    state.machines["seat"].orEmpty().filterKeys { it !in walk.seats }.mapValues { it.value.state },
                 threads = threads,
                 counters = counters.filterValues { it.isNotEmpty() },
                 // A `nudge` is the mailroom's own word — an arrow's to a role, an expiry's, a refusal told later (S4.8): no walk's
