@@ -147,6 +147,11 @@ class ProjectPush(
             val forward = run("merge", "--ff-only", "--quiet", upstream)
             return if (forward.ok) Merge.Done(emptyMap()) else Merge.Failed(Performed.Failed("the merge of $upstream was given up: ${forward.output.trim()}"))
         }
+        // A named side is a file, and never one of the log's (review-049 B1): taking a side of `mail/` would rewrite a file the
+        // log's writer holds open. Refused before anything is merged.
+        (office + origin).firstOrNull { it.startsWith(MAIL) }?.let { log ->
+            return Merge.Failed(Performed.Failed("the merge of $upstream was given up: $log is a file of the log, of which no side is taken"))
+        }
         val origins = read("rev-parse", upstream).orEmpty()
         val merging = run("merge", "--no-commit", "--no-ff", "--no-stat", upstream)
         if (!inProgress()) return Merge.Failed(Performed.Failed("the merge of $upstream was given up: ${merging.output.trim()}"))
@@ -176,10 +181,13 @@ class ProjectPush(
     /** The files a merge left in conflict. */
     private fun unmerged(): List<String> = read("diff", "--name-only", "--diff-filter=U").orEmpty().lines().filter { it.isNotBlank() }
 
-    /** [file] taken whole from [side] — `HEAD`, the office's, or `MERGE_HEAD`, origin's: its text there, or deleted where it has none. */
+    /**
+     * [file] taken whole from [side] — `HEAD`, the office's, or `MERGE_HEAD`, origin's: its text there, or deleted where it has
+     * none. The name is a file's, read literally: no glob or pathspec magic of git's reaches another file (review-049 B1).
+     */
     private fun whole(file: String, side: String): Boolean =
-        if (run("cat-file", "-e", "$side:$file").ok) run("checkout", side, "--", file).ok
-        else run("rm", "--quiet", "--force", "--ignore-unmatch", "--", file).ok
+        if (run("cat-file", "-e", "$side:$file").ok) run(LITERAL, "checkout", side, "--", file).ok
+        else run(LITERAL, "rm", "--quiet", "--force", "--ignore-unmatch", "--", file).ok
 
     /**
      * [file], in conflict, settled for the office (contracts.md §7, Amendment 73): where both sides changed the same lines the
@@ -225,6 +233,8 @@ class ProjectPush(
         private const val CONFLICT = "conflict"
         private const val NOT_FOLLOWED = "the project checkout did not follow origin"
         private const val HEAD = "HEAD"
+        /** git's option that reads every pathspec as a literal path: no glob, no `:(…)` magic. */
+        private const val LITERAL = "--literal-pathspecs"
         private const val MERGE_HEAD = "MERGE_HEAD"
         /** The index's stages of a file in conflict: the office's, origin's. */
         private const val OURS = "2"

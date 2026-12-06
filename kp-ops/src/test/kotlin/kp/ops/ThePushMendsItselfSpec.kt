@@ -98,6 +98,34 @@ class ThePushMendsItselfSpec : FreeSpec({
         }
     }
 
+    "a named side is a file, never the log's and never a pattern (review-049 B1)" - {
+        "origin: [a file of mail/] — failed, no merge in progress, the log's file byte for byte as the office has it" {
+            val project = Mending()
+            project.remote.moves(mapOf("plan.md" to "# plan, origin's\n"))
+            append(project.checkout, "mail/KP/p4-s4.14.jsonl", "{\"seq\":2}\n")
+            val remoteBefore = project.remote.head()
+
+            val pushed = project.push.commitPush("m-dsk-000106 (stage-exit of KP/P4/S4.14)", origin = listOf("mail/KP/p4-s4.14.jsonl"))
+
+            pushed shouldBe Performed.Failed("the merge of origin/master was given up: mail/KP/p4-s4.14.jsonl is a file of the log, of which no side is taken")
+            project.checkout.resolve(".git/MERGE_HEAD").exists() shouldBe false
+            project.checkout.resolve("mail/KP/p4-s4.14.jsonl").readText() shouldBe "{\"seq\":1}\n{\"seq\":2}\n"
+            project.remote.head() shouldBe remoteBefore
+        }
+        "office: [\"*\"] — only a file literally so named is taken: no other tracked file is removed" {
+            val project = Mending()
+            project.remote.moves(mapOf("plan.md" to "# plan, origin's\n"))
+            append(project.checkout, "STATUS.md", "- the office's line\n")
+
+            project.push.commitPush("m-dsk-000107 (stage-exit of KP/P4/S4.14)", office = listOf("*")).shouldBeOk()
+
+            git(project.remote.dir, "ls-tree", "-r", "--name-only", "master").lines() shouldBe
+                listOf(".gitignore", "STATUS.md", "contracts.md", "mail/KP/p4-s4.14.jsonl", "plan.md", "tasks-p4-s4.14-the-push-mends-itself.md")
+            project.remote.show("plan.md") shouldBe "# plan, origin's"
+            project.checkout.resolve("mail/KP/p4-s4.14.jsonl").readText() shouldBe "{\"seq\":1}\n"
+        }
+    }
+
     "the follow of origin" - {
         "origin moved and the checkout is strictly behind: it is at origin, with no commit made" {
             val project = Mending()
