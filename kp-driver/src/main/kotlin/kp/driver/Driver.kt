@@ -206,7 +206,9 @@ object SeatFacts {
     const val TOOL_CALL_OPEN_FOR = "seat.tool_call_open_for"
     const val CONTEXT_USED = "seat.context_used"
     const val USAGE = "seat.usage"
-    val names: Set<String> = setOf(PROCESS_GONE, PROTOCOL_CLOSED, SILENT_FOR, TOOL_CALL_OPEN_FOR, CONTEXT_USED, USAGE)
+    /** The cost in USD of the seat's session as its agent last reported it (S4.12): its own reckoning at list prices. */
+    const val COST = "seat.cost"
+    val names: Set<String> = setOf(PROCESS_GONE, PROTOCOL_CLOSED, SILENT_FOR, TOOL_CALL_OPEN_FOR, CONTEXT_USED, USAGE, COST)
 }
 
 /**
@@ -233,6 +235,12 @@ interface Listener {
 
     /** What the vendor said of the seat's subscription, beside the protocol's fields, as the agent passed it (contracts.md §4.4, Amendment 44). */
     fun reported(seat: SeatId, report: SubscriptionReport) {}
+
+    /**
+     * `seat.cost` (S4.12 T5): the session's cost as its agent reported it with a `usage_update` — each report, then the last
+     * once more, [ended], when the session ends. What is written of it, and when, is the listener's.
+     */
+    fun cost(fact: ObservedFact, ended: Boolean) {}
 }
 
 /**

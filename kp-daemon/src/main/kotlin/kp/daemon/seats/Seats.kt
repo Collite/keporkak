@@ -142,6 +142,8 @@ class Seats(
         override fun observed(fact: ObservedFact) = this@Seats.observed(fact)
 
         override fun reported(seat: SeatId, report: kp.driver.SubscriptionReport) = this@Seats.reported(seat.value, report)
+
+        override fun cost(fact: ObservedFact, ended: Boolean) = this@Seats.cost(fact, ended)
     }
     /** The vendor's last report of each window of each subscription, through any seat: the last stands for all (Amendment 44). */
     private val subscriptions = ConcurrentHashMap<Pair<String, String>, kp.facts.VendorReport>()
@@ -966,6 +968,16 @@ class Seats(
         val subscription = subscription(binding)
         subscriptions[subscription to report.window] = kp.facts.VendorReport(subscription, report.window, report.fraction, report.resets, report.heard, seat)
         office?.takeUnless { closing }?.reports?.vendorReported()
+    }
+
+    /**
+     * `seat.cost` as the driver told it (S4.12 T5): handed to the office's reports, which write it when it enters another whole
+     * dollar and once at the session's end, about the seat's stage. A seat the daemon no longer holds is told of nothing.
+     */
+    private fun cost(fact: ObservedFact, ended: Boolean) {
+        val stage = held[fact.subject.value]?.binding?.stage
+        val reports = office?.takeUnless { closing }?.reports ?: return
+        reporter.execute { if (!closing) reports.cost(fact.subject.value, stage, fact.value, fact.evidence, ended) }
     }
 
     /** The session [seat] has now, or had last. */

@@ -40,6 +40,8 @@ class Office : AutoCloseable {
     val deadTokens: MutableList<SessionToken> = Collections.synchronizedList(mutableListOf())
     /** What the vendor said of a subscription, as the driver reported it (S3.13). */
     val reports: MutableList<SubscriptionReport> = Collections.synchronizedList(mutableListOf())
+    /** Each `seat.cost` the driver told, and whether it was told for the session's end (S4.12 T5), in order. */
+    val costs: MutableList<Pair<ObservedFact, Boolean>> = Collections.synchronizedList(mutableListOf())
     /** Every token the driver announced when it minted it (S2.4), in order. */
     val mintedTokens: MutableList<SessionToken> = Collections.synchronizedList(mutableListOf())
     /** The records of this office's fake agents; they live in FakeAgents' folder, not under [root]. */
@@ -58,6 +60,7 @@ class Office : AutoCloseable {
         override fun observed(fact: ObservedFact) { facts += fact }
         override fun tokenDead(seat: SeatId, token: SessionToken) { deadTokens += token }
         override fun reported(seat: SeatId, report: SubscriptionReport) { reports += report }
+        override fun cost(fact: ObservedFact, ended: Boolean) { costs += fact to ended }
     }
 
     fun driver(answerer: Answerer = Answerer { Answer.DENY }): Driver =

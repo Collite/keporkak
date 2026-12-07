@@ -104,6 +104,20 @@ class Reports(
     /** A turn's end was recorded: `budget.vs_daily_median` of each subscription, when its whole part changed. */
     fun turnEnded() = report(medians())
 
+    /**
+     * A seat's agent reported its session's cost (S4.12 T5, D-167): `seat.cost` of [seat], written — about [stage], with the
+     * driver's [evidence] — when it enters another whole dollar than the one last written of it, none written reading as
+     * the dollar zero; and, [ended], once at the session's end, whatever it is. Written as kept, triggering nothing: no rule
+     * reads it, and nothing here compares it with a limit. Once the session ended, a next session's cost is counted afresh.
+     */
+    fun cost(seat: String, stage: String?, value: kotlinx.serialization.json.JsonElement, evidence: String, ended: Boolean) {
+        val amount = (value as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBigDecimalOrNull() ?: return
+        val reading = Reading(FactRef(COST, mapOf(SEAT to Datum.Text(seat))), stage, Observation.Value(amount, evidence), java.math.BigDecimal.ZERO, ::sameDollar)
+        decided(listOf(reading), always = ended)
+        if (ended) synchronized(last) { last.remove(reading.fact to stage) }
+        say()
+    }
+
     /** One reading: the fact as read, the stage it is for, its value and evidence, and what tells a change of it. */
     private class Reading(val fact: FactRef, val stage: String?, val value: Observation.Value, val unread: Any?, val same: (Any?, Any?) -> Boolean)
 
@@ -222,6 +236,7 @@ class Reports(
         const val MISSING = "pool.standing_missing"
         const val PROPOSABLE = "plan.proposable"
         const val QUIET_FOR = "stage.quiet_for"
+        const val COST = "seat.cost"
         const val EFFORT = "effort"
         /** The facts reported for each stage in an active state: forgotten for a stage that is no longer one. */
         val BY_STAGE = setOf(STRAY, QUIET_FOR)
@@ -237,6 +252,11 @@ class Reports(
         const val NO_PATH = 0
 
         fun equal(now: Any?, before: Any?): Boolean = now == before
+
+        /** Two costs in the same whole dollar: what is written is each dollar entered (S4.12 T5). */
+        fun sameDollar(now: Any?, before: Any?): Boolean = dollars(now) == dollars(before)
+
+        private fun dollars(value: Any?): java.math.BigDecimal? = (value as? java.math.BigDecimal)?.setScale(0, java.math.RoundingMode.FLOOR)
 
         /** Two quiets in the same ten minutes: what is reported is each ten entered (Amendment 70). */
         fun sameTen(now: Any?, before: Any?): Boolean = tens(now) == tens(before)

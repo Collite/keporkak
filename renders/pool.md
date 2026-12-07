@@ -54,11 +54,11 @@ Assign work, choose a stage, or touch anything a seat was working on.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
-In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none. In brackets, an argument's form: "a list of strings" is `["B1"]`, "a list of objects, each with id" is `[{"id": "B1"}]`; "a or b": at least one of them; after "optional:", what it may carry and need not.
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
-| `ruling-request` | bora | default · citation | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
+| `ruling-request` | bora | default · citation · optional: seat | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
 | `session-report` | teamlead | seat · role | - | A | 12 / stage | - |
 | `seat-gone` | board | seat | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
 | `re-seated` | board | seat | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |
@@ -87,10 +87,11 @@ Named thresholds: stage_stall = 60m · watchdog_silence = 5m · open_tool_call_w
 - **POOL-14** on seat.reseat is ok: when the driver reports a seat's process or protocol gone, and no tool call is in progress → send re-seated to board
 - **POOL-2** on seat.silent_for changes: when a seat is silent past the watchdog and has no tool call in progress; if seat.silent_for (seat=trigger.seat) > robot.watchdog_silence and seat.tool_call_open_for (seat=trigger.seat) = 0 → send kill to trigger.seat
 - **POOL-3** on seat.context_used changes: when a seat's context passes the health threshold; if seat.context_used (seat=trigger.seat) > robot.context_health → send compact to trigger.seat
-- **POOL-4** on refusals.today changes: when a seat's third refusal of the day; if refusals.today (seat=trigger.seat) = cap.refusals_per_seat_per_day → send pause to trigger.seat
+- **POOL-4** on refusals.today changes: when a seat's third refusal of the day; if refusals.today (seat=trigger.seat) = cap.refusals_per_seat_per_day → send pause to trigger.seat; send ruling-request to bora
 - **POOL-5** on anomaly-stop is delivered: when an anomaly-stop names a seat or provisioning; if arg.seat → send pause to trigger.args.seat
 - **POOL-15** on anomaly-stop is delivered: when an anomaly-stop names a seat or provisioning; if arg.target = provisioning → send pause to pool
 - **POOL-6** on ruling is delivered: when a ruling clears the cause of a pause; if arg.outcome = cleared and arg.seat and arg.cause → send resume to trigger.args.seat
+- **POOL-19** on ruling is delivered: when a ruling clears a pause and names the seat, and no cause; if arg.outcome = cleared and arg.seat and not (arg.cause) → send resume to trigger.args.seat
 - **POOL-7** on budget.consumption changes: when a budget threshold in pool/budgets.yaml is crossed; if (budget.consumption (subscription=trigger.subscription, window=subscription) ≥ budget.warn.0 or budget.consumption (subscription=trigger.subscription, window=subscription) ≥ budget.warn.1) → wake your report mode
 - **POOL-8** on session-request is delivered: when a session-request asks to remove a seat, or a slot cap is exceeded; if arg.action = remove and not ((seat.state (seat=trigger.args.seat) = busy or seat.state (seat=trigger.args.seat) = retired)) → send retire to trigger.args.seat
 - **POOL-16** on budget.slots_over changes: when a session-request asks to remove a seat, or a slot cap is exceeded; if budget.slots_over (dimension=trigger.dimension) > 0 → wake your provision mode

@@ -1,0 +1,33 @@
+# D-173, D-188: a coder wrote a Retro note after its stop, and again after its review-request; the mailroom holds a
+# list's sections as they were at that record, so the Principal's triage was refused three times in two stages. A
+# triage now changes "Found while doing" and may find "Retro notes" changed; any other section still refuses it.
+name: a-retro-note-does-not-block-a-triage
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+facts:
+  list.tasks_total: 8
+  list.stop_conditions:
+  - SC-3
+  list.sections_changed:
+  - Found while doing
+  - Retro notes
+steps:
+- id: stop
+  who: coder-1
+  kind: stop
+  args:
+    sc: SC-3
+  expect:
+    state: stopped
+- who: principal
+  kind: triage
+  re: stop
+  args:
+    outcome: resume
+    found: a-pin-must-move
+    since: stop
+  expect:
+    state: building

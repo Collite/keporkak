@@ -235,7 +235,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         if (fired.moves.isEmpty() && rules.lifecycle.machines.values.any { machine -> machine.transitions.any { it.kind == kind.name && it.on == Event.MESSAGE } }) {
             val (candidate, _) = fired.first ?: return refuse(kind.name, kind.fires ?: "fires: -")
             val failure = evaluation.firstFailure(candidate.require)
-            return refuse(candidate.id, candidate.guard ?: failure?.let(::render).orEmpty(), failure)
+            return refuse(candidate.id, (candidate.guard ?: failure?.let(::render).orEmpty()) + lacking(kind, fired), failure)
         }
         val messageClass = classify(kind)
         // What waits for Bora (contracts.md §2.2, Amendment 15): a class-B item — but Bora's own message never waits for Bora.
@@ -315,6 +315,17 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private fun lines(body: String?): Int = body?.lines()?.let { if (it.last().isEmpty()) it.size.dec() else it.size } ?: 0
 
     /** `args` against the kind's declaration (contracts.md §2.1): an unknown key is refused, then each declared one. */
+    /**
+     * What each arrow of [kind] from the state lacked (S4.12 T4, D-177): where none holds, the refusal's words name each
+     * candidate the first subject had, in file order, with the first requirement it failed — its `rule` and `failed` stay
+     * the first arrow's. A reviewer refused by `T-21` for a pass learns that `T-23` lacked `blockers: []`.
+     */
+    private fun lacking(kind: Kind, fired: Fired): String {
+        val arrows = fired.candidates.ifEmpty { return "" }
+        return " — none of ${kind.name}'s arrows from ${fired.from ?: "its state"} holds: " +
+            arrows.joinToString(" · ") { arrow -> "${arrow.id} lacks ${evaluation.firstFailure(arrow.require)?.let(::render) ?: "nothing"}" }
+    }
+
     private fun arguments(kind: Kind, args: Datum.Fields): String? {
         args.fields.keys.firstOrNull { it !in kind.args }?.let { return "args: '$it' is not declared" }
         kind.args.forEach { (name, spec) ->
@@ -341,7 +352,21 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         return type && items && fields
     }
 
-    private fun describe(spec: ArgSpec): String = spec.enum?.joinToString(" | ", "one of ") { render(it) } ?: spec.type?.key ?: "valid"
+    /**
+     * An argument's form, as a refusal says it (S4.12 T4): its enum's values, or its type — and of a list, its items: `array:
+     * a list of objects, each with id`, `array: a list of strings`; of an object, its required fields.
+     */
+    private fun describe(spec: ArgSpec): String = spec.enum?.joinToString(" | ", "one of ") { render(it) }
+        ?: spec.type?.let { type -> type.key + (form(spec, many = false)?.let { ": $it" } ?: "") } ?: "valid"
+
+    /** What a list holds or an object needs, in words; null for a form the type says whole. */
+    private fun form(spec: ArgSpec, many: Boolean): String? = when {
+        spec.enum != null -> (if (many) "each " else "") + spec.enum!!.joinToString(" | ", "one of ") { render(it) }
+        spec.type == ArgType.ARRAY -> spec.items?.let { items -> form(items, many = true) ?: (items.type?.key?.plus("s") ?: "values") }?.let { if (it.startsWith("each ")) "a list, $it" else "a list of $it" }
+        spec.type == ArgType.OBJECT && spec.requiredFields.isNotEmpty() -> (if (many) "objects, each with " else "an object with ") + spec.requiredFields.joinToString(" and ")
+        spec.type == ArgType.OBJECT && many -> "objects"
+        else -> null
+    }
 
     private fun classify(kind: Kind): MessageClass = classOf(rules, kind, evaluation)
 
@@ -388,7 +413,14 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         else -> emptySet()
     }
 
-    private class Fired(val moves: List<Move>, val effects: List<Requested>, val first: Pair<Transition, String>?) {
+    /**
+     * What the machines fired; [first] the first candidate and its subject, [candidates] all of that subject's, and [from]
+     * its state — what a refusal names when none held.
+     */
+    private class Fired(
+        val moves: List<Move>, val effects: List<Requested>, val first: Pair<Transition, String>?,
+        val candidates: List<Transition> = emptyList(), val from: String? = null,
+    ) {
         /** The rule a `delivered` record names: the stage machine's transition, else the first that fired. */
         fun rule(): String? = (moves.firstOrNull { it.machine == STAGE_MACHINE } ?: moves.firstOrNull())?.rule
     }
@@ -404,10 +436,16 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val moves = ArrayList<Move>()
         val effects = ArrayList<Requested>()
         var first: Pair<Transition, String>? = null
+        var firstCandidates: List<Transition> = emptyList()
+        var firstFrom: String? = null
         rules.lifecycle.machines.values.forEach { machine ->
             machines.subjects(machine, context).forEach subject@{ subject ->
                 val candidates = machines.candidates(machine, subject, context).filter { gated[it.id]?.condition?.let(evaluation::holds) ?: true }
-                if (first == null) first = candidates.firstOrNull()?.let { it to subject }
+                if (first == null) first = candidates.firstOrNull()?.let {
+                    firstCandidates = candidates
+                    firstFrom = machines.state(machines.recordName(machine.name), subject)
+                    it to subject
+                }
                 val selected = candidates.firstOrNull { evaluation.firstFailure(it.require) == null } ?: return@subject
                 val from = machines.state(machines.recordName(machine.name), subject) ?: return@subject
                 val to = machines.destination(selected, machine, subject) ?: return@subject
@@ -416,7 +454,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
                 moves += Move(machines.recordName(machine.name), subject, from, to, selected.id, evaluation.moved.filter { before[it.key] != it.value })
             }
         }
-        return Fired(moves, effects, first)
+        return Fired(moves, effects, first, firstCandidates, firstFrom)
     }
 
     /** Effects in order, each `if` decided as it is reached; a count moves its counter for the effects after it. */

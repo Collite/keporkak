@@ -603,6 +603,16 @@ exceptions:
     reason: the rule files, read in the order of their names
   kp-daemon/src/main/kotlin/kp/daemon/Script.kt:
   - shape: comparison
+    in: Player.refused
+    code: office.state.refusalsOn(seat, day) >= wanted
+    line: if (office.state.refusalsOn(seat, day) >= wanted) return false
+    reason: 'the walk player, never on the office (S4.12, the triage of its SC-10): a seat''s refusals today as the walk''s table gives them, written as the engine folds them; a count the log holds already is not written again — what the count means is POOL-4''s'
+  - shape: comparison
+    in: Player.refused
+    code: today >= wanted
+    line: if (today >= wanted) return true
+    reason: 'the walk player, never on the office (S4.12): it sends in the seat''s name until the mailroom''s own count of its refusals today is the table''s — the mailroom counts and reports the fact; the robots compare it'
+  - shape: comparison
     in: Player.failedOperation
     code: op.seq.toLong() > script.since
     line: 'op.seq.toLong() > script.since && op.phase == FAILED && walk.steps.none { it.operation == op.op && it.text(REQUEST)?.let(ids::get) == op.cause && it.expect[RESULT] == Datum.Text(FAILED) }'

@@ -79,7 +79,9 @@ class DaemonProcessSpec : FreeSpec({
 
         away.code shouldBe 1
         away.text shouldContain "(unsigned: Bora's answers count only under sudo — sudo kp …)"
-        log.messages("away").map { "signed=${it.signed} ${log.outcome(it)}" } shouldBe listOf("signed=false refused: no action from Bora's CLI for N hours (default 4), or `kp away`")
+        log.messages("away").map { "signed=${it.signed} ${log.outcome(it)}" } shouldBe listOf("signed=false refused: no action from Bora's CLI for N hours (default 4), or `kp away`" +
+            // S4.12 T4: and what each arrow of the kind from the state lacked.
+            " — none of away's arrows from present holds: PRESENCE-01 lacks {signed: bora}")
         presence shouldBe "present"
     }
 

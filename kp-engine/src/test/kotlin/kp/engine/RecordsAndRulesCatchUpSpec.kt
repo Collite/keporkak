@@ -46,7 +46,9 @@ class RecordsAndRulesCatchUpSpec : StringSpec({
         val refused = parseLine(stamped(refusedRecord(supervised().judge(stopped, Arrival(resume), facts), resume.id.value))) as Refused
 
         refused.rule shouldBe "T-13"
-        refused.requirement shouldBe "outcome=resume · task-count diff within R4.11 · no edit outside the Found section (observed) · counter resumes ≤ 2, the 3rd needs Bora"
+        refused.requirement shouldBe "outcome=resume · task-count diff within R4.11 · no edit outside the Found section (observed) · counter resumes ≤ 2, the 3rd needs Bora" +
+            // S4.12 T4: and what each arrow of the kind from the state lacked.
+            " — none of triage's arrows from stopped holds: T-13 lacks {counter: resumes, lt: {cap: resumes_per_stage}} · T-14 lacks {arg: outcome, eq: recut}"
         refused.plain()["failed"] shouldBe mapOf("counter" to "resumes", "lt" to mapOf("cap" to "resumes_per_stage"))
     }
 

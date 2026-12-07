@@ -480,7 +480,7 @@ in `kp.daemon.carried`): three bare remotes the spec builds, a local server for 
 requests, reviews and merges, and the fixture's own copies of the toy's plan, overview, list and STATUS. It reaches no
 network but that server, starts no real agent and spends no token.
 
-## 8. Running the office (S4.0, S4.8, S4.10, S4.9, S4.11, S4.13, S4.14)
+## 8. Running the office (S4.0, S4.8, S4.10, S4.9, S4.11, S4.13, S4.14, S4.12)
 
 From P4 the service carries a stage: the office's standing seats — the Pool Manager's seat, a TeamLead, a Principal —
 answer what the walk of §7 sent, under the rules, and no message is sent by a script (contracts.md §9, §12; Amendments
@@ -693,6 +693,45 @@ gone, and the Pool Manager asks you for each further death: `kp inbox` shows one
 death's; `kp status <stage>` shows each seat gone. `sudo kp rule <ticket> reseat seat=<seat>` grants one more re-seat (`SEAT-43`): the first
 returns the stage to where it was, the second moves its seat only. A death the daemon's own stop caused is no such
 death: it asks you nothing (S4.8).
+
+**A seat paused for its refusals (S4.12, D-181).** A seat's third refusal of a day pauses it (`POOL-4`): its turn is
+cancelled, its session stays, and it sends nothing until it is resumed. Since S4.12 the same rule asks you: a
+`ruling-request` from the pool, default `cleared`, citation `POOL-4`, the seat in its args — `kp inbox` shows
+
+    #212 · B · ruling-request · KP/P4/S4.12 · from pool
+       rolls: none · live: none · touches: none
+       default: cleared
+       sudo kp rule 212 <outcome> seat=reviewer-5 [text]
+       kp show 212
+
+`sudo kp rule 212 cleared seat=reviewer-5` resumes it (`POOL-19`, which reads a ruling `cleared` that names a seat and
+no cause; `POOL-6` reads one that names a cause too): the `resume` wakes the seat, and it goes on. Read what it was
+refused first — `kp show` of its last message, or `just grab` below: the third refusal is the same mistake three times,
+and the sheets now say the forms that cost S4.13 and S4.14 a day each (a `verdict`'s `blockers` is a list of objects,
+each with `id`; a `re-verdict`'s `reviewed` a list of strings). A ruling reaches the sender of the message it rules on:
+here the pool's seat, woken for nothing — not the paused seat, and not the TeamLead. A resumed seat refused a fourth time
+that day is not paused again, and nothing tells you: the count is the day's.
+
+**What a seat costs (S4.12, D-167).** `seat.cost` is what a seat's agent says its session cost, in USD at list prices —
+the agent's own reckoning, sent with a `usage_update`; on a subscription it is not money spent. The daemon writes it to
+the log when it enters another whole dollar and once when the seat's session ends; nothing compares it with anything,
+and no rule reads it. A session loaded at a re-seat counts from its load, so a seat's cost over a stage is the last value
+of each session added. It is the second reading of what a run costs: `seat.usage`, the daemon's count of tokens, misses
+each turn a background call starts — in S4.14 the coder's whole build.
+
+**Two recipes to read a run with (S4.12).** Both read the project's logs and the seats' transcripts
+(`~/.local/share/keporkak/seats/_transcripts/<seat>.log`) and change nothing in them.
+
+- `just times <stage> [from seq] [bound] [seat …]` — e.g. `just times KP/P4/S4.14 1950 12000000 coder-5`: the stage
+  state by state, where it waited on you, its refusals, its messages by kind, the operations over five seconds, the
+  tokens of each seat as the daemon counted them with its `seat.cost` beside them, and for each seat named where it sat
+  quiet for over two minutes. `bound` is a stage's budget in weighted tokens; the line `all` says the share of it used.
+- `just grab <stage> [--since <seq>] [--keep]` — one text file, its path printed: the stage's and the office's records
+  since `<seq>` (the stage's first by default), one line each; the last 60 lines of each of the stage's seats'
+  transcripts without their `agent:` lines; `kp status`; `kp inbox`. Hand it to whoever asks what happened. With
+  `--keep` it writes the run's folder into the project, `rehearsals/<s4.nn>-run/`: the standing seats' transcripts from
+  the stage's first record on, the stage's seats' without `agent:` lines, and what `just times` prints — all `.txt`, for
+  a tracked `.log` or `.jsonl` outside `mail/` is a proof file, and a `merge` is then refused. Commit the folder by hand.
 
 **A recut (S4.8).** `sudo kp rule <ticket> recut` moves the stage to `recut` — past the cap from `paused` (`T-84`) or
 from an active state (`T-85`), and so does each other way there: Bora's `recut` on a ruling the stage waits for, a grant

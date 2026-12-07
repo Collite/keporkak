@@ -73,16 +73,16 @@ Bora and the design squad. You do not talk to reviewers except to grant, you do 
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
-In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none. In brackets, an argument's form: "a list of strings" is `["B1"]`, "a list of objects, each with id" is `[{"id": "B1"}]`; "a or b": at least one of them; after "optional:", what it may carry and need not.
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
-| `triage` | coder | outcome: resume, recut, issue, stage or drop | outcome ∈ {resume, recut, issue, stage, drop} · task-count diff within R4.11 · no edit outside the Found section (observed) · resumes ≤ 2 then Bora | A; C if arg.outcome = stage; B if arg.outcome = recut | 6 / stage | - |
+| `triage` | coder | outcome: resume, recut, issue, stage or drop · optional: found, since | outcome ∈ {resume, recut, issue, stage, drop} · task-count diff within R4.11 · no edit outside the Found section (observed) · resumes ≤ 2 then Bora | A; C if arg.outcome = stage; B if arg.outcome = recut | 6 / stage | - |
 | `grant` | reviewer | outcome: grant or refuse | outcome ∈ {grant, refuse} · within deadline | C | 1 / stage | - |
-| `settle` | teamlead | nothing | a conflict the push met outside the office's own files · each file whole from the side named · the TeamLead sends stage-exit with the same two lists | A | 2 / stage | - |
-| `parallelism` | teamlead | stages (a list) · wave | names stages and a desired wave | A | 4 / day | - |
+| `settle` | teamlead | office (a list of strings) or origin (a list of strings) | a conflict the push met outside the office's own files · each file whole from the side named · the TeamLead sends stage-exit with the same two lists | A | 2 / stage | - |
+| `parallelism` | teamlead | stages (a list of strings) · wave | names stages and a desired wave | A | 4 / day | - |
 | `pin-stage` | teamlead | stage · reason | a new stage list in the owning plan (R4.7) | C | 2 / day | - |
-| `ruling-request` | bora | default · citation | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
+| `ruling-request` | bora | default · citation · optional: seat | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
 | `status-report` | bora | doing_now · bora_now · after_approval | the three-part shape (AGENTS.md) | A | 6 / day | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)

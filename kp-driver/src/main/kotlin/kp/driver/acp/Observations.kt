@@ -33,6 +33,10 @@ import java.time.Instant
  *   when the adapter reports it, once (contracts.md §9, Amendment 68). The pinned adapter (0.106.0) reports no token of
  *   it: only a `usage_update` with the context, the session's cost in USD and `_meta["_claude/origin"]`, which is read
  *   here as context alone. Nothing is guessed from the cost (S4.11 T5; SeatFactsSpec pins what is sent).
+ * - `seat.cost` (S4.12 T5): the cost in USD of this session as the agent last reported it with a `usage_update` — its own
+ *   reckoning at list prices, not money spent. The pinned adapter sends the SDK's `total_cost_usd`, which a process counts
+ *   from its start: a session loaded at a re-seat counts from its load, and the evidence says so. A `usage_update` with no
+ *   cost changes nothing. Nothing compares it with anything.
  */
 internal class Observations(private val seat: SeatId, private val clock: Clock, private val weights: UsageWeights.Source = UsageWeights.Source { null }) {
     private var pid: Long? = null
@@ -47,6 +51,8 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
     private var turnsEnded = 0
     private var turnsWithUsage = 0
     private var turnsUncounted = 0
+    private var cost: Pair<BigDecimal, Instant>? = null
+    private var costEnded = false
 
     /** A turn that ended: its usage as the agent reported it, its count — null when no weights were in force — and when. */
     private class Counted(val usage: Usage?, val count: Long?, val weights: UsageWeights?, val at: Instant)
@@ -73,7 +79,10 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
         when (update) {
             is SessionUpdate.ToolCall -> tool(update.toolCallId.value, update.status ?: ToolCallStatus.PENDING, at)
             is SessionUpdate.ToolCallUpdate -> update.status?.let { tool(update.toolCallId.value, it, at) }
-            is SessionUpdate.UsageUpdate -> context = Triple(update.used, update.size, at)
+            is SessionUpdate.UsageUpdate -> {
+                context = Triple(update.used, update.size, at)
+                update.cost?.takeIf { it.currency == USD }?.let { cost = BigDecimal.valueOf(it.amount) to at }
+            }
             else -> {}
         }
     }
@@ -83,6 +92,22 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
             ToolCallStatus.PENDING, ToolCallStatus.IN_PROGRESS -> open.putIfAbsent(id, at)
             ToolCallStatus.COMPLETED, ToolCallStatus.FAILED -> open.remove(id)
         }
+    }
+
+    /** `seat.cost` as the agent last reported it, when [update] reported one: what the listener is told of it. */
+    @Synchronized fun costReported(update: SessionUpdate): ObservedFact? =
+        if (update is SessionUpdate.UsageUpdate && update.cost?.currency == USD) costFact(ended = false) else null
+
+    /** The session ended: `seat.cost` as last reported, the first time only; null when the agent reported none. */
+    @Synchronized fun costAtTheEnd(): ObservedFact? {
+        if (costEnded) return null
+        costEnded = true
+        return costFact(ended = true)
+    }
+
+    private fun costFact(ended: Boolean): ObservedFact? = cost?.let { (amount, at) ->
+        fact(SeatFacts.COST, JsonPrimitive(amount), "the agent's own reckoning at list prices of this session's cost, last reported at $at; " +
+            "a session loaded at a re-seat counts from its load" + if (ended) "; the session ended" else "")
     }
 
     /** The process ended: the fact, the first time only. */
@@ -107,6 +132,7 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
         SeatFacts.SILENT_FOR -> Outcome.Ok(silentFor())
         SeatFacts.TOOL_CALL_OPEN_FOR -> Outcome.Ok(toolCallOpenFor())
         SeatFacts.CONTEXT_USED -> contextUsed()
+        SeatFacts.COST -> costFact(ended = false)?.let { Outcome.Ok(it) } ?: Outcome.Failed("the agent has reported no cost in this session yet")
         SeatFacts.USAGE -> when (window) {
             null -> Outcome.Failed("${SeatFacts.USAGE} needs a window: ${UsageWindow.entries.joinToString(" or ") { it.word }}")
             UsageWindow.TURN -> turnUsage()
@@ -149,6 +175,8 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
 
     companion object {
         private const val CANCELLED = "cancelled"
+        /** The currency `seat.cost` is in (rules/vocabulary.yaml): a cost in another is not kept. */
+        private const val USD = "USD"
 
         /** A duration in the rules' own form: seconds, e.g. `0s`, `12.5s` (kp-rules reads `15m`, `4h`, `30s`). */
         fun duration(value: Duration): JsonPrimitive = JsonPrimitive(BigDecimal.valueOf(value.toMillis()).movePointLeft(3).stripTrailingZeros().toPlainString() + "s")

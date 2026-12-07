@@ -284,8 +284,11 @@ object FakeScripts {
      * The fake reviewer; with [records] (S4.8), it writes its record through its seat's deny hook before each verdict — what the
      * service's fixture plays ([Serviced]); a rehearsal's reviewer writes none, its walk's project checkout clean at each start.
      */
-    fun reviewer(office: FixtureOffice, markers: Path, usage: Long = 1100, followUps: List<String> = emptyList(), fixFirst: Boolean = false, records: Boolean = false): String {
-        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"), followUps, fixFirst, records)) }
+    fun reviewer(
+        office: FixtureOffice, markers: Path, usage: Long = 1100, followUps: List<String> = emptyList(), fixFirst: Boolean = false, records: Boolean = false,
+        wrongForms: Boolean = false,
+    ): String {
+        val work = office.folder.resolve("reviewer-work.sh").apply { writeText(reviewerWork(office, markers.resolve("verdict"), followUps, fixFirst, records, wrongForms)) }
         val bound = markers.resolve("bound")
         val turn = buildJsonArray {
             add(told("review-bind from teamlead", bound))
@@ -361,7 +364,7 @@ object FakeScripts {
         echo "the work of S0.2 is pushed at ${'$'}sha and its pull request is open"
     """.trimIndent() + "\n"
 
-    private fun reviewerWork(office: FixtureOffice, sent: Path, followUps: List<String>, fixFirst: Boolean, records: Boolean) = """
+    private fun reviewerWork(office: FixtureOffice, sent: Path, followUps: List<String>, fixFirst: Boolean, records: Boolean, wrongForms: Boolean = false) = """
         #!/bin/sh
         # The fake reviewer's work on TOY/P0/S0.2 (S3.5's fixture): the pull request's head approved on GitHub as the reviewer's
         # App, then `verdict` PASS on that head through the seat API's `send` — each once, however often this runs. S4.0: with
@@ -399,6 +402,13 @@ object FakeScripts {
             -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"send\",\"arguments\":{\"kind\":\"${'$'}1\",\"subject\":\"${'$'}1\",\"args\":${'$'}2}}}" \
             | grep -o 'm-[a-z0-9]*-[0-9][0-9]*' | head -1 >> '${sent.parent.resolve("reviewer-1/sent")}'
         }
+        # S4.12: with wrong forms, it sends FIX FIRST three times with its blockers as strings — each refused, the third
+        # pausing the seat — and, woken by its resume, sends nothing more.
+        if ${if (wrongForms) "true" else "false"}; then
+          [ -e '$sent-wrong' ] || { for n in 1 2 3; do send verdict "{\"verdict\":\"FIX FIRST\",\"sha\":\"${'$'}head\",\"blockers\":[\"B1\"]}"; done; touch '$sent-wrong'; }
+          echo "FIX FIRST on ${'$'}head of #${'$'}number, sent in the wrong form"
+          exit 0
+        fi
         if ${if (fixFirst) "true" else "false"} && [ ! -e '$sent' ]; then
           review REQUEST_CHANGES CHANGES_REQUESTED 'FIX FIRST: B1'
           record "FIX FIRST on ${'$'}head of #${'$'}number: B1"

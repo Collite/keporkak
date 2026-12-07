@@ -59,19 +59,22 @@ class WhatAKindMustCarry(unittest.TestCase):
 
     def test_a_kind_that_requires_an_attestation_names_it(self):
         # review-request requires nothing but what the coder attests (T-17, T-73: `attest: done_lines_hold`).
-        self.assertEqual(self.table("coder")["review-request"][CARRY], "attest: done_lines_hold")
+        # S4.12 T3: then what it may carry and need not, after `optional:`.
+        self.assertEqual(self.table("coder")["review-request"][CARRY], "attest: done_lines_hold · optional: found (a list)")
 
     def test_a_kind_that_requires_arguments_names_each_with_its_values(self):
         # verdict: its verdict, one of the three the rules allow, and the head it was given on.
-        self.assertEqual(self.table("reviewer")["verdict"][CARRY], "verdict: PASS, PASS-FU or FIX FIRST · sha")
+        self.assertEqual(self.table("reviewer")["verdict"][CARRY],
+                         "verdict: PASS, PASS-FU or FIX FIRST · sha · optional: blockers (a list of objects, each with id), follow_ups (a list)")
         # session-request: the action, one of two; triage: the outcome, one of five.
-        self.assertEqual(self.table("teamlead")["session-request"][CARRY], "action: add or remove")
-        self.assertEqual(self.table("principal")["triage"][CARRY], "outcome: resume, recut, issue, stage or drop")
+        self.assertEqual(self.table("teamlead")["session-request"][CARRY], "action: add or remove · optional: seat, role, level")
+        self.assertEqual(self.table("principal")["triage"][CARRY], "outcome: resume, recut, issue, stage or drop · optional: found, since")
 
     def test_a_kind_that_requires_a_list_or_an_object_says_so(self):
-        # re-verdict: its blockers and what it reviewed are lists; it attests introduced_by_fix only with new findings.
+        # re-verdict: its blockers and what it reviewed are lists — S4.12 T3: of what; it attests introduced_by_fix only with new findings.
         self.assertEqual(self.table("reviewer")["re-verdict"][CARRY],
-                         "verdict: PASS, PASS-FU or FIX FIRST · sha · blockers (a list) · reviewed (a list) · attest: introduced_by_fix, when it gives new_findings")
+                         "verdict: PASS, PASS-FU or FIX FIRST · sha · blockers (a list of objects, each with id) · reviewed (a list of strings) · "
+                         "attest: introduced_by_fix, when it gives new_findings · optional: new_findings (a list), follow_ups (a list)")
         self.assertEqual(self.table("qa")["qa-report"][CARRY], "outcome: pass or fail · fixture · command · counts (an object) · sha")
 
     def test_a_kind_that_requires_nothing_says_so(self):

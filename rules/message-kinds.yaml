@@ -378,6 +378,7 @@ kinds:
         arg: since
       in:
       - Found while doing
+      - Retro notes
     expiry: []
   # ---- QA: the only seat on the live target and in a browser (D-30, D-31)
   qa-request:
@@ -683,7 +684,7 @@ kinds:
     cc:
     - teamlead
     fires: in_review→passed | fix_round
-    guard: R5.2 shape · GitHub PR review on the same head sha (observed, R6.2) · FIX FIRST lists blockers with ids
+    guard: "R5.2 shape · GitHub PR review on the same head sha (observed, R6.2) · FIX FIRST lists blockers: each an object with an id"
     class:
       default: A
       cases: []
@@ -732,7 +733,7 @@ kinds:
     from: coder
     to: reviewer
     fires: fix_round|fix_round_3|fix_round_4→re_review
-    guard: new commits since the verdict · CI green · one response line per blocker id (all observed)
+    guard: new commits since the verdict · CI green · per open blocker a line of your comment on the PR that begins with its id, or with a list marker and the id (all observed)
     class:
       default: A
       cases: []
@@ -789,7 +790,7 @@ kinds:
     quiet:
     - principal
     fires: re_review→passed | fix_round | grant_pending | ruling_pending | recut
-    guard: per open blocker only · a new finding only with introduced_by_fix (attested, logged)
+    guard: "reviewed: the ids of the blockers open before it, as strings · blockers: only those still open, each an object with an id, so a pass carries blockers [] · a new finding only with introduced_by_fix (attested, logged)"
     class:
       default: A
       cases:

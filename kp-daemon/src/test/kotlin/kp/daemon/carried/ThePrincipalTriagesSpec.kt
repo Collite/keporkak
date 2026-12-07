@@ -92,7 +92,7 @@ class ThePrincipalTriagesSpec : StringSpec({
 
             val refused = s.messages().single { it.kind == "triage" }
             s.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.told() shouldBe
-                """triage · failed {"fact":"list.sections_changed","since":{"arg":"since"},"in":["Found while doing"]} · observed ["Tasks","Found while doing"]"""
+                """triage · failed {"fact":"list.sections_changed","since":{"arg":"since"},"in":["Found while doing","Retro notes"]} · observed ["Tasks","Found while doing"]"""
             s.recordedWith() shouldBe listOf("stop")
             s.notSentByTheirSeats().map { s.told(it) }.shouldBeEmpty()
         }

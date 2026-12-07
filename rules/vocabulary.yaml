@@ -222,6 +222,10 @@ facts:
     params: seat, window
     returns: tokens
     source: O
+  seat.cost:
+    params: seat
+    returns: USD — the cost of the seat's session as its agent last reported it
+    source: O
   seat.inbox_replayed:
     params: seat
     returns: bool
