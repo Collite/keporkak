@@ -87,3 +87,14 @@ kp-driver/src/test/kotlin/kp/driver/acp/TurnsSpec.kt:
     reason: >-
       a transcript line that carries a tool's result, whatever the result says (S2.5): the text is the fake agent's,
       and nothing is judged, so no rule refuses anything
+kp-daemon/src/test/kotlin/kp/daemon/carried/WhatStopsAStallSpec.kt:
+  - line: 'val refused = s.lines().filterIsInstance<Refused>().map { it.id }.toSet()'
+    reason: >-
+      counts which of the fake reviewer's messages were refused — three verdicts, the third pausing the seat; what each
+      was refused for is kp-engine's `WhatARefusalSaysSpec`, which asserts it by refusedBy
+  - line: 's.lines().filterIsInstance<Refused>().filter { it.id == triage.id.value }.shouldBeEmpty()'
+    reason: >-
+      asserts that the triage was not refused at all, beside its delivery by T-13 the line above — there is no rule to name
+  - line: 'private fun Serviced.judged(message: Message): Boolean = lines().any { (it is Delivered && it.id == message.id.value) || (it is Refused && it.id == message.id.value) }'
+    reason: >-
+      a helper the spec waits on: whether a message was judged, delivered or refused; the spec asserts its delivery

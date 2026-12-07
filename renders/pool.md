@@ -87,10 +87,11 @@ Named thresholds: stage_stall = 60m · watchdog_silence = 5m · open_tool_call_w
 - **POOL-14** on seat.reseat is ok: when the driver reports a seat's process or protocol gone, and no tool call is in progress → send re-seated to board
 - **POOL-2** on seat.silent_for changes: when a seat is silent past the watchdog and has no tool call in progress; if seat.silent_for (seat=trigger.seat) > robot.watchdog_silence and seat.tool_call_open_for (seat=trigger.seat) = 0 → send kill to trigger.seat
 - **POOL-3** on seat.context_used changes: when a seat's context passes the health threshold; if seat.context_used (seat=trigger.seat) > robot.context_health → send compact to trigger.seat
-- **POOL-4** on refusals.today changes: when a seat's third refusal of the day; if refusals.today (seat=trigger.seat) = cap.refusals_per_seat_per_day → send pause to trigger.seat
+- **POOL-4** on refusals.today changes: when a seat's third refusal of the day; if refusals.today (seat=trigger.seat) = cap.refusals_per_seat_per_day → send pause to trigger.seat; send ruling-request to bora
 - **POOL-5** on anomaly-stop is delivered: when an anomaly-stop names a seat or provisioning; if arg.seat → send pause to trigger.args.seat
 - **POOL-15** on anomaly-stop is delivered: when an anomaly-stop names a seat or provisioning; if arg.target = provisioning → send pause to pool
 - **POOL-6** on ruling is delivered: when a ruling clears the cause of a pause; if arg.outcome = cleared and arg.seat and arg.cause → send resume to trigger.args.seat
+- **POOL-19** on ruling is delivered: when a ruling clears a pause and names the seat, and no cause; if arg.outcome = cleared and arg.seat and not (arg.cause) → send resume to trigger.args.seat
 - **POOL-7** on budget.consumption changes: when a budget threshold in pool/budgets.yaml is crossed; if (budget.consumption (subscription=trigger.subscription, window=subscription) ≥ budget.warn.0 or budget.consumption (subscription=trigger.subscription, window=subscription) ≥ budget.warn.1) → wake your report mode
 - **POOL-8** on session-request is delivered: when a session-request asks to remove a seat, or a slot cap is exceeded; if arg.action = remove and not ((seat.state (seat=trigger.args.seat) = busy or seat.state (seat=trigger.args.seat) = retired)) → send retire to trigger.args.seat
 - **POOL-16** on budget.slots_over changes: when a session-request asks to remove a seat, or a slot cap is exceeded; if budget.slots_over (dimension=trigger.dimension) > 0 → wake your provision mode

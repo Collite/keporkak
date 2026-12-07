@@ -212,7 +212,7 @@ rules:
         trigger: seat
 - id: POOL-4
   when: a seat's third refusal of the day
-  note: send pause to that seat (Bora cc'd)
+  note: send pause to that seat, and a ruling-request to Bora (default cleared, citation POOL-4) — his answer resumes it
   'on':
     fact: refusals.today
   if:
@@ -229,6 +229,13 @@ rules:
       seat:
         trigger: seat
       cause: refusal cap
+  - send: ruling-request
+    to: bora
+    args:
+      seat:
+        trigger: seat
+      default: cleared
+      citation: POOL-4
 - id: POOL-5
   when: an anomaly-stop names a seat or provisioning
   note: send pause accordingly
@@ -279,6 +286,25 @@ rules:
         trigger: args.seat
       cause:
         trigger: args.cause
+- id: POOL-19
+  when: a ruling clears a pause and names the seat, and no cause
+  note: send resume — Bora's answer to POOL-4's request needs the seat only
+  'on':
+    delivered: ruling
+  if:
+  - arg: outcome
+    eq: cleared
+  - arg: seat
+  - not:
+      arg: cause
+  then:
+  - send: resume
+    to:
+      trigger: args.seat
+    args:
+      seat:
+        trigger: args.seat
+      cause: cleared by Bora
 - id: POOL-7
   when: a budget threshold in pool/budgets.yaml is crossed
   note: send budget-warning (text by the LLM half)

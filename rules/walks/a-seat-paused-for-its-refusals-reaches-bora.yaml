@@ -1,0 +1,60 @@
+# D-176: a reviewer's third refusal of the day paused its seat, and a pause told nobody who could lift it; the stage
+# stood for thirteen hours. POOL-4 now also asks Bora; his ruling `cleared`, naming the seat, resumes it (POOL-19).
+name: a-seat-paused-for-its-refusals-reaches-bora
+stage: S9.9
+initial: re_review
+final: re_review
+seats:
+  reviewer-1: reviewer
+seats_start: ready
+facts:
+  refusals.today: 2
+  bora.present: true
+steps:
+- who: daemon
+  event:
+    fact: refusals.today
+  trigger:
+    seat: reviewer-1
+  facts:
+    refusals.today: 3
+  expect:
+    rules:
+    - POOL-4
+    sends:
+    - pause
+    - ruling-request
+- id: pause-1
+  who: pool
+  by: robot:POOL-4
+  kind: pause
+  args:
+    seat: reviewer-1
+    cause: refusal cap
+  expect:
+    state: re_review
+- operation: seat.cancel
+  request: pause-1
+- id: ask-1
+  who: pool
+  by: robot:POOL-4
+  kind: ruling-request
+  args:
+    seat: reviewer-1
+    default: cleared
+    citation: POOL-4
+  expect:
+    state: re_review
+- id: rule-1
+  who: bora
+  kind: ruling
+  signed: bora
+  re: ask-1
+  args:
+    outcome: cleared
+    seat: reviewer-1
+  expect:
+    rules:
+    - POOL-19
+    sends:
+    - resume

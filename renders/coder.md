@@ -69,7 +69,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `stop` | principal | sc | names a stop-condition id (SC-n) from the fence | C | 2 / stage | triage |
 | `qa-request` | qa | task · done · verify | cites the stage, a task id and a DONE item that exist in the list (observed) · stage live: ≠ none · names what to verify, never a command (P-5) | A | 3 / stage | qa-report |
 | `review-request` | teamlead | attest: done_lines_hold | PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried (fan-out found-batch) | A | 3 / stage | review-bind |
-| `repair-done` | reviewer | verdict | new commits since the verdict · CI green · one response line per blocker id (all observed) | A | 4 / stage | re-verdict |
+| `repair-done` | reviewer | verdict | new commits since the verdict · CI green · per open blocker a line of your comment on the PR that begins with its id, or with a list marker and the id (all observed) | A | 4 / stage | re-verdict |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git, gh (own PR), just, the repo's build and test tools
