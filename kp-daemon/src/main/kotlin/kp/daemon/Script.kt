@@ -254,6 +254,8 @@ class Player internal constructor(private val script: Script, val office: Office
     /** The messages robot and mailroom steps have found, so that each is found once. */
     private val found = HashSet<String>()
     val played = ArrayList<Played>()
+    /** The ids of the messages sent in a seat's name for the refusals a walk's table gives it (S4.12): no step's own. */
+    val counted: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** The index of the next step to play. */
     var next = 0
         private set
@@ -659,8 +661,37 @@ class Player internal constructor(private val script: Script, val office: Office
             return null to null
         }
         val value = TableFacts.lookup(script.facts.table(stage)[name], ref) ?: throw WalkFailure(at(number, step) + ": its table has no value for $ref")
+        if (name == REFUSALS_TODAY && seat != null && !script.onTheOffice && refused(number, step, seat, value)) return null to null
         office.changed(ref, value, script.stageId(stage))
         return null to null
+    }
+
+    /**
+     * A seat's refusals today as the walk's table gives them (S4.12, the triage of its SC-10): the engine reads
+     * `refusals.today` from the log alone — a `refused` line of a seat's own message — so the player sends, in the seat's
+     * name, as many messages as its count lacks, each of one of Bora's own kinds, which the mailroom refuses by its `from`.
+     * The mailroom writes each with its `refused` line and reports the fact itself, as it does for any seat's refusal: the
+     * player reports nothing more. True when it sent one; false — the fact reported as the table gives it — when the
+     * count is there already. Never on the office: there the office's log is the fact, and a refusal made up on it would
+     * count against a real seat.
+     */
+    private fun refused(number: Int, step: Walk.Step, seat: String, value: Datum): Boolean {
+        val wanted = (value as? Datum.Number)?.value?.toLong() ?: throw WalkFailure(at(number, step) + ": $REFUSALS_TODAY of $seat is no number: ${value.json()}")
+        val kind = office.rules.ruleSet.kinds.values.firstOrNull { it.from.singleOrNull() == BORA }?.name
+            ?: throw WalkFailure(at(number, step) + ": the rules hold no kind only Bora sends, to refuse in $seat's name")
+        val day = office.clock.now().atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
+        if (office.state.refusalsOn(seat, day) >= wanted) return false
+        while (true) {
+            val input = JsonObject(mapOf(KIND to JsonPrimitive(kind), STAGE to JsonPrimitive(script.stageId(stage)),
+                SUBJECT to JsonPrimitive("a refusal $REFUSALS_TODAY counts (${walk.name} step $number)"), ARGS to JsonObject(emptyMap())))
+            val answer = when (val offer = office.submit(Sender.Seat(seat), input)) {
+                is Offer.Answered -> offer.answer
+                is Offer.Malformed -> throw WalkFailure(at(number, step) + ": the refusal sent in $seat's name is no message — $offer")
+            }
+            counted += answer.id
+            val today = answer.refusalsToday?.toLong() ?: throw WalkFailure(at(number, step) + ": the message sent in $seat's name was not refused: ${answer.status}")
+            if (today >= wanted) return true
+        }
     }
 
     /** Waits until a Claude seat has a turn in flight — [seat] is busy — at most the walk's `wait`, by the office's clock. */
@@ -983,6 +1014,8 @@ class Player internal constructor(private val script: Script, val office: Office
         const val BORA = "bora"
         const val ROBOT = "robot:"
         const val BORA_ACTED = "bora.acted"
+        /** A seat's refusals today (contracts.md §4.4), read from the log alone: the player writes what the table gives (S4.12). */
+        const val REFUSALS_TODAY = "refusals.today"
         const val SEAT = "seat"
         const val SEAT_NAME = "seat.name"
         const val SEAT_WAKE = "seat.wake"
