@@ -65,11 +65,11 @@ github:
     kp-merger: {app: 5849229, installation: 184045472}
     kp-coder: {app: 5849303, installation: 184046595}
     kp-reviewer: {app: 5849353, installation: 184047637}
-    kp-gardener: {app: 5849393, installation: 184048423}
+    kp-reaper: {app: 5849393, installation: 184048423}
   seats:
     coder: {app: kp-coder, permissions: {contents: write, pull_requests: write, checks: read, actions: read, statuses: read}}
     reviewer: {app: kp-reviewer, permissions: {contents: read, pull_requests: write, checks: read}}
-    gardener: {app: kp-gardener, permissions: {issues: write, pull_requests: read, contents: read}}
+    reaper: {app: kp-reaper, permissions: {issues: write, pull_requests: read, contents: read}}
     principal: {app: kp-reviewer, permissions: {contents: read, pull_requests: read, checks: read, actions: read, statuses: read}}
     teamlead: {app: kp-reviewer, permissions: {contents: read, pull_requests: read, checks: read, actions: read, statuses: read}}
     deputy: {app: kp-reviewer, permissions: {contents: read, pull_requests: read}}

@@ -1,4 +1,4 @@
-# Canonical triage roles → the real label strings per repository (the Gardener's skill `triage-issues`).
+# Canonical triage roles → the real label strings per repository (the Reaper's skill `triage-issues`).
 # A repository not listed uses the defaults. Change a string here, never in the skill.
 version: 1
 categories: [bug, enhancement]
