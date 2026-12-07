@@ -103,7 +103,7 @@ its turn and is woken with the message as its next prompt. Bora has `kp inbox` a
 
 ## EN-10 What no guard holds
 Say it rather than assume it: R5.6 (no steering) inside a verdict body; the Design-Roles borders inside a triage body;
-read-exfiltration by a seat (every vendor mode reads everything); the retro's and the gardener's judgment. These are held
+read-exfiltration by a seat (every vendor mode reads everything); the retro's and the reaper's judgment. These are held
 by personas, reviews and retros — the rulebook's other chapters — not by the mailroom.
 
 ## EN-13 The machine form is the executable rule

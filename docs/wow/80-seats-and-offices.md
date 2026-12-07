@@ -39,7 +39,7 @@
   own. The office sets the vendor and the computer-use class (`A | B | C | off`; Bora's Mac: **B**). QA runs one job at
   a time and cleans up after each. `D-30, D-31`
 
-- **SE-21 Working seats start fresh.** Coders, Reviewers, QA jobs, Retro, Deputy and Gardener get a new session for
+- **SE-21 Working seats start fresh.** Coders, Reviewers, QA jobs, Retro, Deputy and Reaper get a new session for
   every stage or job — the seat name stays; what they need is in `reads_at_start`. The Principal, the TeamLead and the
   Pool Manager's seat live as long as their effort and are compacted. `D-39`
 - **SE-22 The daemon owns worktrees.** It creates a stage's worktree at assignment (one per stage and repository,

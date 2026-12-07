@@ -32,7 +32,7 @@ A decision in the control room (D-n) › `contracts.md` › `architecture.md` �
 `rules/*.yaml` › this rulebook's prose › a profile › a skill's wording. A text that loses is wrong and gets fixed.
 
 ## Who is who
-Bora · Principal · TeamLead · Pool Manager · Coder · Reviewer · QA · Deputy · Retro · Gardener · the daemon and its mailroom. Their
+Bora · Principal · TeamLead · Pool Manager · Coder · Reviewer · QA · Deputy · Retro · Reaper · the daemon and its mailroom. Their
 borders are in `rules/engagement.yaml:roles` and explained in `70`; their personas are in `agents/`, their robot halves in `robots/` (both rendered to
 `renders/`, with the borders and the allowed messages generated from the rules). The **design squad** (Cowork) designs and plans; the
 **coding squad** (CLI seats) builds. A squad is a family of roles; the host is a property of the seat (D-14).
