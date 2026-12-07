@@ -139,16 +139,16 @@ STAGE_LOG = [
      "kind": "assign", "stage": "TOY/P0/S0.9", "subject": "assign TOY/P0/S0.9", "args": {"seat": "coder-1"}, "by": "seat:teamlead-1"},
     {"v": 1, "seq": 11, "at": "2026-12-06T09:00:01Z", "event": "delivered", "id": "m-dsk-000010", "to": ["coder-1"], "rule": "T-03"},
     {"v": 1, "seq": 12, "at": "2026-12-06T09:00:01Z", "event": "transition", "machine": "stage", "subject": "TOY/P0/S0.9", "from": "assigned", "to": "building", "rule": "T-08"},
-    {"v": 1, "seq": 14, "at": "2026-12-06T09:30:00Z", "fact": "seat.usage", "subject": "coder-1,turn", "value": 1000, "stage": "TOY/P0/S0.9"},
-    {"v": 1, "seq": 15, "at": "2026-12-06T09:31:00Z", "fact": "seat.cost", "subject": "coder-1", "value": 1.3,
+    {"v": 1, "seq": 14, "at": "2026-12-06T09:30:00Z", "event": "fact", "fact": "seat.usage", "subject": "coder-1, turn", "value": 1000, "stage": "TOY/P0/S0.9"},
+    {"v": 1, "seq": 15, "at": "2026-12-06T09:31:00Z", "event": "fact", "fact": "seat.cost", "subject": "coder-1", "value": 1.3,
      "evidence": "the agent's own reckoning at list prices; the session ended"},
-    {"v": 1, "seq": 17, "at": "2026-12-06T10:00:00Z", "fact": "seat.usage", "subject": "coder-1,turn", "value": 500, "stage": "TOY/P0/S0.9"},
-    {"v": 1, "seq": 18, "at": "2026-12-06T10:01:00Z", "fact": "seat.cost", "subject": "coder-1", "value": 1.2, "evidence": "the agent's own reckoning at list prices"},
+    {"v": 1, "seq": 17, "at": "2026-12-06T10:00:00Z", "event": "fact", "fact": "seat.usage", "subject": "coder-1, turn", "value": 500, "stage": "TOY/P0/S0.9"},
+    {"v": 1, "seq": 18, "at": "2026-12-06T10:01:00Z", "event": "fact", "fact": "seat.cost", "subject": "coder-1", "value": 1.2, "evidence": "the agent's own reckoning at list prices"},
     {"v": 1, "seq": 19, "at": "2026-12-06T10:02:00Z", "event": "transition", "machine": "stage", "subject": "TOY/P0/S0.9", "from": "building", "to": "ready_for_review", "rule": "T-17"},
 ]
 OFFICE_LOG = [
-    {"v": 1, "seq": 9, "at": "2026-12-06T08:59:00Z", "fact": "seat.usage", "subject": "teamlead-1,turn", "value": 7},
-    {"v": 1, "seq": 13, "at": "2026-12-06T09:10:00Z", "fact": "seat.usage", "subject": "teamlead-1,turn", "value": 300},
+    {"v": 1, "seq": 9, "at": "2026-12-06T08:59:00Z", "event": "fact", "fact": "seat.usage", "subject": "teamlead-1, turn", "value": 7},
+    {"v": 1, "seq": 13, "at": "2026-12-06T09:10:00Z", "event": "fact", "fact": "seat.usage", "subject": "teamlead-1, turn", "value": 300},
     {"v": 1, "seq": 16, "at": "2026-12-06T09:40:00Z", "event": "op", "op": "seat.wake", "phase": "requested", "cause": "m-dsk-000010"},
 ]
 
