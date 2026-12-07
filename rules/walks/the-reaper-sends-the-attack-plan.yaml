@@ -1,0 +1,17 @@
+# D-183: the issue persona is the Reaper; the name Gardener is kept for a persona that looks over the code, which
+# comes later. The one kind the role sends is its attack plan, to Bora.
+name: the-reaper-sends-the-attack-plan
+stage: S9.9
+initial: building
+final: building
+seats:
+  reaper-1: reaper
+steps:
+- who: reaper-1
+  kind: attack-plan
+  args:
+    attention_budget: ten minutes
+    items:
+    - two issues are ready for an agent
+  expect:
+    state: building

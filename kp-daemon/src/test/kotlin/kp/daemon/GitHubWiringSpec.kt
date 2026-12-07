@@ -27,11 +27,11 @@ class GitHubWiringSpec : FreeSpec({
                 "  kp-merger — GitHub shows kp-merger — app 5849229, installation 184045472 — reaches Collite/keporkak, Collite/kp-toy, Collite/project",
                 "  kp-coder — GitHub shows collite-kp-coder — app 5849303, installation 184046595 — reaches Collite/keporkak, Collite/kp-toy, Collite/project",
                 "  kp-reviewer — GitHub shows kp-reviewer — app 5849353, installation 184047637 — reaches Collite/keporkak, Collite/kp-toy, Collite/project",
-                "  kp-gardener — GitHub shows kp-gardener — app 5849393, installation 184048423 — reaches Collite/keporkak, Collite/kp-toy, Collite/project",
+                "  kp-reaper — GitHub shows kp-reaper — app 5849393, installation 184048423 — reaches Collite/keporkak, Collite/kp-toy, Collite/project",
                 "Each role's permissions (github.seats), minted for every repository its App reaches:",
                 "  coder as kp-coder — actions read, checks read, contents write, pull_requests write, statuses read — can be minted",
                 "  reviewer as kp-reviewer — checks read, contents read, pull_requests write — can be minted",
-                "  gardener as kp-gardener — contents read, issues write, pull_requests read — can be minted",
+                "  reaper as kp-reaper — contents read, issues write, pull_requests read — can be minted",
                 "  principal as kp-reviewer — actions read, checks read, contents read, pull_requests read, statuses read — can be minted", // S4.8
                 "  teamlead as kp-reviewer — actions read, checks read, contents read, pull_requests read, statuses read — can be minted", // S4.8
                 "  deputy as kp-reviewer — contents read, pull_requests read — can be minted",
@@ -40,11 +40,11 @@ class GitHubWiringSpec : FreeSpec({
             )
             office.apps.requests.filter { it.target.endsWith("/access_tokens") }.take(4).map { it.body } shouldBe List(4) { """{"permissions":{"metadata":"read"}}""" }
 
-            office.apps.withdraw("kp-gardener", "issues")
+            office.apps.withdraw("kp-reaper", "issues")
             lines.clear()
             Apps.run(office.office.rules, "panda", office.api) { lines += it } shouldBe 1
             lines shouldContainAll listOf(
-                "  gardener as kp-gardener — contents read, issues write, pull_requests read — cannot be minted: GitHub answered 422 to POST /app/installations/184048423/access_tokens: The permissions requested are not granted to this installation.",
+                "  reaper as kp-reaper — contents read, issues write, pull_requests read — cannot be minted: GitHub answered 422 to POST /app/installations/184048423/access_tokens: The permissions requested are not granted to this installation.",
                 "apps: answers that are no: 1",
             )
         }

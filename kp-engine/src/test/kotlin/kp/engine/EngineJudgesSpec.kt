@@ -85,5 +85,8 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")
         // S4.12's one that needs no robot: a triage that finds a Retro note changed.
         engineTrace("a-retro-note-does-not-block-a-triage") shouldBe walkerTrace("a-retro-note-does-not-block-a-triage")
+        // S4.15's one (D-183): the issue persona is the Reaper, and its one kind, the attack plan, is delivered.
+        engineTrace("the-reaper-sends-the-attack-plan") shouldBe walkerTrace("the-reaper-sends-the-attack-plan")
+        engineTrace("the-reaper-sends-the-attack-plan").map { it.refused } shouldBe listOf(false)
     }
 })
