@@ -3,7 +3,7 @@
 The design squad works in Cowork and has **no seats** (D-8): it is one Cowork project with instructions
 (`project-instructions.md`), the skills `design`, `planning` and the research skill, and the control-room protocol.
 Its hand-over to the coding squad is the project repo (design → plan → stage lists); the way back is Found lines,
-reviews, STATUS, and flags to Bora. The Gardener is a design-squad persona that lives in a scheduled CLI seat (D-14).
+reviews, STATUS, and flags to Bora. The Reaper is a design-squad persona that lives in a scheduled CLI seat (D-14).
 
 The personas of the brief are **hats of one session**, chosen by the gear and the workstream:
 
