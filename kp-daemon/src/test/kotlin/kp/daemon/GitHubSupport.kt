@@ -34,7 +34,7 @@ val THE_APPS = listOf(
     FakeApp("kp-coder", 5849303, 184046595, "collite-kp-coder", mapOf("contents" to "write", "pull_requests" to "write", "checks" to "read", "actions" to "read", "statuses" to "read"), REPOSITORIES),
     // S4.8: as the App holds them since D-150 — the TeamLead's and the Principal's token reads actions and statuses too.
     FakeApp("kp-reviewer", 5849353, 184047637, "kp-reviewer", mapOf("contents" to "read", "pull_requests" to "write", "checks" to "read", "actions" to "read", "statuses" to "read"), REPOSITORIES),
-    FakeApp("kp-gardener", 5849393, 184048423, "kp-gardener", mapOf("issues" to "write", "pull_requests" to "read", "contents" to "read"), REPOSITORIES),
+    FakeApp("kp-reaper", 5849393, 184048423, "kp-reaper", mapOf("issues" to "write", "pull_requests" to "read", "contents" to "read"), REPOSITORIES),
 )
 private val REPOSITORIES get() = listOf("keporkak", "kp-toy", "project")
 

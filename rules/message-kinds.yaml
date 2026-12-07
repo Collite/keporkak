@@ -5,7 +5,7 @@
 # cc'd · B Bora must act; while Bora is absent, B is *held*, D-28), max_fires (per window: stage, day, return, session),
 # deadline (reply or expiry), on_expiry (prose) and expiry (what the mailroom does), reply (the kind expected back).
 # The forms: contracts.md §4.1–§4.2.
-# Roles: bora, principal, teamlead, pool (Pool Manager), coder, reviewer, qa, deputy, retro, gardener, daemon (requested operations),
+# Roles: bora, principal, teamlead, pool (Pool Manager), coder, reviewer, qa, deputy, retro, reaper, daemon (requested operations),
 # mailroom (a mechanism: it sends only declared effects — engagement.yaml:mailroom_declared_effects; it decides nothing, P-10).
 # Message catalogue — typed arguments, class cases, deadlines and executable requirements (contracts §4.2).
 version: 1
@@ -2247,7 +2247,7 @@ kinds:
     require: []
     expiry: []
   attack-plan:
-    from: gardener
+    from: reaper
     to: bora
     fires: '-'
     guard: Bora's attention-budget shape

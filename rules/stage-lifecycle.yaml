@@ -1644,7 +1644,7 @@ found_item:
   - from: found
     to: triaged
     kind: triage
-    guard: outcome ∈ {resume, issue, stage, drop}; `issue` → Gardener (D-14), `stage` → Planner via Bora
+    guard: outcome ∈ {resume, issue, stage, drop}; `issue` → Reaper (D-14, D-183), `stage` → Planner via Bora
     id: FOUND_ITEM-01
     'on': message
     require:

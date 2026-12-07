@@ -31,7 +31,7 @@ class ConfigHomeSpec : StringSpec({
 
     "for every persona on master a home builds: its CLAUDE.md is the render byte for byte, and it has exactly the skills the persona lists" {
         Sources().use { sources ->
-            roles shouldContainExactly listOf("coder", "deputy", "gardener", "pool", "principal", "qa", "retro", "reviewer", "teamlead")
+            roles shouldContainExactly listOf("coder", "deputy", "pool", "principal", "qa", "reaper", "retro", "reviewer", "teamlead")
             for (role in roles) {
                 val home = ConfigHomes(sources.root, sources.seats).build(SeatId("$role-1"), role, "keporkak", sources.places, defaults).ok().path
                 val listed = Persona.read(role, sources.root.resolve("agents/$role/AGENT.md").readText()).ok().skills

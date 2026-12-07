@@ -68,7 +68,7 @@ roles:
     host: CLI seat, read-only, cheaper model
     may: read lists, Found, reviews, PRs, STATUS, transcripts, mail · write retro-*.md · retro-report
     never: edit anything else · trigger itself
-  gardener:
+  reaper:
     host: scheduled CLI seat with gh (squad ≠ host, D-14)
     may: triage labels and comments (with the AI disclaimer) · agent briefs · one report · attack-plan
     never: edit code, plans or lists · close an issue outside the wontfix rule · open a stage

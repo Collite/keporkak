@@ -13,11 +13,12 @@ class WalksCoveredSpec : StringSpec({
         // of its walks — a retired seat not reported gone, eleven requests in a day, Bora's word four times in a stage. S4.13:
         // two — a failed push at an exit sent again, a retired seat's name refused. S4.14: two — a conflict that goes to the
         // Principal, a settled push told to the TeamLead. S4.12: one — a Retro note does not block a triage.
+        // S4.15: one — the Reaper sends the attack plan.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-retro-note-does-not-block-a-triage",
             "a-push-fails-at-the-exit-and-the-exit-is-sent-again", "a-re-seated-seat-in-its-stage-is-not-retired",
             "a-retired-seats-name-is-not-asked-for-again", "a-retired-seat-is-not-reported-gone",
             "a-seat-that-never-worked-is-retired", "a-teamlead-asks-eleven-times-in-a-day", "approval-create-failure", "body-lines-cap",
-            "bora-answers-a-seat-four-times-in-a-stage", "H-3", "H-3-rollback", "no-roll-live-D-42", "reserved-model")
+            "bora-answers-a-seat-four-times-in-a-stage", "the-reaper-sends-the-attack-plan", "H-3", "H-3-rollback", "no-roll-live-D-42", "reserved-model")
     }
 })
