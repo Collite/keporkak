@@ -55,7 +55,7 @@ the Planner cuts stages, through Bora.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
-In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none. In brackets, an argument's form: "a list of strings" is `["B1"]`, "a list of objects, each with id" is `[{"id": "B1"}]`; "a or b": at least one of them; after "optional:", what it may carry and need not.
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|

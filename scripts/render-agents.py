@@ -136,15 +136,46 @@ def trigger(value):
 def actions(values):
     return "; ".join("wake your "+value["wake"]+" mode" if "wake" in value else "send "+value["send"]+" to "+recipient(value["to"]) for value in values)
 
+def alternatives(items, last="or"):
+    items = [str(item) for item in items]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + f" {last} " + items[-1]
+
+def shape(spec, many=False):
+    """An argument's form as the rules give it (S4.12 T3): a list's items, an object's required fields — said of one value,
+    or, [many], of each item of a list; "" for a string, which needs no word, or for a form the rules leave open."""
+    if not isinstance(spec, dict): return ""
+    if spec.get("enum"): return ("each " if many else "") + alternatives(spec["enum"])
+    kind = spec.get("type")
+    if kind == "array":
+        items = shape(spec.get("items"), many=True)
+        return "a list" + ("" if not items else ", " + items if items.startswith("each ") else " of " + items)
+    if kind == "object":
+        fields = [str(field) for field in spec.get("required_fields") or []]
+        if many: return "objects" + (", each with " + alternatives(fields, "and") if fields else "")
+        return "an object" + (" with " + alternatives(fields, "and") if fields else "")
+    words = {"string": ("", "strings"), "integer": ("a number", "numbers"), "number": ("a number", "numbers"), "boolean": ("true or false", "true or false")}
+    return words.get(kind, ("", ""))[1 if many else 0]
+
 def carries(kind):
     """What a kind must carry in `args` (contracts.md §10, Amendment 56): each argument it requires, with the values the
-    rules allow where they give them, and what the sender attests — from rules/message-kinds.yaml; `nothing` when none."""
-    def values(spec):
-        if spec.get("enum"):
-            items = [str(item) for item in spec["enum"]]
-            return ": " + (items[0] if len(items) == 1 else ", ".join(items[:-1]) + " or " + items[-1])
-        return {"array": " (a list)", "object": " (an object)", "integer": " (a number)", "number": " (a number)", "boolean": " (true or false)"}.get(spec.get("type"), "")
-    required = [name + values(spec) for name, spec in (kind.get("args") or {}).items() if isinstance(spec, dict) and spec.get("required")]
+    rules allow where they give them, and what the sender attests — from rules/message-kinds.yaml; `nothing` when none.
+    S4.12 T3: each argument with its form — a list's items, an object's required fields; an `any:` of `arg:` as "a or b";
+    then what it may carry and need not, after `optional:`. `attest` is said by what the sender attests, never as optional."""
+    args = kind.get("args") or {}
+    def values(name):
+        spec = args.get(name) or {}
+        if isinstance(spec, dict) and spec.get("enum"): return ": " + alternatives(spec["enum"])
+        form = shape(spec)
+        return f" ({form})" if form else ""
+    required = [name + values(name) for name, spec in args.items() if isinstance(spec, dict) and spec.get("required")]
+    either, covered = [], set()
+    for item in kind.get("require") or []:
+        named = [alternative.get("arg") for alternative in item.get("any") or []] if isinstance(item, dict) else []
+        if named and all(isinstance(alternative, dict) and set(alternative) == {"arg"} for alternative in item["any"]):
+            either.append(" or ".join(str(name) + values(name) for name in named))
+            covered.update(named)
+    optional = [name + values(name) for name, spec in args.items()
+                if name != "attest" and name not in covered and not (isinstance(spec, dict) and spec.get("required"))]
     attested = []
     for item in kind.get("require") or []:
         if isinstance(item, dict) and "attest" in item:
@@ -156,7 +187,7 @@ def carries(kind):
                     gives = [other["not"]["arg"] for other in others if isinstance(other, dict) and isinstance(other.get("not"), dict) and "arg" in other["not"]]
                     attested.append("attest: " + str(alternative["attest"]) + (", when it gives " + " and ".join(gives) if gives and len(gives) == len(others)
                         else ", or " + " or ".join(describe(other) for other in others)))
-    return " · ".join(required + attested) or "nothing"
+    return " · ".join(required + either + attested + (["optional: " + ", ".join(optional)] if optional else [])) or "nothing"
 
 def sends(role): return {n: k for n, k in K.items() if role in parties(k["from"])}
 def receives(role): return {n: k for n, k in K.items() if role in parties(k["to"]) or role in (k.get("cc") or []) or parties(k["to"]) & WILD}
@@ -200,7 +231,9 @@ for r in sorted(have & seat_roles):
              "## Your borders (generated from rules/engagement.yaml)", f"- **You may:** {role['may']}", f"- **You never:** {role['never']}", "",
              "## Messages you may send (generated from rules/message-kinds.yaml)", "Anything else is refused.",
              "In each kind's `args`, put what its column \"must carry in args\" names — each argument, with the values the rules allow "
-             "where they give them — or the mailroom refuses it; `attest: x` is `\"attest\": [\"x\"]`, what you attest. \"nothing\": the kind requires none.", "",
+             "where they give them — or the mailroom refuses it; `attest: x` is `\"attest\": [\"x\"]`, what you attest. \"nothing\": the kind requires none. "
+             "In brackets, an argument's form: \"a list of strings\" is `[\"B1\"]`, \"a list of objects, each with id\" is `[{\"id\": \"B1\"}]`; "
+             "\"a or b\": at least one of them; after \"optional:\", what it may carry and need not.", "",
              "| kind | to | must carry in args | allowed when | class | cap / window | you then get |", "|---|---|---|---|---|---|---|"]
     for n, k in S.items():
         limit="—" if k.get("max_fires") is None else str(k["max_fires"])+" / "+k.get("window","stage")

@@ -24,12 +24,12 @@ class TheFakesFollowTheirRendersSpec : StringSpec({
             val renders = Renders(office.root)
 
             renders.refusal("teamlead-1", "assignment-proposal", args("""{"role": "coder", "level": "senior S", "seat": "coder-1", "attest": ["done_lines_hold"]}""")) shouldBe
-                "teamlead (teamlead-1) sent assignment-proposal with attest, which renders/teamlead.md's column does not hold: role · level · seat"
+                "teamlead (teamlead-1) sent assignment-proposal with attest, which renders/teamlead.md's column does not hold: role · level · seat · optional: branch"
             renders.refusal("coder-1", "merge", args("{}")) shouldBe "coder (coder-1) sent merge, which renders/coder.md does not name"
             renders.refusal("reviewer-1", "verdict", args("""{"verdict": "MAYBE", "sha": "abc"}""")) shouldBe
-                "reviewer (reviewer-1) sent verdict with verdict MAYBE, which renders/reviewer.md's column does not hold: verdict: PASS, PASS-FU or FIX FIRST · sha"
+                "reviewer (reviewer-1) sent verdict with verdict MAYBE, which renders/reviewer.md's column does not hold: verdict: PASS, PASS-FU or FIX FIRST · sha · optional: blockers (a list of objects, each with id), follow_ups (a list)"
             renders.refusal("coder-1", "review-request", args("""{"attest": ["floors_checked"]}""")) shouldBe
-                "coder (coder-1) sent review-request with attest floors_checked, which renders/coder.md's column does not hold: attest: done_lines_hold"
+                "coder (coder-1) sent review-request with attest floors_checked, which renders/coder.md's column does not hold: attest: done_lines_hold · optional: found (a list)"
 
             renders.refusal("coder-1", "review-request", args("""{"attest": ["done_lines_hold"]}""")) shouldBe null
             renders.refusal("coder-1", "started", args("{}")) shouldBe null

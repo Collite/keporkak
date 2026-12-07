@@ -55,14 +55,14 @@ agreement.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
-In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none. In brackets, an argument's form: "a list of strings" is `["B1"]`, "a list of objects, each with id" is `[{"id": "B1"}]`; "a or b": at least one of them; after "optional:", what it may carry and need not.
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
 | `queued-approval` | teamlead | nothing | Bora absent · the stage is named in a queue-approval signed by Bora for the current wave · the stage was not cut after he left (DEP-2) | A | 1 / stage | - |
 | `hold` | reply to requester | nothing | Bora absent · the kind is class B, or a tail kind (merge, release, deploy-request) · robots/deputy.yaml DEP-1, DEP-3 | A | — | - |
-| `digest` | bora | nothing | on presence absent→present (DEP-8), and on demand | C | 1 / return | reverse (optional) |
-| `anomaly-stop` | teamlead \| pool | rule: DEP-4, DEP-5, DEP-6 or DEP-7 | Bora absent · one of the Deputy's anomaly rules fired (robots/deputy.yaml DEP-4…DEP-7) | C | — | - |
+| `digest` | bora | optional: items (a list) | on presence absent→present (DEP-8), and on demand | C | 1 / return | reverse (optional) |
+| `anomaly-stop` | teamlead \| pool | rule: DEP-4, DEP-5, DEP-6 or DEP-7 · optional: seat, target | Bora absent · one of the Deputy's anomaly rules fired (robots/deputy.yaml DEP-4…DEP-7) | C | — | - |
 | `shadow-ruling` | ledger | would_rule · reason · uncertain | a held item exists · log only: what the Deputy would have ruled, its reason, what it was unsure of · never delivered to the asker | A | — | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)

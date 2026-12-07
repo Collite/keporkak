@@ -61,14 +61,14 @@ stage on the same PR. Touch the live target, open a browser, or message another 
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
-In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none. In brackets, an argument's form: "a list of strings" is `["B1"]`, "a list of objects, each with id" is `[{"id": "B1"}]`; "a or b": at least one of them; after "optional:", what it may carry and need not.
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
 | `started` | teamlead | nothing | branch off master exists (observed) | A | 1 / stage | - |
 | `stop` | principal | sc | names a stop-condition id (SC-n) from the fence | C | 2 / stage | triage |
 | `qa-request` | qa | task · done · verify | cites the stage, a task id and a DONE item that exist in the list (observed) · stage live: ≠ none · names what to verify, never a command (P-5) | A | 3 / stage | qa-report |
-| `review-request` | teamlead | attest: done_lines_hold | PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried (fan-out found-batch) | A | 3 / stage | review-bind |
+| `review-request` | teamlead | attest: done_lines_hold · optional: found (a list) | PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried (fan-out found-batch) | A | 3 / stage | review-bind |
 | `repair-done` | reviewer | verdict | new commits since the verdict · CI green · per open blocker a line of your comment on the PR that begins with its id, or with a list marker and the id (all observed) | A | 4 / stage | re-verdict |
 
 ## Your tools (generated from your persona; nothing else is available to you)

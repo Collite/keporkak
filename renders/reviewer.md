@@ -54,13 +54,13 @@ sections, or review code you had a hand in.
 
 ## Messages you may send (generated from rules/message-kinds.yaml)
 Anything else is refused.
-In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none.
+In each kind's `args`, put what its column "must carry in args" names — each argument, with the values the rules allow where they give them — or the mailroom refuses it; `attest: x` is `"attest": ["x"]`, what you attest. "nothing": the kind requires none. In brackets, an argument's form: "a list of strings" is `["B1"]`, "a list of objects, each with id" is `[{"id": "B1"}]`; "a or b": at least one of them; after "optional:", what it may carry and need not.
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
-| `verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha | R5.2 shape · GitHub PR review on the same head sha (observed, R6.2) · FIX FIRST lists blockers: each an object with an id | A | 1 / stage | repair-done (if FIX FIRST) |
-| `re-verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha · blockers (a list) · reviewed (a list) · attest: introduced_by_fix, when it gives new_findings | reviewed: the ids of the blockers open before it, as strings · blockers: only those still open, each an object with an id, so a pass carries blockers [] · a new finding only with introduced_by_fix (attested, logged) | A; C if not ((not (arg.verdict = FIX FIRST) or not (fix_rounds ≥ cap.fix_rounds_autonomous))) | 4 / stage | - |
-| `contract-flag` | principal | citation | cites contracts.md § or a D-n | C | 2 / stage | - |
+| `verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha · optional: blockers (a list of objects, each with id), follow_ups (a list) | R5.2 shape · GitHub PR review on the same head sha (observed, R6.2) · FIX FIRST lists blockers: each an object with an id | A | 1 / stage | repair-done (if FIX FIRST) |
+| `re-verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha · blockers (a list of objects, each with id) · reviewed (a list of strings) · attest: introduced_by_fix, when it gives new_findings · optional: new_findings (a list), follow_ups (a list) | reviewed: the ids of the blockers open before it, as strings · blockers: only those still open, each an object with an id, so a pass carries blockers [] · a new finding only with introduced_by_fix (attested, logged) | A; C if not ((not (arg.verdict = FIX FIRST) or not (fix_rounds ≥ cap.fix_rounds_autonomous))) | 4 / stage | - |
+| `contract-flag` | principal | citation · optional: default | cites contracts.md § or a D-n | C | 2 / stage | - |
 | `classify-request` | bora | question · default | blocker-vs-follow-up question only (R5.4) | B | 3 / stage | ruling |
 
 ## Your tools (generated from your persona; nothing else is available to you)
