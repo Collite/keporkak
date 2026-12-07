@@ -252,7 +252,7 @@ A seat can read these files — accepted for v1 under D-19; the OS-user split is
     ├── kp-merger.pem              0600  the GitHub Apps' private keys — before P3 (S3.2 reads them)
     ├── kp-coder.pem               0600
     ├── kp-reviewer.pem            0600
-    └── kp-gardener.pem            0600
+    └── kp-reaper.pem              0600
 ```
 
 **Before P2 — the seats' token.** Create a long-lived token with `claude setup-token`, then write it alone on one
@@ -270,7 +270,19 @@ mkdir -p -m 0700 ~/.config/keporkak/secrets/apps
 install -m 0600 <the copied key>.pem ~/.config/keporkak/secrets/apps/kp-merger.pem
 ```
 
-and the same for `kp-coder`, `kp-reviewer` and `kp-gardener`. Delete the copies on both machines afterwards.
+and the same for `kp-coder`, `kp-reviewer` and `kp-reaper`. Delete the copies on both machines afterwards.
+
+**An office that holds the Reaper's key under its old name (S4.15, D-183).** The App 5849393 was the identity of the
+issue persona before it was named the Reaper — `docs/wow/CHANGELOG.md`, 2026-12-07 — and a key is found as
+`<identity>.pem`, so an office set up before S4.15 holds that key under the old identity's name. Two steps, both
+Bora's: after the merge and before `just install` of the new master, copy it to the new name, keeping its mode —
+
+```sh
+cp -p ~/.config/keporkak/secrets/apps/<the old identity>.pem ~/.config/keporkak/secrets/apps/kp-reaper.pem
+```
+
+— and when `just office-check` and `just apps` have passed, remove the old file. GitHub may still show the App by its
+old name; nothing reads that name.
 
 **`just apps merge` — the live proof of the daemon's operations on GitHub (S3.9; contracts.md §12, Amendment 37).**
 Run it on the office, in the keporkak checkout, when you want to see a merge, a close and an issue work as `kp-merger`; it
