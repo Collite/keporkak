@@ -140,6 +140,13 @@ class EveryRobotRuleSpec : StringSpec() {
                 bora("""{"kind": "ruling", "re": "${stop.id}", "args": {"outcome": "cleared", "seat": "coder-1", "cause": "anomaly-stop"}}""")
             }
         }
+        rule("POOL-19", "a ruling cleared that names the seat and no cause — Bora's answer to POOL-4's request: resume to the seat") {
+            night().apply {
+                repeat(3) { send("coder-1", """{"kind": "started", "stage": "$STAGE"}""") }
+                val asked = readBack().messages.last { it.kind == "ruling-request" }
+                bora("""{"kind": "ruling", "re": "${asked.id.value}", "args": {"outcome": "cleared", "seat": "coder-1"}}""")
+            }
+        }
         rule("POOL-7", "a subscription's consumption past a warning of pool/budgets.yaml: the report mode woken") {
             night().apply { changed("budget.consumption", 0.75, params = mapOf("subscription" to "claude", "window" to "subscription")) }
         }

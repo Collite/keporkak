@@ -32,7 +32,9 @@ class EngineJudgesSpec : StringSpec({
         val decision = supervised().judge(state, Arrival(resume), facts)
 
         decision should refusedBy("T-13", "{counter: resumes, lt: {cap: resumes_per_stage}}")
-        decision.requirement shouldBe "outcome=resume · task-count diff within R4.11 · no edit outside the Found section (observed) · counter resumes ≤ 2, the 3rd needs Bora"
+        decision.requirement shouldBe "outcome=resume · task-count diff within R4.11 · no edit outside the Found section (observed) · counter resumes ≤ 2, the 3rd needs Bora" +
+            // S4.12 T4: and what each arrow of the kind from the state lacked.
+            " — none of triage's arrows from stopped holds: T-13 lacks {counter: resumes, lt: {cap: resumes_per_stage}} · T-14 lacks {arg: outcome, eq: recut}"
     }
 
     "a kind its sender's role does not own, a kind past its max_fires in its window, a thread past its hop cap and a body past its line cap are refused though no requirement says so" {
@@ -81,5 +83,7 @@ class EngineJudgesSpec : StringSpec({
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")
+        // S4.12's one that needs no robot: a triage that finds a Retro note changed.
+        engineTrace("a-retro-note-does-not-block-a-triage") shouldBe walkerTrace("a-retro-note-does-not-block-a-triage")
     }
 })
