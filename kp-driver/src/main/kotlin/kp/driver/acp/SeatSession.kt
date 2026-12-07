@@ -275,6 +275,7 @@ internal class SeatSession(
                 is Item.Update -> {
                     val update = runCatching { ACPJson.decodeFromJsonElement(SessionUpdate.serializer(), item.update) }.getOrNull()
                     if (!item.replay) update?.let { observations.update(it, item.at) }
+                    if (!item.replay && update != null && handedOut) observations.costReported(update)?.let { listener.cost(it, ended = false) }
                     if (!item.replay && update is SessionUpdate.UsageUpdate) (item.update as? JsonObject)?.let { subscription(it, item.at) }
                     // A tool's result is hidden, then cut (S3.6 T6, issue #49): Lines hides the seat's secrets before it shortens.
                     val line = update?.let { Lines.of(it, transcript::hidden) } ?: "update not understood: ${item.update}"
@@ -346,6 +347,7 @@ internal class SeatSession(
 
     private fun end(why: String) {
         if (!ended.compareAndSet(false, true)) return
+        if (handedOut) observations.costAtTheEnd()?.let { listener.cost(it, ended = true) }
         if (handedOut) events.trySend(Item.Line("session ended: $why; its token is dead", clock.instant()))
         listener.tokenDead(seat, token)
     }

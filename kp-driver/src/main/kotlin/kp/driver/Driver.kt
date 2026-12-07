@@ -206,7 +206,9 @@ object SeatFacts {
     const val TOOL_CALL_OPEN_FOR = "seat.tool_call_open_for"
     const val CONTEXT_USED = "seat.context_used"
     const val USAGE = "seat.usage"
-    val names: Set<String> = setOf(PROCESS_GONE, PROTOCOL_CLOSED, SILENT_FOR, TOOL_CALL_OPEN_FOR, CONTEXT_USED, USAGE)
+    /** The cost in USD of the seat's session as its agent last reported it (S4.12): its own reckoning at list prices. */
+    const val COST = "seat.cost"
+    val names: Set<String> = setOf(PROCESS_GONE, PROTOCOL_CLOSED, SILENT_FOR, TOOL_CALL_OPEN_FOR, CONTEXT_USED, USAGE, COST)
 }
 
 /**
