@@ -54,7 +54,7 @@ class TheRecordOfARunSpec : StringSpec({
 
             // No token of any kind, in the evidence or in anything the record keeps.
             val kept = listOf(evidence) + record.walk().filter { it.isRegularFile() }.toList()
-            val secrets = carried.office.apps.issued.map { it.token } + listOf("kp-merger", "kp-coder", "kp-reviewer", "kp-gardener").map { identity ->
+            val secrets = carried.office.apps.issued.map { it.token } + listOf("kp-merger", "kp-coder", "kp-reviewer", "kp-reaper").map { identity ->
                 carried.office.apps.pem(identity).lines().first { it.isNotBlank() && !it.startsWith("-----") }
             } + carried.office.secrets.resolve("claude-token").readText().trim()
             kept.forEach { file ->

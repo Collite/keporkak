@@ -874,7 +874,7 @@ private class Sweeper(private val root: Path) {
 
     /** A sender of [role]: Bora, a party, a robot's role, or the first seat of a role. */
     private fun seatOf(role: String): String = when (role) {
-        World.BORA, "mailroom", "deputy", "pool", "qa", "retro", "teamlead", "principal", "planner", "gardener" -> role
+        World.BORA, "mailroom", "deputy", "pool", "qa", "retro", "teamlead", "principal", "planner", "reaper" -> role
         else -> "$role-1"
     }
 
