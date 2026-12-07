@@ -174,6 +174,32 @@ class SeatFactsSpec : StringSpec({
         }
     }
 
+    "seat.cost is the session's cost in USD as its agent last reported it with a usage_update — 0.40, then 1.20, then 1.30 — each told to the listener, and the last once more when the session ends; a usage_update with no cost tells nothing (S4.12 T5)" {
+        Office().use { office ->
+            val agent = office.agent("""{"turns": [[
+                {"do": "usage", "used": 1000, "size": 200000, "cost": 0.40},
+                {"do": "usage", "used": 2000, "size": 200000, "cost": 1.20},
+                {"do": "usage", "used": 3000, "size": 200000, "cost": 1.30},
+                {"do": "usage", "used": 4000, "size": 200000},
+                {"do": "end", "usage": {"input": 10, "output": 1, "total": 11}}]]}""")
+            val driver = office.driver()
+            driver.start(office.session("coder-1", agent)).ok()
+            driver.observe(seat, "seat.cost") shouldBe Outcome.Failed("the agent has reported no cost in this session yet")
+
+            driver.prompt(seat, "one").ok()
+
+            eventually(10.seconds) { office.costs.map { (fact, ended) -> fact.value to ended } shouldBe
+                listOf(JsonPrimitive(0.4) to false, JsonPrimitive(1.2) to false, JsonPrimitive(1.3) to false) }
+            driver.fact("seat.cost") shouldBe """{"fact":"seat.cost","subject":"coder-1","value":1.3,"evidence":"the agent's own reckoning at list prices of this session's cost, """ +
+                """last reported at 2026-11-15T10:00:00Z; a session loaded at a re-seat counts from its load"}"""
+            ProcessHandle.of(agent.pids().single()).get().destroyForcibly()
+            eventually(10.seconds) { office.costs.size shouldBe 4 }
+            office.costs.last().let { (fact, ended) -> listOf(fact.value, ended, fact.evidence.endsWith("; the session ended")) } shouldBe listOf(JsonPrimitive(1.3), true, true)
+            Thread.sleep(500)
+            office.costs shouldHaveSize 4
+        }
+    }
+
     "the driver observes exactly the vocabulary's seat facts whose source is O, and each has a spec named after it" {
         val vocabulary = Yaml.default.parseToYamlNode(root("rules/vocabulary.yaml").readText()).yamlMap.get<com.charleskorn.kaml.YamlMap>("facts")!!
         // `seat.ended_with_daemon` is the daemon's start's to say, not the driver's: whether a seat's process ended with the

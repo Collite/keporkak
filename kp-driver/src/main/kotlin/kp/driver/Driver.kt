@@ -233,6 +233,12 @@ interface Listener {
 
     /** What the vendor said of the seat's subscription, beside the protocol's fields, as the agent passed it (contracts.md §4.4, Amendment 44). */
     fun reported(seat: SeatId, report: SubscriptionReport) {}
+
+    /**
+     * `seat.cost` (S4.12 T5): the session's cost as its agent reported it with a `usage_update` — each report, then the last
+     * once more, [ended], when the session ends. What is written of it, and when, is the listener's.
+     */
+    fun cost(fact: ObservedFact, ended: Boolean) {}
 }
 
 /**
