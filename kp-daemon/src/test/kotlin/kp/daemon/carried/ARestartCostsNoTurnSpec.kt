@@ -147,6 +147,9 @@ class ARestartCostsNoTurnSpec : StringSpec({
     "at a start that finds a stage to propose, TL-1 wakes the TeamLead's seat in propose once, after its re-seat".config(timeout = 10.minutes) {
         restarting(withoutTheList = false).use { s ->
             s.start()
+            // The first start finds the stage to propose too: its own TL-1 wake is counted once it has ended, else a prompt that
+            // lands after the count and before the stop is taken for a second wake (the module's whole run, `just many` 18 of 20).
+            s.until("the first start's TL-1 wake ended") { s.wakeResults(0).isNotEmpty() }
             s.standingIdle()
             val seq = s.lines().size
             val before = s.prompts()
