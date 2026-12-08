@@ -105,15 +105,17 @@ class Reports(
     fun turnEnded() = report(medians())
 
     /**
-     * A seat's agent reported its session's cost (S4.12 T5, D-167): `seat.cost` of [seat], written — about [stage], with the
-     * driver's [evidence] — when it enters another whole dollar than the one last written of it, none written reading as
-     * the dollar zero; and, [ended], once at the session's end, whatever it is. Written as kept, triggering nothing: no rule
-     * reads it, and nothing here compares it with a limit. Once the session ended, a next session's cost is counted afresh.
+     * A seat's agent reported its session's cost (S4.12 T5, D-167; S4.16, Amendment 79): `seat.cost` of [seat], written — about
+     * [stage], with the driver's [evidence] — when it is the [first] the agent reported since its session was started or loaded,
+     * whatever it is; then when it enters another whole dollar than the one last written of it; and, [ended], once at the
+     * session's end, whatever it is. So the log holds a figure at each end of a stage, and a stage's share is their difference
+     * (`just times`), right within a dollar at each end. Written as kept, triggering nothing: no rule reads it, and nothing
+     * here compares it with a limit. A figure is its session's whole life: it does not start again at a load (Amendment 78).
      */
     fun cost(seat: String, stage: String?, value: kotlinx.serialization.json.JsonElement, evidence: String, ended: Boolean, first: Boolean = false) {
         val amount = (value as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBigDecimalOrNull() ?: return
         val reading = Reading(FactRef(COST, mapOf(SEAT to Datum.Text(seat))), stage, Observation.Value(amount, evidence), java.math.BigDecimal.ZERO, ::sameDollar)
-        decided(listOf(reading), always = ended)
+        decided(listOf(reading), always = ended || first)
         if (ended) synchronized(last) { last.remove(reading.fact to stage) }
         say()
     }

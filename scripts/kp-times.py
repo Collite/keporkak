@@ -3,8 +3,11 @@
 usage: kp-times.py <stage, e.g. KP/P4/S4.14> [from seq, default the stage log's first] [bound in weighted tokens] [seat ...]
 Seats named are read from their transcripts for where they sat quiet. The project is $KP_PROJECT (~/Dev/keporkak/project),
 the transcripts $KP_TRANSCRIPTS (the office's <roots.seats>/_transcripts). Each seat's `seat.cost` stands beside its tokens:
-the agent's own reckoning at list prices, not money spent; a session loaded at a re-seat counts from its load, so the cost of
-each session that ended is added to the last of the session that runs."""
+the agent's own reckoning at list prices, not money spent — the stage's share (S4.16, Amendment 79). A figure is its session's
+whole life and does not start again at a load (Amendment 78); a session begins at the seat's `seat.start`. A seat whose session
+began before the stage's first record is given its last figure less its last before that record — failing one, less its
+first after it — and a seat whose session began in the stage its last figure. The stage's figures run to the next stage's
+first record. A figure is written per whole dollar, so a share is right within a dollar at each end."""
 import json,sys,os,glob,collections
 from datetime import datetime
 if len(sys.argv)<2: sys.exit(__doc__)
@@ -88,17 +91,42 @@ per=collections.Counter(); turns=collections.Counter()
 for r in st+off:
     if r.get('fact')=='seat.usage' and r['seq']>=frm:
         s=r['subject'].split(',')[0]; per[s]+=r['value']; turns[s]+=1
-ended=collections.Counter(); running={}
-for r in sorted((r for r in st+off if r.get('fact')=='seat.cost' and r['seq']>=frm),key=lambda r:r['seq']):
-    s=r['subject'].split(',')[0]
-    if 'the session ended' in (r.get('evidence') or ''): ended[s]+=r['value']; running.pop(s,None)
-    else: running[s]=r['value']
-usd={s:ended[s]+running.get(s,0) for s in set(ended)|set(running)}
+def shares():
+    """Each seat's share of the stage's cost: per session — begun at a `seat.start` — its last figure in the stage less its
+    last before the stage's first record, failing one its first in the stage; a session begun in the stage, its last."""
+    everything=sorted((r for p in sorted(glob.glob('mail/*/*.jsonl'))+sorted(glob.glob('mail/_office/*.jsonl')) for r in L(p)),key=lambda r:r['seq'])
+    firsts=[L(p)[0]['seq'] for p in glob.glob('mail/*/*.jsonl') if '/_' not in p and os.path.getsize(p)>0]
+    end=min((q for q in firsts if q>st[0]['seq']),default=None)
+    starts=collections.defaultdict(list)
+    for r in everything:
+        if r.get('event')=='op' and r.get('op')=='seat.start' and r.get('phase')=='requested' and isinstance(r.get('with'),dict):
+            starts[r['with'].get('seat')].append(r['seq'])
+    figures=collections.defaultdict(lambda:collections.defaultdict(list))
+    for r in everything:
+        if r.get('fact')!='seat.cost' or (end is not None and r['seq']>=end): continue
+        seat=r['subject'].split(',')[0]
+        began=max((q for q in starts[seat] if q<r['seq']),default=None)
+        figures[seat][began].append(r)
+    usd={}
+    for seat,sessions in figures.items():
+        total=0.0; counted=False
+        for began,rows in sessions.items():
+            inside=[r['value'] for r in rows if r['seq']>=frm]
+            if not inside: continue
+            counted=True
+            if began is not None and began>=frm: total+=inside[-1]
+            else:
+                before=[r['value'] for r in rows if r['seq']<frm]
+                total+=inside[-1]-(before[-1] if before else inside[0])
+        if counted: usd[seat]=total
+    return usd
+usd=shares()
 C=lambda s:'  · %.2f USD'%usd[s] if s in usd else ''
 for s,v in per.most_common(): print('%-12s %12s  in %d turns%s'%(s,format(v,','),turns[s],C(s)))
 for s in sorted(set(usd)-set(per)): print('%-12s %12s  in 0 turns%s'%(s,'0',C(s)))
 tot=sum(per.values()); print('%-12s %12s%s%s'%('all',format(tot,','),'  = %.0f%% of the bound %s'%(100*tot/bound,format(bound,',')) if bound else '',
     '  · %.2f USD, the agents\' own reckoning at list prices'%sum(usd.values()) if usd else ''))
+if usd: print('USD: each seat\'s share of the stage — a figure is written per whole dollar, so a share is right within a dollar at each end')
 print('counted from seq %d; stage log %d records, seq %d to %d'%(frm,len(st),st[0]['seq'],st[-1]['seq']))
 
 import re

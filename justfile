@@ -183,7 +183,8 @@ facts stage *args:
 
 # What a carried stage took (S4.12 T6): `just times <stage> [from seq] [bound] [seat …]` — the stage state by state, where
 # it waited on Bora, its refusals, its messages by kind, the operations over 5 s, each seat's tokens as the daemon counted
-# them with its `seat.cost` beside them, and for each seat named where it sat quiet. Read from the project's logs
+# them with its share of the stage's `seat.cost` beside them — right within a dollar at each end (S4.16) — and for each seat
+# named where it sat quiet. Read from the project's logs
 # ($KP_PROJECT, ~/Dev/keporkak/project) and the seats' transcripts ($KP_TRANSCRIPTS); it writes nothing.
 times stage *args: _python-env
     build/python/bin/python scripts/kp-times.py "$@"
@@ -191,7 +192,7 @@ times stage *args: _python-env
 # What a run of a stage left, in one text file whose path it prints (S4.12 T6): `just grab <stage> [--since <seq>] [--keep]`
 # — the stage's and the office's records since <seq>, the last 60 lines of each of the stage's seats' transcripts without
 # their `agent:` lines, `kp status`, `kp inbox`. With --keep, also the run's folder `rehearsals/<s4.nn>-run/` in the
-# project, every file `.txt`. The file is written under build/grab/.
+# project, every file `.txt` — `kp status` among them, and `just times` with the stage's seats named (S4.16). The file is written under build/grab/.
 grab stage *args: _python-env
     build/python/bin/python scripts/kp-grab.py "$@"
 

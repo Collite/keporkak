@@ -6,8 +6,8 @@ usage: kp-grab.py <stage, e.g. KP/P4/S4.14> [--since <seq>] [--keep]
 The file holds the stage's and the office's records since <seq> — the stage log's first by default — one readable line
 each; the last 60 lines of each of the stage's seats' transcripts without their `agent:` lines; `kp status`; `kp inbox`.
 With --keep it writes the run's folder too, `<project>/rehearsals/<s4.nn>-run/`: the standing seats' transcripts from the
-stage's first record on, the stage's seats' without `agent:` lines, and what `kp-times.py` prints of the stage — every
-file `.txt`, for a tracked `.log` or `.jsonl` outside `mail/` is a proof file, and a merge is then refused.
+stage's first record on, the stage's seats' without `agent:` lines, `kp status` (S4.16), and what `kp-times.py` prints
+of the stage with the stage's seats named to it — every file `.txt`, for a tracked `.log` or `.jsonl` outside `mail/` is a proof file, and a merge is then refused.
 
 It reads, and writes nothing but its file and, with --keep, the run's folder. The project is $KP_PROJECT
 (~/Dev/keporkak/project); the transcripts $KP_TRANSCRIPTS (the office's <roots.seats>/_transcripts, where the driver keeps
@@ -153,7 +153,9 @@ def main(argv):
         for seat in theirs:
             said = transcript(transcripts, seat)
             if said is not None: (run / f"{seat}.txt").write_text("\n".join(without_agent(said, seat)) + "\n")
-        times = subprocess.run([sys.executable, str(ROOT / "scripts/kp-times.py"), stage, str(since)], text=True, capture_output=True)
+        (run / "kp-status.txt").write_text(kp("status") + "\n")
+        # The stage's seats named to kp-times (S4.16): where each sat quiet, from its transcript.
+        times = subprocess.run([sys.executable, str(ROOT / "scripts/kp-times.py"), stage, str(since), *theirs], text=True, capture_output=True)
         (run / "kp-times.txt").write_text(times.stdout + (times.stderr and "\n" + times.stderr))
         print(run)
 
