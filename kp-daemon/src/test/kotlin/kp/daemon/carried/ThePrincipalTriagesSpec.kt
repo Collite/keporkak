@@ -146,8 +146,12 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.running!!.office.settle()
             Thread.sleep(QUIET_MILLIS)
             s.running!!.office.settle()
-            val after = s.lines().filter { it.seq.toLong() > failed.seq.toLong() }
-            after.filter { it is Message || it is Op }.map { s.told(it) }.shouldBeEmpty()
+            val lines = s.lines()
+            // An operation already in flight when the wake failed — the start's last token.mint, say (just many, the module's whole
+            // run: seq 47 token.mint ok) — has its result after it: that result answers its own request, not the wake.
+            val inFlight = lines.filterIsInstance<Op>().filter { it.seq.toLong() < failed.seq.toLong() && it.phase == "requested" }.map { it.op to it.cause }.toSet()
+            val after = lines.filter { it.seq.toLong() > failed.seq.toLong() }
+            after.filter { it is Message || (it is Op && !(it.phase != "requested" && (it.op to it.cause) in inFlight)) }.map { s.told(it) }.shouldBeEmpty()
             s.fold().tickets.keys.filter { it > failed.seq.toLong() }.shouldBeEmpty()
         }
     }

@@ -225,9 +225,16 @@ private fun holding(script: String, prompt: String, until: Path): String {
     return JsonObject(parsed + mapOf("turns" to turns("turns"), "loaded_turns" to turns("loaded_turns"))).toString()
 }
 
-/** Waits until the three standing seats are ready, each with a session and no turn in flight. */
-private fun Serviced.standingIdle() = until("the three standing seats ready and idle") {
-    STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" && running!!.seated.seats.session(seat) != null && !running!!.seated.seats.busy(seat) }
+/**
+ * Waits until the three standing seats are ready, each with a session and no turn in flight, none holding mail that wakes it,
+ * and every `seat.wake` the log asked has its result: a start's own wakes — the TeamLead's with the last `session-report`,
+ * TL-1's — are counted, not met after the count (`just many`: a first start's wake not yet asked when the seats looked idle).
+ */
+private fun Serviced.standingIdle() = until("the three standing seats ready and idle, every wake asked ended") {
+    val wakes = lines().filterIsInstance<kp.model.Op>().filter { it.op == "seat.wake" }
+    STANDING.all { (seat, _) ->
+        fold().machine("seat", seat)?.state == "ready" && running!!.seated.seats.session(seat) != null && !running!!.seated.seats.busy(seat) && !running!!.office.waking(seat)
+    } && wakes.count { it.phase == "requested" } == wakes.count { it.phase != "requested" }
 }
 
 /** How many prompts each standing seat's fake agent has received, every start's. */
