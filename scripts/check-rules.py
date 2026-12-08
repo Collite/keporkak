@@ -1073,6 +1073,7 @@ class Walk:
             self.fired=fired
             # An event whose order the world does not fix may find nothing to do: the order before it did it (T3).
             if not actual["rules"] and not fired and not self.in_group:raise WalkError("observation has no robot or lifecycle arrow")
+            self.observed=self.observed_add(self.observed,actual)
             self.check_expectation(step,{**actual,"transitions":fired})
             return
         operation=step.get("operation")
@@ -1112,6 +1113,7 @@ class Walk:
                 self.ctx.update(id=request_id,status="held",tick=self.index,held_by=holders)
                 self.messages[request_id]=copy.deepcopy(self.ctx)
                 self.history.append(copy.deepcopy(self.ctx))
+                self.observed=self.observed_add(self.observed,arrivals)
                 self.check_expectation(step,{**arrivals,"held":True,"class":self.ctx["class"]})
                 if not step.get("expect",{}).get("held"):raise WalkError("message was held")
                 return
@@ -1138,6 +1140,7 @@ class Walk:
         observed=self.robot_rules("op" if operation else "delivered",operation or kind_name)
         if not operation:
             observed={key:arrivals[key]+observed[key] for key in ("rules","sends","wakes")}
+        self.observed=self.observed_add(self.observed,observed)
         self.check_expectation(step,{**observed,"transitions":fired,"held":False,"class":self.ctx.get("class"),**({"result":self.ctx.get("result")} if operation else {})})
     def seat_states(self):
         """Every seat the walk names or a step moved, with its state — what a seat no step moved starts in, for those."""
@@ -1217,7 +1220,7 @@ class Walk:
             if "unordered" in step:
                 self.unordered(at,step,order,ends)
                 return
-            self.fired=[]
+            self.fired=[];self.observed={}
             try:
                 self.step(step)
                 self.let_go()
@@ -1242,7 +1245,7 @@ class Walk:
             self.group_sent={}
             error=None
             for number in permutation:
-                self.index=at+1
+                self.index=at+1;self.observed={}
                 try:
                     self.happen({**events[number],"id":labels[number]},group)
                     self.let_go()
@@ -1276,8 +1279,14 @@ class Walk:
         finally:
             self.in_group=False
         self.fired=fired
+    @staticmethod
+    def observed_add(before,more):
+        """What a step's robots did — the rules that fired, the kinds they sent, the modes they woke — with [more] added (S4.16)."""
+        return {key:list(before.get(key,[]))+list(more.get(key,[])) for key in ("rules","sends","wakes")}
     def trace(self,step,event=None):
+        observed=getattr(self,"observed",{}) or {}
         if TRACE:print("TRACE "+json.dumps({"step":self.index,**({"event":event} if event is not None else {}),"refused":bool(step.get("expect",{}).get("refused")),"fired":self.fired,
+            "rules":observed.get("rules",[]),"sends":observed.get("sends",[]),"wakes":observed.get("wakes",[]),
             "stages":{stage:context["states"]["stage"] for stage,context in self.contexts.items()},"seats":self.seat_states()},sort_keys=True))
     # What an order's end leaves out of what the walk keeps, each with its reason (architecture.md §8; review-027 B2).
     # `ended` holds the rest, and refuses to end a walk that keeps anything it neither holds nor names here.
@@ -1291,6 +1300,7 @@ class Walk:
         "robot":"the robot read while one step is played",
         "subject":"the seat a seat transition is read for while it is read",
         "fired":"the rules the last step fired, which `TRACE` prints after each step; what they did is held",
+        "observed":"what the robots did on the last step — rules, sends, wakes — which `TRACE` prints after each step (S4.16); what they sent is held",
         "first_candidate":"the first candidate of the last transitions read, which names a refusal",
         "in_group":"whether an unordered step's events are being played: never, at an end",
         "group_sent":"how many of each kind the robots and the mailroom sent in the last unordered step, which numbers those messages' ids",

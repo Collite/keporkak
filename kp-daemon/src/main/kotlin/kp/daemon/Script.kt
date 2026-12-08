@@ -927,6 +927,42 @@ class Player internal constructor(private val script: Script, val office: Office
      * What the robots sent on this step: in reply to its message — or, for an operation, to the message that requested
      * it, among the lines the step wrote; for a reported fact, the sends with no `re` the step wrote.
      */
+    /**
+     * What [played] did as the walker's `TRACE` names it after a step (S4.16): among the lines the step wrote — read whenever
+     * asked, so what a later result of its operations did is that step's — the transitions its own judgement fired, its
+     * message's or result's, or an observation's, caused by no message; and the kinds the robots sent and the modes they woke
+     * on it, each in the order written.
+     */
+    fun observed(played: Played): Triple<List<String>, List<String>, List<String>> {
+        val all = lines()
+        // A message's step is its own judgement — a robot's was judged before the step found it — from its line to its `judged`;
+        // an operation's result or an observation, the lines the step wrote.
+        val own = played.message?.takeIf { played.step.operation == null }?.let { id -> all.firstOrNull { it is Message && it.id.value == id } }
+        val window = own?.let { line ->
+            line.seq.toLong()..(all.firstOrNull { it is kp.model.Judged && it.seq.toLong() > line.seq.toLong() }?.seq?.toLong() ?: Long.MAX_VALUE)
+        } ?: played.first..played.last
+        val lines = all.filter { it.seq.toLong() in window }
+        val messages = all.filterIsInstance<Message>().map { it.id.value }.toSet()
+        // A held message let go in an arrival's judgement fires its arrows there: the walker counts them with that arrival's step
+        // — not a robot's send judged with it, which is a step of its own — and none with the held message's step. An operation's
+        // result is its request's. An unordered event's step counts what the robots' sends judged with it fired, as the walker
+        // plays each event with what it sends (`happen`).
+        val held = all.filterIsInstance<kp.model.Held>().map { it.id }.toSet()
+        val event = played.step.fields.containsKey(Walk.UNORDERED_IN)
+        val robots = played.step.text(BY)?.startsWith(ROBOT) == true
+        val transitions = lines.filterIsInstance<kp.model.Transition>().filter { transition ->
+            val cause = transition.cause
+            when {
+                played.step.operation != null -> cause == played.message
+                cause in held -> cause != played.message && !robots
+                event -> true
+                played.message == null -> cause !in messages
+                else -> cause == played.message
+            }
+        }.mapNotNull { it.rule }
+        return Triple(transitions, sends(played).filter { it.seq.toLong() in window }.map { it.kind }, wakes(played, window).map { it.second })
+    }
+
     private fun sends(played: Played): List<Message> = lines().filterIsInstance<Message>().filter { message ->
         message.by.startsWith(ROBOT) && when {
             played.step.operation != null -> message.re?.value == played.message && message.seq.toLong() in played.first..played.last
@@ -939,8 +975,8 @@ class Player internal constructor(private val script: Script, val office: Office
      * The robots' own seats woken on this step: (rule, mode) of each `seat.wake` requested for it in a mode — not a seat
      * woken with a message it was sent (S2.4).
      */
-    private fun wakes(played: Played): List<Pair<String, String>> = lines().filterIsInstance<Op>().filter { op ->
-        op.op == SEAT_WAKE && op.phase == REQUESTED && op.with?.containsKey(MODE) == true && when {
+    private fun wakes(played: Played, window: LongRange? = null): List<Pair<String, String>> = lines().filterIsInstance<Op>().filter { op ->
+        op.op == SEAT_WAKE && op.phase == REQUESTED && op.with?.containsKey(MODE) == true && (window == null || op.seq.toLong() in window) && when {
             played.step.operation != null || played.message == null -> op.seq.toLong() in played.first..played.last && (played.message == null || op.cause == played.message)
             else -> op.cause == played.message
         }
