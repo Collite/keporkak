@@ -697,7 +697,10 @@ class Player internal constructor(private val script: Script, val office: Office
         val kind = office.rules.ruleSet.kinds.values.firstOrNull { it.from.singleOrNull() == BORA }?.name
             ?: throw WalkFailure(at(number, step) + ": the rules hold no kind only Bora sends, to refuse in $seat's name")
         val day = office.clock.now().atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
-        if (office.state.refusalsOn(seat, day) >= wanted) return false
+        var counted = office.state.refusalsOn(seat, day)
+        if (counted >= wanted) return false
+        // Bounded (S4.16 T8, Collite/keporkak#104): each refusal must grow the seat's count towards the table's; one that does
+        // not fails the step, rather than sending again in the seat's name without end.
         while (true) {
             val input = JsonObject(mapOf(KIND to JsonPrimitive(kind), STAGE to JsonPrimitive(script.stageId(stage)),
                 SUBJECT to JsonPrimitive("a refusal $REFUSALS_TODAY counts (${walk.name} step $number)"), ARGS to JsonObject(emptyMap())))
@@ -705,8 +708,10 @@ class Player internal constructor(private val script: Script, val office: Office
                 is Offer.Answered -> offer.answer
                 is Offer.Malformed -> throw WalkFailure(at(number, step) + ": the refusal sent in $seat's name is no message — $offer")
             }
-            counted += answer.id
+            this.counted += answer.id
             val today = answer.refusalsToday?.toLong() ?: throw WalkFailure(at(number, step) + ": the message sent in $seat's name was not refused: ${answer.status}")
+            if (today <= counted) throw WalkFailure(at(number, step) + ": a refusal in $seat's name left its $REFUSALS_TODAY at $today, not past $counted — the table's $wanted cannot be reached")
+            counted = today
             if (today >= wanted) return true
         }
     }

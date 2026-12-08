@@ -5,10 +5,15 @@ Seam: `scripts/kp-times.py` and `scripts/kp-grab.py` run on logs and transcripts
 `seat.cost` is its session's whole life (Amendment 78): a seat whose session began before the stage's first record is
 given its last figure less its last before that record — failing one, less its first after it — and a seat whose session
 began in the stage its last figure. A stage's figures run to the next stage's first record.
+
+T8 — the checks run to their end: `just check`'s own recipe, its steps stubbed, runs the static steps first and every step
+whatever one before it did, and names each that failed; `just mutant` takes a test of the Python suite and shows it red.
 """
+import difflib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -119,6 +124,94 @@ class TheRunsFolder(unittest.TestCase):
         self.assertEqual((folder / "kp-status.txt").read_text(), "kp status: as Bora sees it\n")
         times = (folder / "kp-times.txt").read_text()
         self.assertIn("== 7. coder-1: quiet for over 2 minutes (no line in its transcript)", times)
+
+
+# ---- T8: `just check` runs to its end; `just mutant` takes a Python test
+
+STEPS = ("rules", "changelog", "schema-check", "build", "test", "hero")
+
+
+def check_recipe():
+    """The `check` recipe of the checkout's justfile, as written: its line and its indented body."""
+    lines = (ROOT / "justfile").read_text().splitlines()
+    at = lines.index("check:")
+    body = []
+    for line in lines[at + 1:]:
+        if line and not line.startswith(" "):
+            break
+        body.append(line)
+    while body and not body[-1].strip():
+        body.pop()
+    return "\n".join(["check:"] + body) + "\n"
+
+
+class TheCheckRunsToItsEnd(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.folder = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def check(self, failing):
+        """The recipe run on a justfile of its own, each step a stub that says it ran and fails when [failing] names it."""
+        stubs = "".join(f"\n{step}:\n    @echo '{step} ran'{'; exit 3' if step in failing else ''}\n" for step in STEPS)
+        (self.folder / "justfile").write_text(check_recipe() + stubs)
+        just = shutil.which("just")
+        self.assertIsNotNone(just, "just is not on PATH")
+        return subprocess.run([just, "--justfile", str(self.folder / "justfile"), "--working-directory", str(self.folder), "check"],
+                              text=True, capture_output=True)
+
+    def test_the_static_steps_run_first_and_every_step_runs_whatever_one_before_it_did_naming_each_that_failed(self):
+        said = self.check(failing={"rules", "test"})
+        ran = [line.split(" ")[0] for line in said.stdout.splitlines() if line.endswith(" ran")]
+        self.assertEqual(ran, list(STEPS), said.stdout + said.stderr)
+        self.assertEqual(said.returncode, 1)
+        last = said.stdout.strip().splitlines()[-1]
+        self.assertTrue(last.startswith("== just check failed: rules test — "), last)
+        self.assertIn("== just rules failed after ", said.stdout)
+        self.assertIn("== just test failed after ", said.stdout)
+
+    def test_with_none_failing_it_ends_green(self):
+        said = self.check(failing=set())
+        self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
+        self.assertTrue(said.stdout.strip().splitlines()[-1].startswith("== just check: "))
+
+
+def patch_of(file, old, new):
+    """A patch of the checkout's [file] — its first [old] made [new] — as `git apply` takes it."""
+    text = (ROOT / file).read_text()
+    assert old in text, f"{file} holds no {old!r}"
+    changed = text.replace(old, new, 1)
+    return "".join(difflib.unified_diff(text.splitlines(True), changed.splitlines(True), f"a/{file}", f"b/{file}"))
+
+
+class JustMutantTakesAPythonTest(unittest.TestCase):
+    def mutant(self, patch_text, wanted):
+        with tempfile.NamedTemporaryFile("w", suffix=".patch", dir=ROOT / "build", delete=False) as patch:
+            patch.write(patch_text)
+        try:
+            return subprocess.run([sys.executable, str(ROOT / "build-support/mutant.py"), patch.name, wanted], cwd=ROOT, capture_output=True, text=True)
+        finally:
+            Path(patch.name).unlink()
+
+    def test_a_python_case_is_shown_red_by_a_mutant_of_what_it_tests(self):
+        # m-times: a session begun in the stage is given its last figure less its first, as if it had begun before.
+        broken = patch_of("scripts/kp-times.py", "if began is not None and began>=frm: total+=inside[-1]", "if False: total+=inside[-1]")
+        said = self.mutant(broken, "python:test_s4_16_the_checks_the_loop.AStagesShareOfASeatsCost")
+        self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
+        self.assertIn("red — the tests that failed:", said.stdout)
+        self.assertIn("test_a_seat_whose_session_began_before_the_stage_is_given_the_difference_and_one_started_in_it_its_last_figure", said.stdout)
+
+    def test_a_patch_that_changes_nothing_it_tests_is_green(self):
+        harmless = patch_of("scripts/kp-times.py", "def shares():", "def shares():  # a comment")
+        said = self.mutant(harmless, "python:test_s4_16_the_checks_the_loop.AStagesShareOfASeatsCost")
+        self.assertEqual(said.returncode, 1, said.stdout + said.stderr)
+        self.assertIn("green — 3 tests ran and passed", said.stdout)
+
+    def test_a_python_filter_that_names_no_file_runs_nothing(self):
+        said = self.mutant(patch_of("scripts/kp-times.py", "def shares():", "def shares():  # a comment"), "python:test_no_such_file.A.b")
+        self.assertEqual(said.returncode, 3, said.stdout + said.stderr)
 
 
 if __name__ == "__main__":

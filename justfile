@@ -43,7 +43,8 @@ hero:
 
 # Engine fences are part of Gradle's check/build. Each step ends with the time it took, and the last line with the
 # whole (S2.8) — beside the machine's load and the Gradle daemons at work on another build (S3.0 T4): a slowdown shows
-# in the hand-off, and so does whether the machine was busy.
+# in the hand-off, and so does whether the machine was busy. The static steps, which need no build, run first; every step
+# runs, whatever one before it did, and the last line names each step that failed — exit 1 when one did (S4.16).
 # The front door used by CI.
 check:
     #!/usr/bin/env sh
@@ -54,16 +55,22 @@ check:
         daemons=$(./gradlew --status --console=plain 2>/dev/null | grep -cE '^ *[0-9]+ +BUSY')
         echo "load $load · Gradle daemons busy on another build: $daemons"
     }
-    for step in rules changelog build test schema-check hero; do
+    failed=""
+    for step in rules changelog schema-check build test hero; do
         start=$(date +%s)
         "{{just_executable()}}" --justfile "{{justfile()}}" "$step"
         status=$?
         if [ "$status" -ne 0 ]; then
             echo "== just $step failed after $(( $(date +%s) - start )) s · $(busy)"
-            exit "$status"
+            failed="$failed $step"
+        else
+            echo "== just $step: $(( $(date +%s) - start )) s · $(busy)"
         fi
-        echo "== just $step: $(( $(date +%s) - start )) s · $(busy)"
     done
+    if [ -n "$failed" ]; then
+        echo "== just check failed:$failed — $(( $(date +%s) - began )) s · $(busy)"
+        exit 1
+    fi
     echo "== just check: $(( $(date +%s) - began )) s · $(busy)"
 
 # S2.8, the retro of P1's candidate 8: rules/walks/ and fixtures are exempt; CI's checkout reaches the merge base.

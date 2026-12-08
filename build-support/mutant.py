@@ -8,7 +8,8 @@ only to the copy.
 
 The filter is what Gradle's `--tests` takes: a spec class by its name or its qualified name, `*` a wildcard; a module's
 specs run in its `test` task, and the hero's (`kp-daemon`'s `kp/daemon/hero/`) in `hero`. `<module>:<filter>` keeps it
-to one module.
+to one module. `python:<module>.<Class>.<test>` names a test of the Python suite (S4.16), as `just many` takes one:
+`<module>` a file under tests/, `<Class>.<test>` optional — a module, or a class of it, runs each test in it.
 
 Exit: 0 red · 1 green · 2 the patch does not apply · 3 the filter runs no spec · 4 the patched copy does not build, or
 its run stops before its specs report. Neither 2, 3 nor 4 says red or green. Killed — SIGTERM, SIGINT, SIGHUP — it
@@ -149,6 +150,39 @@ def reports(copy, tasks):
     return cases
 
 
+# The Python suite's tests the filter names, each outcome on a line of its own: `MUTANT <test> ok`, or `MUTANT <test> failed
+# <the first line of what failed>`.
+PYTHON_RUN = """import sys, unittest
+class Each(unittest.TextTestResult):
+    def addSuccess(self, test):
+        super().addSuccess(test); print(f"MUTANT {test.id()} ok", flush=True)
+    def addFailure(self, test, err):
+        super().addFailure(test, err); print(f"MUTANT {test.id()} failed {(str(err[1]).splitlines() or [err[0].__name__])[0]}", flush=True)
+    def addError(self, test, err):
+        super().addError(test, err); print(f"MUTANT {test.id()} failed {err[0].__name__}: {(str(err[1]).splitlines() or [''])[0]}", flush=True)
+unittest.TextTestRunner(resultclass=Each, verbosity=0).run(unittest.defaultTestLoader.loadTestsFromName(sys.argv[1]))
+"""
+
+
+def python_verdict(copy, patch, python):
+    """The Python tests [python] names, run in [copy] with the patch applied: red with those that failed, or green."""
+    say(f"mutant: {patch.name} on a copy of the working tree; running the Python suite's {python}")
+    ran = subprocess.run([str(copy / "build/python/bin/python"), "-c", PYTHON_RUN, python], cwd=copy / "tests", text=True, capture_output=True)
+    cases = re.findall(r"^MUTANT (\S+) (ok|failed)(?: (.*))?$", ran.stdout, re.MULTILINE)
+    if not cases:
+        say((ran.stdout + ran.stderr)[-4000:])
+        say(f"error: the filter 'python:{python}' ran no test — neither red nor green (exit {RUNS_NOTHING})")
+        return RUNS_NOTHING
+    failed = [f"{test} — {why or 'failed'}" for test, outcome, why in cases if outcome != "ok"]
+    if failed:
+        say("red — the tests that failed:")
+        for line in failed:
+            say("  " + line)
+        return RED
+    say(f"green — {len(cases)} tests ran and passed")
+    return GREEN
+
+
 def main(arguments):
     origin = Path(arguments.pop(arguments.index("--from") + 1)) if "--from" in arguments else Path.cwd()
     arguments = [a for a in arguments if a != "--from"]
@@ -159,8 +193,15 @@ def main(arguments):
     if not patch.is_file():
         say(f"error: no patch at {patch} — nothing was run (exit {DOES_NOT_APPLY})")
         return DOES_NOT_APPLY
-    tasks, pattern = tasks_for(wanted)
-    if not tasks:
+    python = wanted[len("python:"):] if wanted.startswith("python:") else None
+    if python is not None:
+        if not (ROOT / "tests" / f"{python.split('.')[0]}.py").is_file():
+            say(f"error: the filter '{wanted}' names no test of the Python suite — nothing was run (exit {RUNS_NOTHING})")
+            return RUNS_NOTHING
+        tasks, pattern = [], python
+    else:
+        tasks, pattern = tasks_for(wanted)
+    if python is None and not tasks:
         say(f"error: the filter '{wanted}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
         return RUNS_NOTHING
     (ROOT / "build/mutant").mkdir(parents=True, exist_ok=True)
@@ -181,6 +222,8 @@ def main(arguments):
             say(f"error: the patch does not apply to the working tree — nothing was run (exit {DOES_NOT_APPLY})\n" + applies.stderr.strip())
             return DOES_NOT_APPLY
         subprocess.run(["git", "apply", str(patch)], cwd=copy, check=True)
+        if python is not None:
+            return python_verdict(copy, patch, python)
         (copy / "build/narrowed.gradle").write_text(NARROWED % (", ".join(map(repr, includes("hero", pattern))), ", ".join(map(repr, includes("test", pattern)))))
         # A daemon of its own and Kotlin compiled inside it, not the shared Gradle and compiler daemons: a run killed
         # takes all of its build with it, and nothing writes into the copy after it is removed (S3.0 T4).
