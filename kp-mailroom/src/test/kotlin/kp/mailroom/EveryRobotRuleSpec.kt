@@ -167,6 +167,22 @@ class EveryRobotRuleSpec : StringSpec() {
         rule("POOL-18", "a stage in an active state with nothing in flight past the stall threshold: a ruling-request to Bora (S4.13)") {
             night().apply { changed("stage.quiet_for", "70m", stage = STAGE, params = mapOf("stage" to STAGE)) }
         }
+        rule("POOL-20", "a stage's exit is sent and the office holds a TeamLead's seat: compact to it, cause stage exited (S4.16)") {
+            night(seed = "merged").apply {
+                facts.set("status.entry_present", true)
+                facts.set("status.entries", 5)
+                facts.set("seat.name", mapOf("teamlead" to "teamlead-1"))
+                send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
+            }
+        }
+        rule("POOL-21", "a stage's exit is sent and the office holds a Principal's seat: compact to it, cause stage exited (S4.16)") {
+            night(seed = "merged").apply {
+                facts.set("status.entry_present", true)
+                facts.set("status.entries", 5)
+                facts.set("seat.name", mapOf("principal" to "principal-1"))
+                send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
+            }
+        }
         rule("POOL-9", "a tool call open past the watch limit: the report mode woken") {
             night().apply { changed("seat.tool_call_open_for", "61m", stage = STAGE, params = mapOf("seat" to "coder-1")) }
         }
