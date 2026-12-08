@@ -143,7 +143,7 @@ class Seats(
 
         override fun reported(seat: SeatId, report: kp.driver.SubscriptionReport) = this@Seats.reported(seat.value, report)
 
-        override fun cost(fact: ObservedFact, ended: Boolean) = this@Seats.cost(fact, ended)
+        override fun cost(fact: ObservedFact, ended: Boolean, first: Boolean) = this@Seats.cost(fact, ended)
     }
     /** The vendor's last report of each window of each subscription, through any seat: the last stands for all (Amendment 44). */
     private val subscriptions = ConcurrentHashMap<Pair<String, String>, kp.facts.VendorReport>()
@@ -396,7 +396,7 @@ class Seats(
     }
 
     /** `stage.quiet_for` as the daemon reads it now (Amendment 70): a seat bound to the stage in a turn is what [held] says. */
-    private val quietness = StageQuiet({ office }, { clock.now() }) { stage -> held.values.any { it.busy && !it.gone && it.binding.stage == stage } }
+    private val quietness = StageQuiet({ office }, { clock.now() }) { null }
 
     /** [stage]'s quiet now, with its evidence: what `stage.quiet_for` answers and the watch reports. */
     fun quiet(stage: String): Pair<Duration, String>? = quietness.of(stage)

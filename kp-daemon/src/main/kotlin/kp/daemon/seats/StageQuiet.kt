@@ -23,7 +23,7 @@ import java.time.Instant
  * itself are not: the watch's own word does not end the quiet it measures. A seat's turn in flight is what the daemon
  * holds of it ([inTurn]): a seat whose turn ended while a call of it runs in the background is not in a turn.
  */
-internal class StageQuiet(private val office: () -> Office?, private val now: () -> Instant, private val inTurn: (String) -> Boolean) {
+internal class StageQuiet(private val office: () -> Office?, private val now: () -> Instant, private val heard: (String) -> Instant?) {
     /** What [stage]'s quiet reads now, with its evidence; null when the office is not attached. */
     fun of(stage: String): Pair<Duration, String>? {
         val office = office() ?: return null
@@ -32,7 +32,6 @@ internal class StageQuiet(private val office: () -> Office?, private val now: ()
         if (machine == null || machine.state !in office.rules.ruleSet.lifecycle.activeStates) return Duration.ZERO to "$stage is ${machine?.state ?: "not on the log"}, not in an active state"
         state.deadlines.entries.firstOrNull { it.value.stage == stage }?.let { (id, wait) -> return Duration.ZERO to "a wait is open for $stage: ${wait.kind} $id" }
         state.operations.firstOrNull { state.delivered[it.cause]?.stage == stage }?.let { return Duration.ZERO to "an operation of $stage is in flight: ${it.op} for ${it.cause}" }
-        if (inTurn(stage)) return Duration.ZERO to "a seat bound to $stage is in a turn"
         val last = last(office.counted(), stage) ?: return Duration.ZERO to "the log holds no record about $stage"
         val quiet = Duration.between(last.second, now()).coerceAtLeast(Duration.ZERO)
         return quiet to "nothing in flight for $stage since ${last.first} at ${last.second}"

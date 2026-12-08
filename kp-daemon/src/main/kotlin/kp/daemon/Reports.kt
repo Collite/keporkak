@@ -110,7 +110,7 @@ class Reports(
      * the dollar zero; and, [ended], once at the session's end, whatever it is. Written as kept, triggering nothing: no rule
      * reads it, and nothing here compares it with a limit. Once the session ended, a next session's cost is counted afresh.
      */
-    fun cost(seat: String, stage: String?, value: kotlinx.serialization.json.JsonElement, evidence: String, ended: Boolean) {
+    fun cost(seat: String, stage: String?, value: kotlinx.serialization.json.JsonElement, evidence: String, ended: Boolean, first: Boolean = false) {
         val amount = (value as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBigDecimalOrNull() ?: return
         val reading = Reading(FactRef(COST, mapOf(SEAT to Datum.Text(seat))), stage, Observation.Value(amount, evidence), java.math.BigDecimal.ZERO, ::sameDollar)
         decided(listOf(reading), always = ended)

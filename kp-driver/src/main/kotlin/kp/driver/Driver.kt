@@ -238,9 +238,16 @@ interface Listener {
 
     /**
      * `seat.cost` (S4.12 T5): the session's cost as its agent reported it with a `usage_update` — each report, then the last
-     * once more, [ended], when the session ends. What is written of it, and when, is the listener's.
+     * once more, [ended], when the session ends. [first] (S4.16): the first the agent reported since its session was started
+     * or loaded in this process. What is written of it, and when, is the listener's.
      */
-    fun cost(fact: ObservedFact, ended: Boolean) {}
+    fun cost(fact: ObservedFact, ended: Boolean, first: Boolean = false) {}
+
+    /**
+     * The agent of [seat] wrote a line, at [at] on the driver's clock (S4.16): in a turn or out of one — what the daemon reads
+     * for `stage.quiet_for` (contracts.md §2.2, §4.4, Amendment 79). `seat.silent_for` keeps its own meaning: a turn in flight.
+     */
+    fun heard(seat: SeatId, at: java.time.Instant) {}
 }
 
 /**

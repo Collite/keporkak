@@ -42,6 +42,10 @@ class Office : AutoCloseable {
     val reports: MutableList<SubscriptionReport> = Collections.synchronizedList(mutableListOf())
     /** Each `seat.cost` the driver told, and whether it was told for the session's end (S4.12 T5), in order. */
     val costs: MutableList<Pair<ObservedFact, Boolean>> = Collections.synchronizedList(mutableListOf())
+    /** Each `seat.cost` the driver told as the first of its session's process (S4.16), in order. */
+    val firstCosts: MutableList<ObservedFact> = Collections.synchronizedList(mutableListOf())
+    /** Each time the driver told it heard a seat's agent write a line (S4.16), in order. */
+    val heard: MutableList<Pair<SeatId, Instant>> = Collections.synchronizedList(mutableListOf())
     /** Every token the driver announced when it minted it (S2.4), in order. */
     val mintedTokens: MutableList<SessionToken> = Collections.synchronizedList(mutableListOf())
     /** The records of this office's fake agents; they live in FakeAgents' folder, not under [root]. */
@@ -60,7 +64,11 @@ class Office : AutoCloseable {
         override fun observed(fact: ObservedFact) { facts += fact }
         override fun tokenDead(seat: SeatId, token: SessionToken) { deadTokens += token }
         override fun reported(seat: SeatId, report: SubscriptionReport) { reports += report }
-        override fun cost(fact: ObservedFact, ended: Boolean) { costs += fact to ended }
+        override fun cost(fact: ObservedFact, ended: Boolean, first: Boolean) {
+            costs += fact to ended
+            if (first) firstCosts += fact
+        }
+        override fun heard(seat: SeatId, at: Instant) { heard += seat to at }
     }
 
     fun driver(answerer: Answerer = Answerer { Answer.DENY }): Driver =
