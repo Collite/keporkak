@@ -116,6 +116,12 @@ class Seats(
     private val minted: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val compacts = ConcurrentHashMap<String, MutableList<(OperationResult) -> Unit>>()
     /**
+     * When the driver last heard each seat's agent write a line, in a turn or out of one (S4.16, Amendment 79): kept across its
+     * sessions, and forgotten with the daemon — a start reads the log alone.
+     */
+    private val lastHeard = ConcurrentHashMap<String, Instant>()
+
+    /**
      * The seats this daemon's start found gone because the daemon before it had ended (contracts.md §2.2, §4.4, Amendment
      * 57): `seat.ended_with_daemon` is true for each until it is seated again, and false for every other seat.
      */
@@ -143,7 +149,9 @@ class Seats(
 
         override fun reported(seat: SeatId, report: kp.driver.SubscriptionReport) = this@Seats.reported(seat.value, report)
 
-        override fun cost(fact: ObservedFact, ended: Boolean, first: Boolean) = this@Seats.cost(fact, ended)
+        override fun cost(fact: ObservedFact, ended: Boolean, first: Boolean) = this@Seats.cost(fact, ended, first)
+
+        override fun heard(seat: SeatId, at: Instant) { lastHeard[seat.value] = at }
     }
     /** The vendor's last report of each window of each subscription, through any seat: the last stands for all (Amendment 44). */
     private val subscriptions = ConcurrentHashMap<Pair<String, String>, kp.facts.VendorReport>()
@@ -395,8 +403,13 @@ class Seats(
         fun answer(result: OperationResult) = dones.forEach { it(result) }
     }
 
-    /** `stage.quiet_for` as the daemon reads it now (Amendment 70): a seat bound to the stage in a turn is what [held] says. */
-    private val quietness = StageQuiet({ office }, { clock.now() }) { null }
+    /**
+     * `stage.quiet_for` as the daemon reads it now (Amendment 79): the last line any agent of a seat bound to the stage wrote —
+     * the seats [held] binds to it; a standing seat, bound to no stage, is not one of a stage's seats.
+     */
+    private val quietness = StageQuiet({ office }, { clock.now() }) { stage ->
+        held.entries.filter { it.value.binding.stage == stage }.mapNotNull { lastHeard[it.key] }.maxOrNull()
+    }
 
     /** [stage]'s quiet now, with its evidence: what `stage.quiet_for` answers and the watch reports. */
     fun quiet(stage: String): Pair<Duration, String>? = quietness.of(stage)
@@ -974,10 +987,10 @@ class Seats(
      * `seat.cost` as the driver told it (S4.12 T5): handed to the office's reports, which write it when it enters another whole
      * dollar and once at the session's end, about the seat's stage. A seat the daemon no longer holds is told of nothing.
      */
-    private fun cost(fact: ObservedFact, ended: Boolean) {
+    private fun cost(fact: ObservedFact, ended: Boolean, first: Boolean) {
         val stage = held[fact.subject.value]?.binding?.stage
         val reports = office?.takeUnless { closing }?.reports ?: return
-        reporter.execute { if (!closing) reports.cost(fact.subject.value, stage, fact.value, fact.evidence, ended) }
+        reporter.execute { if (!closing) reports.cost(fact.subject.value, stage, fact.value, fact.evidence, ended, first) }
     }
 
     /** The session [seat] has now, or had last. */
