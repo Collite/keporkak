@@ -77,7 +77,8 @@ class WhatStopsAStallSpec : StringSpec({
     }
 
     // [Driver: a usage_update's cost kept · Reports: seat.cost when it enters another whole dollar, and once at the session's end]
-    "an agent reports 0.40, then 1.20, then 1.30 USD for a seat: the log holds seat.cost 1.20 and not 1.30; when the seat's session ends it holds the last value once; a usage_update with no cost reports nothing".config(timeout = 10.minutes) {
+    // S4.16 (Amendment 79): the first figure of a session's process is written whatever it is — 0.40 here.
+    "an agent reports 0.40, then 1.20, then 1.30 USD for a seat: the log holds seat.cost 0.40, the first, and 1.20, and not 1.30; when the seat's session ends it holds the last value once; a usage_update with no cost reports nothing".config(timeout = 10.minutes) {
         val office = FixtureOffice(standing = true)
         val markers = office.folder.resolve("markers").createDirectories()
         val costs = listOf("0.40", "1.20", "1.30", null).mapIndexed { index, cost ->
@@ -93,15 +94,15 @@ class WhatStopsAStallSpec : StringSpec({
         }
         Serviced(office, mapOf("coder-1" to coder)).use { s ->
             s.start()
-            s.until("the coder's seat.cost of 1.20 on the log", seconds = 300) { s.costs("coder-1").isNotEmpty() }
+            s.until("the coder's seat.cost of 1.20 on the log", seconds = 300) { s.costs("coder-1").size >= 2 }
             s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
-            s.until("the coder's session ended", seconds = 300) { s.costs("coder-1").size == 2 }
+            s.until("the coder's session ended", seconds = 300) { s.costs("coder-1").size == 3 }
 
             val written = s.costs("coder-1")
-            written.map { it.first } shouldBe listOf("1.2", "1.3")
+            written.map { it.first } shouldBe listOf("0.4", "1.2", "1.3")
             written.last().second shouldContain "the session ended"
             Thread.sleep(QUIET_MILLIS)
-            s.costs("coder-1") shouldHaveSize 2
+            s.costs("coder-1") shouldHaveSize 3
         }
     }
 })

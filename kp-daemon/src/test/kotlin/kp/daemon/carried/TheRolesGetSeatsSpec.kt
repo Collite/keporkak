@@ -171,9 +171,10 @@ class TheRolesGetSeatsSpec : StringSpec({
             s.start()
             s.carriedToExited()
             s.byScriptOrHand().shouldBeEmpty()
-            // The roles' messages are their seats' and their robots': none is the walk's.
+            // The roles' messages are their seats' and their robots': none is the walk's. S4.16: the pool's robot compacts the
+            // TeamLead's and the Principal's seats at the exit (POOL-20, POOL-21).
             s.messages().filter { it.stage?.value == CARRIED && it.from.value in setOf("teamlead-1", "pool-1", "principal-1", "pool") }.map { it.by }.distinct().sorted() shouldBe
-                listOf("robot:POOL-8", "seat:pool-1", "seat:teamlead-1")
+                listOf("robot:POOL-20", "robot:POOL-21", "robot:POOL-8", "seat:pool-1", "seat:teamlead-1")
             s.sent("teamlead-1") shouldContainInOrder listOf("assignment-proposal", "session-request", "session-request", "assign", "review-bind", "merge", "stage-exit",
                 "session-request", "session-request")
             s.sent("pool-1") shouldBe listOf("session-report", "session-report")
@@ -349,13 +350,18 @@ private fun Serviced.byTheTeamLead(json: String) {
     running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(json) as JsonObject)
 }
 
-/** Waits until the toy's stage is exited and its two working seats are retired; the standing seats stay ready. */
+/**
+ * Waits until the toy's stage is exited and its two working seats are retired. The Pool Manager's standing seat stays ready;
+ * S4.16: the TeamLead's and the Principal's, each sent a `compact` about the stage at its exit (POOL-20, POOL-21; SEAT-23),
+ * are its seats when the push ends it, and SEAT-41 makes them idle — as the walk a-standing-seat-is-compacted-at-a-stages-exit does.
+ */
 private fun Serviced.carriedToExited() {
     until("the toy's stage exited, its seats retired", seconds = 300) {
         val log = fold()
         log.stage(CARRIED) == "exited" && listOf("coder-1", "reviewer-1").all { log.machine("seat", it)?.state == "retired" }
     }
-    STANDING.forEach { (seat, _) -> fold().machine("seat", seat)?.state shouldBe "ready" }
+    STANDING.associate { (seat, _) -> seat to fold().machine("seat", seat)?.state } shouldBe
+        mapOf("pool-1" to "ready", "teamlead-1" to "idle", "principal-1" to "idle")
     val (merge, by) = checkNotNull(office.github.merged()) { "the pull request was not merged: ${office.github.pulls()}" }
     by shouldBe "kp-merger[bot]"
     kp.ops.git(office.toyRemote.dir, "log", "-1", "--format=%H", "master") shouldBe merge

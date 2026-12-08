@@ -102,8 +102,9 @@ class AfterTheFirstWaveSpec : FreeSpec({
         // what that judgement asks is about no stage. The asks about S3.8 are this case's: the QA request carried again, in
         // the judgement the start's `rules` record opens — and none from the three views. A start says each role again, once.
         journal.unknown().filter { "KP/P3/S3.8" in it && "seat.name" !in it } shouldContainExactly LIVE
+        // S4.16: POOL-20 and POOL-21 ask `seat.name` of the TeamLead and of the Principal at a delivered stage-exit, each once.
         journal.unknown().filter { it.startsWith("facts: seat.name(") }.map { it.substringBefore(" for ") } shouldContainExactly
-            listOf("facts: seat.name(of=coder)", "facts: seat.name(of=pool)")
+            listOf("facts: seat.name(of=coder)", "facts: seat.name(of=pool)", "facts: seat.name(of=teamlead)", "facts: seat.name(of=principal)")
     }
 })
 

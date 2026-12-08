@@ -519,27 +519,27 @@ exceptions:
   - shape: kind
     in: Rehearsal.AtTheCommandLine.command
     code: '"approval"'
-    line: '"approval" -> "kp approve $ticket"'
+    line: '"approval" -> "$kp approve $ticket"'
     reason: a rehearsal waiting for Bora names the `kp` command that sends the kind the walk asks of him
   - shape: kind
     in: Rehearsal.AtTheCommandLine.command
     code: '"decline"'
-    line: '"decline" -> "kp decline $ticket"'
+    line: '"decline" -> "$kp decline $ticket"'
     reason: a rehearsal waiting for Bora names the `kp` command that sends the kind the walk asks of him
   - shape: kind
     in: Rehearsal.AtTheCommandLine.command
     code: '"ruling"'
-    line: '"ruling" -> "kp rule ${ask.ticket ?: ask.re ?: "<ticket>"} $outcome"'
+    line: '"ruling" -> "$kp rule ${ask.ticket ?: ask.re ?: "<ticket>"} $outcome" +'
     reason: a rehearsal waiting for Bora names the `kp` command that sends the kind the walk asks of him
   - shape: kind
     in: Rehearsal.AtTheCommandLine.command
     code: '"away"'
-    line: '"away" -> "kp away"'
+    line: '"away" -> "$kp away"'
     reason: a rehearsal waiting for Bora names the `kp` command that sends the kind the walk asks of him
   - shape: kind
     in: Rehearsal.AtTheCommandLine.command
     code: '"queue-approval"'
-    line: '"queue-approval" -> "kp queue ${(ask.args.fields["stages"] as? kp.engine.Datum.Items)?.items?.joinToString(" ") { (it
+    line: '"queue-approval" -> "$kp queue ${(ask.args.fields["stages"] as? kp.engine.Datum.Items)?.items?.joinToString(" ") { (it
       as kp.engine.Datum.Text).value } ?: ask.stage}"'
     reason: a rehearsal waiting for Bora names the `kp` command that sends the kind the walk asks of him
   - shape: timer
@@ -602,10 +602,55 @@ exceptions:
       { it.name }'
     reason: the rule files, read in the order of their names
   kp-daemon/src/main/kotlin/kp/daemon/Script.kt:
+  - shape: timer
+    in: Player.Saying.since
+    code: 'nanoTime()'
+    line: 'private val since = System.nanoTime()'
+    reason: 'a rehearsal says what it waits for once a wait has lasted a moment (S4.16 T6): when the wait began, on the machine''s clock — what it says is all it does; the wait and its limit are the walk''s'
+  - shape: comparison
+    in: Player.Saying.now
+    code: 'System.nanoTime() - since < SAY_AFTER_MILLIS * 1_000_000'
+    line: 'if (said || System.nanoTime() - since < SAY_AFTER_MILLIS * 1_000_000) return'
+    reason: 'a rehearsal says what it waits for once a wait has lasted two seconds (S4.16 T6): a step that ends at once says nothing of its wait — it decides only whether a line is printed'
+  - shape: timer
+    in: Player.Saying.now
+    code: 'nanoTime()'
+    line: 'if (said || System.nanoTime() - since < SAY_AFTER_MILLIS * 1_000_000) return'
+    reason: 'a rehearsal says what it waits for once a wait has lasted two seconds (S4.16 T6): the machine''s clock, read to tell whether to print the line'
+  - shape: timer
+    in: Player.Saying.now
+    code: 'SAY_AFTER_MILLIS'
+    line: 'if (said || System.nanoTime() - since < SAY_AFTER_MILLIS * 1_000_000) return'
+    reason: 'a rehearsal says what it waits for once a wait has lasted two seconds (S4.16 T6): when it prints the line, and nothing else'
+  - shape: timer
+    in: Player.Companion.SAY_AFTER_MILLIS
+    code: 'const val SAY_AFTER_MILLIS = 2_000L'
+    line: 'const val SAY_AFTER_MILLIS = 2_000L'
+    reason: 'how long a rehearsal''s wait lasts before it says what it waits for (S4.16 T6): a word printed, never a limit'
   - shape: comparison
     in: Player.refused
-    code: office.state.refusalsOn(seat, day) >= wanted
-    line: if (office.state.refusalsOn(seat, day) >= wanted) return false
+    code: 'today <= counted'
+    line: 'if (today <= counted) throw WalkFailure(at(number, step) + ": a refusal in $seat''s name left its $REFUSALS_TODAY at $today, not past $counted — the table''s $wanted cannot be reached")'
+    reason: 'the walk player, never on the office (S4.16 T8, Collite/keporkak#104): a refusal in the seat''s name that does not grow the mailroom''s own count fails the step rather than sending again without end — the mailroom counts; the robots compare'
+  - shape: comparison
+    in: Player.observed
+    code: 'line.seq.toLong()..(all.firstOrNull { it is kp.model.Judged && it.seq.toLong() > line.seq.toLong() }?.seq?.toLong() ?: Long.MAX_VALUE)'
+    line: 'line.seq.toLong()..(all.firstOrNull { it is kp.model.Judged && it.seq.toLong() > line.seq.toLong() }?.seq?.toLong() ?: Long.MAX_VALUE)'
+    reason: 'the walk player (S4.16 T5): a message''s step read as its own judgement — its line to the `judged` that closes it — to compare with the walker''s trace; it reads the log, and decides nothing on the office'
+  - shape: comparison
+    in: Player.observed
+    code: 'played.first..played.last'
+    line: 'val window = own?.let { line -> … } ?: played.first..played.last'
+    reason: 'the walk player (S4.16 T5): an operation''s result or an observation read as the lines its step wrote, to compare with the walker''s trace'
+  - shape: comparison
+    in: Player.wakes
+    code: 'LongRange'
+    line: 'private fun wakes(played: Played, window: LongRange? = null): List<Pair<String, String>> = lines().filterIsInstance<Op>().filter { op ->'
+    reason: 'the walk player (S4.16 T5): the lines a step''s robots'' wakes are read in, when the walker''s trace is compared — a range of the log, no limit'
+  - shape: comparison
+    in: Player.refused
+    code: counted >= wanted
+    line: if (counted >= wanted) return false
     reason: 'the walk player, never on the office (S4.12, the triage of its SC-10): a seat''s refusals today as the walk''s table gives them, written as the engine folds them; a count the log holds already is not written again — what the count means is POOL-4''s'
   - shape: comparison
     in: Player.refused
@@ -954,6 +999,11 @@ exceptions:
     reason: 'the follow''s period: `watch.origin_every` of offices.yaml (contracts.md §7, §10, Amendment 73), the rules'' value'
   kp-daemon/src/main/kotlin/kp/daemon/seats/Seats.kt:
   - shape: comparison
+    in: Seats.quietness
+    code: 'maxOrNull()'
+    line: 'held.entries.filter { it.value.binding.stage == stage }.mapNotNull { lastHeard[it.key] }.maxOrNull()'
+    reason: '`stage.quiet_for` (S4.16 T3, Amendment 79): the latest line the driver heard of any agent of the stage''s seats — the latest of their times, which the fact reports; POOL-18 compares, not this'
+  - shape: comparison
     in: Seats.nextRecord
     code: maxOrNull()
     line: 'return folder.resolve("review-%03d.md".format(((written + kept).maxOrNull() ?: 0) + 1))'
@@ -1091,15 +1141,20 @@ exceptions:
     line: private const val REPORTER_WAIT = 10L
     reason: 'the seats'' stop: how long the reporter is given to hand on what it holds'
   kp-daemon/src/main/kotlin/kp/daemon/seats/StageQuiet.kt:
+  - shape: comparison
+    in: StageQuiet.of
+    code: 'isAfter(record.second)'
+    line: 'record == null || (line != null && line.isAfter(record.second)) -> line!! to "an agent of $stage''s seats last wrote a line"'
+    reason: '`stage.quiet_for` (contracts.md §4.4, Amendment 79): the later of the stage''s last record and the last line an agent of its seats wrote, which the quiet is counted from — POOL-18 compares the quiet, not this'
   - shape: timer
     in: StageQuiet.of
-    code: 'Duration.between(last.second, now())'
-    line: 'val quiet = Duration.between(last.second, now()).coerceAtLeast(Duration.ZERO)'
-    reason: '`stage.quiet_for` (contracts.md §4.4, Amendment 70): the time since the stage''s last record, which the daemon reports; a clock read before it is the last record''s own is none — POOL-18 compares, not this'
+    code: 'Duration.between(since, now())'
+    line: 'val quiet = Duration.between(since, now()).coerceAtLeast(Duration.ZERO)'
+    reason: '`stage.quiet_for` (contracts.md §4.4, Amendments 70 and 79): the time since the later of the stage''s last record and the last line an agent of its seats wrote, which the daemon reports; a clock read before it is none — POOL-18 compares, not this'
   - shape: comparison
     in: StageQuiet.of
     code: 'coerceAtLeast(Duration.ZERO)'
-    line: 'val quiet = Duration.between(last.second, now()).coerceAtLeast(Duration.ZERO)'
+    line: 'val quiet = Duration.between(since, now()).coerceAtLeast(Duration.ZERO)'
     reason: '`stage.quiet_for` (contracts.md §4.4, Amendment 70): the time since the stage''s last record, which the daemon reports; a clock read before it is the last record''s own is none — POOL-18 compares, not this'
   - shape: comparison
     in: StageQuiet.Companion.written
