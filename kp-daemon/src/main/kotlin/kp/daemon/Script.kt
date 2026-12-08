@@ -459,7 +459,7 @@ class Player internal constructor(private val script: Script, val office: Office
         fun next() = lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
         val message = try {
             withinTheWalksWait(own, { throw WalkFailure(at(number, step) + ": " + it) }, { "$seat sent nothing in ${shown(own.wait)} — its transcript: ${own.transcript(seat)}" },
-                waiting = { awaited = number to step; awaiting = seat }) {
+                waiting = { awaited = number to step; awaiting = seat }, what = "${at(number, step)}: waiting for $seat's ${step.kind}") {
                 // A seat's message is on the log before its turn ends: read again once the turn is seen ended, it is not missed.
                 // A turn that ended past the walk's tokens is said as that bound, which was heard first.
                 next() ?: if (script.onTheOffice && endedItsTurn(seat, own)) next() ?: throw WalkFailure(at(number, step) + ": " +
@@ -503,17 +503,34 @@ class Player internal constructor(private val script: Script, val office: Office
      * ends the play when the seats have used more tokens than the walk allows, with [late] when the time is up, and when
      * the rehearsal is closed. [waiting] hears that the wait has begun, its time taken.
      */
-    private fun <T : Any> withinTheWalksWait(own: OwnSteps, failed: (String) -> Nothing, late: () -> String, waiting: () -> Unit = {}, done: () -> T?): T {
+    private fun <T : Any> withinTheWalksWait(own: OwnSteps, failed: (String) -> Nothing, late: () -> String, waiting: () -> Unit = {}, what: String? = null, done: () -> T?): T {
         val since = office.clock.now()
         var version = office.changes.version()
         waiting()
+        val saying = what?.let(::Saying)
         while (true) {
             done()?.let { return it }
+            saying?.now()
             if (office.closed) failed("the rehearsal was closed")
             own.failure()?.let(failed)
             failedOperation()?.let { throw WalkFailure(it) }
             if (!office.clock.now().isBefore(since.plus(own.wait))) failed(late())
             version = office.changes.await(version, POLL_MILLIS)
+        }
+    }
+
+    /**
+     * What a rehearsal says while it waits (S4.16): [text], once, when the wait has lasted [SAY_AFTER_MILLIS] — a step that
+     * ends at once says nothing of it.
+     */
+    private inner class Saying(private val text: String) {
+        private val since = System.nanoTime()
+        private var said = false
+
+        fun now() {
+            if (said || System.nanoTime() - since < SAY_AFTER_MILLIS * 1_000_000) return
+            said = true
+            out(text)
         }
     }
 
@@ -715,8 +732,10 @@ class Player internal constructor(private val script: Script, val office: Office
     private fun <T : Any> waitFor(number: Int, step: Walk.Step, what: String, failing: Boolean = true, found: () -> T?): T {
         val end = System.nanoTime() + WAIT_MILLIS * 1_000_000
         var version = office.changes.version()
+        val saying = Saying("${at(number, step)}: waiting for $what")
         while (true) {
             found()?.let { return it }
+            saying.now()
             if (failing) own?.failure()?.let { throw WalkFailure(at(number, step) + ": " + it) }
             if (failing) failedOperation()?.let { throw WalkFailure(it) }
             val left = (end - System.nanoTime()) / 1_000_000
@@ -1049,6 +1068,8 @@ class Player internal constructor(private val script: Script, val office: Office
         const val MAILROOM = "mailroom"
         const val BORA = "bora"
         const val ROBOT = "robot:"
+        /** How long a wait lasts before the rehearsal says what it waits for (S4.16). */
+        const val SAY_AFTER_MILLIS = 2_000L
         const val BORA_ACTED = "bora.acted"
         /** A seat's refusals today (contracts.md §4.4), read from the log alone: the player writes what the table gives (S4.12). */
         const val REFUSALS_TODAY = "refusals.today"

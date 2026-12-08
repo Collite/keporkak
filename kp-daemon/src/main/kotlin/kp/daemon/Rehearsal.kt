@@ -46,6 +46,11 @@ class Rehearsal private constructor(
     private val linesAtStart: Int = 0,
     /** The step after which the play stops, as a stop there would — a spec's cut (S3.5 T1); null: it plays to the walk's end. */
     private val cutAfter: Int? = null,
+    /**
+     * The control socket `kp` must be pointed at when it is not the office's (S4.16): a rehearsal beside the running service
+     * answers on a socket of its own, and each `kp` command it prints names it. Null: the office's, and `kp` finds it alone.
+     */
+    private val ownSocket: Path? = null,
 ) : AutoCloseable {
     private val over = CountDownLatch(1)
     /** The player of the walk, once it plays: whose step it waits for ([Player.awaiting]). */
@@ -137,7 +142,7 @@ class Rehearsal private constructor(
         /** Waits until Bora's message of the kind is delivered or held: a refused one — unsigned, say — is his to send again. */
         override fun send(ask: Bora.Ask) {
             val before = office.state.delivered.keys + office.state.held.keys
-            pause(ask.kind, "${ask.number} · waiting for Bora's ${ask.kind}: kp inbox, then ${command(ask)}")
+            pause(ask.kind, "${ask.number} · waiting for Bora's ${ask.kind}: ${kp(false)} inbox, then ${command(ask)}")
             waitFor {
                 val state = office.state
                 (state.delivered.values.filter { it.from == BORA && it.kind == ask.kind }.map { it.id } +
@@ -169,19 +174,29 @@ class Rehearsal private constructor(
             }
         }
 
-        /** The `kp` command that answers what Bora is asked. */
+        /**
+         * The `kp` command that answers what Bora is asked. A ruling says the step's arguments beside its outcome as `kp rule`'s
+         * `key=value` words (contracts.md §6, Amendment 23; Collite/keporkak#103): POOL-19 reads the seat a ruling names.
+         */
         private fun command(ask: Bora.Ask): String {
             val ticket = ask.ticket?.toString() ?: "<ticket>"
             val outcome = (ask.args.fields[OUTCOME] as? kp.engine.Datum.Text)?.value ?: "<outcome>"
-            val sudo = if (ask.signed) "sudo " else ""
-            return sudo + when (ask.kind) {
-                "approval" -> "kp approve $ticket"
-                "decline" -> "kp decline $ticket"
-                "ruling" -> "kp rule ${ask.ticket ?: ask.re ?: "<ticket>"} $outcome"
-                "away" -> "kp away"
-                "queue-approval" -> "kp queue ${(ask.args.fields["stages"] as? kp.engine.Datum.Items)?.items?.joinToString(" ") { (it as kp.engine.Datum.Text).value } ?: ask.stage}"
-                else -> "kp … (${ask.kind})"
+            val kp = kp(ask.signed)
+            return when (ask.kind) {
+                "approval" -> "$kp approve $ticket"
+                "decline" -> "$kp decline $ticket"
+                "ruling" -> "$kp rule ${ask.ticket ?: ask.re ?: "<ticket>"} $outcome" +
+                    ask.args.fields.filterKeys { it != OUTCOME }.entries.joinToString("") { (key, value) -> " $key=${(value as? kp.engine.Datum.Text)?.value ?: value.json()}" }
+                "away" -> "$kp away"
+                "queue-approval" -> "$kp queue ${(ask.args.fields["stages"] as? kp.engine.Datum.Items)?.items?.joinToString(" ") { (it as kp.engine.Datum.Text).value } ?: ask.stage}"
+                else -> "$kp … (${ask.kind})"
             }
+        }
+
+        /** `kp` as Bora runs it here: signed under sudo; on a socket of the rehearsal's own, pointed at it (S4.16). */
+        private fun kp(signed: Boolean): String {
+            val pointed = ownSocket?.let { "KP_SOCKET=$it " } ?: ""
+            return if (signed) "sudo " + (if (pointed.isEmpty()) "" else "env $pointed") + "kp" else "${pointed}kp"
         }
     }
 
@@ -229,6 +244,9 @@ class Rehearsal private constructor(
         private const val PRESENT = "present"
         private const val ACTED = "acted"
         private const val OUTCOME = "outcome"
+        /** [socket], when it is not the office's own: where the `kp` commands a rehearsal prints must point (S4.16). */
+        private fun own(socket: Path): Path? = socket.takeUnless { it.toAbsolutePath().normalize() == defaultSocket().toAbsolutePath().normalize() }
+
         /** The effort a rehearsal's stage belongs to: none of the plan's. */
         const val EFFORT = Script.EFFORT
 
@@ -247,11 +265,11 @@ class Rehearsal private constructor(
             if (seating == null) {
                 val started = Office.start(office, project, root, script.facts, script.operations, script.seatsOn(project, office), clock)
                 val daemon = Daemon.start(started, script.facts, socket, peers)
-                return Rehearsal(script, daemon, out).also { it.player.start() }
+                return Rehearsal(script, daemon, out, ownSocket = own(socket)).also { it.player.start() }
             }
             val (seated, agent) = if (seating is FakeSeating) seating.seat(root, script, project, office, clock, out) else seating.seated(root, script, project, office, clock, out)
             val daemon = Daemon.start(seated.office, script.facts, socket, peers, beside = listOf(seated))
-            return Rehearsal(script, daemon, out, seated, agent as? FakeAgents).also { it.player.start() }
+            return Rehearsal(script, daemon, out, seated, agent as? FakeAgents, ownSocket = own(socket)).also { it.player.start() }
         }
 
         /**

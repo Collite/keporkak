@@ -30,7 +30,8 @@ kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>
   facts: every fact of the project and of git for <stage>, its phase and its effort (`just facts <stage>`): it writes nothing
   --office: the office (default: the short host name) · --project: its project checkout (default: pool/offices.yaml's)
   --listen: where the seat API listens (default: the office's listen.mcp in pool/offices.yaml)
-  --socket: the control socket (default: <runtime folder>/keporkak/kp.sock; the runtime folder is ${'$'}XDG_RUNTIME_DIR, or /run/user/<uid>)"""
+  --socket: the control socket (default: <runtime folder>/keporkak/kp.sock; the runtime folder is ${'$'}XDG_RUNTIME_DIR, or /run/user/<uid>);
+           a rehearsal on a throwaway project answers on one of its own beside it, <runtime folder>/keporkak/rehearse.sock, and ends with its walk"""
 
 /**
  * The daemon's entry (architecture.md §7). `run` is the office's daemon — the systemd user service: `just run`,
@@ -45,7 +46,8 @@ fun main(args: Array<String>) {
     val root = Path.of(option("--root") ?: ".").toAbsolutePath().normalize()
     val office = option("--office") ?: hostName().substringBefore('.')
     val project = option("--project")?.let(Path::of)
-    val socket = option("--socket")?.let(Path::of) ?: defaultSocket()
+    val given = option("--socket")?.let(Path::of)
+    val socket = given ?: defaultSocket()
     val seats = option("--seats") ?: "scripted"
     val fakeClasspath = option("--fake-classpath")
     val listen = option("--listen")
@@ -110,10 +112,15 @@ fun main(args: Array<String>) {
                         "real" -> RealSeating()
                         else -> fail("--seats is scripted, fake or real")
                     }
-                    Rehearsal.start(root, walk, throwaway, office, socket, SoPeerCred, seating = seating) { println(it) }.also { rehearsal ->
-                        // With Claude seats the rehearsal ends with the walk's play — its seats stop with it, and spend no more.
-                        if (seating is RealSeating) Thread.ofPlatform().name("kp-rehearsal-end").start {
+                    // A socket of its own beside the office's (S4.16): the rehearsal plays beside the running service, and each `kp`
+                    // command it prints names it.
+                    val own = given ?: rehearsalSocket()
+                    Rehearsal.start(root, walk, throwaway, office, own, SoPeerCred, seating = seating) { println(it) }.also { rehearsal ->
+                        // The rehearsal ends with the walk's play (S4.16): a seat that runs it is given its end, and Claude seats
+                        // stop with it and spend no more. Its exit says whether the walk was played to its end.
+                        Thread.ofPlatform().name("kp-rehearsal-end").start {
                             rehearsal.awaitPlayed()
+                            println("the rehearsal ends: the walk ${if (rehearsal.passed == true) "was played to its end" else "stopped"}")
                             exitProcess(if (rehearsal.passed == true) 0 else 1)
                         }
                     }
@@ -154,6 +161,9 @@ internal fun defaultSocket(): Path {
     val runtime = System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } ?: "/run/user/${Files.getAttribute(Path.of("/proc/self"), "unix:uid")}"
     return Path.of(runtime, "keporkak", "kp.sock")
 }
+
+/** A throwaway rehearsal's own control socket, beside the office's (S4.16): it plays while the service runs. */
+internal fun rehearsalSocket(): Path = defaultSocket().resolveSibling("rehearse.sock")
 
 /** The office's one project checkout (contracts.md §9: `pool/offices.yaml`), `~` being the office user's home. */
 /**

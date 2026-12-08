@@ -149,7 +149,9 @@ logs:
 
 # The daemon on a throwaway project under build/rehearsal/: the seats scripted and the facts tabled from
 # rules/walks/<walk>.yaml, pausing where the walk needs Bora — who answers with the real `kp` (`sudo kp approve <ticket>`).
-# It listens on the office's socket: stop the service first (`just stop`). Ctrl-C ends it. `just rehearse <walk> --seats
+# It listens on a socket of its own beside the office's, `<runtime folder>/keporkak/rehearse.sock`, and plays beside the
+# running service; each `kp` command it prints names that socket, a ruling with its step's arguments. It says what it waits
+# for while it waits, and ends when its walk has ended — exit 0 when the walk was played to its end (S4.16). Ctrl-C ends it. `just rehearse <walk> --seats
 # fake` plays the walk's seats with S2.1's fake agent: processes the daemon starts, wakes, re-seats and watches through
 # the driver and the seat API, each with a pane in the tmux session `kp` (`tmux attach -t kp`). `--seats real` (S2.5) runs
 # Claude seats on the adapter `just adapter` installed and the office's token: a walk that names `claude_seats` has their
