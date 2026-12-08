@@ -33,7 +33,7 @@ class TheWorkedEditOfS416Spec : FreeSpec({
                 val compacts = lines.filterIsInstance<Message>().filter { it.kind == "compact" }
                 fun Message.arg(name: String) = (args?.get(name) as? JsonPrimitive)?.contentOrNull
                 compacts.map { "${it.by} → ${it.to.value}: ${it.arg("seat")}, ${it.arg("cause")}" } shouldBe listOf(
-                    "robot:POOL-20 → teamlead-1: teamlead-1, stage exited", "robot:POOL-21 → principal-1: principal-1, stage exited",
+                    "robot:POOL-20 → teamlead: teamlead-1, stage exited", "robot:POOL-21 → principal: principal-1, stage exited",
                 )
                 lines.filterIsInstance<Op>().filter { it.op == "seat.compact" && it.phase == "requested" }
                     .map { (it.with?.get("seat") as? JsonPrimitive)?.contentOrNull } shouldBe listOf("teamlead-1", "principal-1")

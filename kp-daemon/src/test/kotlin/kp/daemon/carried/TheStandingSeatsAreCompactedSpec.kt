@@ -25,7 +25,7 @@ class TheStandingSeatsAreCompactedSpec : StringSpec({
             s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
             s.until("both compactions ended", seconds = 120) { s.compacted("teamlead-1") != null && s.compacted("principal-1") != null }
 
-            s.compacts() shouldBe listOf("robot:POOL-20 → teamlead-1: teamlead-1, stage exited", "robot:POOL-21 → principal-1: principal-1, stage exited")
+            s.compacts() shouldBe listOf("robot:POOL-20 → teamlead: teamlead-1, stage exited", "robot:POOL-21 → principal: principal-1, stage exited")
             s.compacted("teamlead-1") shouldBe "ok"
             s.compacted("principal-1") shouldBe "ok"
             // The TeamLead sent the exit in a turn: its compaction is asked while that turn runs, and done once it has ended.
@@ -38,18 +38,25 @@ class TheStandingSeatsAreCompactedSpec : StringSpec({
         }
     }
 
-    // [the turns the two seats take at an exit: what the list asks T1 to confirm, and the Found line writes]
-    "at the exit each standing seat takes the turns it took before and one compaction; a delivered compact wakes neither with mail".config(timeout = 10.minutes) {
+    // [the turns the two seats take at an exit (the README's "to be confirmed in T1"): a delivered compact is mail, read after the compaction]
+    "at the exit each standing seat takes its compaction, then one turn more: the compact, read as mail once the compaction has ended".config(timeout = 10.minutes) {
         Serviced(FixtureOffice(standing = true)).use { s ->
             s.start()
             s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
             s.until("both compactions ended", seconds = 120) { s.compacted("teamlead-1") != null && s.compacted("principal-1") != null }
+            s.until("each compact read as mail", seconds = 120) { listOf("teamlead-1", "principal-1").all { seat -> s.heads(seat).any { "compact from pool" in it } } }
             s.running!!.office.settle()
             Thread.sleep(SETTLE_MILLIS)
 
-            val compacts = s.messages().filter { it.kind == "compact" }.map { it.id.value }.toSet()
-            s.lines().filterIsInstance<Delivered>().filter { it.id in compacts }.flatMap { it.woke.orEmpty() } shouldBe emptyList()
-            listOf("teamlead-1", "principal-1").forEach { seat -> s.prompts(seat).filter { prompt -> compacts.any { it in prompt } } shouldBe emptyList() }
+            // Neither seat is woken by the delivery — each is in a turn, or compacting — but the message is its unread mail.
+            val compacts = s.messages().filter { it.kind == "compact" }.associate { (it.args?.get("seat") as? JsonPrimitive)?.contentOrNull to it.id.value }
+            s.lines().filterIsInstance<Delivered>().filter { it.id in compacts.values }.flatMap { it.woke.orEmpty() } shouldBe emptyList()
+            listOf("teamlead-1", "principal-1").forEach { seat ->
+                val heads = s.heads(seat)
+                heads.subList(heads.indexOf("/compact"), heads.indexOf("/compact") + 2) shouldBe listOf("/compact", "Mail ${compacts[seat]}: compact from pool about $CARRIED.")
+            }
+            // The Principal's turns from the exit on: the stage-exit's, the compaction, the compact's.
+            s.heads("principal-1").takeLast(3).map { it.substringAfter(": ").substringBefore(" about") } shouldBe listOf("stage-exit from teamlead-1", "/compact", "compact from pool")
         }
     }
 
@@ -62,7 +69,7 @@ class TheStandingSeatsAreCompactedSpec : StringSpec({
             s.running!!.office.settle()
             Thread.sleep(SETTLE_MILLIS)
 
-            s.compacts() shouldBe listOf("robot:POOL-20 → teamlead-1: teamlead-1, stage exited")
+            s.compacts() shouldBe listOf("robot:POOL-20 → teamlead: teamlead-1, stage exited")
         }
     }
 }) {
@@ -91,6 +98,9 @@ private fun Serviced.compacted(seat: String): String? {
     val end = lines().filterIsInstance<Op>().firstOrNull { it.op == "seat.compact" && it.phase != "requested" && it.cause == asked.cause } ?: return null
     return if (end.phase == "ok") "ok" else "${end.phase}: ${end.reason}"
 }
+
+/** Each prompt [seat]'s fake agent was given, in order, by its first line: `Mail <id>: <kind> from <sender> …`, `/compact`, `Wake …`. */
+private fun Serviced.heads(seat: String): List<String> = prompts(seat).map { it.lines().first() }
 
 /** Every prompt [seat]'s fake agent was given, in order. */
 private fun Serviced.prompts(seat: String): List<String> =
