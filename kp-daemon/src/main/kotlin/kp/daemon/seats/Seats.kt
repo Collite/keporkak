@@ -86,6 +86,8 @@ class Seats(
     private val turns: Turns? = null,
     /** GitHub's REST root, when the seats perform `token.mint` and answer a seat's ask for a GitHub token (S3.7): null, they do neither. */
     private val github: java.net.URI? = null,
+    /** A re-seat's session is up, before its prompt is sent: a fixture's hold is told (S4.16 T7, [Seated.Hold.opened]). */
+    private val opened: (String, Office) -> Unit = { _, _ -> },
     driver: (Listener, java.time.Clock) -> Driver,
 ) : Deliveries, AutoCloseable {
     /** A seat a rehearsal starts outside the rules, as an earlier part of the log would have left it: its role, stage and level. */
@@ -539,8 +541,12 @@ class Seats(
         // Its one prompt only for a seat whose process ended in a turn, or that holds mail that is not a quiet copy (Amendment
         // 70): otherwise the session is loaded, nothing is sent, and its quiet copies wait as a live seat's do.
         val prompts = crashed.remove(seat) or inTurn(seat) or (office?.waking(seat) == true)
-        val opened = open(seat, binding, session = known?.session ?: before?.session)
+        // A seat it prompts is held busy from the moment its session is up (S4.16 T7): else, before its prompt is sent, a delivery
+        // to it — a quiet copy of another seat's seat-gone — finds it idle and wakes it with its oldest unread mail, the mail the
+        // replay holds: two prompts at one start (CI 47814243711).
+        val opened = open(seat, binding, session = known?.session ?: before?.session, busy = prompts)
         if (opened !is OperationResult.Ok) return opened.also { failKept(seat, "the re-seat of $seat failed: ${(it as OperationResult.Failed).reason}") }
+        office?.let { this.opened(seat, it) }
         if (!prompts) return opened.also { idleAfter(seat, reseated = true) }
         val session = held.getValue(seat).also { it.busy = true }
         val unread = office?.unread(seat).orEmpty()
@@ -566,8 +572,11 @@ class Seats(
         }
     }
 
-    /** A session opened for [binding]: loaded from [session] when it can be, otherwise started. */
-    private fun open(seat: String, binding: Binding, session: String?): OperationResult {
+    /**
+     * A session opened for [binding]: loaded from [session] when it can be, otherwise started. [busy]: held busy from the moment
+     * it is held — a re-seat about to send its prompt (S4.16 T7) — so that no wake meets that prompt.
+     */
+    private fun open(seat: String, binding: Binding, session: String?, busy: Boolean = false): OperationResult {
         val layout = layout(binding.stage)
         val workingDirectory = layout.worktree
         if (!workingDirectory.isDirectory()) return OperationResult.Failed("the working directory $workingDirectory does not exist: creating it is worktree.create's")
@@ -597,7 +606,7 @@ class Seats(
         }
         return when (started) {
             is Outcome.Ok -> {
-                held[seat] = Held(binding, started.value.sessionId)
+                held[seat] = Held(binding, started.value.sessionId).also { it.busy = busy }
                 endedWithDaemon -= seat
                 panes.open(seat, roots.seats.resolve("_transcripts/$seat.log"))
                 OperationResult.Ok(Datum.Fields(mapOf(SEAT to Datum.Text(seat), SESSION to Datum.Text(started.value.sessionId))))

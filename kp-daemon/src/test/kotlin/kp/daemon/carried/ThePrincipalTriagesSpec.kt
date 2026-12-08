@@ -73,7 +73,7 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.messages().filter { it.from.value == "coder-1" }.map { it.kind } shouldBe listOf("started", "stop", "review-request")
             (s.messages().single { it.kind == "review-request" }.seq.toLong() > resumed.seq.toLong()) shouldBe true
             s.recordedWith() shouldBe listOf("stop")
-            s.notSentByTheirSeats().map { s.told(it) }.shouldBeEmpty()
+            s.notSentByTheirSeatsOnceTheirTurnsEnded().shouldBeEmpty()
         }
     }
 
@@ -94,7 +94,7 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.told() shouldBe
                 """triage · failed {"fact":"list.sections_changed","since":{"arg":"since"},"in":["Found while doing","Retro notes"]} · observed ["Tasks","Found while doing"]"""
             s.recordedWith() shouldBe listOf("stop")
-            s.notSentByTheirSeats().map { s.told(it) }.shouldBeEmpty()
+            s.notSentByTheirSeatsOnceTheirTurnsEnded().shouldBeEmpty()
         }
     }
 
@@ -190,6 +190,10 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
             val told = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "bora_now": "nothing", "after_approval": "nothing"}}""")
             s.running!!.office.settle()
+            // S4.16 T7: settle() waits for the operations being performed, not for one queued on its lane behind an operation whose
+            // answer comes later; the told message's notify.bora could end after it (S4.11: 57 lines, then 59). The log is counted
+            // once each operation the told message requested has its result.
+            s.until("each operation the told message requested has its result") { s.unanswered(told).isEmpty() }
 
             val before = s.lines().size
             val unsigned = s.kp("seen", told)
@@ -328,6 +332,13 @@ private fun Serviced.asTheTeamLead(json: String): String =
 private fun Serviced.mayWrite(seat: String, file: String): Boolean {
     val permissions = Json.parseToJsonElement(office.seats.resolve(seat).resolve("permissions.json").readText()) as JsonObject
     return Regex((permissions["writable"] as JsonPrimitive).content).matches(office.project.resolve(file).toString())
+}
+
+/** The operations message [id] requested whose result is not on the log yet, each by its name. */
+private fun Serviced.unanswered(id: String): List<String> {
+    val ops = lines().filterIsInstance<kp.model.Op>().filter { it.cause == id }
+    val ended = ops.filter { it.phase != "requested" }.map { it.op }.toMutableList()
+    return ops.filter { it.phase == "requested" }.map { it.op }.filterNot { ended.remove(it) }
 }
 
 /** Whether [seat] has a session and no turn in flight, as the service's seats say. */

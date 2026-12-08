@@ -193,6 +193,18 @@ class Serviced(
         }
     }
 
+    /**
+     * [notSentByTheirSeats] of the messages on the log now, each told, read once every turn that could have sent one has ended
+     * (S4.16 T7): a seat's message is on the log before its fake marks it sent — the mark is made once the tool has answered,
+     * in the same turn — so a turn in flight, the exit's TeamLead's among them, leaves a message of its own unmarked for a
+     * moment (CI 47538578521: a session-request at seq 296). A message the spec or a script sent is never marked, and is told.
+     */
+    fun notSentByTheirSeatsOnceTheirTurnsEnded(): List<String> {
+        val read = messages().map { it.id.value }.toSet()
+        until("every turn that could have sent the messages read has ended") { scripts.keys.none { running?.seated?.seats?.busy(it) == true } }
+        return notSentByTheirSeats().filter { it.id.value in read }.map(::told)
+    }
+
     override fun close() {
         closed = true
         (hold as? Holding)?.release()
