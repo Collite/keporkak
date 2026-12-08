@@ -12,7 +12,7 @@ delivered; the operations a transition requested, and those still waiting, each 
 record is held whole but for the fields named below.
 
 It leaves out, each with its reason in the walker (`LEAVES`): of the walk, `definition`, `name`, `index`, `stage`,
-`current`, `ctx`, `robot`, `subject`, `fired`, `observed` (S4.16: the last step's robots, which `TRACE` prints),
+`current`, `ctx`, `robot`, `subject`, `fired`, `observed` (S4.16: the last step's robots, which the trace prints),
 `first_candidate`, `in_group`, `group_sent`, `first_moved`, `used_operations`, `thread_hops` and `history's order`; of a stage's machines, `seat` and `found_item`; of a record,
 `id`, `re`, `by` and `rule`.
 """
