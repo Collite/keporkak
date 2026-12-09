@@ -24,7 +24,7 @@ class WhatIsLiveSpec : StringSpec({
                 "stage KP/P2/S2.1: building",
                 "seat coder-1: ready",
                 "seat coder-2: gone",
-                "left out: 2 stages and 2 seats that have ended — kp status --full shows them, kp status --since <duration> those that ended lately",
+                "left out as ended: stages 2 · seats 2 — kp status --full shows them, kp status --since <duration> those ended within it",
             )
         }
     }
@@ -35,7 +35,7 @@ class WhatIsLiveSpec : StringSpec({
         }
     }
 
-    "--since 1h adds what ended at 08:00, one hour ago, and not what ended at 07:59; --since 2h adds both" {
+    "--since 1h adds what ended at 08:00, one hour ago, and not what ended at 07:59; --since 61m adds both" {
         live().use { office ->
             office.positions("status", "--since", "1h") shouldBe listOf(
                 "stage KP/P2/S2.1: building",
@@ -43,7 +43,7 @@ class WhatIsLiveSpec : StringSpec({
                 "seat coder-1: ready",
                 "seat coder-2: gone",
                 "seat coder-3: retired",
-                "left out: 1 stage and 1 seat that have ended — kp status --full shows them, kp status --since <duration> those that ended lately",
+                "left out as ended: stages 1 · seats 1 — kp status --full shows them, kp status --since <duration> those ended within it",
             )
             office.positions("status", "--since", "61m") shouldBe office.positions("status", "--full")
         }
@@ -78,12 +78,12 @@ class WhatIsLiveSpec : StringSpec({
         live().use { office ->
             office.positions("status", "KP") shouldBe listOf(
                 "stage KP/P2/S2.1: building",
-                "left out: 2 stages that have ended — kp status --full shows them, kp status --since <duration> those that ended lately",
+                "left out as ended: stages 2 — kp status --full shows them, kp status --since <duration> those ended within it",
             )
             office.positions("status", "KP", "--since", "1h") shouldBe listOf(
                 "stage KP/P2/S2.1: building",
                 "stage KP/P2/S2.2: exited",
-                "left out: 1 stage that has ended — kp status --full shows them, kp status --since <duration> those that ended lately",
+                "left out as ended: stages 1 — kp status --full shows them, kp status --since <duration> those ended within it",
             )
             office.positions("status", "KP", "--full") shouldBe listOf("stage KP/P2/S2.1: building", "stage KP/P2/S2.2: exited", "stage KP/P2/S2.3: exited")
             office.positions("status", "KP/P2/S2.3") shouldBe listOf("stage KP/P2/S2.3: exited")
@@ -96,7 +96,7 @@ class WhatIsLiveSpec : StringSpec({
             val plain = office.kp("status").text.lines()
             val full = office.kp("status", "--full").text.lines()
 
-            plain.filterNot { it.startsWith("stage ") || it.startsWith("seat ") || it.startsWith("left out: ") } shouldBe
+            plain.filterNot { it.startsWith("stage ") || it.startsWith("seat ") || it.startsWith("left out as ended: ") } shouldBe
                 full.filterNot { it.startsWith("stage ") || it.startsWith("seat ") }
             plain.first().substringBefore(" · rules ") shouldBe "office panda"
             plain[1] shouldBe "Bora: present"
@@ -142,4 +142,4 @@ private fun seedMoves(project: Path, moves: List<Move>) {
 
 /** The lines of `kp status [args]` that name a stage or a seat, and the line that counts what it left out. */
 private fun TestOffice.positions(vararg args: String): List<String> =
-    kp(*args).text.lines().filter { it.startsWith("stage ") || it.startsWith("seat ") || it.startsWith("left out: ") }
+    kp(*args).text.lines().filter { it.startsWith("stage ") || it.startsWith("seat ") || it.startsWith("left out as ended: ") }
