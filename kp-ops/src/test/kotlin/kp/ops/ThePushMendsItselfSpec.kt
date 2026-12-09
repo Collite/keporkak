@@ -45,6 +45,18 @@ class ThePushMendsItselfSpec : FreeSpec({
             project.remote.show("tasks-p4-s4.14-the-push-mends-itself.md") shouldBe "# KP-keporkak-P4 · S4.14\n- [x] T1 done abc1234"
             git(project.remote.dir, "ls-tree", "--name-only", "master").lines() shouldBe listOf(".gitignore", "STATUS.md", "contracts.md", "mail", "plan.md", "tasks-p4-s4.14-the-push-mends-itself.md")
         }
+        "STATUS.md binary on both sides, which git merge-file refuses: failed, the merge given up naming it, no merge in progress, nothing pushed (S4.16 T8, #101)" {
+            val project = Mending()
+            project.remote.moves(mapOf("STATUS.md" to "# KP — status\u0000origin's\n"))
+            write(project.checkout, "STATUS.md", "# KP — status\u0000the office's\n")
+            val remoteBefore = project.remote.head()
+
+            val pushed = project.push.commitPush("m-dsk-000103 (stage-exit of KP/P4/S4.14)")
+
+            pushed shouldBe Performed.Failed("the merge of origin/master was given up: STATUS.md could not be settled")
+            project.checkout.resolve(".git/MERGE_HEAD").exists() shouldBe false
+            project.remote.head() shouldBe remoteBefore
+        }
         "a file outside the office's own is not settled: failed naming it, no merge in progress, the office's file as it was" {
             val project = Mending()
             project.remote.moves(mapOf("contracts.md" to "# contracts, changed elsewhere\n", "STATUS.md" to "# KP — status, origin's\n"))

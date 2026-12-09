@@ -38,6 +38,13 @@ object HeroReport : AfterEachListener, AfterSpecListener {
         this.orders += orders
     }
 
+    /** The walker and the player compared on every walk (S4.16 T5): how many compared, how many named with a reason. */
+    @Volatile private var walkers: String? = null
+
+    fun walkers(compared: Int, named: Int) {
+        walkers = "walks compared with the walker step by step: $compared, named with a reason: $named"
+    }
+
     override suspend fun afterEach(testCase: TestCase, result: TestResult) {
         val root = generateSequence(testCase) { it.parent }.last()
         specs.getOrPut(root.name.name) { ArrayList() } += testCase.name.name to result.isSuccess
@@ -64,7 +71,7 @@ object HeroReport : AfterEachListener, AfterSpecListener {
             (sweep?.let { " · requirements on master: ${it.onMaster} · swept: ${it.swept} · exceptions: ${it.exceptions.size} (swept + exceptions = ${it.swept + it.exceptions.size})" } ?: "") +
             (restarts?.let { " · restart cuts: ${it.cuts.size}, a wake as an operation in flight: ${it.wakesInFlight.size}, otherwise: ${it.otherwise.size}" } ?: "") +
             (if (orders.isEmpty()) "" else " · walks played in every order: ${orders.size}, orders: ${orders.sumOf { it.played.size }}")
-        return told + swept.dropLast(1) + restarted + ordered + counts
+        return told + swept.dropLast(1) + restarted + ordered + listOfNotNull(walkers) + counts
     }
 
     /** The step of H-3 that is the stage with a live DONE and nothing to roll (D-42). */

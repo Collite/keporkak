@@ -1,0 +1,72 @@
+# D-200: in S4.15 two thirds of the tokens the daemon counted went to the TeamLead's and the Principal's seats, mostly
+# to reading their own past — their sessions hold every stage since they were started. When a stage's exit is sent the
+# pool's robot sends each of the two a `compact`; a seat in a turn is compacted when that turn ends.
+name: a-standing-seat-is-compacted-at-a-stages-exit
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+  principal-1: principal
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  seat.context_used: 0.2
+  project.push_conflict: false
+  project.push_settled: false
+  seat.name:
+    teamlead: teamlead-1
+    principal: principal-1
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+    transitions:
+    - T-44
+    rules:
+    - POOL-20
+    - POOL-21
+    sends:
+    - compact
+    - compact
+- id: compact-teamlead
+  who: pool
+  by: robot:POOL-20
+  kind: compact
+  args:
+    seat: teamlead-1
+    cause: stage exited
+  expect:
+    state: merged
+- operation: seat.compact
+  request: compact-teamlead
+- id: compact-principal
+  who: pool
+  by: robot:POOL-21
+  kind: compact
+  args:
+    seat: principal-1
+    cause: stage exited
+  expect:
+    state: merged
+- operation: seat.compact
+  request: compact-principal
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45
+    - SEAT-41
+    - SEAT-41

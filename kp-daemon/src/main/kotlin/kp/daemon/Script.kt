@@ -459,7 +459,7 @@ class Player internal constructor(private val script: Script, val office: Office
         fun next() = lines().filterIsInstance<Message>().firstOrNull { it.from.value == seat && it.by == "$SEAT_BY$seat" && it.seq.toLong() > (taken[seat] ?: 0L) }
         val message = try {
             withinTheWalksWait(own, { throw WalkFailure(at(number, step) + ": " + it) }, { "$seat sent nothing in ${shown(own.wait)} — its transcript: ${own.transcript(seat)}" },
-                waiting = { awaited = number to step; awaiting = seat }) {
+                waiting = { awaited = number to step; awaiting = seat }, what = "${at(number, step)}: waiting for $seat's ${step.kind}") {
                 // A seat's message is on the log before its turn ends: read again once the turn is seen ended, it is not missed.
                 // A turn that ended past the walk's tokens is said as that bound, which was heard first.
                 next() ?: if (script.onTheOffice && endedItsTurn(seat, own)) next() ?: throw WalkFailure(at(number, step) + ": " +
@@ -503,17 +503,34 @@ class Player internal constructor(private val script: Script, val office: Office
      * ends the play when the seats have used more tokens than the walk allows, with [late] when the time is up, and when
      * the rehearsal is closed. [waiting] hears that the wait has begun, its time taken.
      */
-    private fun <T : Any> withinTheWalksWait(own: OwnSteps, failed: (String) -> Nothing, late: () -> String, waiting: () -> Unit = {}, done: () -> T?): T {
+    private fun <T : Any> withinTheWalksWait(own: OwnSteps, failed: (String) -> Nothing, late: () -> String, waiting: () -> Unit = {}, what: String? = null, done: () -> T?): T {
         val since = office.clock.now()
         var version = office.changes.version()
         waiting()
+        val saying = what?.let(::Saying)
         while (true) {
             done()?.let { return it }
+            saying?.now()
             if (office.closed) failed("the rehearsal was closed")
             own.failure()?.let(failed)
             failedOperation()?.let { throw WalkFailure(it) }
             if (!office.clock.now().isBefore(since.plus(own.wait))) failed(late())
             version = office.changes.await(version, POLL_MILLIS)
+        }
+    }
+
+    /**
+     * What a rehearsal says while it waits (S4.16): [text], once, when the wait has lasted [SAY_AFTER_MILLIS] — a step that
+     * ends at once says nothing of it.
+     */
+    private inner class Saying(private val text: String) {
+        private val since = System.nanoTime()
+        private var said = false
+
+        fun now() {
+            if (said || System.nanoTime() - since < SAY_AFTER_MILLIS * 1_000_000) return
+            said = true
+            out(text)
         }
     }
 
@@ -680,7 +697,10 @@ class Player internal constructor(private val script: Script, val office: Office
         val kind = office.rules.ruleSet.kinds.values.firstOrNull { it.from.singleOrNull() == BORA }?.name
             ?: throw WalkFailure(at(number, step) + ": the rules hold no kind only Bora sends, to refuse in $seat's name")
         val day = office.clock.now().atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
-        if (office.state.refusalsOn(seat, day) >= wanted) return false
+        var counted = office.state.refusalsOn(seat, day)
+        if (counted >= wanted) return false
+        // Bounded (S4.16 T8, Collite/keporkak#104): each refusal must grow the seat's count towards the table's; one that does
+        // not fails the step, rather than sending again in the seat's name without end.
         while (true) {
             val input = JsonObject(mapOf(KIND to JsonPrimitive(kind), STAGE to JsonPrimitive(script.stageId(stage)),
                 SUBJECT to JsonPrimitive("a refusal $REFUSALS_TODAY counts (${walk.name} step $number)"), ARGS to JsonObject(emptyMap())))
@@ -688,8 +708,10 @@ class Player internal constructor(private val script: Script, val office: Office
                 is Offer.Answered -> offer.answer
                 is Offer.Malformed -> throw WalkFailure(at(number, step) + ": the refusal sent in $seat's name is no message — $offer")
             }
-            counted += answer.id
+            this.counted += answer.id
             val today = answer.refusalsToday?.toLong() ?: throw WalkFailure(at(number, step) + ": the message sent in $seat's name was not refused: ${answer.status}")
+            if (today <= counted) throw WalkFailure(at(number, step) + ": a refusal in $seat's name left its $REFUSALS_TODAY at $today, not past $counted — the table's $wanted cannot be reached")
+            counted = today
             if (today >= wanted) return true
         }
     }
@@ -715,8 +737,10 @@ class Player internal constructor(private val script: Script, val office: Office
     private fun <T : Any> waitFor(number: Int, step: Walk.Step, what: String, failing: Boolean = true, found: () -> T?): T {
         val end = System.nanoTime() + WAIT_MILLIS * 1_000_000
         var version = office.changes.version()
+        val saying = Saying("${at(number, step)}: waiting for $what")
         while (true) {
             found()?.let { return it }
+            saying.now()
             if (failing) own?.failure()?.let { throw WalkFailure(at(number, step) + ": " + it) }
             if (failing) failedOperation()?.let { throw WalkFailure(it) }
             val left = (end - System.nanoTime()) / 1_000_000
@@ -927,6 +951,42 @@ class Player internal constructor(private val script: Script, val office: Office
      * What the robots sent on this step: in reply to its message — or, for an operation, to the message that requested
      * it, among the lines the step wrote; for a reported fact, the sends with no `re` the step wrote.
      */
+    /**
+     * What [played] did as the walker's `TRACE` names it after a step (S4.16): among the lines the step wrote — read whenever
+     * asked, so what a later result of its operations did is that step's — the transitions its own judgement fired, its
+     * message's or result's, or an observation's, caused by no message; and the kinds the robots sent and the modes they woke
+     * on it, each in the order written.
+     */
+    fun observed(played: Played): Triple<List<String>, List<String>, List<String>> {
+        val all = lines()
+        // A message's step is its own judgement — a robot's was judged before the step found it — from its line to its `judged`;
+        // an operation's result or an observation, the lines the step wrote.
+        val own = played.message?.takeIf { played.step.operation == null }?.let { id -> all.firstOrNull { it is Message && it.id.value == id } }
+        val window = own?.let { line ->
+            line.seq.toLong()..(all.firstOrNull { it is kp.model.Judged && it.seq.toLong() > line.seq.toLong() }?.seq?.toLong() ?: Long.MAX_VALUE)
+        } ?: played.first..played.last
+        val lines = all.filter { it.seq.toLong() in window }
+        val messages = all.filterIsInstance<Message>().map { it.id.value }.toSet()
+        // A held message let go in an arrival's judgement fires its arrows there: the walker counts them with that arrival's step
+        // — not a robot's send judged with it, which is a step of its own — and none with the held message's step. An operation's
+        // result is its request's. An unordered event's step counts what the robots' sends judged with it fired, as the walker
+        // plays each event with what it sends (`happen`).
+        val held = all.filterIsInstance<kp.model.Held>().map { it.id }.toSet()
+        val event = played.step.fields.containsKey(Walk.UNORDERED_IN)
+        val robots = played.step.text(BY)?.startsWith(ROBOT) == true
+        val transitions = lines.filterIsInstance<kp.model.Transition>().filter { transition ->
+            val cause = transition.cause
+            when {
+                played.step.operation != null -> cause == played.message
+                cause in held -> cause != played.message && !robots
+                event -> true
+                played.message == null -> cause !in messages
+                else -> cause == played.message
+            }
+        }.mapNotNull { it.rule }
+        return Triple(transitions, sends(played).filter { it.seq.toLong() in window }.map { it.kind }, wakes(played, window).map { it.second })
+    }
+
     private fun sends(played: Played): List<Message> = lines().filterIsInstance<Message>().filter { message ->
         message.by.startsWith(ROBOT) && when {
             played.step.operation != null -> message.re?.value == played.message && message.seq.toLong() in played.first..played.last
@@ -939,8 +999,8 @@ class Player internal constructor(private val script: Script, val office: Office
      * The robots' own seats woken on this step: (rule, mode) of each `seat.wake` requested for it in a mode — not a seat
      * woken with a message it was sent (S2.4).
      */
-    private fun wakes(played: Played): List<Pair<String, String>> = lines().filterIsInstance<Op>().filter { op ->
-        op.op == SEAT_WAKE && op.phase == REQUESTED && op.with?.containsKey(MODE) == true && when {
+    private fun wakes(played: Played, window: LongRange? = null): List<Pair<String, String>> = lines().filterIsInstance<Op>().filter { op ->
+        op.op == SEAT_WAKE && op.phase == REQUESTED && op.with?.containsKey(MODE) == true && (window == null || op.seq.toLong() in window) && when {
             played.step.operation != null || played.message == null -> op.seq.toLong() in played.first..played.last && (played.message == null || op.cause == played.message)
             else -> op.cause == played.message
         }
@@ -1013,6 +1073,8 @@ class Player internal constructor(private val script: Script, val office: Office
         const val MAILROOM = "mailroom"
         const val BORA = "bora"
         const val ROBOT = "robot:"
+        /** How long a wait lasts before the rehearsal says what it waits for (S4.16). */
+        const val SAY_AFTER_MILLIS = 2_000L
         const val BORA_ACTED = "bora.acted"
         /** A seat's refusals today (contracts.md §4.4), read from the log alone: the player writes what the table gives (S4.12). */
         const val REFUSALS_TODAY = "refusals.today"

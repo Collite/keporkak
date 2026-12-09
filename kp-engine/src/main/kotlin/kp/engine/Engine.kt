@@ -314,7 +314,6 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     /** A body's lines, as a reader counts them: a last line end opens no line. */
     private fun lines(body: String?): Int = body?.lines()?.let { if (it.last().isEmpty()) it.size.dec() else it.size } ?: 0
 
-    /** `args` against the kind's declaration (contracts.md §2.1): an unknown key is refused, then each declared one. */
     /**
      * What each arrow of [kind] from the state lacked (S4.12 T4, D-177): where none holds, the refusal's words name each
      * candidate the first subject had, in file order, with the first requirement it failed — its `rule` and `failed` stay
@@ -326,6 +325,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             arrows.joinToString(" · ") { arrow -> "${arrow.id} lacks ${evaluation.firstFailure(arrow.require)?.let(::render) ?: "nothing"}" }
     }
 
+    /** `args` against the kind's declaration (contracts.md §2.1): an unknown key is refused, then each declared one. */
     private fun arguments(kind: Kind, args: Datum.Fields): String? {
         args.fields.keys.firstOrNull { it !in kind.args }?.let { return "args: '$it' is not declared" }
         kind.args.forEach { (name, spec) ->

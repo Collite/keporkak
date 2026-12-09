@@ -1,0 +1,5 @@
+# KP/P4/S4.16 T5 — the walks of rules/walks/ that TheWalkerAndThePlayerSpec does not play on the player, one line each:
+# `<walk> — <reason>`. A walk here plays on the walker only; it is named, never bent to play.
+first-carried-stage — a walk played on the office: it names its stage by the plan's whole id and gives no fact table, so the hero's harness has no world for it (contracts.md §12, Amendment 46); kp.daemon.carried plays it on a fixture office
+reserved-model — the player stops before step 1: the walk sets the seat of S2.4 but names no coder's seat there, which a hero's seeding needs (Script.seed); the walker reads the seat from the table alone
+a-standing-seat-is-provisioned — the player refuses step 2, POOL-17's session-report, by its SEAT-01 requirement (seat provisioned→ready) where the walker delivers it: a walk that plays on the walker only (S4.16 Found line)

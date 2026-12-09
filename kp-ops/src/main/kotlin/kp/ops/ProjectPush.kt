@@ -208,7 +208,9 @@ class ProjectPush(
         val (base, ours, theirs) = temps.map { name -> name.takeIf { it != "." }?.let(checkout::resolve) }
         val empty = base ?: Files.createTempFile(checkout, ".merge_base_", "")
         try {
-            run("merge-file", "--ours", "-L", "office", "-L", "base", "-L", "origin", ours.toString(), empty.toString(), theirs.toString())
+            // With --ours a merge leaves no conflict and exits 0; an error — a binary file, a side it cannot read — exits
+            // otherwise, and the file is not settled: the merge is given up (S4.16 T8, Collite/keporkak#101).
+            if (!run("merge-file", "--ours", "-L", "office", "-L", "base", "-L", "origin", ours.toString(), empty.toString(), theirs.toString()).ok) return false
             Files.copy(ours!!, checkout.resolve(file), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } finally {
             listOfNotNull(empty, ours, theirs).forEach(Files::deleteIfExists)

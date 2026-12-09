@@ -2031,7 +2031,7 @@ kinds:
     from: pool
     to: a seat
     fires: '-'
-    guard: context above the health threshold
+    guard: context above the health threshold, or a standing seat at a stage's exit
     class:
       default: A
       cases: []
@@ -2050,13 +2050,18 @@ kinds:
       seat:
         type: string
         required: true
+      cause:
+        type: string
     window: stage
     require:
-    - fact: seat.context_used
-      seat:
-        arg: seat
-      gt:
-        robot: context_health
+    - any:
+      - fact: seat.context_used
+        seat:
+          arg: seat
+        gt:
+          robot: context_health
+      - arg: cause
+        eq: stage exited
     expiry: []
   kill:
     from: pool

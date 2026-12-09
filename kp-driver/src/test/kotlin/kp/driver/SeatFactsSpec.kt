@@ -191,7 +191,7 @@ class SeatFactsSpec : StringSpec({
             eventually(10.seconds) { office.costs.map { (fact, ended) -> fact.value to ended } shouldBe
                 listOf(JsonPrimitive(0.4) to false, JsonPrimitive(1.2) to false, JsonPrimitive(1.3) to false) }
             driver.fact("seat.cost") shouldBe """{"fact":"seat.cost","subject":"coder-1","value":1.3,"evidence":"the agent's own reckoning at list prices of this session's cost, """ +
-                """last reported at 2026-11-15T10:00:00Z; a session loaded at a re-seat counts from its load"}"""
+                """last reported at 2026-11-15T10:00:00Z; the session's whole life, which does not start again at a load"}"""
             ProcessHandle.of(agent.pids().single()).get().destroyForcibly()
             eventually(10.seconds) { office.costs.size shouldBe 4 }
             office.costs.last().let { (fact, ended) -> listOf(fact.value, ended, fact.evidence.endsWith("; the session ended")) } shouldBe listOf(JsonPrimitive(1.3), true, true)

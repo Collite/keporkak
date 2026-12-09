@@ -14,29 +14,42 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * `stage.quiet_for(stage)` (contracts.md §2.2, §4.4, Amendment 70; source L+O): for a stage in an active state, the time since
- * the last record about it while no wait is open for it, no operation of it is in flight and no seat bound to it is in a
- * turn; zero otherwise. It compares nothing with a threshold — `POOL-18` does.
+ * `stage.quiet_for(stage)` (contracts.md §2.2, §4.4, Amendments 70 and 79; source L+O): for a stage in an active state, the time
+ * since the later of the last record about it and the last line any of its seats' agents wrote — in a turn or out of one — while
+ * no ticket for Bora is open for it and no operation of it is in flight; zero otherwise. A wait that is no ticket — a reply a
+ * seat owes — does not make it zero: a stage in `re_review` whose `repair-done` waits is as quiet as its seats. It compares
+ * nothing with a threshold — `POOL-18` does.
  *
  * A record is about the stage when it names it — a message of it, a transition of its machine, a fact reported for it — or
  * when it is about a message of it: its delivery, refusal, hold or expiry, an operation it caused. The reports of this fact
- * itself are not: the watch's own word does not end the quiet it measures. A seat's turn in flight is what the daemon
- * holds of it ([inTurn]): a seat whose turn ended while a call of it runs in the background is not in a turn.
+ * itself are not: the watch's own word does not end the quiet it measures. What an agent last wrote is the driver's to tell
+ * ([heard]: the latest of the stage's seats', null when none was heard since the daemon started); the daemon reads no
+ * transcript. `seat.silent_for` keeps its own meaning: a turn in flight.
  */
-internal class StageQuiet(private val office: () -> Office?, private val now: () -> Instant, private val inTurn: (String) -> Boolean) {
+internal class StageQuiet(private val office: () -> Office?, private val now: () -> Instant, private val heard: (String) -> Instant?) {
     /** What [stage]'s quiet reads now, with its evidence; null when the office is not attached. */
     fun of(stage: String): Pair<Duration, String>? {
         val office = office() ?: return null
         val state = office.state
         val machine = state.machine(STAGE, stage)
         if (machine == null || machine.state !in office.rules.ruleSet.lifecycle.activeStates) return Duration.ZERO to "$stage is ${machine?.state ?: "not on the log"}, not in an active state"
-        state.deadlines.entries.firstOrNull { it.value.stage == stage }?.let { (id, wait) -> return Duration.ZERO to "a wait is open for $stage: ${wait.kind} $id" }
+        state.openTickets().entries.firstOrNull { (_, ticket) -> stageOf(state, ticket.item) == stage }
+            ?.let { (number, ticket) -> return Duration.ZERO to "a ticket for Bora is open for $stage: #$number, ${ticket.item}" }
         state.operations.firstOrNull { state.delivered[it.cause]?.stage == stage }?.let { return Duration.ZERO to "an operation of $stage is in flight: ${it.op} for ${it.cause}" }
-        if (inTurn(stage)) return Duration.ZERO to "a seat bound to $stage is in a turn"
-        val last = last(office.counted(), stage) ?: return Duration.ZERO to "the log holds no record about $stage"
-        val quiet = Duration.between(last.second, now()).coerceAtLeast(Duration.ZERO)
-        return quiet to "nothing in flight for $stage since ${last.first} at ${last.second}"
+        val record = last(office.counted(), stage)
+        val line = heard(stage)
+        val (since, what) = when {
+            record == null && line == null -> return Duration.ZERO to "the log holds no record about $stage"
+            record == null || (line != null && line.isAfter(record.second)) -> line!! to "an agent of $stage's seats last wrote a line"
+            else -> record.second to "the last record about $stage is ${record.first}"
+        }
+        val quiet = Duration.between(since, now()).coerceAtLeast(Duration.ZERO)
+        return quiet to "$what at $since; no ticket for Bora and no operation of it in flight"
     }
+
+    /** The stage of message [id] — delivered, held or pending; null when the log knows none. */
+    private fun stageOf(state: kp.engine.State, id: String): String? =
+        state.delivered[id]?.stage ?: state.pending[id]?.stage
 
     /** The last record about [stage] — `seq <n>` — and its time. */
     private fun last(lines: List<Envelope>, stage: String): Pair<String, Instant>? {

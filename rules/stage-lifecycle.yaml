@@ -1968,7 +1968,7 @@ seat:
     to: provisioned
     kind: compact
     'on': message
-    guard: context above the health threshold
+    guard: context above the health threshold, or a standing seat at a stage's exit
     require: []
     effects:
     - do: seat.compact
@@ -1980,7 +1980,7 @@ seat:
     to: ready
     kind: compact
     'on': message
-    guard: context above the health threshold
+    guard: context above the health threshold, or a standing seat at a stage's exit
     require: []
     effects:
     - do: seat.compact
@@ -1992,7 +1992,7 @@ seat:
     to: busy
     kind: compact
     'on': message
-    guard: context above the health threshold
+    guard: context above the health threshold, or a standing seat at a stage's exit
     require: []
     effects:
     - do: seat.compact
@@ -2004,7 +2004,7 @@ seat:
     to: idle
     kind: compact
     'on': message
-    guard: context above the health threshold
+    guard: context above the health threshold, or a standing seat at a stage's exit
     require: []
     effects:
     - do: seat.compact
@@ -2016,7 +2016,7 @@ seat:
     to: gone
     kind: compact
     'on': message
-    guard: context above the health threshold
+    guard: context above the health threshold, or a standing seat at a stage's exit
     require: []
     effects:
     - do: seat.compact
@@ -2028,7 +2028,7 @@ seat:
     to: retired
     kind: compact
     'on': message
-    guard: context above the health threshold
+    guard: context above the health threshold, or a standing seat at a stage's exit
     require: []
     effects:
     - do: seat.compact

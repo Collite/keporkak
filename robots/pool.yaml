@@ -418,7 +418,8 @@ rules:
         trigger: args.seat
 - id: POOL-18
   when: a stage in an active state has had nothing in flight for longer than the stall threshold
-  note: send a ruling-request to Bora (default wait, citation POOL-18) — the open request ends the quiet
+  note: send a ruling-request to Bora (default wait, citation POOL-18) — the open request ends the quiet; a seat whose
+    agent still writes is not quiet, whatever waits are open
   'on':
     fact: stage.quiet_for
   if:
@@ -431,6 +432,38 @@ rules:
     args:
       default: wait
       citation: POOL-18
+- id: POOL-20
+  when: a stage's exit is sent and the office holds a TeamLead's seat
+  note: send it compact — a standing seat begins the next stage with a short memory
+  'on':
+    delivered: stage-exit
+  if:
+  - fact: seat.name
+    of: teamlead
+  then:
+  - send: compact
+    to: teamlead
+    args:
+      seat:
+        fact: seat.name
+        of: teamlead
+      cause: stage exited
+- id: POOL-21
+  when: a stage's exit is sent and the office holds a Principal's seat
+  note: send it compact, as POOL-20
+  'on':
+    delivered: stage-exit
+  if:
+  - fact: seat.name
+    of: principal
+  then:
+  - send: compact
+    to: principal
+    args:
+      seat:
+        fact: seat.name
+        of: principal
+      cause: stage exited
 thresholds:
   stage_stall: 60m
   watchdog_silence: 5m

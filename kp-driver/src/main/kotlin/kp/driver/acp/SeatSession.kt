@@ -143,7 +143,10 @@ internal class SeatSession(
     /** The tap: what the collector takes from the wire, and the prompt's request id. */
     val wire = object : Wire {
         override fun incoming(line: String) {
-            observations.heard(clock.instant())
+            val at = clock.instant()
+            observations.heard(at)
+            // In a turn or out of one (S4.16): what the daemon reads for `stage.quiet_for`.
+            if (handedOut) listener.heard(seat, at)
             runCatching {
                 val message = ACPJson.parseToJsonElement(line).jsonObject
                 val method = (message["method"] as? JsonPrimitive)?.contentOrNull
@@ -275,7 +278,7 @@ internal class SeatSession(
                 is Item.Update -> {
                     val update = runCatching { ACPJson.decodeFromJsonElement(SessionUpdate.serializer(), item.update) }.getOrNull()
                     if (!item.replay) update?.let { observations.update(it, item.at) }
-                    if (!item.replay && update != null && handedOut) observations.costReported(update)?.let { listener.cost(it, ended = false) }
+                    if (!item.replay && update != null && handedOut) observations.costReported(update)?.let { (fact, first) -> listener.cost(fact, ended = false, first = first) }
                     if (!item.replay && update is SessionUpdate.UsageUpdate) (item.update as? JsonObject)?.let { subscription(it, item.at) }
                     // A tool's result is hidden, then cut (S3.6 T6, issue #49): Lines hides the seat's secrets before it shortens.
                     val line = update?.let { Lines.of(it, transcript::hidden) } ?: "update not understood: ${item.update}"

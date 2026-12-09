@@ -119,7 +119,12 @@ class FixtureLog(
     seats: List<SeatAt> = emptyList(), stages: Map<String, String> = emptyMap(), turns: List<TurnEnd> = emptyList(), private val at: String = "2026-11-20T08:00:00Z",
     reports: List<Reported> = emptyList(),
     then: Map<String, String> = emptyMap(),
+    /** S4.16: messages delivered with a deadline — waits open for their stages, none a ticket for Bora. */
+    waits: List<Waiting> = emptyList(),
 ) {
+    /** S4.16: a message of [kind] from [from] to [to] about [stage], delivered, waiting until [deadline]. */
+    data class Waiting(val kind: String, val stage: String, val from: String, val to: String, val deadline: String)
+
     /** A turn's end as its record leaves it: a `fact` of `seat.usage`, window `turn`, its count and its evidence. */
     data class TurnEnd(val seat: String, val at: String, val count: Long, val evidence: String)
 
@@ -135,6 +140,13 @@ class FixtureLog(
         requests.map { (report, request) -> requested(report, request) } +
         listOfNotNull(stages.takeIf { it.isNotEmpty() }?.map { (stage, state) -> record("transition", "machine" to "stage", "subject" to stage, "from" to "planned", "to" to state, "cause" to "fixture") }) +
         listOfNotNull(then.takeIf { it.isNotEmpty() }?.map { (stage, state) -> record("transition", "machine" to "stage", "subject" to stage, "from" to stages.getValue(stage), "to" to state, "cause" to "fixture") }) +
+        waits.mapIndexed { n, wait ->
+            val id = "m-panda-7${"%05d".format(n + 1)}"
+            listOf(
+                JsonObject(message(id, id, wait.from, wait.to, wait.kind, wait.stage, null, emptyMap()) + ("deadline" to JsonPrimitive(wait.deadline))),
+                record("delivered", "id" to id, "to" to listOf(wait.to), "class" to "A"),
+            )
+        } +
         turns.map { turn ->
             listOf(record("fact", "fact" to "seat.usage", "subject" to "${turn.seat}, turn", "value" to turn.count, "evidence" to turn.evidence,
                 "params" to mapOf("seat" to turn.seat, "window" to "turn"), when_ = turn.at))

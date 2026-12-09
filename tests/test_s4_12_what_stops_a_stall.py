@@ -143,7 +143,7 @@ STAGE_LOG = [
     {"v": 1, "seq": 15, "at": "2026-12-06T09:31:00Z", "event": "fact", "fact": "seat.cost", "subject": "coder-1", "value": 1.3,
      "evidence": "the agent's own reckoning at list prices; the session ended"},
     {"v": 1, "seq": 17, "at": "2026-12-06T10:00:00Z", "event": "fact", "fact": "seat.usage", "subject": "coder-1, turn", "value": 500, "stage": "TOY/P0/S0.9"},
-    {"v": 1, "seq": 18, "at": "2026-12-06T10:01:00Z", "event": "fact", "fact": "seat.cost", "subject": "coder-1", "value": 1.2, "evidence": "the agent's own reckoning at list prices"},
+    {"v": 1, "seq": 18, "at": "2026-12-06T10:01:00Z", "event": "fact", "fact": "seat.cost", "subject": "coder-1", "value": 2.4, "evidence": "the agent's own reckoning at list prices"},
     {"v": 1, "seq": 19, "at": "2026-12-06T10:02:00Z", "event": "transition", "machine": "stage", "subject": "TOY/P0/S0.9", "from": "building", "to": "ready_for_review", "rule": "T-17"},
 ]
 OFFICE_LOG = [
@@ -192,12 +192,14 @@ class TheTimesOfAStage(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("a stage is like KP/P4/S4.14", refused.stderr)
 
-    def test_each_seats_cost_stands_beside_its_tokens_and_the_runs_of_a_re_seated_seat_are_added(self):
+    def test_each_seats_cost_stands_beside_its_tokens_as_the_stages_share(self):
+        # S4.16 (Amendment 79, amending 76 and 78): a figure is its session's whole life — a re-seat's load does not start it
+        # again — so the stage's share is a difference: the coder's session began before seq 9 (no seat.start), 2.40 less 1.30.
         said = run("kp-times.py", "TOY/P0/S0.9", "9", "10000", env=self.env).stdout
         six = said.split("== 6.", 1)[1].split("\n== ", 1)[0].splitlines()
-        self.assertIn("coder-1             1,500  in 2 turns  · 2.50 USD", six)
+        self.assertIn("coder-1             1,500  in 2 turns  · 1.10 USD", six)
         self.assertIn("teamlead-1            307  in 2 turns", six)
-        self.assertIn("all                 1,807  = 18% of the bound 10,000  · 2.50 USD, the agents' own reckoning at list prices", six)
+        self.assertIn("all                 1,807  = 18% of the bound 10,000  · 1.10 USD, the agents' own reckoning at list prices", six)
 
     def test_a_stage_with_no_cost_prints_its_tokens_as_before(self):
         log = Path(self.env["KP_PROJECT"]) / "mail/TOY/p0-s0.9.jsonl"
@@ -255,7 +257,7 @@ class GrabAStage(unittest.TestCase):
         printed = self.grab("--keep")
         run_folder = Path(self.env["KP_PROJECT"]) / "rehearsals/s0.9-run"
         self.assertEqual(printed[1], str(run_folder))
-        self.assertEqual(sorted(p.name for p in run_folder.iterdir()), ["coder-1.txt", "kp-times.txt", "teamlead-1.txt"])
+        self.assertEqual(sorted(p.name for p in run_folder.iterdir()), ["coder-1.txt", "kp-status.txt", "kp-times.txt", "teamlead-1.txt"])
         self.assertEqual((run_folder / "teamlead-1.txt").read_text(), "2026-12-06T09:05:00Z teamlead-1 agent: during the stage\n")
         self.assertNotIn("agent:", (run_folder / "coder-1.txt").read_text())
         self.assertIn("== 6. Tokens, weighted, as the daemon counted (a lower bound)", (run_folder / "kp-times.txt").read_text())

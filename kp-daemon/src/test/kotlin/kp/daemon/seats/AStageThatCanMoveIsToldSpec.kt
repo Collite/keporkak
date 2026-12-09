@@ -65,11 +65,11 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
         }
     }
 
-    "stage.quiet_for: reported each ten minutes it enters; past stage_stall POOL-18 asks Bora once, and the open request ends the quiet" - {
+    "stage.quiet_for: reported each ten minutes it enters; past stage_stall POOL-18 asks Bora once, and the open ticket ends the quiet" - {
         "a stage building with nothing in flight: the watch reports 20m, then 70m — one ruling-request to Bora — then 0s while it is open, and no second" {
             PoolOffice(FixtureLog(stages = mapOf(S31 to "building"))).use { office ->
                 val clock = SpecClock("2026-11-20T08:20:00Z")
-                val reports = office.quietReports(clock) { false }
+                val reports = office.quietReports(clock) { null }
                 reports.watched()
                 clock.now = Instant.parse("2026-11-20T08:25:00Z")
                 reports.watched()
@@ -81,7 +81,7 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
                 office.reported(QUIET_FOR) shouldBe listOf("stage=$S31 20m", "stage=$S31 70m")
                 office.rulingRequests() shouldBe listOf("robot:POOL-18 → bora about $S31: default wait, citation POOL-18")
 
-                // The request is a wait open for the stage: the quiet is zero, and stays so while it is open.
+                // The request is a ticket open for Bora about the stage: the quiet is zero, and stays so while it is open.
                 clock.now = Instant.parse("2026-11-20T09:40:00Z")
                 reports.watched()
                 clock.now = Instant.parse("2026-11-20T11:40:00Z")
@@ -90,19 +90,47 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
                 office.rulingRequests().size shouldBe 1
             }
         }
-        "with a seat bound to the stage in a turn the quiet is zero: nothing is reported, nobody asked" {
+        // S4.16 (Amendment 79): the later of the stage's last record and the last line any of its seats' agents wrote, in a turn
+        // or out of one; a wait that is no ticket for Bora does not make it zero.
+        "a coder's turn has ended and its agent writes a line every ten minutes: the quiet stays under ten minutes; the agent falls silent: it grows" {
             PoolOffice(FixtureLog(stages = mapOf(S31 to "building"))).use { office ->
-                val clock = SpecClock("2026-11-20T11:00:00Z")
-                val reports = office.quietReports(clock) { stage -> stage == S31 }
-                reports.watched()
+                val clock = SpecClock("2026-11-20T08:00:00Z")
+                var heard = Instant.parse("2026-11-20T08:00:00Z")
+                val reports = office.quietReports(clock) { stage -> heard.takeIf { stage == S31 } }
+                (1..9).forEach { n ->
+                    heard = Instant.parse("2026-11-20T08:00:00Z").plusSeconds(600L * n)
+                    clock.now = heard.plusSeconds(540)
+                    reports.watched()
+                    office.quiet(clock, heard, S31) shouldBe "9m"
+                }
                 office.reported(QUIET_FOR) shouldBe emptyList()
+
+                clock.now = Instant.parse("2026-11-20T10:00:00Z")
+                reports.watched()
+                office.reported(QUIET_FOR) shouldBe listOf("stage=$S31 30m")
                 office.rulingRequests() shouldBe emptyList()
+            }
+        }
+        "a stage in re_review with repair-done's wait open and every agent silent for 70 minutes: POOL-18 asks Bora; with his ticket open the quiet is zero" {
+            val waiting = FixtureLog.Waiting("repair-done", S31, "coder-1", "reviewer-1", "2026-11-20T16:00:00Z")
+            PoolOffice(FixtureLog(stages = mapOf(S31 to "re_review"), waits = listOf(waiting))).use { office ->
+                office.office.state.deadlines.values.map { it.kind } shouldBe listOf("repair-done")
+                val clock = SpecClock("2026-11-20T09:10:00Z")
+                val reports = office.quietReports(clock) { stage -> Instant.parse("2026-11-20T08:00:00Z").takeIf { stage == S31 } }
+                reports.watched()
+                office.reported(QUIET_FOR) shouldBe listOf("stage=$S31 70m")
+                office.rulingRequests() shouldBe listOf("robot:POOL-18 → bora about $S31: default wait, citation POOL-18")
+
+                clock.now = Instant.parse("2026-11-20T09:40:00Z")
+                reports.watched()
+                office.reported(QUIET_FOR) shouldBe listOf("stage=$S31 70m", "stage=$S31 0s")
+                office.rulingRequests().size shouldBe 1
             }
         }
         "a stage in no active state is not watched" {
             PoolOffice(FixtureLog(stages = mapOf(S31 to "merged"), then = mapOf(S31 to "exited"))).use { office ->
                 val clock = SpecClock("2026-11-20T11:00:00Z")
-                office.quietReports(clock) { false }.watched()
+                office.quietReports(clock) { null }.watched()
                 office.reported(QUIET_FOR) shouldBe emptyList()
             }
         }
@@ -120,15 +148,22 @@ private class SpecClock(at: String) {
     @Volatile var now: Instant = Instant.parse(at)
 }
 
-/** The office's [Reports] as the service makes them, `stage.quiet_for` read by the seats' reading on [clock] — [inTurn] stands for the seats. */
-private fun PoolOffice.quietReports(clock: SpecClock, inTurn: (String) -> Boolean): Reports {
-    val quiet = StageQuiet({ office }, { clock.now }, inTurn)
+/**
+ * The office's [Reports] as the service makes them, `stage.quiet_for` read by the seats' reading on [clock] — [heard] stands for
+ * the seats: when the driver last heard any agent of a stage's seats, in a turn or out of one (S4.16).
+ */
+private fun PoolOffice.quietReports(clock: SpecClock, heard: (String) -> Instant?): Reports {
+    val quiet = StageQuiet({ office }, { clock.now }, heard)
     // The robot's `if` asks the fact again: the seats answer it, as in the service (Seats.facts).
     seats = FactSource { fact, stage -> if (fact.name == StageQuiet.QUIET_FOR) quiet.of((fact.params["stage"] as? Datum.Text)?.value ?: stage!!)?.let { Datum.Text(StageQuiet.written(it.first)) } else null }
     return Reports(office, world, pool, quiet = quiet::of).also { office.reports = it }
 }
 
 private fun PoolOffice.records(): List<Envelope> = office.counted()
+
+/** [stage]'s quiet as the seats read it now, the agent last heard at [heard]: what an ask of `stage.quiet_for` answers. */
+private fun PoolOffice.quiet(clock: SpecClock, heard: Instant, stage: String): String =
+    StageQuiet.written(StageQuiet({ office }, { clock.now }) { heard }.of(stage)!!.first)
 
 /** Each report of [name] on the log, in order: `<param>=<value>… <value>`. */
 private fun PoolOffice.reported(name: String): List<String> = records().filterIsInstance<Fact>().filter { it.fact == name }.map { fact ->

@@ -334,8 +334,8 @@ facts:
     source: P+L
   stage.quiet_for:
     params: stage
-    returns: duration — since the last record about a stage in an active state, while no wait is open for it, no operation
-      of it is in flight and no seat of it is in a turn; zero otherwise
+    returns: duration — since the later of the last record about a stage in an active state and the last line any of its
+      seats' agents wrote, while no ticket for Bora is open for it and no operation of it is in flight; zero otherwise
     source: L+O
   project.push_conflict:
     params: stage

@@ -123,10 +123,15 @@ class Orders(val walk: String, val played: List<Played>) {
             val expectedRefused = hero.player.played.filter { it.step.expect["refused"] == Datum.Bool(true) }.mapNotNull { it.message }.toSet() +
                 hero.player.counted
             // What a robot sent past the walk's last step, which no step delivered — POOL-19's resume of S4.12's walk — is left
-            // out, as the walker's end, taken at that step, has none of it; and so is what it asked.
+            // out, as the walker's end, taken at that step, has none of it; and so is what it asked. Only the sends the last
+            // step expects (`expect: sends`), each once (S4.16; S4.12's Found line 2): a robot that fires wrongly past the
+            // walk's end makes the hero's end differ from the walker's.
             val stepped = hero.player.played.mapNotNull { it.message }.toSet()
             val lastStep = hero.player.played.mapNotNull { played -> played.message?.let { messages[it]?.seq?.toLong() } }.maxOrNull() ?: Long.MAX_VALUE
-            val unstepped = messages.values.filter { it.by.startsWith(ROBOT) && it.id.value !in stepped && it.seq.toLong() > lastStep }.map { it.id.value }.toSet()
+            val expected = (hero.player.played.lastOrNull()?.step?.expect?.get("sends") as? Datum.Items)?.items.orEmpty()
+                .mapNotNull { (it as? Datum.Text)?.value }.toMutableList()
+            val unstepped = messages.values.filter { it.by.startsWith(ROBOT) && it.id.value !in stepped && it.seq.toLong() > lastStep }
+                .sortedBy { it.seq.toLong() }.filter { expected.remove(it.kind) }.map { it.id.value }.toSet()
             val asked = asked(rules)
             // Every operation requested, whatever kind caused it — an operation no transition of that kind names is counted, and
             // the walker's end has none of it (S3.11 T8) — but the mailroom's own, known by their source: Bora's notification,

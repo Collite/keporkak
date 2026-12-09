@@ -71,6 +71,34 @@ class ARestartCostsNoTurnSpec : StringSpec({
         }
     }
 
+    // [S4.16 T7 · Seats.reseat: a seat it prompts is busy from the moment its session is up — no delivery's wake meets the replay]
+    "with one unread message that is not a quiet copy, the mailroom told the seat is idle while its re-seat's session is up and its prompt not yet sent wakes nobody: the replay is its one prompt".config(timeout = 10.minutes) {
+        val restarted = java.util.concurrent.atomic.AtomicBoolean(false)
+        // What a delivery to the TeamLead does at that moment — a quiet copy of another seat's seat-gone or re-seated, say:
+        // the mailroom is told, and wakes the seat with its oldest unread mail that is not a quiet copy if the seat is idle.
+        val hold = object : kp.daemon.seats.Seated.Hold {
+            override fun opened(seat: String, office: kp.daemon.Office) {
+                if (seat == "teamlead-1" && restarted.get()) office.idle(seat)
+            }
+        }
+        restarting(withoutTheList = true, hold = hold).use { s ->
+            s.start()
+            s.standingIdle()
+            val before = s.prompts()
+            s.stop()
+            val sent = s.byHand(Sender.Seat("principal-1"), PARALLELISM)
+            val seq = s.lines().size
+            restarted.set(true)
+            s.start()
+            s.until("teamlead-1 prompted once more") { s.prompts().getValue("teamlead-1") > before.getValue("teamlead-1") }
+            s.standingIdle()
+            Thread.sleep(SETTLE)
+            s.lines().drop(seq).filterIsInstance<kp.model.Op>().filter { it.op == "seat.wake" && it.cause == sent }.map { "${it.op} ${it.phase}" } shouldBe emptyList()
+            s.prompts() shouldBe before + ("teamlead-1" to before.getValue("teamlead-1") + 1)
+            (FakeScripts.RE_SEATED in s.lastPrompt("teamlead-1")) shouldBe true
+        }
+    }
+
     // [Seats: a turn marked in flight, kept across the stop; Seats.reseat prompts it]
     "a seat whose process ended in a turn is prompted at the start".config(timeout = 10.minutes) {
         val release = Path.of(System.getProperty("java.io.tmpdir")).resolve("kp-s4.13-never-${System.nanoTime()}")
@@ -119,6 +147,9 @@ class ARestartCostsNoTurnSpec : StringSpec({
     "at a start that finds a stage to propose, TL-1 wakes the TeamLead's seat in propose once, after its re-seat".config(timeout = 10.minutes) {
         restarting(withoutTheList = false).use { s ->
             s.start()
+            // The first start finds the stage to propose too: its own TL-1 wake is counted once it has ended, else a prompt that
+            // lands after the count and before the stop is taken for a second wake (the module's whole run, `just many` 18 of 20).
+            s.until("the first start's TL-1 wake ended") { s.wakeResults(0).isNotEmpty() }
             s.standingIdle()
             val seq = s.lines().size
             val before = s.prompts()
@@ -171,14 +202,14 @@ class ARestartCostsNoTurnSpec : StringSpec({
  * The fixture office's service, its TeamLead proposing nothing; [withoutTheList], the toy's list taken out of the project checkout;
  * [loadHold], the TeamLead's session load held until that file exists.
  */
-private fun restarting(withoutTheList: Boolean, holdOn: Pair<String, Path>? = null, loadHold: Path? = null): Serviced {
+private fun restarting(withoutTheList: Boolean, holdOn: Pair<String, Path>? = null, loadHold: Path? = null, hold: kp.daemon.seats.Seated.Hold? = null): Serviced {
     val office = FixtureOffice(standing = true)
     val markers = office.folder.resolve("markers").createDirectories()
     val teamlead = FakeScripts.teamlead(office, markers, proposes = false).let { script -> holdOn?.let { (prompt, until) -> holding(script, prompt, until) } ?: script }
         .let { script -> loadHold?.let { JsonObject(Json.parseToJsonElement(script).jsonObject + ("load_hold" to JsonPrimitive(it.toString()))).toString() } ?: script }
     listText[office] = office.list.readText()
     if (withoutTheList) office.list.deleteExisting()
-    return Serviced(office, mapOf("teamlead-1" to teamlead))
+    return Serviced(office, mapOf("teamlead-1" to teamlead), hold = hold)
 }
 
 /** The toy's list as the fixture cut it: what a spec writes back. */
@@ -194,9 +225,16 @@ private fun holding(script: String, prompt: String, until: Path): String {
     return JsonObject(parsed + mapOf("turns" to turns("turns"), "loaded_turns" to turns("loaded_turns"))).toString()
 }
 
-/** Waits until the three standing seats are ready, each with a session and no turn in flight. */
-private fun Serviced.standingIdle() = until("the three standing seats ready and idle") {
-    STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" && running!!.seated.seats.session(seat) != null && !running!!.seated.seats.busy(seat) }
+/**
+ * Waits until the three standing seats are ready, each with a session and no turn in flight, none holding mail that wakes it,
+ * and every `seat.wake` the log asked has its result: a start's own wakes — the TeamLead's with the last `session-report`,
+ * TL-1's — are counted, not met after the count (`just many`: a first start's wake not yet asked when the seats looked idle).
+ */
+private fun Serviced.standingIdle() = until("the three standing seats ready and idle, every wake asked ended") {
+    val wakes = lines().filterIsInstance<kp.model.Op>().filter { it.op == "seat.wake" }
+    STANDING.all { (seat, _) ->
+        fold().machine("seat", seat)?.state == "ready" && running!!.seated.seats.session(seat) != null && !running!!.seated.seats.busy(seat) && !running!!.office.waking(seat)
+    } && wakes.count { it.phase == "requested" } == wakes.count { it.phase != "requested" }
 }
 
 /** How many prompts each standing seat's fake agent has received, every start's. */

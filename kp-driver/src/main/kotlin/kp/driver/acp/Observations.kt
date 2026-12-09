@@ -34,9 +34,10 @@ import java.time.Instant
  *   it: only a `usage_update` with the context, the session's cost in USD and `_meta["_claude/origin"]`, which is read
  *   here as context alone. Nothing is guessed from the cost (S4.11 T5; SeatFactsSpec pins what is sent).
  * - `seat.cost` (S4.12 T5): the cost in USD of this session as the agent last reported it with a `usage_update` — its own
- *   reckoning at list prices, not money spent. The pinned adapter sends the SDK's `total_cost_usd`, which a process counts
- *   from its start: a session loaded at a re-seat counts from its load, and the evidence says so. A `usage_update` with no
- *   cost changes nothing. Nothing compares it with anything.
+ *   reckoning at list prices, not money spent. On the office a loaded session's first figure carried its whole earlier cost
+ *   (Amendment 78): a figure is the session's whole life, and does not start again at a load; the evidence says so. A
+ *   `usage_update` with no cost changes nothing. Nothing compares it with anything. The first this process reported is told
+ *   as such (S4.16): the daemon writes it whatever it is.
  */
 internal class Observations(private val seat: SeatId, private val clock: Clock, private val weights: UsageWeights.Source = UsageWeights.Source { null }) {
     private var pid: Long? = null
@@ -53,6 +54,8 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
     private var turnsUncounted = 0
     private var cost: Pair<BigDecimal, Instant>? = null
     private var costEnded = false
+    /** Whether this process has told a cost yet: its first is the first after its session was started or loaded (S4.16). */
+    private var costTold = false
 
     /** A turn that ended: its usage as the agent reported it, its count — null when no weights were in force — and when. */
     private class Counted(val usage: Usage?, val count: Long?, val weights: UsageWeights?, val at: Instant)
@@ -94,9 +97,15 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
         }
     }
 
-    /** `seat.cost` as the agent last reported it, when [update] reported one: what the listener is told of it. */
-    @Synchronized fun costReported(update: SessionUpdate): ObservedFact? =
-        if (update is SessionUpdate.UsageUpdate && update.cost?.currency == USD) costFact(ended = false) else null
+    /**
+     * `seat.cost` as the agent last reported it, when [update] reported one: what the listener is told of it — and whether it
+     * is the first this process reported (S4.16): the first figure after a session is started or loaded is written whatever it is.
+     */
+    @Synchronized fun costReported(update: SessionUpdate): Pair<ObservedFact, Boolean>? {
+        if (update !is SessionUpdate.UsageUpdate || update.cost?.currency != USD) return null
+        val fact = costFact(ended = false) ?: return null
+        return (fact to !costTold).also { costTold = true }
+    }
 
     /** The session ended: `seat.cost` as last reported, the first time only; null when the agent reported none. */
     @Synchronized fun costAtTheEnd(): ObservedFact? {
@@ -107,7 +116,7 @@ internal class Observations(private val seat: SeatId, private val clock: Clock, 
 
     private fun costFact(ended: Boolean): ObservedFact? = cost?.let { (amount, at) ->
         fact(SeatFacts.COST, JsonPrimitive(amount), "the agent's own reckoning at list prices of this session's cost, last reported at $at; " +
-            "a session loaded at a re-seat counts from its load" + if (ended) "; the session ended" else "")
+            "the session's whole life, which does not start again at a load" + if (ended) "; the session ended" else "")
     }
 
     /** The process ended: the fact, the first time only. */

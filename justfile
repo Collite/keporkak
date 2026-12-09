@@ -43,7 +43,8 @@ hero:
 
 # Engine fences are part of Gradle's check/build. Each step ends with the time it took, and the last line with the
 # whole (S2.8) — beside the machine's load and the Gradle daemons at work on another build (S3.0 T4): a slowdown shows
-# in the hand-off, and so does whether the machine was busy.
+# in the hand-off, and so does whether the machine was busy. The static steps, which need no build, run first; every step
+# runs, whatever one before it did, and the last line names each step that failed — exit 1 when one did (S4.16).
 # The front door used by CI.
 check:
     #!/usr/bin/env sh
@@ -54,16 +55,22 @@ check:
         daemons=$(./gradlew --status --console=plain 2>/dev/null | grep -cE '^ *[0-9]+ +BUSY')
         echo "load $load · Gradle daemons busy on another build: $daemons"
     }
-    for step in rules changelog build test schema-check hero; do
+    failed=""
+    for step in rules changelog schema-check build test hero; do
         start=$(date +%s)
         "{{just_executable()}}" --justfile "{{justfile()}}" "$step"
         status=$?
         if [ "$status" -ne 0 ]; then
             echo "== just $step failed after $(( $(date +%s) - start )) s · $(busy)"
-            exit "$status"
+            failed="$failed $step"
+        else
+            echo "== just $step: $(( $(date +%s) - start )) s · $(busy)"
         fi
-        echo "== just $step: $(( $(date +%s) - start )) s · $(busy)"
     done
+    if [ -n "$failed" ]; then
+        echo "== just check failed:$failed — $(( $(date +%s) - began )) s · $(busy)"
+        exit 1
+    fi
     echo "== just check: $(( $(date +%s) - began )) s · $(busy)"
 
 # S2.8, the retro of P1's candidate 8: rules/walks/ and fixtures are exempt; CI's checkout reaches the merge base.
@@ -149,7 +156,9 @@ logs:
 
 # The daemon on a throwaway project under build/rehearsal/: the seats scripted and the facts tabled from
 # rules/walks/<walk>.yaml, pausing where the walk needs Bora — who answers with the real `kp` (`sudo kp approve <ticket>`).
-# It listens on the office's socket: stop the service first (`just stop`). Ctrl-C ends it. `just rehearse <walk> --seats
+# It listens on a socket of its own beside the office's, `<runtime folder>/keporkak/rehearse.sock`, and plays beside the
+# running service; each `kp` command it prints names that socket, a ruling with its step's arguments. It says what it waits
+# for while it waits, and ends when its walk has ended — exit 0 when the walk was played to its end (S4.16). Ctrl-C ends it. `just rehearse <walk> --seats
 # fake` plays the walk's seats with S2.1's fake agent: processes the daemon starts, wakes, re-seats and watches through
 # the driver and the seat API, each with a pane in the tmux session `kp` (`tmux attach -t kp`). `--seats real` (S2.5) runs
 # Claude seats on the adapter `just adapter` installed and the office's token: a walk that names `claude_seats` has their
@@ -183,7 +192,8 @@ facts stage *args:
 
 # What a carried stage took (S4.12 T6): `just times <stage> [from seq] [bound] [seat …]` — the stage state by state, where
 # it waited on Bora, its refusals, its messages by kind, the operations over 5 s, each seat's tokens as the daemon counted
-# them with its `seat.cost` beside them, and for each seat named where it sat quiet. Read from the project's logs
+# them with its share of the stage's `seat.cost` beside them — right within a dollar at each end (S4.16) — and for each seat
+# named where it sat quiet. Read from the project's logs
 # ($KP_PROJECT, ~/Dev/keporkak/project) and the seats' transcripts ($KP_TRANSCRIPTS); it writes nothing.
 times stage *args: _python-env
     build/python/bin/python scripts/kp-times.py "$@"
@@ -191,7 +201,7 @@ times stage *args: _python-env
 # What a run of a stage left, in one text file whose path it prints (S4.12 T6): `just grab <stage> [--since <seq>] [--keep]`
 # — the stage's and the office's records since <seq>, the last 60 lines of each of the stage's seats' transcripts without
 # their `agent:` lines, `kp status`, `kp inbox`. With --keep, also the run's folder `rehearsals/<s4.nn>-run/` in the
-# project, every file `.txt`. The file is written under build/grab/.
+# project, every file `.txt` — `kp status` among them, and `just times` with the stage's seats named (S4.16). The file is written under build/grab/.
 grab stage *args: _python-env
     build/python/bin/python scripts/kp-grab.py "$@"
 

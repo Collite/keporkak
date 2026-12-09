@@ -73,7 +73,7 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.messages().filter { it.from.value == "coder-1" }.map { it.kind } shouldBe listOf("started", "stop", "review-request")
             (s.messages().single { it.kind == "review-request" }.seq.toLong() > resumed.seq.toLong()) shouldBe true
             s.recordedWith() shouldBe listOf("stop")
-            s.notSentByTheirSeats().map { s.told(it) }.shouldBeEmpty()
+            s.notSentByTheirSeatsOnceTheirTurnsEnded().shouldBeEmpty()
         }
     }
 
@@ -94,7 +94,7 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.lines().filterIsInstance<Refused>().single { it.id == refused.id.value }.told() shouldBe
                 """triage · failed {"fact":"list.sections_changed","since":{"arg":"since"},"in":["Found while doing","Retro notes"]} · observed ["Tasks","Found while doing"]"""
             s.recordedWith() shouldBe listOf("stop")
-            s.notSentByTheirSeats().map { s.told(it) }.shouldBeEmpty()
+            s.notSentByTheirSeatsOnceTheirTurnsEnded().shouldBeEmpty()
         }
     }
 
@@ -146,8 +146,12 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.running!!.office.settle()
             Thread.sleep(QUIET_MILLIS)
             s.running!!.office.settle()
-            val after = s.lines().filter { it.seq.toLong() > failed.seq.toLong() }
-            after.filter { it is Message || it is Op }.map { s.told(it) }.shouldBeEmpty()
+            val lines = s.lines()
+            // An operation already in flight when the wake failed — the start's last token.mint, say (just many, the module's whole
+            // run: seq 47 token.mint ok) — has its result after it: that result answers its own request, not the wake.
+            val inFlight = lines.filterIsInstance<Op>().filter { it.seq.toLong() < failed.seq.toLong() && it.phase == "requested" }.map { it.op to it.cause }.toSet()
+            val after = lines.filter { it.seq.toLong() > failed.seq.toLong() }
+            after.filter { it is Message || (it is Op && !(it.phase != "requested" && (it.op to it.cause) in inFlight)) }.map { s.told(it) }.shouldBeEmpty()
             s.fold().tickets.keys.filter { it > failed.seq.toLong() }.shouldBeEmpty()
         }
     }
@@ -190,6 +194,10 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
             val told = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "bora_now": "nothing", "after_approval": "nothing"}}""")
             s.running!!.office.settle()
+            // S4.16 T7: settle() waits for the operations being performed, not for one queued on its lane behind an operation whose
+            // answer comes later; the told message's notify.bora could end after it (S4.11: 57 lines, then 59). The log is counted
+            // once each operation the told message requested has its result.
+            s.until("each operation the told message requested has its result") { s.unanswered(told).isEmpty() }
 
             val before = s.lines().size
             val unsigned = s.kp("seen", told)
@@ -328,6 +336,13 @@ private fun Serviced.asTheTeamLead(json: String): String =
 private fun Serviced.mayWrite(seat: String, file: String): Boolean {
     val permissions = Json.parseToJsonElement(office.seats.resolve(seat).resolve("permissions.json").readText()) as JsonObject
     return Regex((permissions["writable"] as JsonPrimitive).content).matches(office.project.resolve(file).toString())
+}
+
+/** The operations message [id] requested whose result is not on the log yet, each by its name. */
+private fun Serviced.unanswered(id: String): List<String> {
+    val ops = lines().filterIsInstance<kp.model.Op>().filter { it.cause == id }
+    val ended = ops.filter { it.phase != "requested" }.map { it.op }.toMutableList()
+    return ops.filter { it.phase == "requested" }.map { it.op }.filterNot { ended.remove(it) }
 }
 
 /** Whether [seat] has a session and no turn in flight, as the service's seats say. */

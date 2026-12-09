@@ -110,5 +110,11 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
 
         /** Before [seat] is prompted with [message] — a `seat.wake` performed: null to let it, else why it failed. */
         fun wake(seat: String, message: Message): String? = null
+
+        /**
+         * [seat]'s re-seat has its session up and has not yet sent its prompt, if it sends one (S4.16 T7): a fixture may act
+         * here — tell the mailroom the seat is idle, as a delivery to it would — to show the seat is not idle in between.
+         */
+        fun opened(seat: String, office: kp.daemon.Office) {}
     }
 }
