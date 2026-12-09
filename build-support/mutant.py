@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`just mutant <patch> <spec filter>` — can a spec fail? (retro of P1, candidate 3; S2.8 T5; architecture.md §7)
+"""`just mutant <patch> <spec filter>…` — can a spec fail? (retro of P1, candidate 3; S2.8 T5; architecture.md §7)
 
 Applies the patch to a throwaway copy of the working tree (`build/mutant/`, removed at the end), runs there the specs
 the filter names, with a forced rerun, and prints `red` with the specs that failed, or `green`. The working tree is not
@@ -9,13 +9,15 @@ only to the copy.
 The filter is what Gradle's `--tests` takes: a spec class by its name or its qualified name, `*` a wildcard; a module's
 specs run in its `test` task, and the hero's (`kp-daemon`'s `kp/daemon/hero/`) in `hero`. `<module>:<filter>` keeps it
 to one module. `python:<module>.<Class>.<test>` names a test of the Python suite (S4.16), as `just many` takes one:
-`<module>` a file under tests/, `<Class>.<test>` optional — a module, or a class of it, runs each test in it.
+`<module>` a file under tests/, `<Class>.<test>` optional — a module, or a class of it, runs each test in it. Several
+filters (S4.17 T6) run in one copy: red when one of their specs is; a filter that names nothing stops the run before it
+begins.
 
 Exit: 0 red · 1 green · 2 the patch does not apply · 3 the filter runs no spec · 4 the patched copy does not build, or
 its run stops before its specs report. Neither 2, 3 nor 4 says red or green. Killed — SIGTERM, SIGINT, SIGHUP — it
 stops its Gradle run and removes its copy before it exits, 128 and the signal's number (S3.0 T4); a copy whose run
 was killed outright, its owner gone, the next run removes.
-Usage: python3 build-support/mutant.py [--from DIR] <patch> <spec filter>
+Usage: python3 build-support/mutant.py [--from DIR] <patch> <spec filter>…
 """
 from fnmatch import fnmatchcase
 import os
@@ -58,6 +60,44 @@ def tasks_for(pattern):
         if fnmatchcase(qualified, pattern) or fnmatchcase(simple, pattern):
             tasks.add(f":{owner}:{'hero' if package.as_posix().startswith(HERO) else 'test'}")
     return sorted(tasks), pattern
+
+
+class NamesNoSpec(Exception):
+    """A filter that names no spec of any module: its text is the filter."""
+
+
+def tasks_of(filters):
+    """Each test task several filters name (S4.17 T6), with the patterns of the filters that name it, in the order given;
+    `NamesNoSpec` with the first filter that names none — nothing is run for the others either."""
+    tasks = {}
+    for wanted in filters:
+        found, pattern = tasks_for(wanted)
+        if not found:
+            raise NamesNoSpec(wanted)
+        for task in found:
+            patterns = tasks.setdefault(task, [])
+            if pattern not in patterns:
+                patterns.append(pattern)
+    return tasks
+
+
+def narrowed(filters):
+    """The init script that narrows each test task to the classes the filters name: `hero` to those under kp/daemon/hero/,
+    every other task to the filters' classes."""
+    patterns = [tasks_for(wanted)[1] for wanted in filters]
+    hero = [include for pattern in patterns for include in includes("hero", pattern)]
+    test = [include for pattern in patterns for include in includes("test", pattern)]
+    return NARROWED % (", ".join(map(repr, hero)), ", ".join(map(repr, test)))
+
+
+def gradle_tests(tasks):
+    """Each task, run again, with a `--tests` for each pattern of its own."""
+    command = []
+    for task, patterns in tasks.items():
+        command += [task, "--rerun"]
+        for pattern in patterns:
+            command += ["--tests", pattern]
+    return command
 
 
 def class_files(pattern):
@@ -183,26 +223,78 @@ def python_verdict(copy, patch, python):
     return GREEN
 
 
+def kotlin_verdict(copy, patch, filters, tasks, running):
+    """The specs [filters] name, run in [copy] with the patch applied: red with those that failed, or green. [running] is
+    given the Gradle run, so that it is stopped with the copy."""
+    patterns = [pattern for each in tasks.values() for pattern in each]
+    (copy / "build/narrowed.gradle").write_text(narrowed(filters))
+    # A daemon of its own and Kotlin compiled inside it, not the shared Gradle and compiler daemons: a run killed
+    # takes all of its build with it, and nothing writes into the copy after it is removed (S3.0 T4).
+    command = ["./gradlew", "--console=plain", "--no-daemon", "--continue", "--init-script", "build/narrowed.gradle",
+               "-Pkotlin.compiler.execution.strategy=in-process"] + gradle_tests(tasks)
+    say(f"mutant: {patch.name} on a copy of the working tree; running {' '.join(tasks)} --tests " + " ".join(f"'{p}'" for p in patterns))
+    gradle = subprocess.Popen(command, cwd=copy, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    running.append(gradle)
+    output, _ = gradle.communicate()
+    run = subprocess.CompletedProcess(command, gradle.returncode, output)
+    cases = reports(copy, list(tasks))
+    wanted = " ".join(filters)
+    if not cases:
+        say(run.stdout[-4000:])
+        # No spec reported: the filter named none — a task with no class left, or one that executed no test — unless
+        # a task before the specs failed: then the copy did not build.
+        others = [task for task in re.findall(r"> Task (\S+) FAILED", run.stdout) if task not in tasks]
+        if not others:
+            say(f"error: the filter '{wanted}' ran no spec — neither red nor green (exit {RUNS_NOTHING})")
+            return RUNS_NOTHING
+        say(f"error: the patched copy does not build, or stopped before its specs reported — neither red nor green (exit {DOES_NOT_BUILD})")
+        return DOES_NOT_BUILD
+    failed = sorted({f"{spec} — {case}\n      {why}" for spec, case, why in cases if why is not None})
+    others = [task for task in re.findall(r"> Task (\S+) FAILED", run.stdout) if task not in tasks]
+    if failed:
+        say("red — the specs that failed:")
+        for line in failed:
+            say("  " + line.replace("\n", "\n      "))
+        if others:
+            say("  (and these tasks failed before their specs could run: " + ", ".join(others) + ")")
+        return RED
+    if run.returncode != 0:
+        say(run.stdout[-4000:])
+        say(f"error: the run failed, but no spec did — neither red nor green (exit {DOES_NOT_BUILD})")
+        return DOES_NOT_BUILD
+    say(f"green — {len(cases)} spec cases ran and passed")
+    return GREEN
+
+
+def verdict(codes):
+    """One verdict of several runs' (S4.17 T6): a run that could say neither red nor green says it for all; else red when
+    one is red, green when all are."""
+    for code in (DOES_NOT_APPLY, DOES_NOT_BUILD, RUNS_NOTHING):
+        if code in codes:
+            return code
+    return RED if RED in codes else GREEN
+
+
 def main(arguments):
     origin = Path(arguments.pop(arguments.index("--from") + 1)) if "--from" in arguments else Path.cwd()
     arguments = [a for a in arguments if a != "--from"]
-    if len(arguments) != 2:
+    if len(arguments) < 2:
         say(__doc__.strip().splitlines()[-1])
         return DOES_NOT_APPLY
-    patch, wanted = (origin / arguments[0]).resolve(), arguments[1]
+    patch, filters = (origin / arguments[0]).resolve(), arguments[1:]
     if not patch.is_file():
         say(f"error: no patch at {patch} — nothing was run (exit {DOES_NOT_APPLY})")
         return DOES_NOT_APPLY
-    python = wanted[len("python:"):] if wanted.startswith("python:") else None
-    if python is not None:
+    pythons = [wanted[len("python:"):] for wanted in filters if wanted.startswith("python:")]
+    kotlins = [wanted for wanted in filters if not wanted.startswith("python:")]
+    for python in pythons:
         if not (ROOT / "tests" / f"{python.split('.')[0]}.py").is_file():
-            say(f"error: the filter '{wanted}' names no test of the Python suite — nothing was run (exit {RUNS_NOTHING})")
+            say(f"error: the filter 'python:{python}' names no test of the Python suite — nothing was run (exit {RUNS_NOTHING})")
             return RUNS_NOTHING
-        tasks, pattern = [], python
-    else:
-        tasks, pattern = tasks_for(wanted)
-    if python is None and not tasks:
-        say(f"error: the filter '{wanted}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
+    try:
+        tasks = tasks_of(kotlins)
+    except NamesNoSpec as none:
+        say(f"error: the filter '{none}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
         return RUNS_NOTHING
     (ROOT / "build/mutant").mkdir(parents=True, exist_ok=True)
     for stale in (ROOT / "build/mutant").glob("copy-*"):
@@ -211,7 +303,7 @@ def main(arguments):
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(number, on_signal)
     copy = Path(tempfile.mkdtemp(prefix="copy-", dir=ROOT / "build/mutant"))
-    gradle = None
+    running = []
     try:
         (copy / ".owner").write_text(f"{os.getpid()}\n")
         copy_of_the_working_tree(copy)
@@ -222,52 +314,17 @@ def main(arguments):
             say(f"error: the patch does not apply to the working tree — nothing was run (exit {DOES_NOT_APPLY})\n" + applies.stderr.strip())
             return DOES_NOT_APPLY
         subprocess.run(["git", "apply", str(patch)], cwd=copy, check=True)
-        if python is not None:
-            return python_verdict(copy, patch, python)
-        (copy / "build/narrowed.gradle").write_text(NARROWED % (", ".join(map(repr, includes("hero", pattern))), ", ".join(map(repr, includes("test", pattern)))))
-        # A daemon of its own and Kotlin compiled inside it, not the shared Gradle and compiler daemons: a run killed
-        # takes all of its build with it, and nothing writes into the copy after it is removed (S3.0 T4).
-        command = ["./gradlew", "--console=plain", "--no-daemon", "--continue", "--init-script", "build/narrowed.gradle",
-                   "-Pkotlin.compiler.execution.strategy=in-process"]
-        for task in tasks:
-            command += [task, "--rerun", "--tests", pattern]
-        say(f"mutant: {patch.name} on a copy of the working tree; running {' '.join(tasks)} --tests '{pattern}'")
-        gradle = subprocess.Popen(command, cwd=copy, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-        output, _ = gradle.communicate()
-        run = subprocess.CompletedProcess(command, gradle.returncode, output)
-        cases = reports(copy, tasks)
-        if not cases:
-            say(run.stdout[-4000:])
-            # No spec reported: the filter named none — a task with no class left, or one that executed no test — unless
-            # a task before the specs failed: then the copy did not build.
-            others = [task for task in re.findall(r"> Task (\S+) FAILED", run.stdout) if task not in tasks]
-            if not others:
-                say(f"error: the filter '{wanted}' ran no spec — neither red nor green (exit {RUNS_NOTHING})")
-                return RUNS_NOTHING
-            say(f"error: the patched copy does not build, or stopped before its specs reported — neither red nor green (exit {DOES_NOT_BUILD})")
-            return DOES_NOT_BUILD
-        failed = sorted({f"{spec} — {case}\n      {why}" for spec, case, why in cases if why is not None})
-        others = [task for task in re.findall(r"> Task (\S+) FAILED", run.stdout) if task not in tasks]
-        if failed:
-            say("red — the specs that failed:")
-            for line in failed:
-                say("  " + line.replace("\n", "\n      "))
-            if others:
-                say("  (and these tasks failed before their specs could run: " + ", ".join(others) + ")")
-            return RED
-        if run.returncode != 0:
-            say(run.stdout[-4000:])
-            say(f"error: the run failed, but no spec did — neither red nor green (exit {DOES_NOT_BUILD})")
-            return DOES_NOT_BUILD
-        say(f"green — {len(cases)} spec cases ran and passed")
-        return GREEN
+        codes = [python_verdict(copy, patch, python) for python in pythons]
+        if kotlins:
+            codes.append(kotlin_verdict(copy, patch, kotlins, tasks, running))
+        return verdict(codes)
     except Killed as killed:
         say(f"mutant: {killed}; its run stopped and its copy removed — neither red nor green")
         return 128 + killed.number
     finally:
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             signal.signal(number, signal.SIG_IGN)
-        remove(copy, gradle)
+        remove(copy, running[-1] if running else None)
         if (ROOT / "build/mutant").is_dir() and not any((ROOT / "build/mutant").iterdir()):
             (ROOT / "build/mutant").rmdir()
 

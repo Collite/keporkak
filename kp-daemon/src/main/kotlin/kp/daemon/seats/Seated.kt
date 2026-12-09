@@ -116,5 +116,11 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
          * here — tell the mailroom the seat is idle, as a delivery to it would — to show the seat is not idle in between.
          */
         fun opened(seat: String, office: kp.daemon.Office) {}
+
+        /**
+         * [seat]'s re-seat sent no prompt and is about to end, the seat still opening (S4.17 T6, #98 item 1): a fixture may act
+         * here — a robot's wake of the seat, kept — to show that what is kept then is performed once the re-seat has ended.
+         */
+        fun reseated(seat: String, office: kp.daemon.Office) {}
     }
 }

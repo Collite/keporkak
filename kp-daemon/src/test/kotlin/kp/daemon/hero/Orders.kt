@@ -93,13 +93,13 @@ class Orders(val walk: String, val played: List<Played>) {
         fun of(name: String): Orders = of(Hero.walkFile(name))
 
         /** [file] in each of its orders; [walker] the root whose `scripts/check-rules.py` and `rules/` give the walker's ends. */
-        fun of(file: Path, walker: Path = checkout): Orders {
+        fun of(file: Path, walker: Path = checkout, root: Path = checkout): Orders {
             val walk = Walk.read(file)
             val walkers = walker(file, walker)
             // The state the walker gives a seat no step moved: the walk's `seats_start`, else `ready` (check-rules.py's seat_default).
             val unmoved = Regex("(?m)^seats_start: *([a-z_]+) *$").find(file.toFile().readText())?.groupValues?.get(1) ?: "ready"
             val played = walk.orders().map { order ->
-                val hero = Hero(file.name.removeSuffix(".yaml"), amend = { order.walk })
+                val hero = Hero(file.name.removeSuffix(".yaml"), root = root, amend = { order.walk })
                 hero.use {
                     hero.rest()
                     val end = ended(hero, walk)

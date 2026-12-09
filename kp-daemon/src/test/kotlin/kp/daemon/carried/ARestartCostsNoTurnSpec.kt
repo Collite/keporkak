@@ -2,6 +2,7 @@ package kp.daemon.carried
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -161,6 +162,34 @@ class ARestartCostsNoTurnSpec : StringSpec({
             s.prompts() shouldBe before + ("teamlead-1" to before.getValue("teamlead-1") + 1)
             s.lastPrompt("teamlead-1").lines().first() shouldBe "Wake TL-1: your mode propose."
             s.wakeResults(seq) shouldBe listOf("ok")
+        }
+    }
+
+    // [S4.17 T6, #98 item 1 · Seats.opening: a wake kept after a no-prompt re-seat's last look is performed once the re-seat ends]
+    "a robot's wake that comes as a no-prompt re-seat ends — after its look for kept wakes, before the seat leaves opening — reaches the seat once the re-seat has ended".config(timeout = 10.minutes) {
+        val armed = java.util.concurrent.atomic.AtomicReference<(kp.daemon.Office) -> Unit>()
+        val hold = object : kp.daemon.seats.Seated.Hold {
+            override fun reseated(seat: String, office: kp.daemon.Office) {
+                if (seat != "teamlead-1") return
+                // The re-seat's own look for a kept wake runs on the seats' worker: it is given time to run first.
+                Thread.sleep(SETTLE)
+                armed.getAndSet(null)?.invoke(office)
+            }
+        }
+        restarting(withoutTheList = true, hold = hold).use { s ->
+            s.start()
+            s.standingIdle()
+            val before = s.prompts()
+            s.stop()
+            // At the TeamLead's re-seat's end the plan gains a stage to propose: TL-1 asks its wake while the seat is opening.
+            armed.set { office ->
+                s.office.list.writeText(s.list)
+                office.changed(kp.engine.FactRef("plan.proposable", mapOf("effort" to kp.engine.Datum.Text("TOY"))), kp.engine.Datum.of(1))
+            }
+            s.start()
+            s.until("the TeamLead woken to propose") { s.prompts().getValue("teamlead-1") > before.getValue("teamlead-1") }
+
+            s.agents.received("teamlead-1").filter { it.text("event") == "session/prompt" }.map { it.text("text")!!.lines().first() } shouldContain "Wake TL-1: your mode propose."
         }
     }
 

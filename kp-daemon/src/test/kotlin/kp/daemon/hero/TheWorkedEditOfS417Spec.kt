@@ -47,8 +47,9 @@ class TheWorkedEditOfS417Spec : FreeSpec({
                     fun Message.arg(name: String) = (args?.get(name) as? JsonPrimitive)?.contentOrNull
                     lines.filterIsInstance<Message>().filter { it.kind == "compact" }.map { "${it.by} → ${it.arg("seat")}" } shouldBe
                         listOf("robot:POOL-20 → teamlead-1", "robot:POOL-21 → principal-1")
-                    // The failed push's record keeps that it failed (#98 item 3): the walk's result, `failed`, as the player gave it.
-                    lines.filterIsInstance<Op>().filter { it.op == "project.commit_push" && it.phase != "requested" }.map { it.phase } shouldBe listOf("failed", "ok")
+                    // The failed push's record keeps why it failed (#98 item 3): the reason the walk gave it, as the player performed it.
+                    lines.filterIsInstance<Op>().filter { it.op == "project.commit_push" && it.phase != "requested" }.map { "${it.phase}: ${it.reason}" } shouldBe
+                        listOf("failed: the push to origin was refused: ! [rejected] HEAD -> main (fetch first)", "ok: null")
                 }
             }
         }

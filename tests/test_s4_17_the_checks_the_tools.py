@@ -3,9 +3,11 @@
 T4 — the walker refuses a cap that is no whole number, as the daemon's loader does (`Doc.whole`: a number, not negative,
 with no fraction). Seam: `scripts/check-rules.py` on a copy of the checkout's rules whose `session-report` caps at another
 value; the copy is the test's.
+
+T6 — `just spec` and `just mutant` take several filters: `build-support/mutant.py`'s reading of them, which `spec.py`
+shares.
 """
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +15,9 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "build-support"))
+
+import mutant  # noqa: E402
 
 
 class TheWalkerRefusesACapThatIsNoWholeNumber(unittest.TestCase):
@@ -44,6 +49,32 @@ class TheWalkerRefusesACapThatIsNoWholeNumber(unittest.TestCase):
         for cap in ("3", "null"):
             with self.subTest(cap=cap):
                 self.assertEqual([line for line in self.walked_with_cap(cap) if "max_fires" in line], [])
+
+
+class SpecAndMutantTakeSeveralFilters(unittest.TestCase):
+    def test_two_filters_of_one_task_are_one_run_with_both_patterns(self):
+        tasks = mutant.tasks_of(["WhatIsLiveSpec", "AFollowUpIsFiledOnceSpec"])
+        self.assertEqual(tasks, {":kp-daemon:test": ["WhatIsLiveSpec", "AFollowUpIsFiledOnceSpec"]})
+
+    def test_filters_of_two_tasks_and_a_module_prefix_each_go_to_their_task(self):
+        tasks = mutant.tasks_of(["kp-rules:DecidesNothingSpec", "TheWorkedEditOfS417Spec", "WhatIsLiveSpec"])
+        self.assertEqual(tasks, {":kp-rules:test": ["DecidesNothingSpec"], ":kp-daemon:hero": ["TheWorkedEditOfS417Spec"],
+                                 ":kp-daemon:test": ["WhatIsLiveSpec"]})
+
+    def test_a_filter_that_names_no_spec_is_named_and_nothing_runs(self):
+        with self.assertRaises(mutant.NamesNoSpec) as raised:
+            mutant.tasks_of(["WhatIsLiveSpec", "NoSuchSpecAtAll"])
+        self.assertEqual(str(raised.exception), "NoSuchSpecAtAll")
+
+    def test_the_narrowing_includes_each_filters_classes(self):
+        script = mutant.narrowed(["WhatIsLiveSpec", "TheWorkedEditOfS417Spec"])
+        self.assertIn("'**/WhatIsLiveSpec.class', '**/TheWorkedEditOfS417Spec.class'", script)
+        self.assertIn("'kp/daemon/hero/**/WhatIsLiveSpec.class', 'kp/daemon/hero/**/TheWorkedEditOfS417Spec.class'", script)
+
+    def test_just_spec_and_just_mutant_pass_every_filter(self):
+        justfile = (ROOT / "justfile").read_text()
+        self.assertRegex(justfile, r"(?m)^spec \+filters: _python-env\n.*spec\.py \"\$@\"")
+        self.assertRegex(justfile, r"(?m)^mutant patch \+filters: _python-env\n.*mutant\.py --from \"\{\{invocation_directory\(\)\}\}\" \"\$@\"")
 
 
 if __name__ == "__main__":

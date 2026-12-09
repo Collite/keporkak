@@ -40,6 +40,7 @@ steps:
 - operation: project.commit_push
   request: exit
   result: failed
+  reason: "the push to origin was refused: ! [rejected] HEAD -> main (fetch first)"
   expect:
     state: deployed
     transitions:

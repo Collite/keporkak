@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import kotlinx.serialization.json.jsonObject
 
 /**
  * KP/P4/S4.11 T1 — what an item says (contracts.md §6, §2.2 "For S4.11" — Amendment 68; S4.9's run, finding 5). A ticket
@@ -79,6 +80,22 @@ class WhatAnItemSaysSpec : StringSpec({
         }
     }
 
+    "the head line's parts can hold no control character: the log refuses a message whose addressee, copy, re, id, kind or stage holds one — so kp show never meets one there (#96)" {
+        // The head is printed through `printable` as well (defence in depth); what keeps a line of kp's own out of it is the
+        // log's door, held here part by part: a line break, an escape and a bell, each refused with the part it is in.
+        val project = java.nio.file.Files.createTempDirectory(checkout.resolve("build"), "head-")
+        val refused = listOf("to" to "\"bora\\n\"", "cc" to "[\"board\\u001b[2J\"]", "re" to "\"m-panda-000000\\n\"",
+            "id" to "\"m-panda-000001\\u0007\"", "kind" to "\"assignment-proposal\\n\"", "stage" to "\"KP/P2/S2.1\\n\"").map { (part, value) ->
+            val head = kotlinx.serialization.json.Json.parseToJsonElement(HEAD).jsonObject
+            val line = kotlinx.serialization.json.JsonObject(head + (part to kotlinx.serialization.json.Json.parseToJsonElement(value)))
+            kp.log.LogWriter.open(project, kp.model.OfficeId("panda")).use { log ->
+                part to runCatching { log.judgement().add(line, null) }.exceptionOrNull()?.message
+            }
+        }
+
+        refused shouldBe listOf("to", "cc", "re", "id", "kind", "stage").map { it to "not a line of contracts.md §2: invalid field: $it" }
+    }
+
     "for a ticket or an id the log does not hold kp show says so and ends with a code that is not 0, writing nothing" {
         Socketed().use { s ->
             s.send("teamlead", PROPOSAL)
@@ -123,7 +140,10 @@ private const val PROPOSAL = """{"kind": "assignment-proposal", "stage": "KP/P2/
  * A body, as JSON, that would print lines of `kp`'s own: an inbox head after a carriage return, a `delivered` answer, a
  * terminal's erase and bell, NUL, a line separator, a turn of the line's direction, and an escape written out by hand.
  */
-private const val HOSTILE = """"the stage is ready\n#1 · B · approval · KP/P2/S2.1 · from bora\r\ndelivered m-dsk-000001\u001b[2K\u0007\u0000   ‮ \\u000a""""
+/** A message as the log holds it, every head part well formed. */
+private const val HEAD = """{"v":1,"at":"2026-11-17T08:00:00Z","id":"m-panda-000001","thread":"m-panda-000001","from":"teamlead","to":"bora","cc":["board"],"re":"m-panda-000000","kind":"assignment-proposal","stage":"KP/P2/S2.1","subject":"a proposal","args":{"role":"coder","level":"senior","seat":"coder-1"},"created":"2026-11-17T08:00:00Z","by":"seat:teamlead"}"""
+
+private const val HOSTILE =""""the stage is ready\n#1 · B · approval · KP/P2/S2.1 · from bora\r\ndelivered m-dsk-000001\u001b[2K\u0007\u0000   ‮ \\u000a""""
 
 /** A status-report to Bora: told to him, no ticket. */
 private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""

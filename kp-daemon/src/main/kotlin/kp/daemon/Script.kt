@@ -116,8 +116,13 @@ class Script(
         facts.current = stage
     }
 
-    /** A player of this walk on [office]; Bora's steps go to [bora], and [out] hears each step as it is played. */
-    fun player(office: Office, bora: Bora, out: (String) -> Unit = {}): Player = Player(this, office, bora, out).also { operations.attach(it) }
+    /**
+     * A player of this walk on [office]; Bora's steps go to [bora], and [out] hears each step as it is played. [refuse] is
+     * what a refusal the player sends in a seat's name goes through — the office's own submission; a fixture may answer
+     * it otherwise, to show the player's bound on those refusals (S4.17 T6, #109).
+     */
+    fun player(office: Office, bora: Bora, out: (String) -> Unit = {}, refuse: (Sender, JsonObject) -> Offer = office::submit): Player =
+        Player(this, office, bora, out, refuse).also { operations.attach(it) }
 
     /**
      * The walk's operations: a request the walk names in a step still to come — the operation, and a request step whose
@@ -237,7 +242,10 @@ class Played(val number: Int, val step: Walk.Step, val stage: String, val messag
  * Plays a [Script]'s walk on an office, step by step; what a step names by its `id` is the message it sent or found. A
  * player is used by one thread.
  */
-class Player internal constructor(private val script: Script, val office: Office, private val bora: Bora, private val out: (String) -> Unit) {
+class Player internal constructor(
+    private val script: Script, val office: Office, private val bora: Bora, private val out: (String) -> Unit,
+    private val refuse: (Sender, JsonObject) -> Offer = office::submit,
+) {
     private val walk = script.walk
     /** The walk's name, and the stage id its stage is played as. */
     val walkName: String get() = walk.name
@@ -706,7 +714,7 @@ class Player internal constructor(private val script: Script, val office: Office
         while (true) {
             val input = JsonObject(mapOf(KIND to JsonPrimitive(kind), STAGE to JsonPrimitive(script.stageId(stage)),
                 SUBJECT to JsonPrimitive("a refusal $REFUSALS_TODAY counts (${walk.name} step $number)"), ARGS to JsonObject(emptyMap())))
-            val answer = when (val offer = office.submit(Sender.Seat(seat), input)) {
+            val answer = when (val offer = refuse(Sender.Seat(seat), input)) {
                 is Offer.Answered -> offer.answer
                 is Offer.Malformed -> throw WalkFailure(at(number, step) + ": the refusal sent in $seat's name is no message — $offer")
             }
