@@ -167,7 +167,7 @@ class EveryRobotRuleSpec : StringSpec() {
         rule("POOL-18", "a stage in an active state with nothing in flight past the stall threshold: a ruling-request to Bora (S4.13)") {
             night().apply { changed("stage.quiet_for", "70m", stage = STAGE, params = mapOf("stage" to STAGE)) }
         }
-        rule("POOL-20", "a stage's exit is sent and the office holds a TeamLead's seat: compact to it, cause stage exited (S4.16)") {
+        rule("POOL-20", "a stage has exited — the exit's own nudge, after its push — and the office holds a TeamLead's seat: compact to it, cause stage exited (S4.16, S4.17)") {
             night(seed = "merged").apply {
                 facts.set("status.entry_present", true)
                 facts.set("status.entries", 5)
@@ -175,7 +175,7 @@ class EveryRobotRuleSpec : StringSpec() {
                 send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
             }
         }
-        rule("POOL-21", "a stage's exit is sent and the office holds a Principal's seat: compact to it, cause stage exited (S4.16)") {
+        rule("POOL-21", "a stage has exited — the exit's own nudge, after its push — and the office holds a Principal's seat: compact to it, cause stage exited (S4.16, S4.17)") {
             night(seed = "merged").apply {
                 facts.set("status.entry_present", true)
                 facts.set("status.entries", 5)

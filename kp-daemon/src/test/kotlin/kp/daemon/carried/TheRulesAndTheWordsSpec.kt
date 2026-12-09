@@ -114,8 +114,8 @@ class TheRulesAndTheWordsSpec : StringSpec({
             // Every wait the stage opened was closed by the delivery that answered it: none is open, none ran out.
             s.fold().deadlines.filterValues { it.stage == CARRIED }.keys.shouldBeEmpty()
             s.lines().filterIsInstance<Expired>().shouldBeEmpty()
-            // Each working seat was woken by what is addressed to it, and by no copy that is quiet. S4.16: the Principal's
-            // `compact` at the exit (POOL-21) is its mail, read in a turn once the compaction has ended.
+            // Each working seat was woken by what is addressed to it, and by no copy that is quiet. S4.17: the Principal's
+            // `compact` once the stage has exited (POOL-21) wakes it, its turn after the compaction.
             mapOf("coder-1" to s.woke("coder-1"), "reviewer-1" to s.woke("reviewer-1"), "principal-1" to s.woke("principal-1")) shouldBe
                 mapOf("coder-1" to listOf("assign", "verdict"), "reviewer-1" to listOf("review-bind"), "principal-1" to listOf("stage-exit", "compact"))
         }

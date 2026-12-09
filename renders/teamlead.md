@@ -65,7 +65,8 @@ your own files what it added, and say in your `status-report` what was overridde
 names files and a side for each: send `stage-exit` once more with its two lists, `office` and `origin`, as given.
 
 ## ahead
-Look one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early. A re-cut stage — the
+Look at the current wave and one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early —
+one a day, so name the nearest such stage. A re-cut stage — the
 mailroom's `nudge` whose text begins "recut:" tells you of one: tell Bora (`recut-notice`), close the PR (`close`), and
 ask the Pool Manager to remove each of its seats.
 
@@ -89,7 +90,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `stage-exit` | principal | optional: office (a list of strings), origin (a list of strings) | STATUS per R4.9 · REGISTER rebuilt · project committed and pushed (D-27 m) · Found all triaged | A | 3 / stage | - |
 | `close` | daemon | nothing | PR closed · worktree freed | A | 1 / stage | - |
 | `recut-notice` | bora | nothing | stage in recut | B | 1 / stage | - |
-| `unplanned-stage-ahead` | bora | stage | the next wave has a stage without a list | C | 1 / day | - |
+| `unplanned-stage-ahead` | bora | stage | the current or the next wave has a stage without a list | C | 1 / day | - |
 | `ruling-request` | bora | default · citation · optional: seat | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
 | `session-request` | pool | action: add or remove · optional: seat, role, level | within Bora's constraints (slots, budget) | A | 40 / day | session-report \| retire |
 | `status-report` | bora | doing_now · bora_now · after_approval | the three-part shape (AGENTS.md) | A | 6 / day | - |

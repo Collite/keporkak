@@ -40,6 +40,8 @@ steps:
   request: exit
 - operation: project.commit_push
   request: exit
+  facts:
+    project.push_settled: true
   expect:
     state: exited
     transitions:
