@@ -64,7 +64,7 @@ class TheWorkedEditOfS413Spec : FreeSpec({
             }
             val fourth = walk.steps.first().with("id", Datum.Text("exit-4")).with("expect", Datum.Fields(mapOf("refused" to Datum.Bool(true), "refused_by" to Datum.Text("stage-exit"), "state" to Datum.Text("merged"))))
             Hero(walk.name, amend = { w ->
-                kp.daemon.Walk(w.name, w.stage, w.seats, w.facts, failed + round(2) + round(3) + fourth, w.initial, w.stages, Datum.Text("merged"), w.expectedCounts, w.claudeSeats, w.fixtures, w.file)
+                kp.daemon.Walk(w.name, w.stage, w.seats, w.facts, failed + round(2) + round(3) + fourth, w.initial, w.stages, Datum.Text("merged"), w.expectedCounts, w.claudeSeats, w.fixtures, w.file, w.seatsStart)
             }).use { hero ->
                 hero.rest()
                 val lines = hero.office.counted()

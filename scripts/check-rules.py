@@ -428,6 +428,11 @@ for name, kind in K.items():
             fail(f"{name}: missing {field}")
     if "require" not in kind:
         fail(f"{name}: guard has no machine form")
+    # A cap is a whole number, or null for the default, as the daemon's loader reads it (`Doc.whole`; S4.17 T4): 2.5, -1,
+    # "3" or true would be counted against by the walker and refused by the loader.
+    maximum = kind.get("max_fires")
+    if maximum is not None and (isinstance(maximum, bool) or not isinstance(maximum, (int, float)) or maximum < 0 or not float(maximum).is_integer()):
+        fail(f"{name}: max_fires must be a whole number")
     if kind.get("window") not in ("stage","day","return","session"):
         fail(f"{name}: invalid window")
     classification = kind.get("class")

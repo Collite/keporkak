@@ -163,4 +163,4 @@ private class Rehearsed(coder: String? = null, reviewer: String? = null, claude:
 
 /** This walk with only [seats] playing their own steps. */
 private fun Walk.only(seats: Set<String>): Walk = Walk(name, stage, this.seats, facts, steps, initial, stages, final, expectedCounts,
-    claudeSeats?.let { Walk.ClaudeSeats(seats, it.wait, it.tokens) }, fixtures, file)
+    claudeSeats?.let { Walk.ClaudeSeats(seats, it.wait, it.tokens) }, fixtures, file, seatsStart)

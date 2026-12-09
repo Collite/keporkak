@@ -77,7 +77,7 @@ class Script(
 
     /**
      * What the walk starts from, written before the daemon starts — what an earlier part of the log would have left:
-     * its seats `ready`; each stage that starts elsewhere than `planned` in its state; a stage's seat in the state its
+     * its seats `ready`, or where its `seats_start:` says; each stage that starts elsewhere than `planned` in its state; a stage's seat in the state its
      * `machines:` gives. One judgement, closed (contracts.md §3, Amendment 23), so a start has nothing to void.
      */
     fun seed(project: Path, office: String, clock: Clock) = LogWriter.open(project, OfficeId(office)).use { log ->
@@ -87,7 +87,9 @@ class Script(
         fun move(machine: String, subject: String, from: String, to: String) =
             judgement.add(Json.parseToJsonElement("""{"v":1,"at":"$at","event":"transition","machine":"$machine","subject":"$subject","from":"$from","to":"$to","cause":"rehearsal"}""").jsonObject,
                 if (machine == STAGE) kp.model.StageId(subject) else null).also { moved = true }
-        walk.seats.keys.forEach { seat -> move(SEAT, seat, PROVISIONED, READY) }
+        // A walk's seats start where its `seats_start:` says, `ready` by default (S4.17 T4): `provisioned` is a seat the log
+        // does not hold yet — nothing is seeded, as the walker's `seat_default` reads it.
+        if (walk.seatsStart != PROVISIONED) walk.seats.keys.forEach { seat -> move(SEAT, seat, PROVISIONED, walk.seatsStart) }
         walk.stageNames.forEach { name ->
             val initial = walk.initialOf(name)
             if (initial != Walk.PLANNED) move(STAGE, stageId(name), Walk.PLANNED, initial)

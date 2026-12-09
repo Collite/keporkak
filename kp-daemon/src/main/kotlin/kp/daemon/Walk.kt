@@ -41,6 +41,11 @@ class Walk(
     val fixtures: Path? = null,
     /** The file the walk was read from. */
     val file: Path? = null,
+    /**
+     * The state the walk's seats start in, `seats_start:` (S3.5), `ready` when it names none — as the walker's `seat_default`
+     * reads it (S4.17 T4): a walk whose seats are asked for on the way starts them `provisioned`, not seeded.
+     */
+    val seatsStart: String = READY,
 ) {
     /** One step, as the walk writes it; [fields] holds every key. */
     class Step(val fields: Map<String, Datum>) {
@@ -84,7 +89,7 @@ class Walk(
     }
 
     /** This walk with its steps replaced by [steps]. */
-    fun withSteps(steps: List<Step>): Walk = Walk(name, stage, seats, facts, steps, initial, stages, final, expectedCounts, claudeSeats, fixtures, file)
+    fun withSteps(steps: List<Step>): Walk = Walk(name, stage, seats, facts, steps, initial, stages, final, expectedCounts, claudeSeats, fixtures, file, seatsStart)
 
     /**
      * The walk's Claude seats (S2.5; contracts.md §12, Amendment 27): with live seats, a step whose `who` is one of [seats]
@@ -107,6 +112,8 @@ class Walk(
 
     companion object {
         const val PLANNED = "planned"
+        /** A seat seeded where a walk names no `seats_start:`. */
+        const val READY = "ready"
         /** A step whose events the world does not fix the order of (S3.6 T3). */
         const val UNORDERED = "unordered"
         /** On a step of an order's walk: the id of the unordered step it is an event of. */
@@ -142,6 +149,7 @@ class Walk(
                 },
                 path.resolveSibling(path.fileName.toString().removeSuffix(".yaml")).takeIf { it.isDirectory() },
                 path.toAbsolutePath().normalize(),
+                text("seats_start") ?: READY,
             )
         }
 
