@@ -121,7 +121,7 @@ class TheRunsFolder(unittest.TestCase):
         said = run("kp-grab.py", STAGE, "--keep", env=self.env)
         self.assertEqual(said.returncode, 0, said.stderr)
         folder = Path(self.env["KP_PROJECT"]) / "rehearsals/s0.9-run"
-        self.assertEqual((folder / "kp-status.txt").read_text(), "kp status: as Bora sees it\n")
+        self.assertEqual((folder / "kp-status.txt").read_text(), "kp status --full: as Bora sees it\n")
         times = (folder / "kp-times.txt").read_text()
         self.assertIn("== 7. coder-1: quiet for over 2 minutes (no line in its transcript)", times)
 
