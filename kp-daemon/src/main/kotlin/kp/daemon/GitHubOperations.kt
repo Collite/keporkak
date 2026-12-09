@@ -83,9 +83,43 @@ class GitHubOperations private constructor(
         return when (request.operation) {
             GIT_MERGE -> GitMerge(apps, merger, api).perform(where, request.cause, office.observedHead(request.cause))
             PR_CLOSE -> PrClose(apps, merger, api).perform(where)
-            else -> IssueFile(apps, merger, api).perform(where, request.cause, issues(request) ?: return failed(request, "its follow_ups are not texts, nor is its found"))
+            else -> filedOnce(office, request, stage) { fresh -> IssueFile(apps, merger, api).perform(where, request.cause, fresh) }
+                ?: return failed(request, "its follow_ups are not texts, nor is its found")
         }
     }
+
+    /**
+     * A follow-up is filed once (contracts.md §7, Amendment 81): of [request]'s issues, [file] files those no earlier
+     * `issue.file` of [stage] filed for an item of `follow_ups` word for word, and the result gives, in each other item's place,
+     * the number filed for it before. What was filed is read from the log: each earlier request's `follow_ups` and the numbers
+     * of its `ok`, item by item. A `found` is filed as it is. Null when an item is no text.
+     */
+    private fun filedOnce(office: Office, request: OperationRequest, stage: String, file: (List<Issue>) -> Performed): Performed? {
+        val issues = issues(request) ?: return null
+        val items = followUps(request.with.fields[FOLLOW_UPS]) ?: return file(issues)
+        val before = filedBefore(office, stage, request.cause)
+        val fresh = items.indices.filter { items[it] !in before }
+        val performed = file(fresh.map { issues[it] })
+        val filed = ((performed as? Performed.Ok)?.result?.get(NUMBERS) as? List<*>) ?: return performed
+        val numbers = fresh.zip(filed).toMap()
+        return Performed.Ok(performed.result + (NUMBERS to items.indices.map { numbers[it] ?: before.getValue(items[it]) }))
+    }
+
+    /** Each item of `follow_ups` an earlier `issue.file` of [stage] — asked by another message than [cause] — filed, with its number. */
+    private fun filedBefore(office: Office, stage: String, cause: String): Map<String, Any> {
+        val lines = office.counted()
+        val stages = lines.filterIsInstance<kp.model.Message>().associate { it.id.value to it.stage?.value }
+        val ops = lines.filterIsInstance<kp.model.Op>().filter { it.op == ISSUE_FILE }
+        val numbers = ops.filter { it.phase == OK }.associate { it.cause to it.result?.get(NUMBERS) as? kotlinx.serialization.json.JsonArray }
+        return ops.filter { it.phase == REQUESTED && it.cause != cause && stages[it.cause] == stage }.flatMap { asked ->
+            val items = (asked.with?.get(FOLLOW_UPS) as? kotlinx.serialization.json.JsonArray)?.map { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+            val filed = numbers[asked.cause]?.map { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() }.orEmpty()
+            items.zip(filed).mapNotNull { (item, number) -> if (item != null && number != null) item to number else null }
+        }.toMap()
+    }
+
+    /** The texts of a request's `follow_ups`; null when it has none, or one is no text. */
+    private fun followUps(value: Datum?): List<String>? = (value as? Datum.Items)?.items?.map { (it as? Datum.Text)?.value ?: return null }
 
     /** The issues [request] asks for (Amendment 37): one per item of `follow_ups`, or one for a `found`; null when one is no text. */
     private fun issues(request: OperationRequest): List<Issue>? {
@@ -109,6 +143,10 @@ class GitHubOperations private constructor(
         private const val STAGE = "stage"
         private const val FOUND = "found"
         private const val FOLLOW_UPS = "follow_ups"
+        /** `issue.file`'s result: the issues' numbers, in the order of its items (Amendment 37). */
+        private const val NUMBERS = "numbers"
+        private const val OK = "ok"
+        private const val REQUESTED = "requested"
 
         /** The operations on GitHub of [office]; [other] performs the rest; [say] is the journal. */
         fun of(office: String, other: Operations, api: URI = GitHubApps.GITHUB, say: (String) -> Unit = Journal::say): GitHubOperations =
