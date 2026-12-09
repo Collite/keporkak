@@ -115,9 +115,15 @@ class TheRulesAndTheWordsSpec : StringSpec({
             s.fold().deadlines.filterValues { it.stage == CARRIED }.keys.shouldBeEmpty()
             s.lines().filterIsInstance<Expired>().shouldBeEmpty()
             // Each working seat was woken by what is addressed to it, and by no copy that is quiet. S4.17: the Principal's
-            // `compact` once the stage has exited (POOL-21) wakes it, its turn after the compaction.
-            mapOf("coder-1" to s.woke("coder-1"), "reviewer-1" to s.woke("reviewer-1"), "principal-1" to s.woke("principal-1")) shouldBe
-                mapOf("coder-1" to listOf("assign", "verdict"), "reviewer-1" to listOf("review-bind"), "principal-1" to listOf("stage-exit", "compact"))
+            // `compact` once the stage has exited (POOL-21) comes after the push, so later than the exit: it is waited for until
+            // read. It wakes the Principal when its `stage-exit` turn has ended, or is read in that turn when it lands during it
+            // — the wake then refused as the seat is busy, with nothing unread left at the turn's end; either is right.
+            s.until("the Principal's compact delivered and read") {
+                val compact = s.messages().lastOrNull { it.kind == "compact" && it.to.value == "principal" }
+                compact != null && compact.id.value !in s.fold().unread("principal-1")
+            }
+            mapOf("coder-1" to s.woke("coder-1"), "reviewer-1" to s.woke("reviewer-1"), "principal-1" to s.woke("principal-1").filterNot { it == "compact" }) shouldBe
+                mapOf("coder-1" to listOf("assign", "verdict"), "reviewer-1" to listOf("review-bind"), "principal-1" to listOf("stage-exit"))
         }
     }
 
