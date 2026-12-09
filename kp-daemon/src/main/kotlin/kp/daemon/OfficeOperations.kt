@@ -69,9 +69,15 @@ class OfficeOperations(
      * One at a time with the project's push and the register's rebuild: they work on the same checkout.
      */
     fun follow() {
-        if (entry() == null) return say("the project checkout did not follow origin: ${noOffice()}")
-        synchronized(onProject) { push().follow() }?.let(say)
+        val line = if (entry() == null) "the project checkout did not follow origin: ${noOffice()}" else synchronized(onProject) { push().follow() } ?: return
+        // Written when what it says differs from the last line the follow wrote, not at every period (Amendment 81; S4.14's Found line 5).
+        if (line == followed) return
+        followed = line
+        say(line)
     }
+
+    /** The last line the follow wrote in the journal; null before its first. */
+    @Volatile private var followed: String? = null
 
     /** Held while the project checkout is worked on: by its push, the register's rebuild and the follow of origin. */
     private val onProject = Any()

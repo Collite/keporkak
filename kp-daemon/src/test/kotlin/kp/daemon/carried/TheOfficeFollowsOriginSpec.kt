@@ -61,6 +61,28 @@ class TheOfficeFollowsOriginSpec : StringSpec({
             git(s.office.project, "rev-parse", "HEAD") shouldBe before
         }
     }
+
+    // [S4.17 T7 · OfficeOperations.follow: the journal's line when what it says differs from the follow's last (Amendment 81; S4.14's Found line 5)]
+    "the follow says a thing once: origin stays moved in mail/ for three periods more and the journal has one line of it; origin moves in another file of mail/ and it has one more".config(timeout = 10.minutes) {
+        following().use { s ->
+            s.start()
+            s.quiet()
+            s.office.projectRemote.moves(mapOf("mail/TOY/p9-s9.9.jsonl" to "{\"seq\":1}\n"))
+            s.clock.pass(Duration.ofMinutes(2))
+            s.until("the journal says mail/ is not followed") { s.said.any { it.startsWith("the project checkout did not follow origin") } }
+
+            repeat(3) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+            s.office.projectRemote.moves(mapOf("mail/TOY/p9-s9.8.jsonl" to "{\"seq\":1}\n"))
+            s.clock.pass(Duration.ofMinutes(2))
+            s.until("the journal says what changed") { s.said.count { it.startsWith("the project checkout did not follow origin") } >= 2 }
+            repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+
+            s.said.filter { it.startsWith("the project checkout did not follow origin") } shouldBe listOf(
+                "the project checkout did not follow origin: origin/master moved in mail/TOY/p9-s9.9.jsonl — a file of the log, which no fast-forward rewrites",
+                "the project checkout did not follow origin: origin/master moved in mail/TOY/p9-s9.8.jsonl, mail/TOY/p9-s9.9.jsonl — a file of the log, which no fast-forward rewrites",
+            )
+        }
+    }
 }) {
     companion object {
         const val SETTLE = 3000L
