@@ -161,7 +161,10 @@ class Orders(val walk: String, val played: List<Played>) {
                 counters = counters.filterValues { it.isNotEmpty() },
                 // A `nudge` is the mailroom's own word — an arrow's to a role, an expiry's, a refusal told later (S4.8): no walk's
                 // step plays one, and the walker keeps it under `unsent`.
-                delivered = lines.filterIsInstance<Delivered>().filter { it.id !in unstepped }.mapNotNull { messages[it.id]?.kind }.filter { it != NUDGE }.groupingBy { it }.eachCount(),
+                // A nudge a step plays as the mailroom's (S4.17: the exit's own, which POOL-20 and POOL-21 hear) is counted, as the
+                // walker counts it.
+                delivered = lines.filterIsInstance<Delivered>().filter { it.id !in unstepped }
+                    .mapNotNull { delivered -> messages[delivered.id]?.kind?.takeIf { it != NUDGE || delivered.id in stepped } }.groupingBy { it }.eachCount(),
                 refused = lines.filterIsInstance<Refused>().filter { it.id !in expectedRefused }.mapNotNull { messages[it.id]?.kind }.groupingBy { it }.eachCount(),
                 operations = requested.map(::named).sorted(),
                 waiting = requested.filter { (it.op to it.cause) !in answered }.map(::named).sorted(),

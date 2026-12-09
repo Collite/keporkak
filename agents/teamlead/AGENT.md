@@ -57,6 +57,7 @@ your own files what it added, and say in your `status-report` what was overridde
 names files and a side for each: send `stage-exit` once more with its two lists, `office` and `origin`, as given.
 
 ## ahead
-Look one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early. A re-cut stage — the
+Look at the current wave and one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early —
+one a day, so name the nearest such stage. A re-cut stage — the
 mailroom's `nudge` whose text begins "recut:" tells you of one: tell Bora (`recut-notice`), close the PR (`close`), and
 ask the Pool Manager to remove each of its seats.

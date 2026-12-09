@@ -1453,7 +1453,7 @@ kinds:
     from: teamlead
     to: bora
     fires: '-'
-    guard: the next wave has a stage without a list
+    guard: the current or the next wave has a stage without a list
     class:
       default: C
       cases: []
@@ -1474,10 +1474,15 @@ kinds:
         required: true
     window: day
     require:
-    - fact: plan.wave_of
-      stage:
-        arg: stage
-      eq: next
+    - any:
+      - fact: plan.wave_of
+        stage:
+          arg: stage
+        eq: current
+      - fact: plan.wave_of
+        stage:
+          arg: stage
+        eq: next
     - fact: plan.stage_has_list
       stage:
         arg: stage

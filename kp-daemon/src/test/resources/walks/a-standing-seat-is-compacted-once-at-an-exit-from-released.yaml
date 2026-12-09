@@ -1,0 +1,123 @@
+# KP/P4/S4.17 T1 (contracts.md §2.2 "For S4.17", Amendment 81; #98 item 3): a stage exits from `released` (T-49). Its first
+# push fails (T-87, the TeamLead told to send stage-exit again): nothing is compacted. The stage-exit sent again is pushed:
+# the exit's own nudge fires POOL-20 and POOL-21 — one compact a seat for the exit, however often it was sent — and both
+# standing seats stand `ready`.
+name: a-standing-seat-is-compacted-once-at-an-exit-from-released
+stage: S9.9
+initial: released
+final: exited
+seats:
+  teamlead-1: teamlead
+  principal-1: principal
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  seat.context_used: 0.2
+  project.push_conflict: false
+  project.push_settled: false
+  seat.name:
+    teamlead: teamlead-1
+    principal: principal-1
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: released
+    transitions:
+    - T-48
+    rules: []
+    sends: []
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  result: failed
+  expect:
+    state: released
+    transitions:
+    - T-87
+    rules: []
+    sends: []
+- id: failed
+  who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-87
+    failed_guard: 'the push of the project failed: send stage-exit once more; if it fails again, ask Bora'
+  expect:
+    state: released
+    rules: []
+    sends: []
+- id: again
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: released
+    transitions:
+    - T-48
+    rules: []
+    sends: []
+- operation: worktree.remove
+  request: again
+- operation: register.rebuild
+  request: again
+- operation: project.commit_push
+  request: again
+  expect:
+    state: exited
+    transitions:
+    - T-49
+    seats:
+      teamlead-1: ready
+      principal-1: ready
+- id: exited
+  who: mailroom
+  kind: nudge
+  re: again
+  args:
+    rule: T-49
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
+    rules:
+    - POOL-20
+    - POOL-21
+    sends:
+    - compact
+    - compact
+- id: compact-teamlead
+  who: pool
+  by: robot:POOL-20
+  kind: compact
+  args:
+    seat: teamlead-1
+    cause: stage exited
+  expect:
+    state: exited
+    seats:
+      teamlead-1: ready
+- operation: seat.compact
+  request: compact-teamlead
+- id: compact-principal
+  who: pool
+  by: robot:POOL-21
+  kind: compact
+  args:
+    seat: principal-1
+    cause: stage exited
+  expect:
+    state: exited
+    seats:
+      principal-1: ready
+- operation: seat.compact
+  request: compact-principal

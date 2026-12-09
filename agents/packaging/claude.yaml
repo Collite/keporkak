@@ -52,7 +52,7 @@ requests:
 
 deny:
   side-channels:
-    denies: vendor cross-session messaging and sub-session tools; tmux, ssh, claude, kp, sudo
+    denies: vendor cross-session messaging and sub-session tools; tmux, ssh, claude, kp, sudo — as a word anywhere in a shell text, so write a text that names one (a commit message, a heredoc) to a file and pass the file
     rules:
       - tools: [Agent, Task, SendMessage, ListAgents, Workflow, TeamCreate, TeamDelete, RemoteTrigger, SendToProject, SendToProjectContext, EnterWorktree, ExitWorktree]
       - tools: [Bash]

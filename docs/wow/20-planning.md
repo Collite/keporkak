@@ -89,3 +89,11 @@
   with no stage does, or that adds an effect, is not called worked on the walker alone: it is played on the fixture or
   by the daemon's player — or it says that it was not, and names the task that will. The walker has a stage in every
   walk, builds no message record, checks no `by` and plays no wake, wait or expiry. `D-143, D-146`
+- **PL-31 A plan names its live-check phases.** Where a phase first runs what was built under real conditions — real
+  seats, a real office, a live target — the plan gives the live check a phase of its own after it, apart from the coding
+  phases and open-ended: it ends when the check holds, not when a list is done. `D-182`
+- **PL-32 A walk gives no fact the log answers.** A walk of a worked edit gives no fact of source L in its table unless
+  the daemon's player is known to write that fact's records; the edit's README names the facts its walks give, each with
+  its source. `D-197`
+- **PL-33 A DONE line that searches is read against the tasks that write.** A DONE line that searches for a word, or for
+  its absence, is read against every task of the list that must write that word, before the list is handed over. `D-200`
