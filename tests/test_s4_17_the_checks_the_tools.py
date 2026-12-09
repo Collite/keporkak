@@ -77,5 +77,23 @@ class SpecAndMutantTakeSeveralFilters(unittest.TestCase):
         self.assertRegex(justfile, r"(?m)^mutant patch \+filters: _python-env\n.*mutant\.py --from \"\{\{invocation_directory\(\)\}\}\" \"\$@\"")
 
 
+class JustMutantSeesAFailedSubTest(unittest.TestCase):
+    """`just mutant python:…` read a test whose subTest failed as nothing at all — unittest calls neither addFailure nor
+    addSuccess for it — so a mutant that broke only a subTest came back green (S4.17, its own mutant of the walker's cap)."""
+
+    def test_a_test_whose_only_failure_is_in_a_subtest_is_reported_failed(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+            Path(folder, "probe_subtests.py").write_text(
+                "import unittest\n"
+                "class Probe(unittest.TestCase):\n"
+                "    def test_two(self):\n"
+                "        for value in (1, 2):\n"
+                "            with self.subTest(value=value):\n"
+                "                self.assertEqual(value, 1)\n")
+            ran = subprocess.run([sys.executable, "-c", mutant.PYTHON_RUN, "probe_subtests.Probe"], cwd=folder, text=True, capture_output=True)
+        lines = [line for line in ran.stdout.splitlines() if line.startswith("MUTANT ")]
+        self.assertEqual(lines, ["MUTANT probe_subtests.Probe.test_two(value=2) failed 2 != 1"])
+
+
 if __name__ == "__main__":
     unittest.main()

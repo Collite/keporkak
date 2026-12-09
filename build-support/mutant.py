@@ -200,6 +200,10 @@ class Each(unittest.TextTestResult):
         super().addFailure(test, err); print(f"MUTANT {test.id()} failed {(str(err[1]).splitlines() or [err[0].__name__])[0]}", flush=True)
     def addError(self, test, err):
         super().addError(test, err); print(f"MUTANT {test.id()} failed {err[0].__name__}: {(str(err[1]).splitlines() or [''])[0]}", flush=True)
+    def addSubTest(self, test, subtest, err):
+        # A subTest that failed is a failure of its test (S4.17): unittest calls neither addFailure nor addSuccess for it.
+        super().addSubTest(test, subtest, err)
+        if err is not None: print(f"MUTANT {subtest.id().replace(' ', '')} failed {(str(err[1]).splitlines() or [err[0].__name__])[0]}", flush=True)
 unittest.TextTestRunner(resultclass=Each, verbosity=0).run(unittest.defaultTestLoader.loadTestsFromName(sys.argv[1]))
 """
 

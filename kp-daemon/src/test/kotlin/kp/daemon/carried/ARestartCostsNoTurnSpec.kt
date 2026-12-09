@@ -174,6 +174,9 @@ class ARestartCostsNoTurnSpec : StringSpec({
                 // The re-seat's own look for a kept wake runs on the seats' worker: it is given time to run first.
                 Thread.sleep(SETTLE)
                 armed.getAndSet(null)?.invoke(office)
+                // The robot's wake is taken on the seats' worker too: the re-seat is held while it is, so that it finds the
+                // seat still opening and keeps the wake.
+                Thread.sleep(SETTLE)
             }
         }
         restarting(withoutTheList = true, hold = hold).use { s ->
@@ -182,13 +185,21 @@ class ARestartCostsNoTurnSpec : StringSpec({
             val before = s.prompts()
             s.stop()
             // At the TeamLead's re-seat's end the plan gains a stage to propose: TL-1 asks its wake while the seat is opening.
+            // The list is taken away again once TL-1 has fired: the watch then reads no change and fires it no second time,
+            // so nothing but the re-seat's end can perform the wake kept.
             armed.set { office ->
                 s.office.list.writeText(s.list)
                 office.changed(kp.engine.FactRef("plan.proposable", mapOf("effort" to kp.engine.Datum.Text("TOY"))), kp.engine.Datum.of(1))
+                s.office.list.deleteExisting()
             }
+            val seq = s.lines().size
             s.start()
             s.until("the TeamLead woken to propose") { s.prompts().getValue("teamlead-1") > before.getValue("teamlead-1") }
+            // The wake kept at the re-seat's end is performed, not left waiting: every robot's wake asked has its result —
+            // a later firing of TL-1, the watch's, may wake the seat as well, so the prompt alone does not show it.
+            s.until("every robot's wake asked since the stop has its result") { s.wakesAsked(seq) > 0 && s.wakeResults(seq).size == s.wakesAsked(seq) }
 
+            s.wakeResults(seq).distinct() shouldBe listOf("ok")
             s.agents.received("teamlead-1").filter { it.text("event") == "session/prompt" }.map { it.text("text")!!.lines().first() } shouldContain "Wake TL-1: your mode propose."
         }
     }
