@@ -87,6 +87,9 @@ class PackagingDataSpec : StringSpec({
             listOf("packaging: placeholder '{projekt}' of deny word 'outside-worktree' is filled by nothing in profile keporkak")
         val empty = Packaging.read(data.replace("({projekt})", "({own_file})")).ok().permissions(listOf("outside-worktree"), profile("keporkak"), places.copy(ownFile = null), defaults)
         (empty as Outcome.Failed).reason shouldBe "placeholder '{own_file}' of deny word 'outside-worktree' is filled by nothing: the session gives none"
+        // A profile's null: a rule's path is left out with it; words are never — they fail the compile.
+        val unset = Packaging.read(data.replace("({projekt})", "({demo_context})")).ok().permissions(listOf("outside-worktree"), profile("keporkak"), places, defaults)
+        (unset as Outcome.Failed).reason shouldBe "placeholder '{demo_context}' of deny word 'outside-worktree' is filled by nothing in profile keporkak"
     }
 
     "what a session may write is its worktree, its scratch and its own file; a seat with no own file has none" {
