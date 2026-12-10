@@ -14,6 +14,7 @@ import kp.mailroom.Status
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.APPEND
 import java.time.Duration
+import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -60,6 +61,43 @@ class TheLineThatWakesASeatSpec : StringSpec({
             underTheProposal.joinToString("\n") shouldNotContain "sudo kp rule $proposalTicket cleared"
             val underTheStall = inbox.dropWhile { !it.startsWith("#$stallTicket ·") }.takeWhile { it != "   kp show $stallTicket" }
             underTheStall.filter { "cleared" in it } shouldBe listOf("         sudo kp rule $stallTicket cleared seat=coder-1")
+        }
+    }
+
+    // B2 (review-056): a rule over every kind, so every kind — a `ruling` among its replies, or an `approval` — as the rules
+    // in force say, not two examples; `classify-request` and `phase-exit-request` among them.
+    "the wake line stands under a ticket of every kind the rules answer with a ruling, and under none of every kind they answer with an approval" {
+        val rules = kp.daemon.InForceRules.of(kp.daemon.RuleFiles(kp.daemon.checkout).read()).first!!.ruleSet.kinds
+        val ruled = rules.filterValues { "ruling" in it.replies }.keys.sorted()
+        val approved = rules.filterValues { "approval" in it.replies }.keys.sorted()
+        (ruled intersect approved.toSet()) shouldBe emptySet()
+        ruled.containsAll(listOf("classify-request", "ruling-request")) shouldBe true
+        approved.containsAll(listOf("assignment-proposal", "phase-exit-request")) shouldBe true
+
+        val project = java.nio.file.Files.createTempDirectory(kp.daemon.checkout.resolve("build").createDirectories(), "wake-")
+        val kinds = ruled + approved
+        FixtureLog(seats = listOf(SeatAt("coder-1", "coder", S1, "junior", "idle")), stages = mapOf(S1 to "building"),
+            items = kinds.map { FixtureLog.Item(it, S1, "teamlead") }).writeTo(project)
+        val office = kp.daemon.Office.start("panda", project, kp.daemon.checkout, kp.mailroom.FactSource { _, _ -> null },
+            kp.mailroom.Operations { _, _ -> }, kp.daemon.NoSeats, kp.mailroom.Clock { java.time.Instant.parse("2026-11-20T09:00:00Z") })
+        try {
+            val commands = KpCommands(office, kp.mailroom.FactSource { _, _ -> null })
+            val tickets = kinds.associateWith { kind -> office.state.tickets.entries.single { (_, t) -> office.state.delivered[t.item]?.kind == kind }.key }
+            val inbox = commands.lines("inbox")
+            kinds.forEach { kind ->
+                val ticket = tickets.getValue(kind)
+                val wakes = "sudo kp rule $ticket cleared seat=coder-1"
+                val shown = commands.lines("show", "$ticket")
+                val under = inbox.dropWhile { !it.startsWith("#$ticket ·") }.takeWhile { it != "   kp show $ticket" }
+                withClue("$kind, ticket $ticket") {
+                    shown.count { it.startsWith("   coder-1 · ") } shouldBe 1
+                    under.count { it.startsWith("      coder-1 · ") } shouldBe 1
+                    shown.count { it.trim() == wakes } shouldBe (if (kind in ruled) 1 else 0)
+                    under.count { it.trim() == wakes } shouldBe (if (kind in ruled) 1 else 0)
+                }
+            }
+        } finally {
+            office.close()
         }
     }
 
