@@ -224,7 +224,7 @@ class ThePrincipalTriagesSpec : StringSpec({
         withAReviewer(quietly()).use { s ->
             asked.map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe listOf(
                 "reviewer-1 writes toy/review-001.md: allowed",
-                "reviewer-1 writes toy/review-002.md: refused by write-project-beyond-own-report",
+                "reviewer-1 writes toy/review-002.md: refused by outside-worktree",
                 "teamlead-1 writes toy/STATUS.md: allowed",
                 "teamlead-1 writes toy/plan.md: refused by write-project-beyond-own-files",
                 "principal-1 writes toy/tasks-p0-s0.2-smoke.md: allowed",
@@ -242,7 +242,9 @@ class ThePrincipalTriagesSpec : StringSpec({
         }
         // The three personas with their word about the project taken out: each seat is given write-project, and refused every write there.
         withAReviewer(quietly { office -> office.personasEdited { root -> listOf("reviewer", "teamlead", "principal").forEach { role -> unworded(root, role) } } }).use { s ->
-            asked.map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe asked.map { (seat, file) -> "$seat writes $file: refused by write-project" }
+            // S4.19 (D-228): the reviewer carries outside-worktree before it, which a write outside what it may write meets first.
+            asked.map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe
+                asked.map { (seat, file) -> "$seat writes $file: refused by " + (if (seat.startsWith("reviewer")) "outside-worktree" else "write-project") }
         }
     }
 
@@ -262,8 +264,8 @@ class ThePrincipalTriagesSpec : StringSpec({
             listOf("reviewer-1" to "toy/review-001.md", "reviewer-1" to "toy/review-002.md", "reviewer-2" to "toy/review-001.md", "reviewer-2" to "toy/review-002.md")
                 .map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe listOf(
                     "reviewer-1 writes toy/review-001.md: allowed",
-                    "reviewer-1 writes toy/review-002.md: refused by write-project-beyond-own-report",
-                    "reviewer-2 writes toy/review-001.md: refused by write-project-beyond-own-report",
+                    "reviewer-1 writes toy/review-002.md: refused by outside-worktree",
+                    "reviewer-2 writes toy/review-001.md: refused by outside-worktree",
                     "reviewer-2 writes toy/review-002.md: allowed",
                 )
         }

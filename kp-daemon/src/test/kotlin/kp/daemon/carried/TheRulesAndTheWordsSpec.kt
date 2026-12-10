@@ -158,9 +158,10 @@ class TheRulesAndTheWordsSpec : StringSpec({
                 "coder-1 writes toy/tasks-p0-s0.2-smoke.md: allowed",
                 "coder-1 writes toy/tasks-p0-s0.1-skeleton.md: refused by outside-worktree",
                 "coder-1 writes toy/STATUS.md: refused by outside-worktree",
+                // S4.19 (D-228): the reviewer carries outside-worktree, which stands before its own word: its refusals name it, as the coder's do.
                 "reviewer-1 writes toy/review-001.md: allowed",
-                "reviewer-1 writes toy/review-002.md: refused by write-project-beyond-own-report",
-                "reviewer-1 writes toy/STATUS.md: refused by write-project-beyond-own-report",
+                "reviewer-1 writes toy/review-002.md: refused by outside-worktree",
+                "reviewer-1 writes toy/STATUS.md: refused by outside-worktree",
                 "principal-1 writes toy/STATUS.md: refused by write-project-beyond-own-files",
                 "principal-1 writes plan.md: refused by write-project-beyond-own-files",
                 "pool-1 writes toy/STATUS.md: refused by write-project",
@@ -178,7 +179,7 @@ class TheRulesAndTheWordsSpec : StringSpec({
                 s.fold().stage(CARRIED) == "building" && s.messages().any { it.kind == "started" } && s.fold().machine("seat", "reviewer-1")?.state == "ready"
             }
             listOf("toy/review-001.md", "toy/review-002.md").map { "before: ${s.asks("reviewer-1", it)}" } shouldBe
-                listOf("before: allowed", "before: refused by write-project-beyond-own-report")
+                listOf("before: allowed", "before: refused by outside-worktree")
             // The reviewer writes its record; the daemon stops and starts, and the rules re-seat the stage's seats.
             office.project.resolve("toy/review-001.md").toFile().writeText("# review-001 — toy#1 · $CARRIED · smoke\n")
             s.stop()
@@ -186,7 +187,7 @@ class TheRulesAndTheWordsSpec : StringSpec({
             s.until("both seats re-seated") { s.reseated("coder-1") == 1 && s.reseated("reviewer-1") == 1 && s.fold().machine("seat", "reviewer-1")?.state == "ready" }
 
             listOf("toy/review-001.md", "toy/review-002.md").map { "after: ${s.asks("reviewer-1", it)}" } shouldBe
-                listOf("after: allowed", "after: refused by write-project-beyond-own-report")
+                listOf("after: allowed", "after: refused by outside-worktree")
         }
     }
 
