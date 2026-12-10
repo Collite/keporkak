@@ -809,3 +809,46 @@ stage's seats. The `close`'s tail removes the worktree, rebuilds REGISTER and pu
 them live; the next `just run` reports each gone and re-seats it as above. Since S4.8 a stage's seats re-seated so
 count no death: a stop in a stage costs it nothing. `kp` asks the service, and a stopped one answers nothing — `kp
 status` among it; `just facts <stage>` and `just office-check` read without it.
+
+## 9. The QA seat and the live target (S4.1)
+
+**The seat.** QA is one seat per office, a standing seat (D-30, D-207): `pool/offices.yaml` names `qa-1` of the role
+`qa` under dsk's `standing:`, and the Pool Manager's robot provisions it at the first start after the install
+(`POOL-17`), as it does the other three — then `SEAT-06` re-seats it after a death. Its role has no App of the block
+`github:`, as the Pool Manager's has none: its start mints nothing (`token.mint` answers `ok` with `app: none`). It is
+woken by a `qa-request` its queue hands over (`QA-6`), one job at a time; a second waits while the last job's
+`qa-<stage>` namespace stands. **Its first start is a real seat on tokens**, with nothing to do until a request comes.
+Four standing seats and two stages' coder and reviewer are dsk's eight slots.
+
+**The file.** The seat reaches the live target with a kubeconfig of its own that holds the office's live targets'
+contexts and nothing else — each context named as its target — never `~/.kube/config`, whose current context anyone may
+switch. The pool names it: `qa: {vendor: claude, kubeconfig: ~/.config/keporkak/secrets/kube/live.yaml}`. The daemon
+gives its path as `KUBECONFIG`, and the office's one live target as `KP_LIVE_TARGET`, to a seat of the role `qa` and to
+no other seat; it reads the file itself only to answer `live.namespace_absent`. The path is no secret; the file is.
+Make it once, from your own kubeconfig — it writes a file only you can read, and prints none of it:
+
+```sh
+mkdir -p ~/.config/keporkak/secrets/kube && (umask 077; kubectl config view --minify --flatten --context bp-dsk > ~/.config/keporkak/secrets/kube/live.yaml) && KUBECONFIG=~/.config/keporkak/secrets/kube/live.yaml kubectl get ns | head -3
+```
+
+`just office-check` says whether it is there, yours alone (`0600`), and names each live target as a context — it reads
+the contexts' names and nothing else of the file, prints none of it, and calls no cluster — and whether a seat finds
+`kubectl` on its PATH (`seat_path`), asking it its client version only. `just as-seat qa -- env` shows what the seat is
+given: `KUBECONFIG`, `KP_LIVE_TARGET`, and Keporkak's `tools/` on its PATH; `just as-seat coder -- env` shows neither.
+
+**`kp-qa`** (`tools/kp-qa`, contracts.md §12) is the seat's tool for a candidate on the live target. Every call it makes
+passes the target as `--context`: the target is `--target <name>`, else `KP_LIVE_TARGET`, else it refuses. It has no
+`show`, `export` or `copy`, and reads no kubeconfig itself.
+
+- `kp-qa up <stage> <image> [--ttl <duration>]` — the namespace `qa-<stage>` (the stage id in lower case, each run of
+  other characters one `-`: `KP/P4/S4.1` is `qa-kp-p4-s4-1`), labelled `keporkak.qa/stage`, `keporkak.qa/ttl` (default
+  `2h`) and `keporkak.qa/expires`, the candidate's pod in it.
+- `kp-qa down <stage>` — drops the namespace and its pods; exits 0 only when it is gone, 1 while it is terminating.
+- `kp-qa janitor` — drops every `qa-*` namespace past its `keporkak.qa/expires`; keeps one within its ttl, and one
+  without the label, saying so; touches no namespace that is not `qa-*`. Run it by hand when a job was left behind.
+- `kp-qa smoke` — S4.2's; it says so and exits 1.
+
+**What waits on it.** A `qa-report` is delivered only when its fixture is in the project checkout and its namespace is
+gone (`fixture.exists`, `live.namespace_absent`); while the target cannot be asked, the fact is unknown and the report
+waits — it is never taken for gone. The certification is yours, after the install: one real QA seat brings a hello pod
+up and down on bp-dsk, and the namespace is gone (contracts.md §2.2 "For S4.1", D-182).
