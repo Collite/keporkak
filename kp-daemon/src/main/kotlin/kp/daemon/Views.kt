@@ -92,7 +92,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
-        val seats = if (open && stage != null) seats(number, stage, wakes = message != null && rulingAnswers(message)).map { "   $it" } else emptyList()
+        val seats = if (open && stage != null) seats(number, stage, wakes = rulingAnswers(message)).map { "   $it" } else emptyList()
         return listOfNotNull(head, three, default) + answers + seats + "   $SHOW $number"
     }
 
@@ -348,9 +348,9 @@ internal object Transcripts {
      */
     fun lastText(file: java.nio.file.Path): String? {
         val events = tail(file)?.split('\n')?.mapNotNull { line ->
-            line.split(' ', limit = 3).takeIf { it.size == 3 && runCatching { java.time.Instant.parse(it[0]) }.isSuccess }?.get(2)
+            line.split(' ', limit = 3).takeIf { parts -> runCatching { java.time.Instant.parse(parts.first()) }.isSuccess }?.getOrNull(2)
         } ?: return null
-        val last = events.indexOfLast { it.startsWith(AGENT) }.takeIf { it >= 0 } ?: return null
+        val last = events.withIndex().lastOrNull { it.value.startsWith(AGENT) }?.index ?: return null
         val chunks = ArrayList<String>()
         for (event in events.subList(0, last + 1).asReversed()) {
             if (event.startsWith(AGENT)) chunks += event.removePrefix(AGENT) else if (!event.startsWith(USAGE)) break
