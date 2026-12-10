@@ -222,7 +222,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
             leftOut(stages.size - shownStages.size, seats.size - shownSeats.size)?.let(::add)
             add("held: " + state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.joinToString("; ") { (id, hold) -> "$id by ${hold.by} until ${hold.until}" }.ifEmpty { "none" })
             add("waiting: " + Engine(rules.ruleSet).waits(state).filterValues { inScope(it.stage) }.entries.joinToString("; ") { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" }.ifEmpty { "none" })
-            add("operations in flight: " + state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.joinToString("; ") { "${it.op} for ${it.cause} since ${it.since}" }.ifEmpty { "none" })
+            add(IN_FLIGHT + state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.joinToString("; ") { "${it.op} for ${it.cause} since ${it.since}" }.ifEmpty { "none" })
             add("open tickets: " + Engine(rules.ruleSet).tickets(state).keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })
             add("budgets: ${slots.total} slots · per subscription ${slots.perSubscription.entries.joinToString(", ") { "${it.key} ${it.value}" }}" +
                 " · per office ${slots.perOffice.entries.joinToString(", ") { "${it.key} ${it.value}" }} · ${slots.stagesInFlightPerEffort} stages in flight per effort")
@@ -301,6 +301,12 @@ internal fun printable(text: String, json: Boolean = false): String = buildStrin
 }
 
 private const val BACKSLASH = '\\'
+
+/**
+ * How `kp status` begins its line of the operations in flight (contracts.md §6), written here once (S4.18 T7, #117): `just stop`
+ * matches it in what `kp status` prints, and stops the service only when the line goes on with `none`.
+ */
+internal const val IN_FLIGHT = "operations in flight: "
 
 /** The characters [printable] writes as escapes: none of them is shown as itself. */
 private val UNPRINTED = setOf(CharCategory.CONTROL, CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)

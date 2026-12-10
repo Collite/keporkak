@@ -1589,6 +1589,14 @@ def check_offices(offices, vendors):
         if office.get("computer_use") not in COMPUTER_USE: fail(f"{label}: {name}: unknown computer_use class '{office.get('computer_use')}'")
         qa = office.get("qa") if isinstance(office.get("qa"), dict) else {}
         if vendors is not None and qa.get("vendor") not in vendors: fail(f"{label}: {name}: qa vendor '{qa.get('vendor')}' is not a roster vendor")
+        # As the daemon's loader reads it (ReadPool.kt; S4.18 T7, Amendment 87): `vendor`, and the file a QA seat is given as
+        # KUBECONFIG — a path, absolute or `~/…`, holding no ':' (contracts.md §9, Amendment 85) — and no other key. The
+        # file itself is not read here.
+        for key in sorted(set(qa) - {"vendor", "kubeconfig"}): fail(f"{label}: {name}: unknown field 'qa.{key}'")
+        if "kubeconfig" in qa:
+            path = qa.get("kubeconfig")
+            if not (isinstance(path, str) and (path.startswith("/") or path.startswith("~/")) and ":" not in path):
+                fail(f"{label}: {name}: qa.kubeconfig must be a path, absolute or ~/…, holding no ':'")
         listen = office.get("listen") if isinstance(office.get("listen"), dict) else {}
         ports = []
         for listener in ("mcp", "board"):
