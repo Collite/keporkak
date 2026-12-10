@@ -1,0 +1,11 @@
+--- a/justfile
++++ b/justfile
+@@ -176,7 +176,7 @@
+         echo "just stop: the service is not stopped — wait until kp status shows operations in flight: none, or run just stop now" >&2
+         exit 1
+     fi
+-    systemctl --user stop keporkak.service
++    :
+ 
+ logs:
+     journalctl --user --unit keporkak.service --lines 100 --follow
