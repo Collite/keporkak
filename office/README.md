@@ -138,8 +138,11 @@ the office's checkout once it has merged. The daemon reads the rules of the chec
    that the daemon starts, wakes with their mail, re-seats when one dies, and watches, as it will real seats (S2.5).
    Their homes, transcripts and worktrees are under the throwaway project's `office/`.
 
-6. **The service.** `just run` starts the office's daemon, `just logs` follows its journal, `just stop` stops it. It
-   works on the project checkout (`~/Dev/keporkak/project`) and writes its log there, under `mail/`: start it when a
+6. **The service.** `just run` starts the office's daemon, `just logs` follows its journal, `just stop` stops it — but
+   only when `kp status` shows `operations in flight: none` (S4.19): a stop cancels what is in flight, a standing seat's
+   compaction after an exit among them (S4.17's run). `just stop` prints that line; with something in flight, or when
+   `kp status` cannot say, it stops nothing and ends with 1 — wait and run it again, or `just stop now`, which stops the
+   service whatever is in flight. It works on the project checkout (`~/Dev/keporkak/project`) and writes its log there, under `mail/`: start it when a
    stage says to. It drives the seats (S2.4): it starts and re-seats them through the adapter `just adapter` installed,
    wakes an idle one with its mail, serves their five tools and the stop hook on `listen.mcp` of `pool/offices.yaml`,
    and reports their facts every `watch.every`. Until the observers and performers of P3 exist it observes nothing of
@@ -225,8 +228,10 @@ SEAT-46), or idle (SEAT-11). In D-118's walks the Pool Manager's seat sends it. 
 in the state it was in, not `retired`; each holds its slot (Amendment 44), and a live one keeps its window in `kp`.
 
 **`tools/kp-notify` — your inbox on the Mac** (contracts.md §12, Amendment 45). On your Mac, in a terminal you leave
-open, from a checkout of this repository there:
+open, from a checkout of this repository there — pulled, for nothing installs it: it runs from the checkout as it is,
+so `git pull` there before you start it, and start it again after a pull that changes it:
 
+    git pull                   # in the checkout on the Mac
     tools/kp-notify dsk        # dsk: the office, as your ~/.ssh/config names it
 
 It holds `ssh dsk kp inbox --follow` and raises one notification for every class-B item as it comes — one `kp inbox`
@@ -621,6 +626,18 @@ seat put there "for Bora to copy in" is gone once the stage ends (S4.9: the revi
 border refused it its own, was lost so and taken back from its transcript). What a seat must keep it writes where its
 border lets it — the coder its list, the reviewer its record — or in its pull request.
 
+**A border's refusal (S4.19).** A seat's write outside what it may write — its working directory, its scratch, its own
+file — is refused by the hook before Claude Code asks anyone, in the border's words, with the session's scratch folder
+by its path; the coder's and, since S4.19, the reviewer's (`outside-worktree`). In S4.17 the reviewer's write to `/tmp`
+came back as "User refused permission to run tool", a person's words, and it waited for leave. It now reads, for a
+seat of S4.19 on dsk — the stage's scratch is its worktree's name under `roots.scratch`:
+
+    Keporkak denied this call: border outside-worktree — writes outside what the session may write — its working directory, its scratch (/home/bora/Dev/_scratch/kp-p4-s4.19), its own file; this is a border, no person refused it: write the file under the scratch folder and go on.
+
+A file a seat needs only for a moment — a pull request's body, a probe — goes under that scratch folder; what it must
+keep goes where its border lets it (above): the scratch is removed at the stage's exit. A refusal that says
+"Keporkak denied this call: border …" is never yours to lift: the border is the persona's (`agents/<role>/AGENT.md`).
+
 **Who proposes (S4.13).** Nobody has to tell the TeamLead. The daemon reports `plan.proposable` of each effort — how many
 stages are `planned`, have a list and have every predecessor exited — once the seats have started, and whenever it
 changes: a list cut in the project checkout is read by the watch, an exit by the judgement that makes it. On a count
@@ -639,6 +656,24 @@ Read the stage's log (`kp status <stage>`) and answer `sudo kp rule <ticket> wai
 should happen; the open request is a wait, so the quiet is zero until you answer, and you are asked once. A coder that
 waits for CI has no turn open: CI's job is bound to 45 minutes, under the threshold. A seat waiting on a call in the
 background is not in a turn to the daemon, so a long wait can raise a request you answer with `wait`.
+
+**Who is silent (S4.19).** The ticket of a quiet stage says which seat is silent. `kp show <ticket>` of any ticket about a
+stage prints, under the message, each seat of the stage in use — a seat the log started for the stage that is not
+retired — with its state, how long its agent has written nothing, the last line of its transcript, and under it the one
+line that wakes it whatever it has sent: `POOL-19` resumes a seat a `cleared` ruling names, paused or not (S4.17's run,
+finding 4). `kp inbox` prints the same under an open ticket. A seat that ended its turn on a question, or on a wait for
+another seat, shows here:
+
+    seats of KP/P4/S4.19 in use:
+       coder-10 · idle · its agent has written nothing for 72m · last: turn ended: end_turn; tokens input 4, output 206, …
+          sudo kp rule 4602 cleared seat=coder-10
+       reviewer-9 · idle · its agent has written nothing for 65m · last: context: 163219 of 1000000
+          sudo kp rule 4602 cleared seat=reviewer-9
+
+The last line is the transcript's, as the driver wrote it — the turn's end, a tool call, the context — and the time
+before it how long the seat has been silent; its words before that are in the transcript, or in `just grab <stage>`.
+`sudo kp rule <ticket> wait` lets the stage stand; the `cleared` line wakes that seat. A seat whose transcript has no
+line yet says "its agent has written nothing on its transcript".
 
 **A push that fails at an exit (S4.13).** When the push of `project` fails in an exit's tail, the stage stays where it is
 — `merged`, `released` or `deployed` — and the TeamLead is nudged (`T-86`, `T-87`, `T-88`); the operation's record in
