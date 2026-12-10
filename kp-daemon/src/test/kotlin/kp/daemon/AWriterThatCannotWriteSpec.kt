@@ -11,7 +11,7 @@ import kp.mailroom.Clock
 import kp.mailroom.OperationResult
 import kp.mailroom.Operations
 import kp.mailroom.Sender
-import kp.model.Judged
+import kp.model.Message
 import kp.model.OfficeId
 import kp.model.Voided
 import java.io.IOException
@@ -59,7 +59,8 @@ class AWriterThatCannotWriteSpec : StringSpec({
             run.disk.failing = null
             run.startAgain().use { again ->
                 LogReader(run.project, OfficeId("panda")).read().problems.shouldBeEmpty()
-                again.lines().map { it.entry }.filterIsInstance<Judged>().none { it.first.toLong() >= from } shouldBe true
+                // Nothing of the judgement that could not be written counts: its report is not on the log the start took.
+                again.lines().map { it.entry }.filterIsInstance<Message>().none { it.kind == "status-report" } shouldBe true
                 again.state.seq shouldBe again.lines().last().entry.seq.toLong()
             }
         }

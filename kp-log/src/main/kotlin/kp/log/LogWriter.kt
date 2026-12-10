@@ -61,6 +61,13 @@ class LogWriter private constructor(
      */
     private var spent: String? = null
 
+    /**
+     * The `seq` of the first line of the judgement that could not all be written, once the writer is spent (S4.18 T4): what
+     * the daemon's last line names before it ends (contracts.md §3, Amendment 87). Null while the writer takes lines.
+     */
+    var spentFrom: Long? = null
+        private set
+
     /** Whether [stage]'s file ended with its own `exited` or `closed` and takes no more lines (§3, Rotation). */
     fun isClosed(stage: StageId): Boolean = Layout.stageFile(project, stage) in closed
 
@@ -146,6 +153,7 @@ class LogWriter private constructor(
             } catch (error: Throwable) {
                 spent = "the lines of a judgement from seq ${lines.first().entry.seq} to ${judged.entry.seq} could not all be written " +
                     "(${error.javaClass.simpleName}): the writer takes no more lines, and the next start settles the log"
+                spentFrom = lines.first().entry.seq.toLong()
                 throw error
             }
             return judged.entry

@@ -73,7 +73,9 @@ class Serviced(
             agents.folder.createDirectories().resolve("$seat.json").writeText(JsonObject(defaults + script + ("record" to JsonPrimitive(agents.record(seat).toString()))).toString())
         }
         return Service.start(office.root, FIXTURE_OFFICE, office.project, office.socket, agent = agents, api = office.apps.api, clock = clock,
-            panes = Panes(office.tmux.toString(), "kp-serviced") { said += it }, peers = peers, say = { said += it }, hold = hold)
+            panes = Panes(office.tmux.toString(), "kp-serviced") { said += it }, peers = peers, say = { said += it }, hold = hold,
+            // S4.18 T4: a service whose log's writer is spent ends its process; the fixture's ends, never the JVM that runs it.
+            end = { code -> said += "the service ended, exit $code" })
             .also { running = it; bora(it) }
     }
 

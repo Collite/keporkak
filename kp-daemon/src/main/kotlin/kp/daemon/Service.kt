@@ -31,6 +31,7 @@ import java.nio.file.Path
  * S4.0: what `kp-daemon run` starts, made here so that a spec starts the same on the fixture office — the agent its
  * seats run, GitHub's REST root, the clock, the panes, who is at the socket's other end and where the journal goes are
  * the caller's; the service gives the office's own. A fixture's [hold] is told what the office performs ([Seated.Hold]).
+ * S4.18: [end] is how the process ends when the log's writer is spent ([Daemon.spent]) — a fixture's never ends its JVM.
  */
 object Service {
     /** The service as it runs: its daemon, and the seats it drives. Closing it stops the daemon cleanly. */
@@ -44,6 +45,7 @@ object Service {
         root: Path, office: String, project: Path, socket: Path, listening: String? = null,
         agent: Agent = ClaudeAgent(root.resolve("office/adapter")), api: URI = GitHubApps.GITHUB, clock: Clock = serviceClock,
         panes: Panes = Panes(say = Journal::say), peers: PeerReader = SoPeerCred, say: (String) -> Unit = Journal::say, hold: Seated.Hold? = null,
+        end: (Int) -> Unit = { Runtime.getRuntime().halt(it) },
     ): Running {
         val performers = OfficeOperations(root, office, project, api = api, say = say)
         val github = GitHubOperations.of(office, performers, api)
@@ -79,7 +81,7 @@ object Service {
             throw error
         }
         say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
-        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts")), seated)
+        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end), seated)
     }
 
     /** What keeps the service from starting on the office as it is: the rules, or the office's entry in them. */
