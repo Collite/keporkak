@@ -604,7 +604,7 @@ class Seats(
             is Outcome.Failed -> return OperationResult.Failed("the home of $seat cannot be built: ${built.reason}")
         }
         val spec = SessionSpec(SeatId(seat), agent.command(seat, binding.role), workingDirectory, home.path, binding.model, binding.effort, home.servers,
-            SeatEnvironment.forRole(agent.environment(seat), home.path, binding.role, rules.pool, officeName), hookUrl,
+            SeatEnvironment.forRole(agent.environment(seat), home.path, binding.role, rules.pool, officeName, keporkak), hookUrl,
             weights = UsageWeights.Source(::weights))
         minting[seat] = binding
         val started = try {
