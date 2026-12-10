@@ -278,6 +278,12 @@ data class Office(
      * Amendment 73), as the file writes it; null for an office without the key — it does not follow origin.
      */
     val originEvery: String? = null,
+    /**
+     * `qa.kubeconfig`: the file that holds the office's live targets' contexts and nothing else, as the file writes its path —
+     * `~` the office user's home (contracts.md §9, Amendment 85; D-207). The daemon gives the path as `KUBECONFIG` to a seat
+     * of the role `qa` and to no other. Null for an office without the key.
+     */
+    val qaKubeconfig: String? = null,
 )
 
 /** A standing seat of an office (contracts.md §9, Amendment 56): its name, and the role a persona declares for it. */

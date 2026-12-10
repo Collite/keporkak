@@ -36,7 +36,7 @@ object SeatEnvironment {
      * agent's — for a seat whose home is [home], acting as the App `github.seats` of [pool] gives the role, else the role's
      * name, with the office's tool folders.
      */
-    fun forRole(base: Map<String, String>, home: Path, role: String, pool: kp.rules.Pool, office: String): Map<String, String> =
+    fun forRole(base: Map<String, String>, home: Path, role: String, pool: kp.rules.Pool, office: String, keporkak: Path? = null): Map<String, String> =
         of(base, home, pool.github?.seats?.get(role)?.app ?: role, tools(pool.offices[office]))
 
     /** The folders of [office]'s build tools (`seat_path`, contracts.md §9, Amendment 54), `~` the office user's home; none without the key. */

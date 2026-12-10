@@ -1,0 +1,120 @@
+package kp.daemon.carried
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kp.model.Delivered
+import kp.model.Held
+import kp.model.Message
+import kp.model.Op
+import kp.model.Refused
+import kp.model.Transition
+import kotlin.io.path.createDirectories
+import kotlin.io.path.readLines
+
+/**
+ * KP/P4/S4.1 T1, T7 — the office's QA seat, through the daemon (D-30, D-31, D-207, D-208; contracts.md §2.2 "For S4.1",
+ * Amendment 85). Bora reads these. The seam: S3.5's fixture office started as the service starts ([Serviced]) with four
+ * standing seats — dsk's three and `qa-1` — on a faked cluster ([FixtureOffice] with `qa`): the faked cluster tool of
+ * `tests/fakes/` on the office's `seat_path`, a made-up kubeconfig the pool names, the toy's list `live: bp-dsk` with a
+ * `[QA]` DONE item. The QA seat is S2.1's fake agent running `kp-qa` as a QA seat does ([FakeScripts.qa]); the daemon reads
+ * `live.namespace_absent` from the same faked cluster. No case reaches a cluster.
+ */
+class TheQaSeatSpec : StringSpec({
+    // [Service.start → POOL-17 for qa-1 · SEAT-01, SEAT-15, SEAT-02 · GitHubIdentity.mint for a role with no App]
+    "with QA in the pool, the four standing seats are provisioned and ready after a start; qa-1 is started as pool-1 is, with no App" {
+        val office = FixtureOffice(standing = true, standingSeats = STANDING_WITH_QA, qa = true)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false), "qa-1" to FakeScripts.qa(office, markers))).use { s ->
+            s.start()
+            s.until("the four standing seats ready") { STANDING_WITH_QA.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
+            s.messages().filter { it.kind == "session-report" }.map { "${it.by} ${it.arg("seat")} ${it.arg("role")}" } shouldBe
+                STANDING_WITH_QA.map { (seat, role) -> "robot:POOL-17 $seat $role" }
+            s.lines().filterIsInstance<Transition>().filter { it.machine == "seat" && it.subject == "qa-1" }.mapNotNull { it.rule } shouldBe listOf("SEAT-01", "SEAT-15", "SEAT-02")
+            s.binding("qa-1")?.let { "${it.role} stage=${it.stage}" } shouldBe "qa stage=null"
+            s.minted("qa-1") shouldBe "none"
+            s.minted("pool-1") shouldBe "none"
+        }
+    }
+
+    // [coder's qa-request → QA-6 · live.namespace_absent through the daemon's reader · qa-report's requirements · T-15]
+    "a [QA] item: qa-request delivered to qa-1; a second held by QA-6 while the namespace stands; the qa-report refused while it stands and delivered once it is gone" {
+        val office = FixtureOffice(standing = true, standingSeats = STANDING_WITH_QA, qa = true)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, markers, step = "qa-request"), "qa-1" to FakeScripts.qa(office, markers))).use { s ->
+            s.start()
+            s.until("both qa-requests answered by a delivered qa-report", seconds = 300) { s.delivered("qa-report").size == 2 }
+
+            val requests = s.messages().filter { it.kind == "qa-request" && it.by == "seat:coder-1" }
+            requests.size shouldBe 2
+            val (first, second) = requests.map { it.id.value }
+            // The first is handed over at once; the second held by QA's queue until the namespace is gone, then handed over.
+            s.lines().filterIsInstance<Held>().filter { it.id == second }.map { "${it.by} until ${it.until}" } shouldBe listOf("robot:QA-6 until live.namespace_absent")
+            s.lines().filterIsInstance<Held>().filter { it.id == first }.shouldBeEmpty()
+            listOf(first, second).forEach { id -> s.lines().filterIsInstance<Delivered>().single { it.id == id }.to shouldBe "qa-1" }
+
+            // Each job: the report sent while the namespace stood refused on live.namespace_absent, the one after `down` delivered.
+            val reports = s.messages().filter { it.kind == "qa-report" && it.by == "seat:qa-1" }
+            reports.map { "${it.re?.value?.let { re -> if (re == first) "first" else "second" }} ${it.arg("outcome")} ${s.outcome(it.id.value)}" } shouldBe listOf(
+                "first pass refused", "first pass delivered", "second fail refused", "second fail delivered",
+            )
+            reports.filter { s.outcome(it.id.value) == "refused" }.forEach { report ->
+                s.lines().filterIsInstance<Refused>().single { it.id == report.id.value }.json["failed"].toString() shouldContain "live.namespace_absent"
+            }
+            // The second request is handed over only after the first job's delivered report: its namespace gone.
+            (s.seqOfDelivery(reports[1].id.value) < s.seqOfDelivery(second)) shouldBe true
+            // A pass on a qa-request for a live task moves the stage: T-15, building → candidate_deployed.
+            s.lines().filterIsInstance<Transition>().filter { it.machine == "stage" && it.subject == CARRIED }.map { "${it.rule} ${it.from}→${it.to}" }
+                .filter { it.startsWith("T-15") } shouldBe listOf("T-15 building→candidate_deployed")
+
+            // kp-qa ran as a QA seat runs it: up and down for each job, each exit as the world was; no namespace is left.
+            val ran = markers.resolve("qa-1/kp-qa.log").readLines().map { Json.parseToJsonElement(it).jsonObject }
+            ran.map { "${it.getValue("args").jsonArray.first().jsonPrimitive.content} ${it.getValue("exit").jsonPrimitive.int}" } shouldBe listOf("up 0", "down 0", "up 0", "down 0")
+            val world = Json.parseToJsonElement(office.cluster.resolve("state.json").toFile().readText()).jsonObject
+            world.getValue("namespaces").jsonObject.keys.filter { it.startsWith("qa-") }.shouldBeEmpty()
+            // Every call — the seat's kp-qa's and the daemon's reader's — names the target's context; the daemon's names the
+            // office's kubeconfig, the seat's has it from its environment.
+            val calls = office.cluster.resolve("calls.jsonl").readLines().filter { it.isNotBlank() }.map { Json.parseToJsonElement(it).jsonObject }
+            calls.forEach { call ->
+                val args = call.getValue("args").jsonArray.map { it.jsonPrimitive.content }
+                withClue(args) { args.windowed(2).any { it == listOf("--context", "bp-dsk") } shouldBe true }
+                val kubeconfig = (call["kubeconfig"] as? JsonPrimitive)?.contentOrNull
+                withClue(args) { (kubeconfig == office.kubeconfig.toString() || args.windowed(2).any { it == listOf("--kubeconfig", office.kubeconfig.toString()) }) shouldBe true }
+            }
+            calls.count { call -> call.getValue("args").jsonArray.any { it.jsonPrimitive.content == "--kubeconfig" } } shouldBe calls.count { (it["kubeconfig"] as? JsonPrimitive)?.contentOrNull == null }
+            (calls.count { (it["kubeconfig"] as? JsonPrimitive)?.contentOrNull == null } > 0) shouldBe true
+            s.refusedByTheirRenders().shouldBeEmpty()
+        }
+    }
+})
+
+/** The messages of [kind] delivered, by id. */
+private fun Serviced.delivered(kind: String): List<String> {
+    val ids = messages().filter { it.kind == kind }.map { it.id.value }.toSet()
+    return lines().filterIsInstance<Delivered>().map { it.id }.filter { it in ids }
+}
+
+/** What became of message [id]: delivered, refused, held — the last record of it — or none yet. */
+private fun Serviced.outcome(id: String): String = lines().lastOrNull { (it is Delivered && it.id == id) || (it is Refused && it.id == id) || (it is Held && it.id == id) }
+    ?.let { when (it) { is Delivered -> "delivered"; is Refused -> "refused"; else -> "held" } } ?: "none"
+
+/** The seq of [id]'s delivery. */
+private fun Serviced.seqOfDelivery(id: String): java.math.BigInteger =lines().filterIsInstance<Delivered>().single { it.id == id }.seq
+
+/** What `token.mint` minted for [seat] at its start: the App, or `none`. */
+private fun Serviced.minted(seat: String): String? {
+    val ops = lines().filterIsInstance<Op>().filter { it.op == "token.mint" }
+    val cause = ops.lastOrNull { it.phase == "requested" && it.with?.get("seat")?.jsonPrimitive?.content == seat }?.cause ?: return null
+    return ops.lastOrNull { it.phase == "ok" && it.cause == cause }?.result?.get("app")?.jsonPrimitive?.content
+}
+
+private fun Message.arg(name: String): String? = (args?.get(name) as? JsonPrimitive)?.contentOrNull
