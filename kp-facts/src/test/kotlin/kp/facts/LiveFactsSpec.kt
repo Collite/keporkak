@@ -81,7 +81,7 @@ class LiveFactsSpec : FreeSpec({
         }
     }
 
-    "fixture.exists: a pointer in the project that is there, one that is not, one that leaves the project" {
+    "`fixture.exists`: a pointer in the project that is there, one that is not, one that leaves the project" {
         val office = Office(tempdir())
         office.project.write("toy/fixtures/s1.json", "{}\n")
         office.observe(FIXTURE, "pointer" to "toy/fixtures/s1.json").value shouldBe true

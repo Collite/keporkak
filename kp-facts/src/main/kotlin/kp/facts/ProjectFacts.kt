@@ -151,6 +151,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("project.proof_files", listOf("stage")),
             Fact("git.branch_exists", listOf("repo", "stage"), readsTheLog = true),
             Fact("git.stray_changes", listOf("office")),
+            // S4.1 (Amendment 85): a qa-report's fixture.
+            Fact("fixture.exists", listOf("pointer")),
         ).associateBy { it.name }
 
         /** The facts Amendment 32 leaves unknown for now, each with its reason; `list.sections_changed` is read since S4.10 (Amendment 62). */
@@ -188,6 +190,7 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "project.proof_files" to Reading::proofFiles,
             "git.branch_exists" to Reading::branchExists,
             "git.stray_changes" to Reading::strayChanges,
+            "fixture.exists" to Reading::fixtureExists,
         )
     }
 }

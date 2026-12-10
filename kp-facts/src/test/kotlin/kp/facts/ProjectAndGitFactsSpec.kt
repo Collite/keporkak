@@ -30,11 +30,13 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val amendment62 = listOf("list.sections", "list.sections_changed")
         // What can be proposed (Amendment 70, S4.13): reported when it changes, and read when a rule asks.
         val amendment70 = listOf("plan.proposable")
+        // A qa-report's fixture (Amendment 85, S4.1): a path inside the project checkout that is there.
+        val amendment85 = listOf("fixture.exists")
         val office = Office(tempdir())
 
-        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70).sorted()
+        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85).sorted()
         ProjectFacts.NOT_READ_YET.keys.sorted() shouldBe listOf("git.pin_files_touched")
-        specNames() shouldContainAll amendment32 + amendment62 + amendment70 + ProjectFacts.NOT_READ_YET.keys
+        specNames() shouldContainAll amendment32 + amendment62 + amendment70 + amendment85 + ProjectFacts.NOT_READ_YET.keys
         office.observe("git.pin_files_touched", "pr" to "Collite/keporkak#50").missing!! shouldContain "waits for the ruling on pin stages"
     }
 
@@ -111,7 +113,7 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val answers = ProjectFacts.ANSWERED.keys.sorted().map { fact -> office.facts().observe(fact, mapOf("stage" to "KP/P3/S3.1", "phase" to "KP/P3", "effort" to "KP", "office" to "panda", "id" to "T1")) }
 
         listOf(office.project, office.keporkak, office.toy).map { it.state() } shouldBe before
-        answers.size shouldBe 28 // Amendment 32's 25, Amendment 62's two and Amendment 70's one
+        answers.size shouldBe 29 // Amendment 32's 25, Amendment 62's two, Amendment 70's one and Amendment 85's one
     }
 
     "with no `git` on the path, a fact read through git is unknown and says so; nothing is thrown" {
