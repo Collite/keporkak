@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""kp-qa — a QA seat's candidates on the live target (contracts.md §12, §2.2 "For S4.1", Amendment 85; D-30, D-31, D-207).
+
+  kp-qa up <stage> <image> [--ttl <duration>] [--target <name>]   namespace qa-<stage>, labelled with the stage and the
+                                                                  ttl, the candidate's pod in it
+  kp-qa down <stage> [--target <name>]                            drops the namespace and its pods; exit 0 only when the
+                                                                  namespace is gone
+  kp-qa janitor [--target <name>]                                 drops every qa-* namespace past its ttl
+  kp-qa smoke <stage>                                             S4.2's: not built yet
+
+The target is `--target`, else KP_LIVE_TARGET — the office's only live target, which the daemon gives a QA seat — else
+it refuses. Every call of the cluster tool passes the target as `--context`: the kubeconfig — KUBECONFIG, which the daemon
+gives a QA seat — names each live target as a context. kp-qa never reads, prints or copies a kubeconfig, and has no
+`show`, `export` or `copy`. It needs nothing a seat's path does not hold on the office: python3 and the cluster tool.
+
+A stage's namespace is `qa-` and the stage id in lower case, each run of other characters than a-z and 0-9 one `-`:
+KP/P4/S4.1 is `qa-kp-p4-s4-1`. Its labels: `keporkak.qa/stage` (that name without `qa-`), `keporkak.qa/ttl` (the ttl as
+given) and `keporkak.qa/expires` (when it ends, in seconds since the epoch); its annotation `keporkak.qa/stage` the stage
+id as written.
+
+Exit: 0 done · 1 the target did not do it, or could not be asked · 2 refused: the words were wrong, or no target.
+"""
+import re
+import subprocess
+import sys
+import time
+
+TOOL = "kube" + "ctl"
+PREFIX = "keporkak.qa/"
+DEFAULT_TTL = "2h"
+WAIT = "120s"
+UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+USAGE = "usage: kp-qa up <stage> <image> [--ttl <duration>] [--target <name>] | down <stage> [--target <name>] | janitor [--target <name>] | smoke <stage>"
+
+
+class Refused(Exception):
+    """The words were wrong: exit 2, nothing asked of the target."""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def complain(text):
+    print("kp-qa: " + text, file=sys.stderr, flush=True)
+
+
+def namespace_of(stage):
+    """A stage's namespace: `qa-` and the stage id made a name a namespace may have; refused when none can be made."""
+    name = "qa-" + re.sub(r"[^a-z0-9]+", "-", stage.lower()).strip("-")
+    if name == "qa-" or len(name) > 63:
+        raise Refused(f"'{stage}' makes no namespace name")
+    return name
+
+
+def seconds_of(ttl):
+    match = re.fullmatch(r"([1-9][0-9]{0,5})([smhd])", ttl or "")
+    if not match:
+        raise Refused(f"--ttl '{ttl}' is no duration such as 30m, 2h or 1d")
+    return int(match.group(1)) * UNITS[match.group(2)]
+
+
+def options(args, allowed):
+    """The positional words of [args] and the value of each `--<name> <value>` among [allowed]; any other flag is refused."""
+    words, given = [], {}
+    at = 0
+    while at < len(args):
+        arg = args[at]
+        if arg.startswith("--"):
+            name = arg[2:]
+            if name not in allowed or at + 1 >= len(args):
+                raise Refused(f"{arg}: no such option here, or no value after it")
+            given[name] = args[at + 1]
+            at += 2
+        else:
+            words.append(arg)
+            at += 1
+    return words, given
+
+
+def target_of(given, environment):
+    target = given.get("target") or environment.get("KP_LIVE_TARGET")
+    if not target:
+        raise Refused("no target: give --target <name>, or run where KP_LIVE_TARGET names the office's live target")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._@:/-]*", target):
+        raise Refused(f"'{target}' is no context name")
+    return target
+
+
+class Cluster:
+    """The cluster tool, every call with the target's context; what it printed, and how it ended."""
+
+    def __init__(self, context):
+        self.context = context
+
+    def run(self, *args):
+        command = [TOOL, "--context", self.context, *args]
+        try:
+            ran = subprocess.run(command, capture_output=True, text=True, timeout=300)
+        except FileNotFoundError:
+            return 127, "", f"no {TOOL} on the path"
+        except subprocess.TimeoutExpired:
+            return 124, "", f"{TOOL} {args[0]} did not end within 300 s"
+        return ran.returncode, ran.stdout, ran.stderr
+
+    def stands(self, name):
+        """True when the namespace stands — terminating too — false when it does not, None when the target cannot say."""
+        code, out, err = self.run("get", "namespace", name, "--ignore-not-found", "-o", "name")
+        if code != 0:
+            complain(f"the target cannot say whether {name} stands: {first_line(err) or f'exit {code}'}")
+            return None
+        if not out.strip():
+            return False
+        if out.strip() == f"namespace/{name}":
+            return True
+        complain(f"the target answered '{first_line(out)}' for {name}")
+        return None
+
+
+def first_line(text):
+    return next((line.strip() for line in (text or "").splitlines() if line.strip()), "")
+
+
+def step(cluster, what, *args):
+    code, out, err = cluster.run(*args)
+    if code != 0:
+        complain(f"{what} failed: {first_line(err) or f'exit {code}'}")
+        return False
+    say(first_line(out) or what)
+    return True
+
+
+def up(words, given, environment):
+    if len(words) != 2:
+        raise Refused(USAGE)
+    stage, image = words
+    name = namespace_of(stage)
+    ttl = given.get("ttl", DEFAULT_TTL)
+    expires = int(time.time()) + seconds_of(ttl)
+    cluster = Cluster(target_of(given, environment))
+    say(f"up: {name} on {cluster.context}, ttl {ttl}, image {image}")
+    if not step(cluster, f"create namespace {name}", "create", "namespace", name):
+        complain(f"{name} not made: if it stands, `kp-qa down {stage}` first")
+        return 1
+    label = name[len("qa-"):]
+    if not (step(cluster, f"label {name}", "label", "namespace", name, f"{PREFIX}stage={label}", f"{PREFIX}ttl={ttl}", f"{PREFIX}expires={expires}")
+            and step(cluster, f"annotate {name}", "annotate", "namespace", name, f"{PREFIX}stage={stage}")
+            and step(cluster, f"run the candidate in {name}", "run", "candidate", "--namespace", name, "--image", image, "--restart", "Never",
+                     "--labels", f"{PREFIX}stage={label}")):
+        complain(f"{name} stands half made: `kp-qa down {stage}` drops it")
+        return 1
+    say(f"up: {name} stands until {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(expires))}; `kp-qa down {stage}` drops it")
+    return 0
+
+
+def down(words, given, environment):
+    if len(words) != 1:
+        raise Refused(USAGE)
+    stage = words[0]
+    name = namespace_of(stage)
+    cluster = Cluster(target_of(given, environment))
+    code, out, err = cluster.run("delete", "namespace", name, "--ignore-not-found", "--wait=true", f"--timeout={WAIT}")
+    if code != 0:
+        complain(f"delete namespace {name}: {first_line(err) or f'exit {code}'}")
+    stands = cluster.stands(name)
+    if stands is False:
+        say(f"down: {name} is gone")
+        return 0
+    complain(f"down: {name} is still terminating — run `kp-qa down {stage}` again" if stands else f"down: whether {name} is gone is unknown")
+    return 1
+
+
+def janitor(words, given, environment):
+    raise Refused("janitor: S4.1 T4")
+
+
+def smoke(words, given, environment):
+    raise Refused("smoke: S4.1 T4")
+
+
+COMMANDS = {
+    "up": (up, {"ttl", "target"}),
+    "down": (down, {"target"}),
+    "janitor": (janitor, {"target"}),
+    "smoke": (smoke, {"target"}),
+}
+
+
+def main(argv, environment):
+    if not argv or argv[0] not in COMMANDS:
+        complain(USAGE)
+        return 2
+    command, allowed = COMMANDS[argv[0]]
+    try:
+        words, given = options(argv[1:], allowed)
+        return command(words, given, environment)
+    except Refused as refused:
+        complain(str(refused))
+        return 2
+
+
+if __name__ == "__main__":
+    import os
+    sys.exit(main(sys.argv[1:], os.environ))
