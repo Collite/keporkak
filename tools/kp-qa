@@ -20,6 +20,7 @@ id as written.
 
 Exit: 0 done · 1 the target did not do it, or could not be asked · 2 refused: the words were wrong, or no target.
 """
+import json
 import re
 import subprocess
 import sys
@@ -171,11 +172,46 @@ def down(words, given, environment):
 
 
 def janitor(words, given, environment):
-    raise Refused("janitor: S4.1 T4")
+    """Drops every qa-* namespace whose `keporkak.qa/expires` has passed. One without that label, or with one that is no
+    number, is kept and named: its ttl cannot be read, and nothing is dropped on a guess. No other namespace is touched."""
+    if words:
+        raise Refused(USAGE)
+    cluster = Cluster(target_of(given, environment))
+    code, out, err = cluster.run("get", "namespaces", "-o", "json")
+    if code != 0:
+        complain(f"the target's namespaces cannot be read: {first_line(err) or f'exit {code}'}")
+        return 1
+    try:
+        items = json.loads(out).get("items", [])
+    except (ValueError, AttributeError):
+        complain("the target's namespaces are not the list asked for")
+        return 1
+    now = int(time.time())
+    failed = False
+    for item in items:
+        metadata = item.get("metadata", {}) if isinstance(item, dict) else {}
+        name = metadata.get("name", "")
+        if not isinstance(name, str) or not name.startswith("qa-"):
+            continue
+        expires = (metadata.get("labels") or {}).get(f"{PREFIX}expires", "")
+        if not re.fullmatch(r"[0-9]{1,12}", str(expires)):
+            say(f"janitor: kept {name}: it has no {PREFIX}expires label")
+            continue
+        if int(expires) > now:
+            say(f"janitor: kept {name}: within its ttl for {int(expires) - now} s more")
+            continue
+        code, out, err = cluster.run("delete", "namespace", name, "--ignore-not-found", "--wait=false")
+        if code != 0:
+            complain(f"janitor: {name} past its ttl was not dropped: {first_line(err) or f'exit {code}'}")
+            failed = True
+        else:
+            say(f"janitor: dropped {name}, past its ttl by {now - int(expires)} s")
+    return 1 if failed else 0
 
 
 def smoke(words, given, environment):
-    raise Refused("smoke: S4.1 T4")
+    complain("smoke is S4.2's (contracts.md §12, Amendment 85): it is not built yet, and nothing was run")
+    return 1
 
 
 COMMANDS = {
