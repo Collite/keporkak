@@ -526,9 +526,12 @@ object FakeScripts {
      * office's faked cluster, its `qa-report` sent while the namespace stands, the namespace dropped with `kp-qa down`, the
      * report sent again. On its first job it waits, the namespace standing, until QA's queue holds the coder's second request
      * (QA-6). Its reports say `pass`; a second job sends none — the first's pass moved the stage on (T-15), and the rules give
-     * a `qa-report` no arrow from there. What `kp-qa` said is kept in its folder, `kp-qa.log`.
+     * a `qa-report` no arrow from there. What `kp-qa` said is kept in its folder, `kp-qa.log`. S4.18: one that is not
+     * [answers] answers no `qa-request` (#120: the request's expiry); one whose fixture is [missing] names a file the project
+     * does not hold (#121: `fixture.exists`).
      */
-    fun qa(office: FixtureOffice, markers: Path, usage: Long = 500): String = seat(office, markers, "qa-1", "qa", usage)
+    fun qa(office: FixtureOffice, markers: Path, usage: Long = 500, answers: Boolean = true, missing: Boolean = false): String =
+        seat(office, markers, "qa-1", "qa", usage, listOfNotNull("silent".takeUnless { answers }, "missing-fixture".takeIf { missing }))
 
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
     private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null): String {
@@ -641,7 +644,10 @@ object FakeScripts {
             start = next(at for at, line in enumerate(text) if line.startswith("## Found while doing"))
             end = next((at for at in range(start + 1, len(text)) if text[at].startswith("## ")), len(text))
             body = text[start + 1:end]
-            found = [line for line in body if line.startswith("- ") and line[2:].strip()]
+            # A Found line in every form the count takes (S4.19 T3, `StageList.ITEM`): its mark — `-`, `*`, or a number and `.`
+            # or `)` — and a space at the line's start, and words after it (S4.18 T6; S4.19's Found line 8).
+            item = re.compile(r"(?:[-*]|[0-9]+[.)]) ")
+            found = [line for line in body if item.match(line) and line[item.match(line).end():].strip()]
             if found:
                 kept = [line for line in body if line not in found]
                 if "-" not in kept:
@@ -651,7 +657,7 @@ object FakeScripts {
                     notes.writelines(line + " — " + outcome + " (" + mail["id"] + ")\n" for line in found)
                 listed.write_text("\n".join(text[:start + 1] + kept + text[end:]))
             for number, line in enumerate(found, 1):
-                reply(mail["id"], "triage", {"outcome": outcome, "found": str(number), "since": mail["id"]}, "Triaged: " + line[2:])
+                reply(mail["id"], "triage", {"outcome": outcome, "found": str(number), "since": mail["id"]}, "Triaged: " + line[item.match(line).end():])
             if not found and mail["kind"] == "stop":
                 reply(mail["id"], "triage", {"outcome": outcome, "since": mail["id"]}, "Resume: assume what the stop says.")
 
@@ -761,7 +767,8 @@ object FakeScripts {
                     if held_another():
                         break
                     time.sleep(0.1)
-            report = {"outcome": "pass", "fixture": "toy/fixtures/s0.2-hello.txt", "command": "kp-qa up, then the list's check",
+            fixture = "toy/fixtures/s0.2-missing.txt" if "missing-fixture" in options else "toy/fixtures/s0.2-hello.txt"
+            report = {"outcome": "pass", "fixture": fixture, "command": "kp-qa up, then the list's check",
                       "counts": {"pods": 1, "ready": 1}, "sha": "0" * 40}
             # Its report sent while the namespace stands: one refusal, of the three a seat may have in a day (POOL-4).
             if first:
@@ -773,6 +780,9 @@ object FakeScripts {
                 reply(mail["id"], "qa-report", report)
 
         def qa():
+            # S4.18 (#120): a QA seat that answers nothing, so that the request's deadline passes.
+            if "silent" in options:
+                return
             for mail in mails:
                 if mail["kind"] == "qa-request":
                     once("verified-" + mail["id"], lambda mail=mail: verify(mail))
