@@ -16,14 +16,27 @@ class QueueSpec : StringSpec({
     fun qa() = Office(walk = "H-3", others = (1..4).associate { "KP/P3/S3.$it" to "released" }, robots = true)
     fun Office.handed(): List<String> = readBack().records<Delivered>().filter { "qa" in it.to }.map { it.id }
 
-    "the first request is handed over at once: kept and let go in one breath, its deadline counted from the hand-over" {
+    "the first request is handed over at once — S4.18 T5: not kept, the queue having handed over no job — its deadline counted from the hand-over" {
         val office = qa()
 
         val first = office.send("coder-1", """{"kind": "qa-request", "stage": "KP/P3/S3.1", "args": $certify}""")
 
-        office.readBack().story() shouldBe listOf("qa-request held by robot:QA-6", "qa-request delivered")
-        office.readBack().records<Held>().single().until shouldBe "live.namespace_absent"
+        office.readBack().story() shouldBe listOf("qa-request delivered")
+        office.readBack().records<Held>() shouldBe emptyList()
         office.readBack().records<Delivered>().single { it.id == first.id }.deadline?.value shouldBe "2026-11-16T11:00:00Z"
+    }
+
+    "a second request is kept while the first job's wait stands, its hold naming that job's stage, and let go on the first one's namespace gone" {
+        val office = qa()
+
+        office.send("coder-1", """{"kind": "qa-request", "stage": "KP/P3/S3.1", "args": $certify}""")
+        val second = office.send("coder-2", """{"kind": "qa-request", "stage": "KP/P3/S3.2", "args": $certify}""")
+
+        office.readBack().records<Held>().map { "${it.id} ${it.by} until ${it.until}" } shouldBe listOf("${second.id} robot:QA-6 until live.namespace_absent(stage=KP/P3/S3.1)")
+        office.handed().size shouldBe 1
+        office.clock.advance(121.minutes)
+        office.mailroom.tick()
+        office.handed().last() shouldBe second.id
     }
 
     "the waiting go deploys first, then first come first served, each when the last one's wait is over" {
