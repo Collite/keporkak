@@ -1,6 +1,8 @@
 # D-200: in S4.15 two thirds of the tokens the daemon counted went to the TeamLead's and the Principal's seats, mostly
-# to reading their own past — their sessions hold every stage since they were started. When a stage's exit is sent the
-# pool's robot sends each of the two a `compact`; a seat in a turn is compacted when that turn ends.
+# to reading their own past — their sessions hold every stage since they were started. When a stage has exited the
+# pool's robot sends each of the two a `compact`; a seat in a turn is compacted when that turn ends. The robot hears
+# the exit's own nudge — T-45's, T-49's or T-52's — and not the exit's sending (D-216): a `compact` about a stage still to be pushed made
+# the seat one of that stage's seats, and the push then left it `idle` with no arrow back.
 name: a-standing-seat-is-compacted-at-a-stages-exit
 stage: S9.9
 initial: merged
@@ -30,6 +32,32 @@ steps:
     state: merged
     transitions:
     - T-44
+    rules: []
+    sends: []
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  facts:
+    project.push_settled: true
+  expect:
+    state: exited
+    transitions:
+    - T-45
+    seats:
+      teamlead-1: ready
+      principal-1: ready
+- id: exited
+  who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
     rules:
     - POOL-20
     - POOL-21
@@ -44,7 +72,9 @@ steps:
     seat: teamlead-1
     cause: stage exited
   expect:
-    state: merged
+    state: exited
+    seats:
+      teamlead-1: ready
 - operation: seat.compact
   request: compact-teamlead
 - id: compact-principal
@@ -55,18 +85,19 @@ steps:
     seat: principal-1
     cause: stage exited
   expect:
-    state: merged
+    state: exited
+    seats:
+      principal-1: ready
 - operation: seat.compact
   request: compact-principal
-- operation: worktree.remove
-  request: exit
-- operation: register.rebuild
-  request: exit
-- operation: project.commit_push
-  request: exit
+- id: settled
+  who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "settled: the push kept the office's lines in a conflict — read origin's side and say what was overridden"
   expect:
     state: exited
-    transitions:
-    - T-45
-    - SEAT-41
-    - SEAT-41
+    rules: []
+    sends: []

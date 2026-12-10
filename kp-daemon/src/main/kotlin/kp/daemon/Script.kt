@@ -77,7 +77,7 @@ class Script(
 
     /**
      * What the walk starts from, written before the daemon starts — what an earlier part of the log would have left:
-     * its seats `ready`; each stage that starts elsewhere than `planned` in its state; a stage's seat in the state its
+     * its seats `ready`, or where its `seats_start:` says; each stage that starts elsewhere than `planned` in its state; a stage's seat in the state its
      * `machines:` gives. One judgement, closed (contracts.md §3, Amendment 23), so a start has nothing to void.
      */
     fun seed(project: Path, office: String, clock: Clock) = LogWriter.open(project, OfficeId(office)).use { log ->
@@ -87,7 +87,9 @@ class Script(
         fun move(machine: String, subject: String, from: String, to: String) =
             judgement.add(Json.parseToJsonElement("""{"v":1,"at":"$at","event":"transition","machine":"$machine","subject":"$subject","from":"$from","to":"$to","cause":"rehearsal"}""").jsonObject,
                 if (machine == STAGE) kp.model.StageId(subject) else null).also { moved = true }
-        walk.seats.keys.forEach { seat -> move(SEAT, seat, PROVISIONED, READY) }
+        // A walk's seats start where its `seats_start:` says, `ready` by default (S4.17 T4): `provisioned` is a seat the log
+        // does not hold yet — nothing is seeded, as the walker's `seat_default` reads it.
+        if (walk.seatsStart != PROVISIONED) walk.seats.keys.forEach { seat -> move(SEAT, seat, PROVISIONED, walk.seatsStart) }
         walk.stageNames.forEach { name ->
             val initial = walk.initialOf(name)
             if (initial != Walk.PLANNED) move(STAGE, stageId(name), Walk.PLANNED, initial)
@@ -114,8 +116,13 @@ class Script(
         facts.current = stage
     }
 
-    /** A player of this walk on [office]; Bora's steps go to [bora], and [out] hears each step as it is played. */
-    fun player(office: Office, bora: Bora, out: (String) -> Unit = {}): Player = Player(this, office, bora, out).also { operations.attach(it) }
+    /**
+     * A player of this walk on [office]; Bora's steps go to [bora], and [out] hears each step as it is played. [refuse] is
+     * what a refusal the player sends in a seat's name goes through — the office's own submission; a fixture may answer
+     * it otherwise, to show the player's bound on those refusals (S4.17 T6, #109).
+     */
+    fun player(office: Office, bora: Bora, out: (String) -> Unit = {}, refuse: (Sender, JsonObject) -> Offer = office::submit): Player =
+        Player(this, office, bora, out, refuse).also { operations.attach(it) }
 
     /**
      * The walk's operations: a request the walk names in a step still to come — the operation, and a request step whose
@@ -235,7 +242,10 @@ class Played(val number: Int, val step: Walk.Step, val stage: String, val messag
  * Plays a [Script]'s walk on an office, step by step; what a step names by its `id` is the message it sent or found. A
  * player is used by one thread.
  */
-class Player internal constructor(private val script: Script, val office: Office, private val bora: Bora, private val out: (String) -> Unit) {
+class Player internal constructor(
+    private val script: Script, val office: Office, private val bora: Bora, private val out: (String) -> Unit,
+    private val refuse: (Sender, JsonObject) -> Offer = office::submit,
+) {
     private val walk = script.walk
     /** The walk's name, and the stage id its stage is played as. */
     val walkName: String get() = walk.name
@@ -704,7 +714,7 @@ class Player internal constructor(private val script: Script, val office: Office
         while (true) {
             val input = JsonObject(mapOf(KIND to JsonPrimitive(kind), STAGE to JsonPrimitive(script.stageId(stage)),
                 SUBJECT to JsonPrimitive("a refusal $REFUSALS_TODAY counts (${walk.name} step $number)"), ARGS to JsonObject(emptyMap())))
-            val answer = when (val offer = office.submit(Sender.Seat(seat), input)) {
+            val answer = when (val offer = refuse(Sender.Seat(seat), input)) {
                 is Offer.Answered -> offer.answer
                 is Offer.Malformed -> throw WalkFailure(at(number, step) + ": the refusal sent in $seat's name is no message — $offer")
             }

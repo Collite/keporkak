@@ -17,11 +17,11 @@ class TheWorkedEditOfS416Spec : FreeSpec({
     extension(HeroReport) // what `just hero` prints
 
     "the walk of the edit, played on the daemon as the walker plays it" - {
-        "a stage's exit is sent: POOL-20 and POOL-21 each send a compact with the cause stage exited, each seat.compact is asked, and the stage exits" {
+        "a stage exits: POOL-20 and POOL-21 each send a compact with the cause stage exited, each seat.compact is asked — since S4.17 at the exit's own nudge, so both seats stand ready" {
             val orders = Orders.of("a-standing-seat-is-compacted-at-a-stages-exit").also(HeroReport::orders)
             orders.played.filter { it.end != it.walkers } shouldBe emptyList()
             orders.played.map { it.end.stages to it.end.seats }.distinct() shouldBe
-                listOf(mapOf("S9.9" to "exited") to mapOf("teamlead-1" to "idle", "principal-1" to "idle"))
+                listOf(mapOf("S9.9" to "exited") to mapOf("teamlead-1" to "ready", "principal-1" to "ready"))
         }
     }
 

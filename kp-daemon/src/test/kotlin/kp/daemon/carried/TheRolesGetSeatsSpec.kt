@@ -352,8 +352,9 @@ private fun Serviced.byTheTeamLead(json: String) {
 
 /**
  * Waits until the toy's stage is exited and its two working seats are retired. The Pool Manager's standing seat stays ready;
- * S4.16: the TeamLead's and the Principal's, each sent a `compact` about the stage at its exit (POOL-20, POOL-21; SEAT-23),
- * are its seats when the push ends it, and SEAT-41 makes them idle — as the walk a-standing-seat-is-compacted-at-a-stages-exit does.
+ * S4.17: the TeamLead's and the Principal's are each sent a `compact` about the stage once its push has ended it (POOL-20,
+ * POOL-21 on the exit's own nudge; SEAT-23), so no arrow of the exit moves them: they stand ready — as the walk
+ * a-standing-seat-is-compacted-at-a-stages-exit does.
  */
 private fun Serviced.carriedToExited() {
     until("the toy's stage exited, its seats retired", seconds = 300) {
@@ -361,7 +362,7 @@ private fun Serviced.carriedToExited() {
         log.stage(CARRIED) == "exited" && listOf("coder-1", "reviewer-1").all { log.machine("seat", it)?.state == "retired" }
     }
     STANDING.associate { (seat, _) -> seat to fold().machine("seat", seat)?.state } shouldBe
-        mapOf("pool-1" to "ready", "teamlead-1" to "idle", "principal-1" to "idle")
+        mapOf("pool-1" to "ready", "teamlead-1" to "ready", "principal-1" to "ready")
     val (merge, by) = checkNotNull(office.github.merged()) { "the pull request was not merged: ${office.github.pulls()}" }
     by shouldBe "kp-merger[bot]"
     kp.ops.git(office.toyRemote.dir, "log", "-1", "--format=%H", "master") shouldBe merge

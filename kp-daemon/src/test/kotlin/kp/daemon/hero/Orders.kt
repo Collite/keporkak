@@ -93,13 +93,13 @@ class Orders(val walk: String, val played: List<Played>) {
         fun of(name: String): Orders = of(Hero.walkFile(name))
 
         /** [file] in each of its orders; [walker] the root whose `scripts/check-rules.py` and `rules/` give the walker's ends. */
-        fun of(file: Path, walker: Path = checkout): Orders {
+        fun of(file: Path, walker: Path = checkout, root: Path = checkout): Orders {
             val walk = Walk.read(file)
             val walkers = walker(file, walker)
             // The state the walker gives a seat no step moved: the walk's `seats_start`, else `ready` (check-rules.py's seat_default).
             val unmoved = Regex("(?m)^seats_start: *([a-z_]+) *$").find(file.toFile().readText())?.groupValues?.get(1) ?: "ready"
             val played = walk.orders().map { order ->
-                val hero = Hero(file.name.removeSuffix(".yaml"), amend = { order.walk })
+                val hero = Hero(file.name.removeSuffix(".yaml"), root = root, amend = { order.walk })
                 hero.use {
                     hero.rest()
                     val end = ended(hero, walk)
@@ -161,7 +161,10 @@ class Orders(val walk: String, val played: List<Played>) {
                 counters = counters.filterValues { it.isNotEmpty() },
                 // A `nudge` is the mailroom's own word — an arrow's to a role, an expiry's, a refusal told later (S4.8): no walk's
                 // step plays one, and the walker keeps it under `unsent`.
-                delivered = lines.filterIsInstance<Delivered>().filter { it.id !in unstepped }.mapNotNull { messages[it.id]?.kind }.filter { it != NUDGE }.groupingBy { it }.eachCount(),
+                // A nudge a step plays as the mailroom's (S4.17: the exit's own, which POOL-20 and POOL-21 hear) is counted, as the
+                // walker counts it.
+                delivered = lines.filterIsInstance<Delivered>().filter { it.id !in unstepped }
+                    .mapNotNull { delivered -> messages[delivered.id]?.kind?.takeIf { it != NUDGE || delivered.id in stepped } }.groupingBy { it }.eachCount(),
                 refused = lines.filterIsInstance<Refused>().filter { it.id !in expectedRefused }.mapNotNull { messages[it.id]?.kind }.groupingBy { it }.eachCount(),
                 operations = requested.map(::named).sorted(),
                 waiting = requested.filter { (it.op to it.cause) !in answered }.map(::named).sorted(),

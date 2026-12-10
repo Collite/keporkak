@@ -1,0 +1,29 @@
+# D-162 (finding 10), D-204's list: the TeamLead told Bora that S4.11 had no list and was refused — the stage was in the
+# current wave and the kind asked for one of the next. A stage of the current wave without a list is the nearer trouble.
+# A stage further off than the next wave is still refused; the refusal comes first here, since the kind is sent once a day.
+name: a-stage-of-the-current-wave-without-a-list-is-told
+stage: S9.9
+initial: building
+final: building
+seats:
+  teamlead-1: teamlead
+facts:
+  plan.wave_of: later
+  plan.stage_has_list: false
+steps:
+- who: teamlead-1
+  kind: unplanned-stage-ahead
+  args:
+    stage: S9.11
+  expect:
+    refused: true
+    refused_by: unplanned-stage-ahead
+    state: building
+- who: teamlead-1
+  kind: unplanned-stage-ahead
+  facts:
+    plan.wave_of: current
+  args:
+    stage: S9.10
+  expect:
+    state: building

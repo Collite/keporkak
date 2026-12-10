@@ -88,6 +88,8 @@ class Seats(
     private val github: java.net.URI? = null,
     /** A re-seat's session is up, before its prompt is sent: a fixture's hold is told (S4.16 T7, [Seated.Hold.opened]). */
     private val opened: (String, Office) -> Unit = { _, _ -> },
+    /** A re-seat that sends no prompt is about to end, its seat still opening: a fixture's hold is told (S4.17 T6, [Seated.Hold.reseated]). */
+    private val reseated: (String, Office) -> Unit = { _, _ -> },
     driver: (Listener, java.time.Clock) -> Driver,
 ) : Deliveries, AutoCloseable {
     /** A seat a rehearsal starts outside the rules, as an earlier part of the log would have left it: its role, stage and level. */
@@ -383,10 +385,17 @@ class Seats(
         done(prompted(standing, wake))
     }
 
-    /** [act] — a start or a re-seat of [seat] — while a robot's wake of the seat waits for it (Amendment 71). */
+    /**
+     * [act] — a start or a re-seat of [seat] — while a robot's wake of the seat waits for it (Amendment 71). Once it has ended,
+     * a wake kept meanwhile is performed if the seat is idle: one kept after the seat's last look — a re-seat that sent no
+     * prompt looks before it ends — would otherwise wait for the seat's next idle (#98 item 1).
+     */
     private fun opening(seat: String, act: () -> OperationResult): OperationResult {
         opening += seat
-        return try { act() } finally { opening -= seat }
+        return try { act() } finally {
+            opening -= seat
+            held[seat]?.let { session -> work.execute { keptWake(seat, session) } }
+        }
     }
 
     /** [wake]'s one prompt to [standing], which is marked busy already: `ok` once it is on its way. */
@@ -547,7 +556,7 @@ class Seats(
         val opened = open(seat, binding, session = known?.session ?: before?.session, busy = prompts)
         if (opened !is OperationResult.Ok) return opened.also { failKept(seat, "the re-seat of $seat failed: ${(it as OperationResult.Failed).reason}") }
         office?.let { this.opened(seat, it) }
-        if (!prompts) return opened.also { idleAfter(seat, reseated = true) }
+        if (!prompts) return opened.also { idleAfter(seat, reseated = true); office?.let { this.reseated(seat, it) } }
         val session = held.getValue(seat).also { it.busy = true }
         val unread = office?.unread(seat).orEmpty()
         // The replayed mail is marked read once the prompt is sent, before its turn's end can wake the seat with any of it.

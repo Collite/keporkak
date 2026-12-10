@@ -230,7 +230,7 @@ class GrabAStage(unittest.TestCase):
         self.assertEqual(path.parent, self.folder / "grab")
         self.assertEqual(path.suffix, ".txt")
         text = path.read_text()
-        self.assertIn("## kp status\nkp status: as Bora sees it", text)
+        self.assertIn("## kp status --full\nkp status --full: as Bora sees it", text)
         self.assertIn("## kp inbox\nkp inbox: as Bora sees it", text)
 
     def test_the_stages_and_the_offices_records_since_a_seq_one_readable_line_each(self):

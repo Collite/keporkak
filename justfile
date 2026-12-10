@@ -83,12 +83,13 @@ changelog: _python-env
 owed log *args: _python-env
     build/python/bin/python build-support/owed.py --from "{{invocation_directory()}}" "$@"
 
-# Runs the specs <filter> names and no other, in the working tree (S3.0 T4): `just mutant`'s narrowing without a patch.
+# Runs the specs each <filter> names and no other, in the working tree (S3.0 T4; several filters in one run, S4.17 T6):
+# `just mutant`'s narrowing without a patch.
 # Prints each case that ran, passed or failed with its whole message; exit 0 every case passed · 1 one failed · 3 the
 # filter names no spec · 4 the build failed first. KP_SPEC_TIMEOUT sets a spec's default timeout (5m). Stopped, or with
 # `just` gone, it stops its Gradle run and waits for the run's test workers to end (S3.8 T6).
-spec filter: _python-env
-    exec build/python/bin/python build-support/spec.py "$1"
+spec +filters: _python-env
+    exec build/python/bin/python build-support/spec.py "$@"
 
 # Does a spec pass every time, or only by chance? (S3.10 T1) Runs <spec> <times> times alone, then <times> times in its
 # module's whole run, a second build busy beside each run, on a throwaway copy of the working tree — each [patch] applied to
@@ -99,13 +100,13 @@ spec filter: _python-env
 many spec times *patch: _python-env
     build/python/bin/python build-support/many.py --from "{{invocation_directory()}}" "$@"
 
-# Applies <patch> to a throwaway copy of the working tree, runs the specs <filter> names there with a forced rerun, and
+# Applies <patch> to a throwaway copy of the working tree, runs the specs each <filter> names there (several, S4.17 T6) with a forced rerun, and
 # prints `red` and the specs that failed, or `green`; the working tree stays as it was (S2.8; architecture.md §7).
 # Exit 0 red · 1 green · 2 the patch does not apply · 3 the filter runs no spec · 4 the patched copy does not build.
 # Killed, it stops its run and removes its copy (S3.0 T4).
-# Can a spec fail? `just mutant <patch> <spec filter>` — red or green, on a throwaway copy.
-mutant patch filter: _python-env
-    build/python/bin/python build-support/mutant.py --from "{{invocation_directory()}}" "$1" "$2"
+# Can a spec fail? `just mutant <patch> <spec filter>…` — red or green, on a throwaway copy.
+mutant patch +filters: _python-env
+    build/python/bin/python build-support/mutant.py --from "{{invocation_directory()}}" "$@"
 
 # Record one carried message (contracts.md §12): a kind and its flags, or one complete message on stdin.
 # Only the project's mail/<effort>/_hand/ is written; what `kp check` would call a slip is refused, and nothing is written.

@@ -40,6 +40,8 @@ class Hero(
     walk: String, startsAt: String = "2026-11-17T09:00:00Z", root: Path = checkout, prepared: Path? = null, world: (Script) -> Unit = {}, amend: (Walk) -> Walk = { it },
     /** The walk's seats as S2.1's fake agent, driven by the daemon's own seats (S2.4, `--seats fake`), panes in a tmux of [tmux]. */
     fake: FakeSeating? = null,
+    /** What the player's refusals in a seat's name go through, given the office: its own submission unless a spec says (#109). */
+    refuse: ((Office) -> (kp.mailroom.Sender, kotlinx.serialization.json.JsonObject) -> kp.mailroom.Offer)? = null,
 ) : AutoCloseable {
     /**
      * The throwaway project — or [prepared], a project whose log is already written: the daemon starts on it again,
@@ -64,7 +66,7 @@ class Hero(
         else fake.seat(root, script, project, OFFICE, clock, { said += it }, seeding = prepared == null).let { (seated, _) ->
             Daemon.start(seated.office, script.facts, socket, peers, beside = listOf(seated))
         }
-        player = script.player(office, AtTheSocket()) { said += it }
+        player = script.player(office, AtTheSocket(), { said += it }, refuse?.invoke(office) ?: office::submit)
     }
 
     /** The stage id the walk's stage [name] is played as. */

@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import kotlinx.serialization.json.jsonObject
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
@@ -91,6 +92,52 @@ class WhatAnswersAnItemSpec : StringSpec({
         }
     }
 
+    "every line kp inbox prints, each sent signed as printed on an office of its own, is taken — every line, not one of each form (#93 item 2)" {
+        fun withTheItems(): Socketed = Socketed().also { s ->
+            s.send("teamlead", proposal("KP/P2/S2.1"))
+            s.send("principal", RULING_ON_A_SEAT)
+            s.send("principal", RULING)
+            s.send("teamlead", REPORT)
+            s.settled()
+        }
+        val printed = withTheItems().closing { s -> s.answering(s.kp("inbox").text) }
+        printed.size shouldBe 6
+
+        val taken = printed.indices.map { at ->
+            withTheItems().closing { s ->
+                val line = s.answering(s.kp("inbox").text)[at]
+                val ran = s.kp(*line.split(" ").toTypedArray(), root = true)
+                line to (ran.code == 0 && (ran.text.startsWith("delivered ") || ran.text.startsWith("seen: ")))
+            }
+        }
+
+        taken.filterNot { it.second }.map { it.first } shouldBe emptyList()
+        taken.map { it.first.substringBefore(' ') } shouldBe listOf("approve", "decline", "rule", "rule", "rule", "seen")
+    }
+
+    "a closed item — its stage has ended — is shown by kp inbox --all as closed, with no command that answers it, and kp inbox no more (#93 item 1)" {
+        val project = java.nio.file.Files.createTempDirectory(checkout.resolve("build"), "closed-")
+        val ticket = TestOffice(project = project).use { office ->
+            office.send("teamlead", proposal("KP/P2/S2.1"))
+            office.ticket(office.id("assignment-proposal"))
+        }
+        kp.log.LogWriter.open(project, kp.model.OfficeId("panda")).use { log ->
+            val judgement = log.judgement()
+            judgement.add(kotlinx.serialization.json.Json.parseToJsonElement("""{"v":1,"at":"2026-11-17T09:30:00Z","event":"transition","machine":"stage","subject":"KP/P2/S2.1","from":"proposed","to":"exited","cause":"fixture"}""").jsonObject,
+                kp.model.StageId("KP/P2/S2.1"))
+            judgement.close("2026-11-17T09:30:00Z")
+        }
+        Socketed(TestOffice(project = project)).closing { s ->
+            s.kp("inbox").text shouldBe "nothing waits for Bora\n"
+            s.kp("inbox", "--all").text shouldBe """
+                #$ticket · B · assignment-proposal · KP/P2/S2.1 · from teamlead — closed: its stage has ended
+                   rolls: none · live: none · touches: unknown
+                   kp show $ticket
+
+            """.trimIndent()
+        }
+    }
+
     "which commands is read from the rules: with decline taken out of the proposal's replies in a copy of the rules, its line is gone" {
         val root = TestOffice.copyOfTheRules()
         root.resolve("rules/message-kinds.yaml").let { file ->
@@ -131,6 +178,9 @@ class WhatAnswersAnItemSpec : StringSpec({
     }
 
 })
+
+/** [act] on this daemon, then the daemon and its office closed. */
+private fun <T> Socketed.closing(act: (Socketed) -> T): T = try { use(act) } finally { office.close() }
 
 /** A ruling-request whose args name a seat — as the Pool Manager's about a seat past its deaths. */
 private const val RULING_ON_A_SEAT = """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "one more re-seat", "args": {"default": "reseat", "citation": "T-81", "seat": "coder-1"}}"""

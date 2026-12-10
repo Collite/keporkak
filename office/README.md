@@ -130,7 +130,8 @@ the office's checkout once it has merged. The daemon reads the rules of the chec
    ```
 
    The walk then plays on to its next wait — `sudo kp rule <ticket> stage` answers it — and to `exited`. `kp status`
-   shows where it is; `kp check build/rehearsal/<its folder>/mail` re-judges what it wrote. Ctrl-C ends it. When it
+   shows where it is — once it has exited, `kp status <its stage>` or `kp status --full`; `kp check
+   build/rehearsal/<its folder>/mail` re-judges what it wrote. Ctrl-C ends it. When it
    has ended, `just run` starts the service again — a rehearsal never does.
 
    `just rehearse h1-prime --seats fake` plays the same walk with the walk's seats as processes — S2.1's fake agent —
@@ -195,6 +196,13 @@ the office's checkout once it has merged. The daemon reads the rules of the chec
 
 `kp` without `sudo` reads (`kp inbox`, `kp status`, `kp check`); with `sudo` it answers (`approve`, `decline`,
 `rule`, `reverse`, `queue`, `away`) — and any command run with `sudo` counts as you acting. `kp help` lists them.
+
+`kp status` shows what is live (S4.17, Amendment 81): the stages that have not ended and the seats in use — a seat
+`gone` is in use, a `retired` one is not — then one line that counts what it left out, when it left any. `kp status
+--since 2h` adds what ended within that time — a whole number and `m`, `h` or `d` — and `kp status --full` shows every
+stage and seat on the log, as it did before. The two together, or another duration, give the usage line. A stage or a
+seat named exactly (`kp status KP/P4/S4.16`, `kp status coder-3`) is shown whether it has ended or not; an effort's
+name (`kp status KP`) follows the flags. Held items, waits, operations in flight, open tickets and budgets are as before.
 
 **A seat that died a fourth time in its stage** (D-118). A stage's seats may die three times; each death pauses the
 stage and the Pool Manager re-seats the seat. A fourth leaves the stage `paused` and the seat `gone`, and the Pool
@@ -727,8 +735,17 @@ that day is not paused again, and nothing tells you: the count is the day's.
 **What a seat costs (S4.12, D-167).** `seat.cost` is what a seat's agent says its session cost, in USD at list prices —
 the agent's own reckoning, sent with a `usage_update`; on a subscription it is not money spent. The daemon writes it to
 the log when it enters another whole dollar and once when the seat's session ends; nothing compares it with anything,
-and no rule reads it. A session loaded at a re-seat counts from its load, so a seat's cost over a stage is the last value
-of each session added. It is the second reading of what a run costs: `seat.usage`, the daemon's count of tokens, misses
+and no rule reads it. A figure is its session's whole life — a session loaded at a re-seat carries its earlier cost
+(Amendment 78) — so a seat's cost over a stage is a share (Amendment 79): `just times` gives a seat whose session began
+before the stage's first record its last figure less its last before that record, failing one less its first after it,
+and a seat whose session began in the stage its last figure; a share is right within a dollar at each end, and a
+stage's figures run to the next stage's first record, else to the log's end (Amendment 80).
+
+**When the standing seats are compacted (S4.16, S4.17).** Once a stage has exited, the pool's robot sends the TeamLead's
+and the Principal's seat each a `compact` (`POOL-20`, `POOL-21`): it hears the nudge the exit's own arrow sends after the
+push (`T-45`, `T-49`, `T-52`, "exited: …"), not the `stage-exit` — so each seat is compacted once an exit, however often
+its `stage-exit` was sent, and stands `ready` after it (Amendment 81). A seat in a turn is compacted when the turn ends,
+and reads the `compact` as mail after: two turns more each at an exit. It is the second reading of what a run costs: `seat.usage`, the daemon's count of tokens, misses
 each turn a background call starts — in S4.14 the coder's whole build.
 
 **Two recipes to read a run with (S4.12).** Both read the project's logs and the seats' transcripts
@@ -740,7 +757,8 @@ each turn a background call starts — in S4.14 the coder's whole build.
   quiet for over two minutes. `bound` is a stage's budget in weighted tokens; the line `all` says the share of it used.
 - `just grab <stage> [--since <seq>] [--keep]` — one text file, its path printed: the stage's and the office's records
   since `<seq>` (the stage's first by default), one line each; the last 60 lines of each of the stage's seats'
-  transcripts without their `agent:` lines; `kp status`; `kp inbox`. Hand it to whoever asks what happened. With
+  transcripts without their `agent:` lines; `kp status --full` — the stage has ended when it runs; `kp inbox`. Hand it
+  to whoever asks what happened. With
   `--keep` it writes the run's folder into the project, `rehearsals/<s4.nn>-run/`: the standing seats' transcripts from
   the stage's first record on, the stage's seats' without `agent:` lines, and what `just times` prints — all `.txt`, for
   a tracked `.log` or `.jsonl` outside `mail/` is a proof file, and a `merge` is then refused. Commit the folder by hand.

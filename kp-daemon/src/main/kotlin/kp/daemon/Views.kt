@@ -3,6 +3,7 @@ package kp.daemon
 import kp.engine.Datum
 import kp.engine.Engine
 import kp.engine.FactRef
+import kp.engine.MachineState
 import kp.engine.State
 import kp.engine.Ticket
 import kp.log.LogLine
@@ -13,6 +14,8 @@ import kp.model.Expired
 import kp.model.Held
 import kp.model.Message
 import kp.model.Op
+import kp.daemon.seats.PoolFacts
+import kotlin.time.toJavaDuration
 
 /**
  * What `kp inbox` and `kp status` print (contracts.md §6), read from the folded state — and, for what the state does
@@ -139,21 +142,41 @@ internal class Views(private val office: Office, private val world: FactSource) 
             else -> value.json()
         }
 
-    /** Position, seats, budgets, held items (contracts.md §6) — all of it, or what concerns one effort, stage or seat. */
-    fun status(filter: String?): List<String> {
+    /**
+     * How far `kp status` reaches back (contracts.md §6, Amendment 81): the stages and seats that have not ended ([Live]); those
+     * too that ended within [Since.within] before now; every one on the log ([Full]).
+     */
+    sealed interface Reach {
+        data object Live : Reach
+        data class Since(val within: kotlin.time.Duration) : Reach
+        data object Full : Reach
+    }
+
+    /**
+     * Position, seats, budgets, held items (contracts.md §6) — all of it, or what concerns one effort, stage or seat. Of the
+     * stages and seats, what [reach] shows (Amendment 81): a stage has ended as [Engine.ended] reads it, a seat when the pool's
+     * reading no longer holds it in use ([PoolFacts.inUse]) — the view names no state. A stage or a seat [filter] names exactly
+     * is shown whether it has ended or not; one line after them counts what was left out.
+     */
+    fun status(filter: String?, reach: Reach = Reach.Full): List<String> {
         val state = office.state
         val rules = office.rules
+        val engine = Engine(rules.ruleSet)
         val stages = state.machines[STAGE].orEmpty().filterKeys { filter == null || it == filter || it.startsWith("$filter/") }
         val seats = state.machines[SEAT].orEmpty().filterKeys { filter == null || it == filter }
         if (filter != null && stages.isEmpty() && seats.isEmpty()) return listOf("nothing on the log is '$filter': an effort, a stage or a seat")
+        val inUse = PoolFacts.inUse(state).keys
+        val shownStages = stages.filter { (stage, machine) -> stage == filter || shown(reach, engine.ended(state, stage), machine) }
+        val shownSeats = seats.filter { (seat, machine) -> seat == filter || shown(reach, seat !in inUse, machine) }
         val presence = state.presence(BORA) ?: rules.ruleSet.lifecycle.machines[PRESENCE]?.states?.keys?.firstOrNull() ?: "unknown"
         val inScope = { stage: String? -> filter == null || stage in stages }
         val slots = rules.ruleSet.pool.budgets.slots
         return buildList {
             add("office ${office.name} · rules ${rules.hash.take(HASH)} · log at seq ${state.seq}")
             add("Bora: $presence")
-            stages.toSortedMap().forEach { (stage, machine) -> add("stage $stage: ${machine.state}" + counters(state, stage)) }
-            seats.toSortedMap().forEach { (seat, machine) -> add("seat $seat: ${machine.state}" + counters(state, seat)) }
+            shownStages.toSortedMap().forEach { (stage, machine) -> add("stage $stage: ${machine.state}" + counters(state, stage)) }
+            shownSeats.toSortedMap().forEach { (seat, machine) -> add("seat $seat: ${machine.state}" + counters(state, seat)) }
+            leftOut(stages.size - shownStages.size, seats.size - shownSeats.size)?.let(::add)
             add("held: " + state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.joinToString("; ") { (id, hold) -> "$id by ${hold.by} until ${hold.until}" }.ifEmpty { "none" })
             add("waiting: " + Engine(rules.ruleSet).waits(state).filterValues { inScope(it.stage) }.entries.joinToString("; ") { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" }.ifEmpty { "none" })
             add("operations in flight: " + state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.joinToString("; ") { "${it.op} for ${it.cause} since ${it.since}" }.ifEmpty { "none" })
@@ -165,6 +188,22 @@ internal class Views(private val office: Office, private val world: FactSource) 
                 refused.problems.forEach { add("   $it") }
             }
         }
+    }
+
+    /**
+     * Whether a stage or a seat is shown under [reach]: one that has not [ended] always; one that has, under [Reach.Full], or
+     * under [Reach.Since] when the time the fold keeps for its present state is within that duration before now.
+     */
+    private fun shown(reach: Reach, ended: Boolean, machine: MachineState): Boolean = when (reach) {
+        Reach.Full -> true
+        Reach.Live -> !ended
+        is Reach.Since -> !ended || !java.time.Instant.parse(machine.since).isBefore(office.clock.now().minus(reach.within.toJavaDuration()))
+    }
+
+    /** The line that counts the [stages] and [seats] left out as ended (Amendment 81), and names the flags that show them; none when none was. */
+    private fun leftOut(stages: Int, seats: Int): String? {
+        val parts = listOfNotNull(stages.takeIf { it > 0 }?.let { "stages $it" }, seats.takeIf { it > 0 }?.let { "seats $it" })
+        return parts.takeIf { it.isNotEmpty() }?.let { "left out as ended: ${it.joinToString(" · ")} — kp status --full shows them, kp status --since <duration> those ended within it" }
     }
 
     private fun counters(state: State, subject: String): String =

@@ -5,41 +5,43 @@ import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kp.model.Delivered
-import kp.model.Fact
 import kp.model.Message
 import kp.model.Op
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * KP/P4/S4.16 T1 — the standing seats are compacted at a stage's exit (D-200, D-201; contracts.md §2.2 "For S4.16", Amendment
- * 79). In S4.15 two thirds of the tokens counted went to the TeamLead's and the Principal's seats, whose sessions hold every
+ * KP/P4/S4.16 T1, S4.17 T1 — the standing seats are compacted at a stage's exit (D-200, D-201, D-216; contracts.md §2.2 "For
+ * S4.16", "For S4.17", Amendments 79, 81): since S4.17 once the exit's push has ended the stage, at its own nudge. In S4.15 two thirds of the tokens counted went to the TeamLead's and the Principal's seats, whose sessions hold every
  * stage since they were started. The seam: S3.5's fixture office started as the service starts ([Serviced]) — the real
  * mailroom, seat API, driver, facts, operations and robots, S2.1's fake agent as every seat — carrying the toy's stage to its
  * exit. A compaction is seen at the driver: the `/compact` prompt each seat's fake agent received.
  */
 class TheStandingSeatsAreCompactedSpec : StringSpec({
-    // [POOL-20, POOL-21 on a delivered stage-exit · compact's requirement: the cause · Seats.compact: a seat in a turn is compacted when it ends]
-    "a stage's exit is sent: the TeamLead's seat, in its turn, is compacted when that turn ends, the Principal's at once or after its turn".config(timeout = 10.minutes) {
+    // [S4.17: POOL-20, POOL-21 on the exit's own nudge (failed_guard "exited: …") · compact's requirement: the cause · no arrow of the exit moves the seats]
+    "a stage's exit is sent: no compact at its delivery; after the push the TeamLead's and the Principal's seats are each sent one, and both stand ready".config(timeout = 10.minutes) {
         Serviced(FixtureOffice(standing = true)).use { s ->
             s.start()
             s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
             s.until("both compactions ended", seconds = 120) { s.compacted("teamlead-1") != null && s.compacted("principal-1") != null }
+            s.running!!.office.settle()
+            s.until("both standing seats stand ready", seconds = 120) { listOf("teamlead-1", "principal-1").all { s.fold().machine("seat", it)?.state == "ready" } }
 
             s.compacts() shouldBe listOf("robot:POOL-20 → teamlead: teamlead-1, stage exited", "robot:POOL-21 → principal: principal-1, stage exited")
             s.compacted("teamlead-1") shouldBe "ok"
             s.compacted("principal-1") shouldBe "ok"
-            // The TeamLead sent the exit in a turn: its compaction is asked while that turn runs, and done once it has ended.
-            val exit = s.messages().single { it.kind == "stage-exit" }
-            val asked = s.compaction("teamlead-1", "requested")!!
-            val ended = s.lines().filterIsInstance<Fact>().first { it.fact == "seat.usage" && it.subject.startsWith("teamlead-1") && it.seq.toLong() > exit.seq.toLong() }
-            (asked.seq.toLong() < ended.seq.toLong()) shouldBe true
-            (s.compaction("teamlead-1", "ok")!!.seq.toLong() > ended.seq.toLong()) shouldBe true
+            // Each compact follows the push that ended the stage, and its cause is the exit's own nudge — the one the rule tells by its words.
+            val pushed = s.lines().filterIsInstance<Op>().single { it.op == "project.commit_push" && it.phase == "ok" }.seq.toLong()
+            val exited = s.messages().single { it.kind == "nudge" && (it.args?.get("failed_guard") as? JsonPrimitive)?.contentOrNull == "exited: ask the Pool Manager to remove the stage's seats" }
+            s.messages().filter { it.kind == "compact" }.forEach { compact ->
+                (compact.seq.toLong() > pushed) shouldBe true
+                compact.re?.value shouldBe exited.id.value
+            }
             listOf("teamlead-1", "principal-1").forEach { seat -> s.prompts(seat).count { it == "/compact" } shouldBe 1 }
         }
     }
 
-    // [the turns the two seats take at an exit (the README's "to be confirmed in T1"): a delivered compact is mail, read after the compaction]
-    "at the exit each standing seat takes its compaction, then one turn more: the compact, read as mail once the compaction has ended".config(timeout = 10.minutes) {
+    // [the turns the two seats take at an exit, S4.17: the TeamLead in its turn on the exit's nudge, the Principal idle after its turn on the stage-exit]
+    "at the exit each standing seat takes its compaction, then the compact as mail: the TeamLead's turn on the exit's nudge comes first, the Principal is woken by its compact".config(timeout = 10.minutes) {
         Serviced(FixtureOffice(standing = true)).use { s ->
             s.start()
             s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
@@ -48,15 +50,14 @@ class TheStandingSeatsAreCompactedSpec : StringSpec({
             s.running!!.office.settle()
             Thread.sleep(SETTLE_MILLIS)
 
-            // Neither seat is woken by the delivery — each is in a turn, or compacting — but the message is its unread mail.
+            // The TeamLead is in its turn on the exit's nudge when its compact is delivered: woken by nothing. The Principal's turn on
+            // the stage-exit has ended: its compact wakes it, and its compaction is done before that turn's prompt.
             val compacts = s.messages().filter { it.kind == "compact" }.associate { (it.args?.get("seat") as? JsonPrimitive)?.contentOrNull to it.id.value }
-            s.lines().filterIsInstance<Delivered>().filter { it.id in compacts.values }.flatMap { it.woke.orEmpty() } shouldBe emptyList()
-            listOf("teamlead-1", "principal-1").forEach { seat ->
-                val heads = s.heads(seat)
-                heads.subList(heads.indexOf("/compact"), heads.indexOf("/compact") + 2) shouldBe listOf("/compact", "Mail ${compacts[seat]}: compact from pool about $CARRIED.")
-            }
-            // The Principal's turns from the exit on: the stage-exit's, the compaction, the compact's.
-            s.heads("principal-1").takeLast(3).map { it.substringAfter(": ").substringBefore(" about") } shouldBe listOf("stage-exit from teamlead-1", "/compact", "compact from pool")
+            s.lines().filterIsInstance<Delivered>().filter { it.id in compacts.values }.associate { it.id to it.woke.orEmpty() } shouldBe
+                mapOf(compacts.getValue("teamlead-1") to emptyList(), compacts.getValue("principal-1") to listOf("principal-1"))
+            fun turns(seat: String) = s.heads(seat).takeLast(3).map { it.substringAfter(": ").substringBefore(" about") }
+            turns("teamlead-1") shouldBe listOf("nudge from mailroom", "/compact", "compact from pool")
+            turns("principal-1") shouldBe listOf("stage-exit from teamlead-1", "/compact", "compact from pool")
         }
     }
 

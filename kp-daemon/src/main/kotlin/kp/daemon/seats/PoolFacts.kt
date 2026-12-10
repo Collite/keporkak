@@ -5,6 +5,7 @@ import kp.daemon.Journal
 import kp.daemon.Office
 import kp.engine.Datum
 import kp.engine.FactRef
+import kp.engine.MachineState
 import kp.engine.State
 import kp.facts.BudgetFacts
 import kp.facts.Observation
@@ -173,10 +174,8 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
             }
         }
 
-        /** The seats in use: every seat the fold holds in a state but `retired` — `gone` too, whose re-seat comes back into the same slot. */
-        private val inUse: List<Pair<String, String>> by lazy {
-            state.machines[SEAT_MACHINE].orEmpty().filterValues { it.state != RETIRED }.map { (seat, machine) -> seat to machine.state }
-        }
+        /** The seats in use ([PoolFacts.inUse]), each with its state. */
+        private val inUse: List<Pair<String, String>> by lazy { inUse(state).map { (seat, machine) -> seat to machine.state } }
 
         private fun told(seats: List<Pair<String, String>>): String = "in use ${seats.size} — ${seats.joinToString(", ") { (seat, at) -> "$seat $at" }.ifEmpty { "none" }} —"
 
@@ -422,6 +421,12 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
     }
 
     companion object {
+        /**
+         * The seats in use (Amendment 44): every seat the fold holds in a state but `retired` — `gone` too, whose re-seat comes
+         * back into the same slot. The slots count them; `kp status` shows them (Amendment 81).
+         */
+        fun inUse(state: State): Map<String, MachineState> = state.machines[SEAT_MACHINE].orEmpty().filterValues { it.state != RETIRED }
+
         private const val RANK = "roster.rank"
         private const val MODEL_RANK = "roster.model_rank"
         private const val FLOOR_RANK = "roster.floor_rank"

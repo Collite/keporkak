@@ -88,5 +88,8 @@ class EngineJudgesSpec : StringSpec({
         // S4.15's one (D-183): the issue persona is the Reaper, and its one kind, the attack plan, is delivered.
         engineTrace("the-reaper-sends-the-attack-plan") shouldBe walkerTrace("the-reaper-sends-the-attack-plan")
         engineTrace("the-reaper-sends-the-attack-plan").map { it.refused } shouldBe listOf(false)
+        // S4.17's one (D-205): a stage further off is refused, one of the current wave without a list is told to Bora.
+        engineTrace("a-stage-of-the-current-wave-without-a-list-is-told") shouldBe walkerTrace("a-stage-of-the-current-wave-without-a-list-is-told")
+        engineTrace("a-stage-of-the-current-wave-without-a-list-is-told").map { it.refused } shouldBe listOf(true, false)
     }
 })

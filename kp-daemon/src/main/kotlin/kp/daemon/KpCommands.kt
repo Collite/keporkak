@@ -28,7 +28,7 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
                 else views.show(args.single())?.let { print(out, it) }
                     ?: NOT_FOUND.also { out.line("kp: the log holds no message for ${printable(args.single())} — kp inbox --all lists the tickets") }
             "seen" -> seen(args, peer, out)
-            "status" -> if (args.size > 1) usage(out, "kp status [effort | stage | seat]") else print(out, views.status(args.firstOrNull()))
+            "status" -> status(args, out)
             "help" -> print(out, HELP)
             "check" -> if (args.isEmpty()) usage(out, "kp check <log…>") else Check(office.rules).run(args.map { java.nio.file.Path.of(it) }).let { (lines, code) -> code.also { lines.forEach(out::line) } }
             "approve" -> answer(out, peer, args, 1..1, "kp approve <ticket>") { item -> message(APPROVAL, item) }
@@ -72,6 +72,29 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
             print(out, views.items(fresh) + views.told(told))
         }
         return OK
+    }
+
+    /**
+     * `kp status [effort | stage | seat] [--full | --since <duration>]` (contracts.md §6, Amendment 81): what is live; `--since`
+     * adds what ended within the duration — a whole number and `m`, `h` or `d` — `--full` everything on the log. The two flags
+     * together, a duration in another form or a second word: the usage line.
+     */
+    private fun status(args: List<String>, out: Out): Int {
+        val words = ArrayList<String>()
+        var full = false
+        var since: kotlin.time.Duration? = null
+        val each = args.iterator()
+        while (each.hasNext()) {
+            when (val word = each.next()) {
+                FULL -> if (full) return usage(out, STATUS_FORM) else full = true
+                SINCE -> since = since?.let { return usage(out, STATUS_FORM) }
+                    ?: each.takeIf { it.hasNext() }?.next()?.takeIf { DURATION.matches(it) }?.let { kp.rules.duration(it) } ?: return usage(out, STATUS_FORM)
+                else -> words += word
+            }
+        }
+        if ((full && since != null) || words.size > 1) return usage(out, STATUS_FORM)
+        val reach = since?.let(Views.Reach::Since) ?: if (full) Views.Reach.Full else Views.Reach.Live
+        return print(out, views.status(words.firstOrNull(), reach))
     }
 
     /**
@@ -194,10 +217,16 @@ class KpCommands(private val office: Office, world: FactSource, private val say:
         const val FOLLOW = "--follow"
         const val FOLLOW_MILLIS = 30_000L
         const val SHOW = "show"
+        const val FULL = "--full"
+        const val SINCE = "--since"
+        /** A duration `kp status --since` takes (Amendment 81): a whole number and a unit, minutes, hours or days. */
+        val DURATION = Regex("^[0-9]+[mhd]$")
+        const val STATUS_FORM = "kp status [effort | stage | seat] [--full | --since <duration>] — a duration is a whole number and m, h or d"
         val HELP = listOf(
             "kp inbox [--all] [--follow]        what waits for Bora, by ticket, and the commands that answer it",
             "kp show <ticket | message id>      the message the log holds: head, subject, body, pointers, args",
-            "kp status [effort | stage | seat]  position, seats, budgets, held items",
+            "kp status [effort | stage | seat] [--full | --since <duration>]",
+            "                                   what is live: stages and seats not ended, held items, budgets",
             "kp check <log…>                    re-judges log files and prints every difference",
             "sudo kp approve <ticket>           approval on that item",
             "sudo kp decline <ticket> [reason]  decline",

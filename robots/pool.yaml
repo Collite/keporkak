@@ -433,11 +433,13 @@ rules:
       default: wait
       citation: POOL-18
 - id: POOL-20
-  when: a stage's exit is sent and the office holds a TeamLead's seat
-  note: send it compact — a standing seat begins the next stage with a short memory
+  when: a stage has exited and the office holds a TeamLead's seat
+  note: send it compact — a standing seat begins the next stage with a short memory · heard at the exit's own nudge, so the seat is no seat of a stage still to be pushed
   'on':
-    delivered: stage-exit
+    delivered: nudge
   if:
+  - arg: failed_guard
+    eq: "exited: ask the Pool Manager to remove the stage's seats"
   - fact: seat.name
     of: teamlead
   then:
@@ -449,11 +451,13 @@ rules:
         of: teamlead
       cause: stage exited
 - id: POOL-21
-  when: a stage's exit is sent and the office holds a Principal's seat
+  when: a stage has exited and the office holds a Principal's seat
   note: send it compact, as POOL-20
   'on':
-    delivered: stage-exit
+    delivered: nudge
   if:
+  - arg: failed_guard
+    eq: "exited: ask the Pool Manager to remove the stage's seats"
   - fact: seat.name
     of: principal
   then:

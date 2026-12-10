@@ -4,9 +4,10 @@
 usage: kp-grab.py <stage, e.g. KP/P4/S4.14> [--since <seq>] [--keep]
 
 The file holds the stage's and the office's records since <seq> — the stage log's first by default — one readable line
-each; the last 60 lines of each of the stage's seats' transcripts without their `agent:` lines; `kp status`; `kp inbox`.
+each; the last 60 lines of each of the stage's seats' transcripts without their `agent:` lines; `kp status --full` — the
+stage it grabs has ended when it runs (S4.17, Amendment 81); `kp inbox`.
 With --keep it writes the run's folder too, `<project>/rehearsals/<s4.nn>-run/`: the standing seats' transcripts from the
-stage's first record on, the stage's seats' without `agent:` lines, `kp status` (S4.16), and what `kp-times.py` prints
+stage's first record on, the stage's seats' without `agent:` lines, `kp status --full` (S4.16), and what `kp-times.py` prints
 of the stage with the stage's seats named to it — every file `.txt`, for a tracked `.log` or `.jsonl` outside `mail/` is a proof file, and a merge is then refused.
 
 It reads, and writes nothing but its file and, with --keep, the run's folder. The project is $KP_PROJECT
@@ -135,7 +136,7 @@ def main(argv):
         said = transcript(transcripts, seat)
         out += ["", f"## {seat}: the last {TAIL} lines of its transcript, without its agent: lines"]
         out += [f"no transcript at {transcripts / (seat + '.log')}"] if said is None else without_agent(said, seat)[-TAIL:]
-    out += ["", "## kp status", kp("status"), "", "## kp inbox", kp("inbox"), ""]
+    out += ["", "## kp status --full", kp("status", "--full"), "", "## kp inbox", kp("inbox"), ""]
 
     folder = pathlib.Path(os.environ.get("KP_GRAB", str(ROOT / "build/grab")))
     folder.mkdir(parents=True, exist_ok=True)
@@ -153,7 +154,7 @@ def main(argv):
         for seat in theirs:
             said = transcript(transcripts, seat)
             if said is not None: (run / f"{seat}.txt").write_text("\n".join(without_agent(said, seat)) + "\n")
-        (run / "kp-status.txt").write_text(kp("status") + "\n")
+        (run / "kp-status.txt").write_text(kp("status", "--full") + "\n")
         # The stage's seats named to kp-times (S4.16): where each sat quiet, from its transcript.
         times = subprocess.run([sys.executable, str(ROOT / "scripts/kp-times.py"), stage, str(since), *theirs], text=True, capture_output=True)
         (run / "kp-times.txt").write_text(times.stdout + (times.stderr and "\n" + times.stderr))

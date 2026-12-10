@@ -189,10 +189,10 @@ exceptions:
     reason: 'a time written to the second: no wait'
   kp-daemon/src/main/kotlin/kp/daemon/KpCommands.kt:
   - shape: comparison
-    in: KpCommands.run
-    code: args.size > 1
-    line: '"status" -> if (args.size > 1) usage(out, "kp status [effort | stage | seat]") else print(out, views.status(args.firstOrNull()))'
-    reason: '`kp status`: how many words the command takes'
+    in: KpCommands.status
+    code: words.size > 1
+    line: if ((full && since != null) || words.size > 1) return usage(out, STATUS_FORM)
+    reason: '`kp status` (Amendment 81): how many words the command takes besides its flags — one effort, stage or seat at most'
   - shape: comparison
     in: KpCommands.run
     code: args.size != 1
@@ -925,6 +925,22 @@ exceptions:
     code: sorted()
     line: 'add("open tickets: " + Engine(rules.ruleSet).tickets(state).keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })'
     reason: '`kp status`: the open tickets in order'
+  - shape: comparison
+    in: Views.shown
+    code: isBefore(office.clock.now().minus(reach.within.toJavaDuration()))
+    line: 'is Reach.Since -> !ended || !java.time.Instant.parse(machine.since).isBefore(office.clock.now().minus(reach.within.toJavaDuration()))'
+    reason: '`kp status --since` (Amendment 81): what ended within the duration Bora asks for is printed — a reading of
+      his words, which moves nothing and is judged by no rule'
+  - shape: timer
+    in: Views.shown
+    code: toJavaDuration()
+    line: 'is Reach.Since -> !ended || !java.time.Instant.parse(machine.since).isBefore(office.clock.now().minus(reach.within.toJavaDuration()))'
+    reason: '`kp status --since` (Amendment 81): the duration Bora asks for, as a time before now — no wait'
+  - shape: comparison
+    in: Views.leftOut
+    code: it > 0
+    line: 'val parts = listOfNotNull(stages.takeIf { it > 0 }?.let { "stages $it" }, seats.takeIf { it > 0 }?.let { "seats $it" })'
+    reason: '`kp status` (Amendment 81): the line that counts what was left out names only what there was'
   kp-daemon/src/main/kotlin/kp/daemon/Walk.kt:
   - shape: comparison
     in: Walk.Companion.permutations

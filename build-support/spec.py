@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""`just spec <filter>` — run the specs a filter names, and no other (the retro of P2, candidate 8; S3.0 T4).
+"""`just spec <filter>…` — run the specs the filters name, and no other (the retro of P2, candidate 8; S3.0 T4).
 
 The narrowing `just mutant` does, without a patch and in the working tree: Gradle's `--tests` does not keep Kotest 6
 from running a task's other specs, so each test task the filter reaches is narrowed to the named spec classes by an
 init script (build/spec/narrowed.gradle), and run again whether or not it is up to date. The filter is what `just
 mutant` takes: a spec class by its name or its qualified name, `*` a wildcard, `<module>:<filter>` to keep it to one
-module; the hero's specs run in `:kp-daemon:hero`.
+module; the hero's specs run in `:kp-daemon:hero`. Several filters run in one Gradle run, each task with its own (S4.17 T6);
+a filter that names no spec stops it before it begins.
 
 It prints each spec case that ran — `<module> · <spec> — <case> — passed|failed`, a failure's message below it, whole —
 and the counts. KP_SPEC_TIMEOUT, as for every test task, sets the default timeout of a spec.
@@ -14,7 +15,7 @@ workers have ended before it exits, 128 and the signal's number (S3.8 T6): a run
 going.
 Exit: 0 every case passed · 1 one failed · 3 the filter names no spec, or the run left it none · 4 the build failed
 before its specs reported.
-Usage: python3 build-support/spec.py <spec filter>
+Usage: python3 build-support/spec.py <spec filter>…
 """
 import os
 import re
@@ -27,7 +28,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mutant import NARROWED, ROOT, includes, tasks_for  # noqa: E402
+from mutant import ROOT, NamesNoSpec, gradle_tests, narrowed, tasks_of  # noqa: E402
 
 PASSED, FAILED, RUNS_NOTHING, DOES_NOT_BUILD = 0, 1, 3, 4
 
@@ -114,25 +115,24 @@ def cases(tasks):
 
 
 def main(arguments):
-    if len(arguments) != 1:
+    if not arguments:
         say(__doc__.strip().splitlines()[-1])
         return RUNS_NOTHING
-    wanted = arguments[0]
-    tasks, pattern = tasks_for(wanted)
-    if not tasks:
-        say(f"error: the filter '{wanted}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
+    wanted = " ".join(arguments)
+    try:
+        tasks = tasks_of(arguments)
+    except NamesNoSpec as none:
+        say(f"error: the filter '{none}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
         return RUNS_NOTHING
     script = ROOT / "build/spec/narrowed.gradle"
     script.parent.mkdir(parents=True, exist_ok=True)
-    script.write_text(NARROWED % (", ".join(map(repr, includes("hero", pattern))), ", ".join(map(repr, includes("test", pattern)))))
-    command = ["./gradlew", "--console=plain", "--continue", "--init-script", str(script)]
-    for task in tasks:
-        command += [task, "--rerun", "--tests", pattern]
+    script.write_text(narrowed(arguments))
+    command = ["./gradlew", "--console=plain", "--continue", "--init-script", str(script)] + gradle_tests(tasks)
     # A task that does not run — its compile failed — leaves no report of an earlier run behind to be read as this one's.
     for task in tasks:
         _, module, name = task.split(":")
         shutil.rmtree(ROOT / module / "build/test-results" / name, ignore_errors=True)
-    say(f"spec: running {' '.join(tasks)} --tests '{pattern}'")
+    say(f"spec: running {' '.join(tasks)} --tests " + " ".join(f"'{pattern}'" for patterns in tasks.values() for pattern in patterns))
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(number, on_signal)
     try:
@@ -140,7 +140,7 @@ def main(arguments):
     except Stopped as stopped:
         say(f"spec: {stopped}; its run stopped — no spec's verdict")
         return 128 + stopped.number
-    ran = cases(tasks)
+    ran = cases(list(tasks))
     if not ran:
         say(run.stdout[-6000:])
         others = [task for task in re.findall(r"> Task (\S+) FAILED", run.stdout) if task not in tasks]
