@@ -941,6 +941,29 @@ exceptions:
     code: it > 0
     line: 'val parts = listOfNotNull(stages.takeIf { it > 0 }?.let { "stages $it" }, seats.takeIf { it > 0 }?.let { "seats $it" })'
     reason: '`kp status` (Amendment 81): the line that counts what was left out names only what there was'
+  - shape: comparison
+    in: Views.seats
+    code: sorted()
+    line: val seats = kp.daemon.seats.SeatLog(office.counted()).known.filter { (seat, known) -> known.stage == stage && seat in inUse }.keys.sorted()
+    reason: '`kp show` and `kp inbox` under a ticket about a stage (S4.19 T4): its seats in use, in the order of their
+      names'
+  - shape: timer
+    in: Views.wrote
+    code: java.time.Duration.between(at, office.clock.now())
+    line: val silent = java.time.Duration.between(at, office.clock.now()).coerceAtLeast(java.time.Duration.ZERO)
+    reason: '`kp show` and `kp inbox` (S4.19 T4): how long a seat''s agent has written nothing, printed for Bora — no wait,
+      and no rule reads it'
+  - shape: comparison
+    in: Views.wrote
+    code: coerceAtLeast(java.time.Duration.ZERO)
+    line: val silent = java.time.Duration.between(at, office.clock.now()).coerceAtLeast(java.time.Duration.ZERO)
+    reason: '`kp show` (S4.19 T4): a transcript line timed after the daemon''s clock is printed as no silence, never a
+      negative one'
+  - shape: comparison
+    in: Transcripts.last
+    code: coerceAtLeast(0L)
+    line: val from = (raf.length() - TAIL).coerceAtLeast(0L)
+    reason: '`kp show` (S4.19 T4): where a transcript''s tail begins — its start when it is shorter than the tail read'
   kp-daemon/src/main/kotlin/kp/daemon/Walk.kt:
   - shape: comparison
     in: Walk.Companion.permutations
