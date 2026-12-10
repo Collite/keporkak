@@ -85,11 +85,12 @@ later  secrets apps/kp-merger.pem, apps/kp-coder.pem, apps/kp-reviewer.pem, apps
 to do  kp root-owned and not writable by {USER}: no kp on PATH: just install, then sudo install -o root -g root -m 0755 {ROOT}/scripts/kp /usr/local/bin/kp (office/README.md §3)
 to do  sudo asks every time for kp: {machine.sudoers}/zz-keporkak-kp is not there: sudo visudo -cf {ROOT}/office/sudoers.d/zz-keporkak-kp && sudo install -o root -g root -m 0440 {ROOT}/office/sudoers.d/zz-keporkak-kp {machine.sudoers}/zz-keporkak-kp (office/README.md §2)
 ok     seats' permissions deny kp and sudo: 1 home read from {machine.homes}; each denies `kp approve 1` and `sudo kp approve 1`, by border side-channels
-later  kubectl context bp-dsk: S4.1
+ok     kubectl from a seat's side: Client Version: v1.34.1
+ok     qa kubeconfig: the office names none and stands no QA seat
 to do  systemd user service keporkak.service: just install (office/README.md §3)
 to do  lingering for {USER}: sudo loginctl enable-linger {USER}
 ok     no vendor global configuration reachable from a seat's config home: a seat reads its config home under ~/.local/share/keporkak/seats, not ~/.claude (S2.2's probe); no home names an MCP server
-RESULT: NOT READY — 8 to do, 2 later, 23 ok
+RESULT: NOT READY — 8 to do, 1 later, 25 ok
 """)
         machine.bora_does_the_to_dos()
         done = machine.office_check()
@@ -97,7 +98,7 @@ RESULT: NOT READY — 8 to do, 2 later, 23 ok
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertEqual([line.split(":")[0] for line in done.stdout.splitlines() if line.startswith("to do")],
                          [f"to do  kp root-owned and not writable by {USER}", "to do  sudo asks every time for kp"])
-        self.assertEqual(done.stdout.splitlines()[-1], "RESULT: NOT READY — 2 to do, 2 later, 29 ok")
+        self.assertEqual(done.stdout.splitlines()[-1], "RESULT: NOT READY — 2 to do, 1 later, 31 ok")
 
     def test_the_office_check_changes_nothing_on_the_machine(self):
         machine = FakeMachine(self, roots=["worktrees", "scratch"], linger="no")
@@ -133,7 +134,7 @@ STUBS = {
     "jq": "echo jq-1.7",
     "tmux": "echo tmux 3.4",
     "python3": "echo Python 3.13.16",
-    "kubectl": "echo dsk",
+    "kubectl": "echo 'Client Version: v1.34.1'",
     "systemctl": "echo not-found",
     "sudo": ': > "$HOME/sudo-was-called"',
 }

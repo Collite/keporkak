@@ -53,7 +53,7 @@ object AsSeat {
                 is Outcome.Ok -> built.value
                 is Outcome.Failed -> return REFUSED.also { print("as-seat: the home of a seat of $role cannot be built: ${built.reason}") }
             }
-            val environment = SeatEnvironment.forRole(ClaudeAgent(root.resolve("office/adapter")).environment(seat), home.path, role, pool, office)
+            val environment = SeatEnvironment.forRole(ClaudeAgent(root.resolve("office/adapter")).environment(seat), home.path, role, pool, office, root)
             print("as a seat of $role (${pool.github?.seats?.get(role)?.app ?: role}) in $working — PATH ${environment[PATH]}")
             // The command is found as a seat's shell finds it — on the seat's PATH, not on this process's.
             val program = found(command.first(), environment[PATH].orEmpty())

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""The faked cluster tool of KP/P4/S4.1's tests: no test reaches a cluster, every one reaches this.
+
+A test copies this file into a folder of its own and puts that folder first on the PATH, or hands its path to the
+daemon's reader. Beside the copy:
+- `state.json` — the world it answers from, which it keeps: `{"namespaces": {<name>: {"labels": {}, "annotations": {},
+  "pods": [], "terminating": false, "created": "<RFC 3339>"}}, "fail": null | "<what stderr says>", "delete": "gone" |
+  "terminating"}`; a missing file is an empty world;
+- `calls.jsonl` — every call, one JSON object a line: its arguments and the KUBECONFIG of its environment (the path, never
+  a file's content).
+
+It answers the forms the stage's tools use — what was assumed of the real tool is said where each answer is made — and
+refuses every other with exit 64. It reads no kubeconfig and opens no connection.
+"""
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE = os.path.join(HERE, "state.json")
+CALLS = os.path.join(HERE, "calls.jsonl")
+
+
+def load():
+    if not os.path.exists(STATE):
+        return {"namespaces": {}}
+    with open(STATE, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save(state):
+    with open(STATE, "w", encoding="utf-8") as file:
+        json.dump(state, file, indent=1, sort_keys=True)
+
+
+def split(argv):
+    """The words of a call and its flags: `--flag value`, `--flag=value` and `-n value`; a bare `--flag` is "true"."""
+    words, flags = [], {}
+    takes = {"--context", "--kubeconfig", "--namespace", "-n", "-o", "--output", "--image", "--timeout", "--labels", "--restart"}
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg.startswith("--") and "=" in arg:
+            key, value = arg.split("=", 1)
+            flags[key] = value
+        elif arg in takes and i + 1 < len(argv):
+            flags[arg] = argv[i + 1]
+            i += 1
+        elif arg.startswith("-"):
+            flags[arg] = "true"
+        else:
+            words.append(arg)
+        i += 1
+    return words, flags
+
+
+def out(text):
+    sys.stdout.write(text + "\n")
+
+
+def err(text, code=1):
+    sys.stderr.write(text + "\n")
+    sys.exit(code)
+
+
+def namespace_json(name, namespace):
+    return {"metadata": {"name": name, "labels": namespace.get("labels", {}), "annotations": namespace.get("annotations", {}),
+                         "creationTimestamp": namespace.get("created", "2026-12-10T12:00:00Z")},
+            "status": {"phase": "Terminating" if namespace.get("terminating") else "Active"}}
+
+
+def pairs(words):
+    return dict(word.split("=", 1) for word in words if "=" in word)
+
+
+def main(argv):
+    with open(CALLS, "a", encoding="utf-8") as file:
+        file.write(json.dumps({"args": argv, "kubeconfig": os.environ.get("KUBECONFIG")}) + "\n")
+    state = load()
+    if state.get("fail"):
+        # Assumed: an unreachable cluster or a refused credential is a non-zero exit with its reason on stderr.
+        err(state["fail"])
+    words, flags = split(argv)
+    namespaces = state.setdefault("namespaces", {})
+    verb, kind = (words + ["", ""])[:2]
+    name = words[2] if len(words) > 2 else None
+    ignore = flags.get("--ignore-not-found") == "true"
+    if verb == "get" and kind in ("namespace", "namespaces", "ns") and name:
+        if name in namespaces:
+            # Assumed: `-o name` prints `namespace/<name>`, for a namespace that is terminating too.
+            out(f"namespace/{name}")
+        elif not ignore:
+            err(f'Error from server (NotFound): namespaces "{name}" not found')
+        # Assumed: with --ignore-not-found a missing namespace prints nothing and exits 0.
+        return 0
+    if verb == "get" and kind in ("namespace", "namespaces", "ns"):
+        # Assumed: `-o json` of a list is `{"items": [...]}`, each with metadata.name, metadata.labels and status.phase.
+        out(json.dumps({"apiVersion": "v1", "kind": "List", "items": [namespace_json(n, ns) for n, ns in sorted(namespaces.items())]}))
+        return 0
+    if verb == "create" and kind == "namespace" and name:
+        if name in namespaces:
+            err(f'Error from server (AlreadyExists): namespaces "{name}" already exists')
+        namespaces[name] = {"labels": {}, "annotations": {}, "pods": [], "terminating": False,
+                            "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        save(state)
+        out(f"namespace/{name} created")
+        return 0
+    if verb in ("label", "annotate") and kind == "namespace" and name:
+        if name not in namespaces:
+            err(f'Error from server (NotFound): namespaces "{name}" not found')
+        namespaces[name]["labels" if verb == "label" else "annotations"].update(pairs(words[3:]))
+        save(state)
+        out(f"namespace/{name} {'labeled' if verb == 'label' else 'annotated'}")
+        return 0
+    if verb == "run" and kind:
+        target = flags.get("--namespace") or flags.get("-n") or "default"
+        if target not in namespaces:
+            err(f'Error from server (NotFound): namespaces "{target}" not found')
+        namespaces[target]["pods"].append({"name": kind, "image": flags.get("--image")})
+        save(state)
+        out(f"pod/{kind} created")
+        return 0
+    if verb == "delete" and kind in ("namespace", "namespaces", "ns") and name:
+        if name not in namespaces:
+            if ignore:
+                return 0
+            err(f'Error from server (NotFound): namespaces "{name}" not found')
+        out(f'namespace "{name}" deleted')
+        if state.get("delete", "gone") == "terminating":
+            namespaces[name]["terminating"] = True
+            save(state)
+            if flags.get("--wait", "true") != "false":
+                # Assumed: a delete that waits and runs out of time says so and exits non-zero; the namespace stays.
+                err(f"error: timed out waiting for the condition on namespaces/{name}")
+            return 0
+        del namespaces[name]
+        save(state)
+        return 0
+    err("fake kubectl: no answer for " + " ".join(argv), 64)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

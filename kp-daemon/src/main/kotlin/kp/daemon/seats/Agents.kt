@@ -35,9 +35,31 @@ object SeatEnvironment {
      * The environment a seat of [role] on [office] is started with (contracts.md §9, §10; Amendments 43, 54): [base] — its
      * agent's — for a seat whose home is [home], acting as the App `github.seats` of [pool] gives the role, else the role's
      * name, with the office's tool folders.
+     *
+     * S4.1 (Amendment 85; D-207): a seat of the role `qa` is also given the office's `qa.kubeconfig` as `KUBECONFIG` — its
+     * path, `~` the office user's home; the file is not read — the office's live target as `KP_LIVE_TARGET` when it names
+     * exactly one, and the folder `tools/` of Keporkak's checkout [keporkak], where `kp-qa` is, on its path after its home's
+     * programs. No other seat is given any of them, whatever its agent's environment carries.
      */
-    fun forRole(base: Map<String, String>, home: Path, role: String, pool: kp.rules.Pool, office: String): Map<String, String> =
-        of(base, home, pool.github?.seats?.get(role)?.app ?: role, tools(pool.offices[office]))
+    fun forRole(base: Map<String, String>, home: Path, role: String, pool: kp.rules.Pool, office: String, keporkak: Path? = null): Map<String, String> {
+        val entry = pool.offices[office]
+        val qa = role == QA_ROLE
+        val environment = of(base.filterKeys { it !in QA_ONLY }, home, pool.github?.seats?.get(role)?.app ?: role,
+            listOfNotNull(keporkak?.takeIf { qa }?.resolve(TOOLS)?.toAbsolutePath()?.normalize()) + tools(entry))
+        if (!qa) return environment
+        return environment + listOfNotNull(
+            entry?.qaKubeconfig?.let { KUBECONFIG to Seats.home(it).toString() },
+            entry?.liveTargets?.singleOrNull()?.let { LIVE_TARGET to it },
+        )
+    }
+
+    /** The role of the office's QA seat (D-30): the only one given the live target. */
+    const val QA_ROLE = "qa"
+    private const val KUBECONFIG = "KUBECONFIG"
+    private const val LIVE_TARGET = "KP_LIVE_TARGET"
+    private const val TOOLS = "tools"
+    /** What only a QA seat is given (Amendment 85): dropped from every other seat's agent's environment. */
+    private val QA_ONLY = setOf(KUBECONFIG, LIVE_TARGET)
 
     /** The folders of [office]'s build tools (`seat_path`, contracts.md §9, Amendment 54), `~` the office user's home; none without the key. */
     fun tools(office: kp.rules.Office?): List<Path> = office?.seatPath.orEmpty().map(Seats::home)

@@ -420,14 +420,69 @@ def check_seat_permissions(report, homes):
         report.ok(item, f"{len(tables)} home{'s' if len(tables) != 1 else ''} {how}; each denies `{SEAT_CALLS[0]}` and `{SEAT_CALLS[1]}`, by border {', '.join(sorted(borders))}")
 
 
-def check_live_targets(report, office):
-    # Reads the local kubeconfig only; no cluster is contacted.
-    contexts = set(query(["kubectl", "config", "get-contexts", "-o", "name"]) or [])
-    for target in office["live_targets"]:
-        if target in contexts:
-            report.ok(f"kubectl context {target}")
+CLUSTER_TOOL = "kube" + "ctl"
+# How Bora makes the QA seat's kubeconfig from his own, once, on the office (office/README.md §9): a file of its own that
+# holds the live target's context and nothing else, written by a umask that leaves it his alone, printing none of it.
+MAKE_KUBECONFIG = ("mkdir -p {folder} && (umask 077; " + CLUSTER_TOOL + " config view --minify --flatten --context {target} > {path})"
+                   " (office/README.md §9)")
+
+
+def kubeconfig_contexts(path):
+    """The names of the contexts a kubeconfig holds — read by the names only, nothing else of the file kept or shown;
+    None when it is not a kubeconfig this can read. No error of the parser is passed on: it may quote the file."""
+    try:
+        data = yaml.safe_load(path.read_text(errors="replace"))
+    except (OSError, yaml.YAMLError):
+        return None
+    contexts = data.get("contexts") if isinstance(data, dict) else None
+    if not isinstance(contexts, list):
+        return None
+    return {context.get("name") for context in contexts if isinstance(context, dict) and isinstance(context.get("name"), str)}
+
+
+def check_live_targets(report, name, office):
+    """What a QA seat of the office needs of the live target (contracts.md §9, §12, Amendment 85): the cluster tool on a
+    seat's PATH, asked its client version only; and the kubeconfig `qa.kubeconfig` names — there, the office user's alone
+    to read, and naming each live target as a context. The file is read for its contexts' names only, and nothing of it
+    is printed; no cluster is called. An office that names no kubeconfig and no standing QA seat needs none."""
+    shown, searched = seat_path(office, os.environ.get("PATH", ""))
+    version = run([CLUSTER_TOOL, "version", "--client"], {"PATH": searched, "HOME": str(home("~")), "LANG": "C.UTF-8"})
+    if version:
+        report.ok(f"{CLUSTER_TOOL} from a seat's side", version)
+    else:
+        report.todo(f"{CLUSTER_TOOL} from a seat's side", f"a seat does not find {CLUSTER_TOOL} on its PATH {shown} — name its folder in seat_path of the office {name} in pool/offices.yaml (contracts.md §9)")
+    targets = office.get("live_targets") or []
+    written = (office.get("qa") or {}).get("kubeconfig")
+    item = "qa kubeconfig" + (f" {written}" if written else "")
+    if not written:
+        if any((seat or {}).get("role") == "qa" for seat in office.get("standing") or []):
+            report.todo(item, f"the office stands a QA seat and names no qa.kubeconfig: name it in pool/offices.yaml (contracts.md §9, Amendment 85)")
         else:
-            report.later(f"kubectl context {target}", "S4.1")
+            report.ok(item, "the office names none and stands no QA seat")
+        return
+    path = home(written)
+    make = MAKE_KUBECONFIG.format(folder=os.path.dirname(written), target=targets[0] if len(targets) == 1 else "<the live target>", path=written)
+    if not path.is_file():
+        report.todo(item, f"it is not there: {make}")
+        return
+    info = path.stat()
+    commands = []
+    if owner(info) != office["user"]:
+        commands.append(f"sudo chown {office['user']}: {written}")
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        commands.append(f"chmod 0600 {written}")
+    if commands:
+        report.todo(item, "it is not the office user's alone to read: " + " && ".join(commands))
+        return
+    contexts = kubeconfig_contexts(path)
+    if contexts is None:
+        report.todo(item, f"it is no kubeconfig this check can read: {make}")
+        return
+    missing = [target for target in targets if target not in contexts]
+    if missing:
+        report.todo(item, f"it names no context {', '.join(missing)}, as each live target must be named: {make}")
+    else:
+        report.ok(item, "the office user's alone; names the context" + ("s " if len(targets) != 1 else " ") + ", ".join(targets))
 
 
 def check_service(report, office):
@@ -538,7 +593,7 @@ def main():
     check_kp(report, office)
     check_sudo_rule(report, args.sudoers, office["user"])
     check_seat_permissions(report, args.homes)
-    check_live_targets(report, office)
+    check_live_targets(report, args.office, office)
     check_service(report, office)
     check_vendor_configuration(report, office)
     check_netrc(report)

@@ -259,6 +259,15 @@ object FakeScripts {
                     if (attests) addAll(send(office, markers.resolve("review-request"), "review-request", buildJsonObject { put("attest", buildJsonArray { add(JsonPrimitive("done_lines_hold")) }) }, assigned, sendsIn))
                     else addAll(send(office, markers.resolve("review-request-bare"), "review-request", buildJsonObject {}, assigned, sendsIn))
                 }
+                // S4.1: QA is asked to verify the list's [QA] DONE item, D5 — and once QA's seat has the candidate up, asked
+                // again, which QA's queue holds while the first job's namespace stands (QA-6).
+                "qa-request" -> {
+                    val first = markers.resolve("qa-request-1")
+                    val up = markers.resolve("qa-1").createDirectories().resolve("first")
+                    addAll(send(office, first, "qa-request", qaRequest("a hello pod of the candidate comes up in its qa namespace"), assigned, sendsIn))
+                    add(buildJsonObject { put("do", "hold"); put("until", up.toString()); put("if_file", first.toString()); put("once", markers.resolve("waited-for-qa").toString()) })
+                    addAll(send(office, markers.resolve("qa-request-2"), "qa-request", qaRequest("the hello pod is dropped with its namespace"), up, sendsIn))
+                }
                 "stop" -> {
                     addAll(send(office, markers.resolve("stop"), "stop", buildJsonObject { put("sc", "SC-9") }, assigned, sendsIn))
                     // S4.10: resumed by the Principal's triage, it goes on and sends its review-request in the turn the triage wakes it for.
@@ -331,6 +340,9 @@ object FakeScripts {
             },
         )
     }
+
+    /** A `qa-request` for the toy's [QA] DONE item, D5, of task T1, asking QA to verify [what] — never a command (P-5). */
+    private fun qaRequest(what: String) = buildJsonObject { put("task", "T1"); put("done", "D5"); put("verify", what) }
 
     private fun end(usage: Long) = buildJsonObject {
         put("do", "end"); put("usage", buildJsonObject { put("input", usage - usage / 11); put("output", usage / 11); put("total", usage) })
@@ -509,6 +521,15 @@ object FakeScripts {
      */
     fun principal(office: FixtureOffice, markers: Path, usage: Long = 900): String = seat(office, markers, "principal-1", "principal", usage)
 
+    /**
+     * The QA seat (`agents/qa`, `## verify`; S4.1): each `qa-request` once — the candidate brought up with `kp-qa up` on the
+     * office's faked cluster, its `qa-report` sent while the namespace stands, the namespace dropped with `kp-qa down`, the
+     * report sent again. On its first job it waits, the namespace standing, until QA's queue holds the coder's second request
+     * (QA-6). Its reports say `pass`; a second job sends none — the first's pass moved the stage on (T-15), and the rules give
+     * a `qa-report` no arrow from there. What `kp-qa` said is kept in its folder, `kp-qa.log`.
+     */
+    fun qa(office: FixtureOffice, markers: Path, usage: Long = 500): String = seat(office, markers, "qa-1", "qa", usage)
+
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
     private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null): String {
         val program = office.folder.resolve("standing-seat.py").apply { writeText(STANDING_SEAT) }
@@ -531,7 +552,7 @@ object FakeScripts {
      * made once the tool has answered.
      */
     private val STANDING_SEAT = """
-        import datetime, json, os, pathlib, re, subprocess, sys, urllib.request
+        import datetime, json, os, pathlib, re, subprocess, sys, time, urllib.request
 
         role, marks, stage, project, options = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], pathlib.Path(sys.argv[4]), set(sys.argv[5:])
         lines = os.environ.get("FAKE_PROMPT", "").split("\n")
@@ -717,7 +738,46 @@ object FakeScripts {
                     for seat in ("coder-1", "reviewer-1"):
                         once("removed-" + seat, lambda seat=seat: send("session-request", {"action": "remove", "seat": seat}))
 
-        {"pool": pool, "teamlead": teamlead, "principal": principal}.get(role, lambda: None)()
+        def kp_qa(*args):
+            # kp-qa as a QA seat runs it: found on the seat's PATH, with the seat's KUBECONFIG and KP_LIVE_TARGET (S4.1).
+            ran = subprocess.run(["kp-qa", *args], capture_output=True, text=True, timeout=120)
+            with (marks / "kp-qa.log").open("a") as log:
+                log.write(json.dumps({"args": list(args), "exit": ran.returncode, "stdout": ran.stdout, "stderr": ran.stderr}) + "\n")
+            return ran.returncode
+
+        def verify(mail):
+            asked = mail.get("stage") or stage
+            kp_qa("up", asked, "registry.example/hello:1", "--ttl", "30m")
+            first = not (marks / "first").exists()
+            (marks / "first").touch()
+            if first:
+                # The first job waits, its namespace standing, until QA's queue holds the coder's second request (QA-6).
+                log = project / "mail/TOY/p0-s0.2.jsonl"
+                def held_another():
+                    lines = log.read_text().splitlines() if log.exists() else []
+                    records = [json.loads(line) for line in lines if line.strip()]
+                    return any(r.get("event") == "held" and r.get("by") == "robot:QA-6" and r.get("id") != mail["id"] for r in records)
+                for _ in range(1200):
+                    if held_another():
+                        break
+                    time.sleep(0.1)
+            report = {"outcome": "pass", "fixture": "toy/fixtures/s0.2-hello.txt", "command": "kp-qa up, then the list's check",
+                      "counts": {"pods": 1, "ready": 1}, "sha": "0" * 40}
+            # Its report sent while the namespace stands: one refusal, of the three a seat may have in a day (POOL-4).
+            if first:
+                reply(mail["id"], "qa-report", report)
+            kp_qa("down", asked)
+            # A second job's report is not sent: the first's pass moved the stage on (T-15), and the rules give a
+            # qa-report no arrow from there — S4.1's Found line.
+            if first:
+                reply(mail["id"], "qa-report", report)
+
+        def qa():
+            for mail in mails:
+                if mail["kind"] == "qa-request":
+                    once("verified-" + mail["id"], lambda mail=mail: verify(mail))
+
+        {"pool": pool, "teamlead": teamlead, "principal": principal, "qa": qa}.get(role, lambda: None)()
     """.trimIndent() + "\n"
 }
 

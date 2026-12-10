@@ -43,7 +43,10 @@ offices:
     live_targets: [bp-dsk]
     # A | B | C | off
     computer_use: "off"
-    qa: {vendor: claude}
+    # `kubeconfig` (Amendment for S4.1; D-207): a kubeconfig that holds the office's live targets' contexts and nothing
+    # else. The daemon gives it, as KUBECONFIG, to a seat of the role qa and to no other seat. Its path is no secret;
+    # the file is, and it is only on the office.
+    qa: {vendor: claude, kubeconfig: ~/.config/keporkak/secrets/kube/live.yaml}
     listen: {mcp: "127.0.0.1:7711", board: "127.0.0.1:7712"}
     # How often the daemon reports the facts of its seats with a turn in flight (contracts.md §9, Amendment 22).
     watch: {every: 30s, origin_every: 2m}
@@ -57,6 +60,7 @@ offices:
       - {seat: pool-1, role: pool}
       - {seat: teamlead-1, role: teamlead}
       - {seat: principal-1, role: principal}
+      - {seat: qa-1, role: qa}
 # GitHub (contracts.md §9, Amendment 33): the organization, each App's id and its installation's id, and which App a
 # role acts as with which permissions (D-38). None of it is a secret; the keys are, and they are only on the office.
 github:

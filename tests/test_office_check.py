@@ -19,6 +19,10 @@ _check = importlib.util.spec_from_file_location("office_check", ROOT / "scripts/
 office_check = importlib.util.module_from_spec(_check)
 _check.loader.exec_module(office_check)
 TEMPLATE = ROOT / "office/sudoers.d/zz-keporkak-kp"
+CLUSTER = "kube" + "ctl"
+SECRET = "a-made-up-credential-the-check-never-prints"
+# A made-up kubeconfig: no test reads or copies the office's own (S4.1, Amendment 85).
+KUBECONFIG = "apiVersion: v1\nkind: Config\ncontexts:\n- name: {context}\n  context: {{cluster: c, user: u}}\nusers:\n- name: u\n  user: {{token: " + SECRET + "}}\n"
 
 
 def installed(folder):
@@ -244,12 +248,62 @@ class OfficeCheckTests(unittest.TestCase):
         changed = {path for path in set(before) | set(after) if before.get(path) != after.get(path)}
         self.assertEqual(changed, {"tmp"})
 
-    def test_the_live_targets_context_and_a_loaded_service_are_ok(self):
-        self.machine.stub("kubectl", "echo dsk; echo bp-dsk")
+    def test_a_loaded_service_is_ok(self):
         self.machine.stub("systemctl", "echo loaded")
-        lines = self.lines()
-        self.assertIn("ok     kubectl context bp-dsk", lines)
-        self.assertIn("ok     systemd user service keporkak.service: loaded", lines)
+        self.assertIn("ok     systemd user service keporkak.service: loaded", self.lines())
+
+    # S4.1 T8 (contracts.md §9, §12, Amendment 85): the QA seat's cluster tool and its kubeconfig.
+    def kubeconfig(self, text=None, mode=0o600):
+        """The office names ~/kube/live.yaml as qa.kubeconfig; with [text], the file is there, in [mode]."""
+        offices = self.machine.pool / "offices.yaml"
+        panda = offices.read_text().split("  dsk:")[0]
+        if "kubeconfig: ~/kube/live.yaml" not in panda:
+            self.assertEqual(panda.count("qa: {vendor: claude}"), 1)
+            offices.write_text(offices.read_text().replace("qa: {vendor: claude}", "qa: {vendor: claude, kubeconfig: ~/kube/live.yaml}", 1))
+        if text is not None:
+            path = self.machine.home / "kube/live.yaml"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text)
+            path.chmod(mode)
+
+    def qa_lines(self):
+        return [line for line in self.lines() if line.split(":")[0].endswith(("qa kubeconfig ~/kube/live.yaml", "qa kubeconfig", CLUSTER + " from a seat's side"))]
+
+    def test_the_cluster_tool_is_asked_its_client_version_from_a_seats_side_and_nothing_else(self):
+        record = self.machine.base / "cluster-calls"
+        self.machine.stub(CLUSTER, f"echo \"$@\" >> '{record}'; echo 'Client Version: v1.34.1'")
+        self.kubeconfig(KUBECONFIG.format(context="bp-dsk"))
+        self.assertIn(f"ok     {CLUSTER} from a seat's side: Client Version: v1.34.1", self.lines())
+        self.assertEqual(set(record.read_text().splitlines()), {"version --client"})
+        # A tool a seat cannot run: the stub fails — a host with one of its own in a system folder (CI's) does not reach it first.
+        self.machine.stub(CLUSTER, "exit 1")
+        self.assertTrue(any(line.startswith(f"to do  {CLUSTER} from a seat's side: a seat does not find {CLUSTER} on its PATH") for line in self.lines()))
+
+    def test_a_kubeconfig_there_the_users_alone_naming_each_live_target_is_ok_and_its_content_is_never_printed(self):
+        self.kubeconfig(KUBECONFIG.format(context="bp-dsk"))
+        output = self.machine.office_check().stdout
+        self.assertIn("ok     qa kubeconfig ~/kube/live.yaml: the office user's alone; names the context bp-dsk", output.splitlines())
+        self.assertNotIn(SECRET, output)
+
+    def test_a_kubeconfig_missing_open_to_others_without_the_targets_context_or_unreadable_is_to_do(self):
+        self.kubeconfig()
+        make = f"mkdir -p ~/kube && (umask 077; {CLUSTER} config view --minify --flatten --context bp-dsk > ~/kube/live.yaml) (office/README.md §9)"
+        self.assertIn(f"to do  qa kubeconfig ~/kube/live.yaml: it is not there: {make}", self.lines())
+        self.kubeconfig(KUBECONFIG.format(context="bp-dsk"), mode=0o640)
+        self.assertIn("to do  qa kubeconfig ~/kube/live.yaml: it is not the office user's alone to read: chmod 0600 ~/kube/live.yaml", self.lines())
+        self.kubeconfig(KUBECONFIG.format(context="other"))
+        output = self.machine.office_check().stdout
+        self.assertIn(f"to do  qa kubeconfig ~/kube/live.yaml: it names no context bp-dsk, as each live target must be named: {make}", output.splitlines())
+        self.assertNotIn(SECRET, output)
+        self.kubeconfig(f"token: {SECRET}\n  : [unclosed\n")
+        output = self.machine.office_check().stdout
+        self.assertIn(f"to do  qa kubeconfig ~/kube/live.yaml: it is no kubeconfig this check can read: {make}", output.splitlines())
+        self.assertNotIn(SECRET, output)
+
+    def test_an_office_that_stands_a_qa_seat_and_names_no_kubeconfig_is_to_do(self):
+        offices = self.machine.pool / "offices.yaml"
+        offices.write_text(offices.read_text().replace("    watch: {every: 30s, origin_every: 2m}\n  dsk:", "    watch: {every: 30s, origin_every: 2m}\n    standing:\n      - {seat: qa-1, role: qa}\n  dsk:", 1))
+        self.assertIn("to do  qa kubeconfig: the office stands a QA seat and names no qa.kubeconfig: name it in pool/offices.yaml (contracts.md §9, Amendment 85)", self.lines())
 
     def test_an_unknown_office_is_refused_without_a_report(self):
         result = subprocess.run([sys.executable, "scripts/office-check.py", "--pool", str(self.machine.pool), "--office", "mac"], cwd=ROOT, text=True, capture_output=True)

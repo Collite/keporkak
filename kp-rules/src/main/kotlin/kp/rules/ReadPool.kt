@@ -138,7 +138,13 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         val qa = (read?.get("qa") as? Node.Mapping)
         val qaVendor = doc.textOrNull(qa?.entries?.get("vendor"))
         if (vendors != null && qaVendor !in vendors) doc.problem(name, "qa vendor '$qaVendor' is not a roster vendor")
-        qa?.entries?.keys?.minus("vendor")?.forEach { doc.problem(name, "unknown field 'qa.$it'") }
+        qa?.entries?.keys?.minus(setOf("vendor", "kubeconfig"))?.forEach { doc.problem(name, "unknown field 'qa.$it'") }
+        // The file a QA seat is given as KUBECONFIG (contracts.md §9, Amendment 85; D-207): a path, absolute or `~/…`, as
+        // `seat_path`'s folders are, and none holding ':'. An office may leave the key out. The file itself is not read here.
+        val kubeconfig = qa?.entries?.takeIf { "kubeconfig" in it }?.let { entries ->
+            doc.textOrNull(entries["kubeconfig"])?.takeIf { (it.startsWith("/") || it.startsWith("~/")) && ':' !in it }
+                .also { if (it == null) doc.problem(name, "qa.kubeconfig must be a path, absolute or ~/…, holding no ':'") }
+        }
         val listen = (read?.get("listen") as? Node.Mapping)?.entries.orEmpty().mapValues { doc.textOrNull(it.value) }
         val ports = listOf("mcp", "board").mapNotNull { key ->
             val port = listen[key]?.let { listener.matchEntire(it) }?.groupValues?.get(1)?.takeIf { it.toInt() <= 65535 }
@@ -171,7 +177,7 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         val standing = read?.get("standing")?.let { doc.standing(name, it, personas) }.orEmpty()
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery)
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig)
     }.associateBy { it.name }
 }
 

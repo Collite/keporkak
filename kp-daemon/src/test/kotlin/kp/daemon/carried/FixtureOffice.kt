@@ -35,6 +35,10 @@ import kotlin.io.path.writeText
 const val FIXTURE_OFFICE = "panda"
 /** The standing seats dsk names (contracts.md §9, Amendment 56; D-140), each with its role, in the pool's order. */
 val STANDING: List<Pair<String, String>> = listOf("pool-1" to "pool", "teamlead-1" to "teamlead", "principal-1" to "principal")
+/** dsk's standing seats since S4.1 (D-207): [STANDING] and the office's QA seat, in the pool's order. */
+val STANDING_WITH_QA: List<Pair<String, String>> = STANDING + ("qa-1" to "qa")
+/** The toy's fixture a QA seat's `qa-report` points at (S4.1): a file of the project checkout. */
+const val QA_FIXTURE = "toy/fixtures/s0.2-hello.txt"
 /** The stage the walk carries, and its list's branch, as the toy's list names it. */
 const val CARRIED = "TOY/P0/S0.2"
 const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
@@ -61,12 +65,22 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * S4.0: with [standing], the office names the standing seats dsk names (`standing`, contracts.md §9, Amendment 56) —
  * [STANDING] — and holds as many slots as dsk does; without it, none, as master's `panda` does. S4.10: [standingSeats] names
  * others than [STANDING] — an office whose pool names no standing seat of a role.
+ *
+ * S4.1: with [qa], the office is one a QA seat works on, on a faked cluster: the faked cluster tool of `tests/fakes/` is
+ * in [cluster], which `seat_path` names; `qa.kubeconfig` names [kubeconfig], a made-up file under the fixture's folder;
+ * the toy's list says `live: bp-dsk` and holds a `[QA]` DONE item, D5; and the project holds [QA_FIXTURE].
  */
 class FixtureOffice(
     watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING,
-    originEvery: String? = null,
+    originEvery: String? = null, private val qa: Boolean = false,
 ) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
+    /** The folder of the faked cluster tool, its world (`state.json`) and its record (`calls.jsonl`), with [qa]. */
+    val cluster: Path = folder.resolve("cluster").createDirectories().also { cluster ->
+        if (qa) Files.copy(checkout.resolve("tests/fakes/kubectl"), cluster.resolve("kubectl")).toFile().setExecutable(true)
+    }
+    /** A made-up kubeconfig: no test reads or copies the office's own (S4.1, Amendment 85). */
+    val kubeconfig: Path = folder.resolve("kubeconfig.yaml").apply { writeText("# made up for the fixture\ncontexts:\n- name: bp-dsk\n") }
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
     private val server = FakeApps.local()
     val apps = FakeApps(server, secrets.resolve("apps")).also { apps -> THE_APPS.forEach(apps::add) }
@@ -110,7 +124,7 @@ class FixtureOffice(
      */
     private fun rules(watch: String, seatPath: String?, standing: Boolean, originEvery: String?): Path {
         val root = folder.resolve("keporkak-root").createDirectories()
-        listOf("agents", "renders", "skills", "hooks", "docs", "scripts", "seat", "office", "rules", "robots", "schemas").forEach { name ->
+        listOf("agents", "renders", "skills", "hooks", "docs", "scripts", "seat", "office", "rules", "robots", "schemas", "tools").forEach { name ->
             root.resolve(name).createSymbolicLinkPointingTo(checkout.resolve(name))
         }
         val pool = root.resolve("pool").createDirectories()
@@ -119,7 +133,9 @@ class FixtureOffice(
         val entry = Regex("(?ms)^  $FIXTURE_OFFICE:\n.*?(?=^  [a-z]+:\n|^[a-z]|\\z)")
         val text = offices.readText()
         val panda = entry.find(text)?.value ?: error("pool/offices.yaml has no entry $FIXTURE_OFFICE")
+        val tools = if (qa) "[\"$cluster\"]" else seatPath
         val fixture = panda
+            .replace(Regex("(?m)^    qa: \\{vendor: claude\\}$"), if (qa) "    qa: {vendor: claude, kubeconfig: \"$kubeconfig\"}" else "    qa: {vendor: claude}")
             .replace(Regex("(?m)^      worktrees: .*$"), "      worktrees: \"$worktrees\"")
             .replace(Regex("(?m)^      scratch: .*$"), "      scratch: \"$scratch\"")
             .replace(Regex("(?m)^      seats: .*$"), "      seats: \"$seats\"")
@@ -127,7 +143,7 @@ class FixtureOffice(
             .replace(Regex("(?m)^    project: .*$"), "    project: {checkout: \"$project\", efforts: {KP: \".\", TOY: toy}}")
             .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"}")
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ports[1]}\"}")
-            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch${originEvery?.let { ", origin_every: $it" }.orEmpty()}}" + (seatPath?.let { "\n    seat_path: $it" } ?: "") +
+            .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch${originEvery?.let { ", origin_every: $it" }.orEmpty()}}" + (tools?.let { "\n    seat_path: $it" } ?: "") +
                 (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
         offices.writeText(text.replace(panda, fixture))
         if (standing) pool.resolve("budgets.yaml").let { budgets ->
@@ -141,7 +157,14 @@ class FixtureOffice(
     /** The project checkout as the project holds it for the toy: the toy's effort folder, and KP's files at its root. */
     private fun projectFiles(): Map<String, String> {
         val toy = Path.of(checkNotNull(javaClass.getResource("/carried/toy/plan.md")).toURI()).parent
-        return toy.listDirectoryEntries("*.md").associate { "toy/${it.name}" to it.readText() } + mapOf(
+        val files = toy.listDirectoryEntries("*.md").associate { "toy/${it.name}" to it.readText() }.mapValues { (name, text) ->
+            if (!qa || name != "toy/tasks-p0-s0.2-smoke.md") text
+            else text.replace("rolls: none  ·  live: none  ·", "rolls: none  ·  live: bp-dsk  ·").replace(
+                "- `README.md` names `gradle.properties` as the one place\n",
+                "- `README.md` names `gradle.properties` as the one place\n- [QA] a hello pod of the candidate comes up in its qa namespace and is dropped with it\n",
+            ).also { check(it != text && "live: bp-dsk" in it && "[QA]" in it) { "the toy's list is not as S4.1's fixture edits it" } }
+        } + (if (qa) mapOf(QA_FIXTURE to "hello: 1 pod ready, 0 restarts\n") else emptyMap())
+        return files + mapOf(
             ".gitignore" to "mail/.writer.lock\n*.log\n",
             "plan.md" to "## 2 · Stages\n\n| stage | after | goal |\n|---|---|---|\n| **S3.5 The first carried stage** | — | the toy's S0.2 carried |\n",
             "tasks-overview.md" to "- [ ] **P3 · Eyes and hands**\n  - [ ] **S3.5** The first carried stage\n",
