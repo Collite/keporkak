@@ -61,6 +61,12 @@ kp-daemon/src/test/kotlin/kp/daemon/carried/TheRolesGetSeatsSpec.kt:
       a helper reads the refused record of a kind's first message as `<rule>: <requirement>` and what failed; its callers
       assert all three (`refusalOf("assign") shouldBe "assign: seat ready→busy"`); kp-daemon's specs have no refusedBy
       matcher (S4.0)
+kp-daemon/src/test/kotlin/kp/daemon/carried/NumberedFoundLinesSpec.kt:
+  - line: 'val refused = s.lines().filterIsInstance<Refused>().single { it.id == merge.id.value }'
+    reason: >-
+      reads the refused merge's record; the next lines assert its rule (`merge`, the kind whose requirement T-35's is
+      written as too) and what failed (`list.found_untriaged`) — the fake TeamLead's seat sent it, so the spec holds no
+      answer for kp-daemon's refusedBy (S4.19)
 kp-daemon/src/test/kotlin/kp/daemon/carried/ThePrincipalTriagesSpec.kt:
   - line: 's.until("the Principal''s triage refused") { s.lines().any { it is Refused && it.id == s.messages().lastOrNull { m -> m.kind == "triage" }?.id?.value } }'
     reason: >-
