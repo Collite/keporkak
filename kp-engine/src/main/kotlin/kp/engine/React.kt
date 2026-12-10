@@ -103,7 +103,7 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
      * (Amendment 45; D-118), as the rule set keeps them.
      * Its queue takes a request of a kind the queue orders that is addressed to the robot's role, held `by` the queue's own
      * id, once it has handed over a job or another request waits (S4.18 T5; contracts.md §2.2 "For S4.18", Amendment 87): it
-     * is handed over by [freed], and its hold names what releases it — the `next_when` of the last job handed over, about that
+     * is handed over by [freed], and its `held` record names what releases it — the `next_when` of the last job handed over, about that
      * job's stage. A request the queue would let go in the same arrival — none handed over, none waiting — is not held: it is
      * the queue's still, no robot after it keeps it, it goes to its addressee, and the queue's `next_when` is not asked.
      * Its `intercepts` — a
@@ -213,5 +213,5 @@ private fun handedOver(state: State, robot: kp.rules.Robot): String? =
     robot.queue?.let { queue -> state.delivered.values.lastOrNull { it.kind in queue.order && roleOwns(robot.role, it.to) }?.id }
 
 private const val ROBOT = "robot:"
-/** The parameter a queue's hold names the last job's stage by. */
+/** The parameter a queue's `held` record names the last job's stage by. */
 private const val STAGE = "stage"
