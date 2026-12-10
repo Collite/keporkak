@@ -525,7 +525,8 @@ object FakeScripts {
      * The QA seat (`agents/qa`, `## verify`; S4.1): each `qa-request` once — the candidate brought up with `kp-qa up` on the
      * office's faked cluster, its `qa-report` sent while the namespace stands, the namespace dropped with `kp-qa down`, the
      * report sent again. On its first job it waits, the namespace standing, until QA's queue holds the coder's second request
-     * (QA-6). The first report says `pass`, the second job's `fail`. What `kp-qa` said is kept in its folder, `kp-qa.log`.
+     * (QA-6). Its reports say `pass`; a second job sends none — the first's pass moved the stage on (T-15), and the rules give
+     * a `qa-report` no arrow from there. What `kp-qa` said is kept in its folder, `kp-qa.log`.
      */
     fun qa(office: FixtureOffice, markers: Path, usage: Long = 500): String = seat(office, markers, "qa-1", "qa", usage)
 
@@ -752,15 +753,24 @@ object FakeScripts {
             if first:
                 # The first job waits, its namespace standing, until QA's queue holds the coder's second request (QA-6).
                 log = project / "mail/TOY/p0-s0.2.jsonl"
+                def held_another():
+                    lines = log.read_text().splitlines() if log.exists() else []
+                    records = [json.loads(line) for line in lines if line.strip()]
+                    return any(r.get("event") == "held" and r.get("by") == "robot:QA-6" and r.get("id") != mail["id"] for r in records)
                 for _ in range(1200):
-                    if log.exists() and "robot:QA-6" in log.read_text():
+                    if held_another():
                         break
                     time.sleep(0.1)
-            report = {"outcome": "pass" if first else "fail", "fixture": "toy/fixtures/s0.2-hello.txt", "command": "kp-qa up, then the list's check",
+            report = {"outcome": "pass", "fixture": "toy/fixtures/s0.2-hello.txt", "command": "kp-qa up, then the list's check",
                       "counts": {"pods": 1, "ready": 1}, "sha": "0" * 40}
-            reply(mail["id"], "qa-report", report)
+            # Its report sent while the namespace stands: one refusal, of the three a seat may have in a day (POOL-4).
+            if first:
+                reply(mail["id"], "qa-report", report)
             kp_qa("down", asked)
-            reply(mail["id"], "qa-report", report)
+            # A second job's report is not sent: the first's pass moved the stage on (T-15), and the rules give a
+            # qa-report no arrow from there — S4.1's Found line.
+            if first:
+                reply(mail["id"], "qa-report", report)
 
         def qa():
             for mail in mails:

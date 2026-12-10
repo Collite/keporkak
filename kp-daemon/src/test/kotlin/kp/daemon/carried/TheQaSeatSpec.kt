@@ -51,23 +51,25 @@ class TheQaSeatSpec : StringSpec({
         val markers = office.folder.resolve("markers").createDirectories()
         Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, markers, step = "qa-request"), "qa-1" to FakeScripts.qa(office, markers))).use { s ->
             s.start()
-            s.until("both qa-requests answered by a delivered qa-report", seconds = 300) { s.delivered("qa-report").size == 2 }
+            val ran = markers.resolve("qa-1/kp-qa.log")
+            s.until("the first qa-request answered by a delivered qa-report, and the second's job done", seconds = 200) {
+                s.delivered("qa-report").size == 1 && ran.toFile().exists() && ran.readLines().size == 4
+            }
 
             val requests = s.messages().filter { it.kind == "qa-request" && it.by == "seat:coder-1" }
             requests.size shouldBe 2
             val (first, second) = requests.map { it.id.value }
-            // The first is handed over at once; the second held by QA's queue until the namespace is gone, then handed over.
-            s.lines().filterIsInstance<Held>().filter { it.id == second }.map { "${it.by} until ${it.until}" } shouldBe listOf("robot:QA-6 until live.namespace_absent")
-            s.lines().filterIsInstance<Held>().filter { it.id == first }.shouldBeEmpty()
-            listOf(first, second).forEach { id -> s.lines().filterIsInstance<Delivered>().single { it.id == id }.to shouldBe "qa-1" }
+            // The first is handed over before the second comes — QA's queue, which has handed over no job yet, asks the fact
+            // with no stage at its arrival, holds it on the unknown and lets it go as the arrival ends; the second is held by
+            // the queue while the first job's namespace stands, and handed over once it is gone.
+            listOf(first, second).forEach { id -> s.lines().filterIsInstance<Held>().filter { it.id == id }.map { "${it.by} until ${it.until}" } shouldBe listOf("robot:QA-6 until live.namespace_absent") }
+            (s.seqOfDelivery(first) < s.seqOf(second)) shouldBe true
+            listOf(first, second).forEach { id -> s.lines().filterIsInstance<Delivered>().single { it.id == id }.to shouldBe listOf("qa-1") }
 
-            // Each job: the report sent while the namespace stood refused on live.namespace_absent, the one after `down` delivered.
+            // The report sent while the namespace stood is refused on live.namespace_absent; the one after `down` is delivered.
             val reports = s.messages().filter { it.kind == "qa-report" && it.by == "seat:qa-1" }
-            reports.map { "${it.re?.value?.let { re -> if (re == first) "first" else "second" }} ${it.arg("outcome")} ${s.outcome(it.id.value)}" } shouldBe listOf(
-                "first pass refused", "first pass delivered", "second fail refused", "second fail delivered",
-            )
-            reports.filter { s.outcome(it.id.value) == "refused" }.map { s.judged(it.id.value) }.toSet() shouldBe
-                setOf("qa-report: {\"fact\":\"live.namespace_absent\",\"stage\":{\"msg\":\"stage\"}}")
+            reports.map { "${if (it.re?.value == first) "first" else "other"} ${it.arg("outcome")} ${s.outcome(it.id.value)}" } shouldBe listOf("first pass refused", "first pass delivered")
+            s.judged(reports[0].id.value) shouldBe "qa-report: {\"fact\":\"live.namespace_absent\",\"stage\":{\"msg\":\"stage\"}}"
             // The second request is handed over only after the first job's delivered report: its namespace gone.
             (s.seqOfDelivery(reports[1].id.value) < s.seqOfDelivery(second)) shouldBe true
             // A pass on a qa-request for a live task moves the stage: T-15, building → candidate_deployed.
@@ -75,8 +77,7 @@ class TheQaSeatSpec : StringSpec({
                 .filter { it.startsWith("T-15") } shouldBe listOf("T-15 building→candidate_deployed")
 
             // kp-qa ran as a QA seat runs it: up and down for each job, each exit as the world was; no namespace is left.
-            val ran = markers.resolve("qa-1/kp-qa.log").readLines().map { Json.parseToJsonElement(it).jsonObject }
-            ran.map { "${it.getValue("args").jsonArray.first().jsonPrimitive.content} ${it.getValue("exit").jsonPrimitive.int}" } shouldBe listOf("up 0", "down 0", "up 0", "down 0")
+            ran.readLines().map { Json.parseToJsonElement(it).jsonObject }.map { "${it.getValue("args").jsonArray.first().jsonPrimitive.content} ${it.getValue("exit").jsonPrimitive.int}" } shouldBe listOf("up 0", "down 0", "up 0", "down 0")
             val world = Json.parseToJsonElement(office.cluster.resolve("state.json").toFile().readText()).jsonObject
             world.getValue("namespaces").jsonObject.keys.filter { it.startsWith("qa-") }.shouldBeEmpty()
             // Every call — the seat's kp-qa's and the daemon's reader's — names the target's context; the daemon's names the
@@ -111,6 +112,9 @@ private fun Serviced.judgement(id: String): kotlinx.serialization.json.JsonObjec
     lines().map { it.json }.lastOrNull { it.text("id") == id && it.text("event") in setOf("delivered", "refused", "held") }
 
 private fun kotlinx.serialization.json.JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
+
+/** The seq of message [id]'s own line. */
+private fun Serviced.seqOf(id: String): java.math.BigInteger = messages().single { it.id.value == id }.seq
 
 /** The seq of [id]'s delivery. */
 private fun Serviced.seqOfDelivery(id: String): java.math.BigInteger =lines().filterIsInstance<Delivered>().single { it.id == id }.seq
