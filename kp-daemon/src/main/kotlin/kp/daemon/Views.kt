@@ -22,7 +22,7 @@ import kotlin.time.toJavaDuration
  * not keep (an item's class when an expiry reported it, its message's `args.default`), from the line the ticket's
  * number is the `seq` of. A ticket is that `seq`: issued once, never renumbered (contracts.md §1, Amendment 15).
  */
-internal class Views(private val office: Office, private val world: FactSource) {
+internal class Views(private val office: Office, private val world: FactSource, private val transcripts: java.nio.file.Path? = null) {
     /**
      * Bora's inbox: the open tickets — with [all], the answered ones and those its stage's end closed too — each with its
      * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).

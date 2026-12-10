@@ -16,8 +16,12 @@ import kp.mailroom.Status
  * counts"); an unsigned one moves nothing. Nothing here decides: reads come from the folded state, and Bora's answers
  * are messages the mailroom judges like any other.
  */
-class KpCommands(private val office: Office, world: FactSource, private val say: (String) -> Unit = Journal::say) : Commands {
-    private val views = Views(office, world)
+class KpCommands(
+    private val office: Office, world: FactSource, private val say: (String) -> Unit = Journal::say,
+    /** The seats' transcripts, `<roots.seats>/_transcripts` (S4.19): what each seat of a ticket's stage last wrote. */
+    transcripts: java.nio.file.Path? = null,
+) : Commands {
+    private val views = Views(office, world, transcripts)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
         if (peer.root) office.acted()

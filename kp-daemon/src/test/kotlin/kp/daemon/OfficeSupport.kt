@@ -24,9 +24,14 @@ import kotlin.io.path.name
 
 /**
  * An office on a throwaway project without a socket — for the slices below the T1 specs: master's rules (or a copy of
- * them, [root]), the facts of `h1-prime.yaml`'s table, operations that end `ok` at once, no seat, a clock the spec moves.
+ * them, [root]), the facts of `h1-prime.yaml`'s table, operations that end `ok` at once (or [operations]), no seat, a clock the spec moves.
  */
-class TestOffice(val root: Path = checkout, private val project: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "office-")) : AutoCloseable {
+class TestOffice(
+    val root: Path = checkout,
+    private val project: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "office-"),
+    /** S4.19: what performs the operations — by default each ends `ok` at once. */
+    private val operations: Operations = Operations { _, done -> done(OperationResult.Ok()) },
+) : AutoCloseable {
     val walk = Walk.read(checkout.resolve("rules/walks/h1-prime.yaml"))
     val facts = TableFacts(walk.facts)
     @Volatile var now: Instant = Instant.parse("2026-11-17T09:00:00Z")
@@ -35,7 +40,7 @@ class TestOffice(val root: Path = checkout, private val project: Path = Files.cr
     var commands = KpCommands(office, facts)
         private set
 
-    private fun start() = Office.start("panda", project, root, facts, Operations { _, done -> done(OperationResult.Ok()) }, NoSeats, Clock { now })
+    private fun start() = Office.start("panda", project, root, facts, operations, NoSeats, Clock { now })
 
     fun restart() {
         office.close()
