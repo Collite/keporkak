@@ -101,8 +101,12 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
     /**
      * Whether an active robot takes the arriving message (contracts.md §8), asked in their order: the lowest `order:` first
      * (Amendment 45; D-118), as the rule set keeps them.
-     * Its queue takes every request of a kind the queue orders that is addressed to the robot's role, held `by` the
-     * queue's own id: it is handed over by [freed]. Its `intercepts` — a
+     * Its queue takes a request of a kind the queue orders that is addressed to the robot's role, held `by` the queue's own
+     * id, once it has handed over a job or another request waits (S4.18 T5; contracts.md §2.2 "For S4.18", Amendment 87): it
+     * is handed over by [freed], and its hold names what releases it — the `next_when` of the last job handed over, about that
+     * job's stage. A request the queue would let go in the same arrival — none handed over, none waiting — is not held: it is
+     * the queue's still, no robot after it keeps it, it goes to its addressee, and the queue's `next_when` is not asked.
+     * Its `intercepts` — a
      * kind, or a class and an addressee — route the message to the robot, which holds it when its rules answer the
      * asker with a kind addressed back to the asker (`to: {re: from}`, as DEP-1 says: send it "to the asker"); a message a robot
      * intercepts and answers otherwise goes on to its addressee.
@@ -115,7 +119,10 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
             if (!evaluation.active(robot)) return@forEach
             val queue = robot.queue
             if (queue != null && message.kind in queue.order && roleOwns(robot.role, message.to)) {
-                return RobotHold(ROBOT + queue.id, releasedBy(queue.nextWhen), ticket = false, classOf(rules, kind, evaluation))
+                val job = handedOver(state, robot)
+                if (job == null && state.held.values.none { it.by == ROBOT + queue.id }) return null
+                val about = job?.let(state.delivered::get)?.stage
+                return RobotHold(ROBOT + queue.id, releasedBy(queue.nextWhen) + (about?.let { "($STAGE=$it)" } ?: ""), ticket = false, classOf(rules, kind, evaluation))
             }
             val messageClass = classOf(rules, kind, evaluation).also { observed.putAll(evaluation.observed) }
             val intercepted = robot.intercepts.any { intercept ->
@@ -180,7 +187,8 @@ internal class RobotNeeds(private val rules: RuleSet, private val state: State, 
             val reading = Needs(rules, state, context, robot)
             reading.requirement(robot.activeWhen)
             when (trigger) {
-                is Trigger.Release -> robot.queue?.let { reading.requirement(it.nextWhen) }
+                // A queue's next_when is asked of the last job it handed over, and not before it has handed one over (S4.18 T5).
+                is Trigger.Release -> robot.queue?.takeIf { trigger.job != null }?.let { reading.requirement(it.nextWhen) }
                 else -> robot.rules.filter { !it.forPersona }.forEach { rule ->
                     rule.condition.forEach(reading::requirement)
                     rule.then.filterIsInstance<Action.Send>().forEach { send -> (send.args.values + send.to).forEach(reading::value) }
@@ -197,8 +205,13 @@ internal class RobotNeeds(private val rules: RuleSet, private val state: State, 
 internal fun holders(rules: RuleSet, state: State): List<Trigger.Release> = rules.robots.mapNotNull { (file, robot) ->
     val ids = robot.rules.map { ROBOT + it.id } + listOfNotNull(robot.queue?.let { ROBOT + it.id })
     if (state.held.values.none { it.by in ids }) return@mapNotNull null
-    val job = robot.queue?.let { queue -> state.delivered.values.lastOrNull { it.kind in queue.order && roleOwns(robot.role, it.to) }?.id }
-    Trigger.Release(file, job)
+    Trigger.Release(file, handedOver(state, robot))
 }
 
+/** The last request [robot]'s queue handed over: the last delivered of a kind it orders, to the robot's role; none before the first. */
+private fun handedOver(state: State, robot: kp.rules.Robot): String? =
+    robot.queue?.let { queue -> state.delivered.values.lastOrNull { it.kind in queue.order && roleOwns(robot.role, it.to) }?.id }
+
 private const val ROBOT = "robot:"
+/** The parameter a queue's hold names the last job's stage by. */
+private const val STAGE = "stage"

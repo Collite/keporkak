@@ -200,9 +200,9 @@ class HeroesSpec : FreeSpec({
 
         "the coder reaches the live task T5 → qa-request naming T5 and the DONE item, one job at a time in QA's queue → qa-report pass with its fixture" {
             h3.through(5)
+            // S4.18 T5: QA's queue has handed over no job yet: the first request is not held — no `held` record — but delivered.
             h3.through(7) shouldBe listOf(
-                "qa-request coder-1→qa: held by robot:QA-6",
-                "qa-request coder-1→qa let go: delivered",
+                "qa-request coder-1→qa: delivered",
                 "qa-report qa→coder-1, teamlead: delivered, woke coder-1 · S3.2 building→candidate_deployed",
             )
         }
@@ -238,9 +238,9 @@ class HeroesSpec : FreeSpec({
         }
         "had the smoke failed: QA's word alone is refused; QA rolls back to the previous pin by itself → deploy-failed → tail_failed, Bora's" {
             val rollback = autoClose(Hero("h3-rollback"))
+            // S4.18 T5: the deploy is the first job of QA's queue in this walk, and is not held.
             rollback.rest() shouldBe listOf(
-                "deploy-request teamlead→qa, bora: held by robot:QA-6",
-                "deploy-request teamlead→qa, bora let go: delivered, class C",
+                "deploy-request teamlead→qa, bora: delivered, class C",
                 "roll qa→daemon, bora: delivered, class C · S3.2-rollback released→released · asks gitops.roll",
                 "gitops.roll ok · S3.2-rollback released→released",
                 """deploy-failed qa→teamlead: refused by deploy-failed: {"counter":"rollbacks_completed","gt":0}""",

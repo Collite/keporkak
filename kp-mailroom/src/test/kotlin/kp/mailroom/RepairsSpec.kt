@@ -86,7 +86,9 @@ class RepairsSpec : StringSpec({
         val office = Office(walk = "H-3", others = mapOf("KP/P3/S3.1" to "building"), robots = true)
         office.facts.set("KP/P3/S3.1", "live.namespace_absent", false)
 
+        // S4.18 T5: the first request is handed over at once and not held; the second waits for the first one's namespace.
         office.send("coder-1", """{"kind": "qa-request", "stage": "KP/P3/S3.1", "args": {"task": "T5", "done": "D1", "verify": "the candidate"}}""")
+        office.send("coder-1", """{"kind": "qa-request", "stage": "KP/P3/S3.1", "args": {"task": "T5", "done": "D1", "verify": "the pod again"}}""")
 
         office.readBack().records<Held>().map { it.by } shouldBe listOf("robot:QA-6")
     }
