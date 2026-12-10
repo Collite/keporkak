@@ -16,7 +16,6 @@ import kp.model.Delivered
 import kp.model.Held
 import kp.model.Message
 import kp.model.Op
-import kp.model.Refused
 import kp.model.Transition
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readLines
@@ -67,9 +66,8 @@ class TheQaSeatSpec : StringSpec({
             reports.map { "${it.re?.value?.let { re -> if (re == first) "first" else "second" }} ${it.arg("outcome")} ${s.outcome(it.id.value)}" } shouldBe listOf(
                 "first pass refused", "first pass delivered", "second fail refused", "second fail delivered",
             )
-            reports.filter { s.outcome(it.id.value) == "refused" }.forEach { report ->
-                s.lines().filterIsInstance<Refused>().single { it.id == report.id.value }.json["failed"].toString() shouldContain "live.namespace_absent"
-            }
+            reports.filter { s.outcome(it.id.value) == "refused" }.map { s.judged(it.id.value) }.toSet() shouldBe
+                setOf("qa-report: {\"fact\":\"live.namespace_absent\",\"stage\":{\"msg\":\"stage\"}}")
             // The second request is handed over only after the first job's delivered report: its namespace gone.
             (s.seqOfDelivery(reports[1].id.value) < s.seqOfDelivery(second)) shouldBe true
             // A pass on a qa-request for a live task moves the stage: T-15, building → candidate_deployed.
@@ -103,9 +101,16 @@ private fun Serviced.delivered(kind: String): List<String> {
     return lines().filterIsInstance<Delivered>().map { it.id }.filter { it in ids }
 }
 
-/** What became of message [id]: delivered, refused, held — the last record of it — or none yet. */
-private fun Serviced.outcome(id: String): String = lines().lastOrNull { (it is Delivered && it.id == id) || (it is Refused && it.id == id) || (it is Held && it.id == id) }
-    ?.let { when (it) { is Delivered -> "delivered"; is Refused -> "refused"; else -> "held" } } ?: "none"
+/** What became of message [id]: `delivered`, `refused` or `held` — the event of the last record of its judgement — or `none` yet. */
+private fun Serviced.outcome(id: String): String = judgement(id)?.text("event") ?: "none"
+
+/** The rule and what failed of the record that judged message [id], as `<rule>: <failed>`. */
+private fun Serviced.judged(id: String): String = judgement(id).let { "${it?.text("rule")}: ${it?.get("failed")}" }
+
+private fun Serviced.judgement(id: String): kotlinx.serialization.json.JsonObject? =
+    lines().map { it.json }.lastOrNull { it.text("id") == id && it.text("event") in setOf("delivered", "refused", "held") }
+
+private fun kotlinx.serialization.json.JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
 
 /** The seq of [id]'s delivery. */
 private fun Serviced.seqOfDelivery(id: String): java.math.BigInteger =lines().filterIsInstance<Delivered>().single { it.id == id }.seq

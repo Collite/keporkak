@@ -1,0 +1,57 @@
+# D-30, D-207: QA is one seat per office and stands as long as the office works. The pool names it; the Pool Manager's
+# robot provisions it with no request to answer, as it does the other standing seats, and the seat machine starts it.
+# Its role has no App of the pool's `github:` block, as the Pool Manager's has none.
+name: the-offices-qa-seat-is-provisioned
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  qa-1: qa
+seats_start: provisioned
+facts:
+  pool.standing: true
+  pool.standing_missing: true
+  roster.model_allowed: true
+  budget.slot_open: true
+steps:
+- id: missing
+  who: daemon
+  event:
+    fact: pool.standing_missing
+  trigger:
+    seat: qa-1
+    role: qa
+  expect:
+    rules:
+    - POOL-17
+    sends:
+    - session-report
+- id: provisioned
+  who: pool
+  by: robot:POOL-17
+  kind: session-report
+  args:
+    seat: qa-1
+    role: qa
+  expect:
+    state: planned
+    transitions:
+    - SEAT-01
+    seats:
+      qa-1: provisioned
+- operation: seat.start
+  request: provisioned
+  result: ok
+  expect:
+    transitions:
+    - SEAT-15
+    seats:
+      qa-1: provisioned
+- operation: token.mint
+  request: provisioned
+  result: ok
+  expect:
+    transitions:
+    - SEAT-02
+    seats:
+      qa-1: ready
