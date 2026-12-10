@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -72,6 +73,20 @@ class PackagingDataSpec : StringSpec({
         (outcome as Outcome.Failed).reason shouldBe "placeholder '{own_file}' of deny word 'write-project-beyond-own-list' is filled by nothing: the session gives none"
         (packaging.permissions(listOf("write-code"), profile("keporkak"), places.copy(codeRepos = emptyList()), defaults) as Outcome.Failed).reason shouldBe
             "placeholder '{code_repos}' of deny word 'write-code' is filled by nothing: the session gives none"
+    }
+
+    "a word's denies is filled per session as its rules' paths are; a placeholder in it with no value fails the compile, as one in a path does (S4.19 T2)" {
+        val words = rules(packaging.permissions(listOf("outside-worktree"), profile("keporkak"), places, defaults).ok()).single().field("denies")!!
+        words shouldContain "its scratch (${places.scratch})"
+        words shouldNotContain "{"
+
+        val data = root("agents/packaging/claude.yaml").readText().replace("its scratch ({scratch})", "its scratch ({projekt})")
+        val unknown = Packaging.read(data).ok().permissions(listOf("outside-worktree"), profile("keporkak"), places, defaults)
+        (unknown as Outcome.Failed).reason shouldBe "placeholder '{projekt}' of deny word 'outside-worktree' is filled by nothing in profile keporkak"
+        Packaging.problems(emptyMap(), data, mapOf("keporkak" to root("docs/profiles/keporkak.md").readText())) shouldBe
+            listOf("packaging: placeholder '{projekt}' of deny word 'outside-worktree' is filled by nothing in profile keporkak")
+        val empty = Packaging.read(data.replace("({projekt})", "({own_file})")).ok().permissions(listOf("outside-worktree"), profile("keporkak"), places.copy(ownFile = null), defaults)
+        (empty as Outcome.Failed).reason shouldBe "placeholder '{own_file}' of deny word 'outside-worktree' is filled by nothing: the session gives none"
     }
 
     "what a session may write is its worktree, its scratch and its own file; a seat with no own file has none" {

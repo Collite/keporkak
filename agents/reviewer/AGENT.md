@@ -8,7 +8,7 @@ level: {skill: "≥ the coder's", thinking: "≥ the coder's"}
 reads_at_start: [docs/wow/40-review.md, docs/wow/50-pr-and-evidence.md, "the stage list under review", "the contracts.md sections and decisions it cites", "the repo's coding standards, if it has them"]
 skills: [review]
 tools: {shell: ["git", "gh (read the PR, post the review)", "just", "the repo's test tools"], mcp: ["messaging"]}
-deny: [side-channels, write-code, push-master, pin-files, live-target, browser, write-project-beyond-own-report]
+deny: [side-channels, write-code, push-master, pin-files, outside-worktree, live-target, browser, write-project-beyond-own-report]
 modes:
   review:    {when: "a review-bind arrives", skill: review}
   re-review: {when: "a repair-done arrives", skill: review}

@@ -48,7 +48,10 @@ Bind a reviewer that is not the coder's seat, ranks at least as high, and — wh
 refuses if anything is missing — fix the cause, do not argue. Then `release` if the stage rolls something, and a
 `deploy-request` to QA if it has a live target. You never touch the live target yourself. A failed tail is Bora's.
 A `merge` delivered is a merge asked for: the mailroom's `nudge` that names `T-36` says it is done, one that names
-`T-37` that it failed once — then send `merge` once more.
+`T-37` that it failed once — then send `merge` once more. **A `merge` you hold back is asked about, not waited on:** if
+a stage has passed and you will not send `merge`, send Bora a `ruling-request` at once — what you wait for, from
+whom, and your default. A refused `merge` names what it lacked and costs you one refusal; a silent hour costs
+Bora's hand.
 
 ## exit
 Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — put the effort's
