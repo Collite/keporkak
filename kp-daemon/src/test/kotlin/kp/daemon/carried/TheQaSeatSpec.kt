@@ -124,8 +124,10 @@ class TheQaSeatSpec : StringSpec({
             }
             STANDING_WITH_QA.map { it.first }.forEach { seat -> s.fold().machine("seat", seat)?.state shouldBe "ready" }
             val request = s.messages().first { it.kind == "qa-request" && it.by == "seat:coder-1" }
-            val deadline = java.time.Instant.parse(s.lines().filterIsInstance<Delivered>().single { it.id == request.id.value }.deadline!!.value)
-            s.clock.pass(java.time.Duration.between(s.clock.now(), deadline).plusMinutes(1))
+            val delivery = s.lines().filterIsInstance<Delivered>().single { it.id == request.id.value }
+            java.time.Duration.between(java.time.Instant.parse(delivery.at.value), java.time.Instant.parse(delivery.deadline!!.value)) shouldBe java.time.Duration.ofHours(2)
+            // Two hours of the fixture's clock and a minute: the request was handed over at most a moment ago.
+            s.clock.pass(java.time.Duration.ofMinutes(121))
 
             s.until("the qa-request's expiry", seconds = 120) { s.messages().any { it.kind == "nudge" && it.by == "expiry:qa-request" } }
             val nudge = s.messages().single { it.kind == "nudge" && it.by == "expiry:qa-request" }

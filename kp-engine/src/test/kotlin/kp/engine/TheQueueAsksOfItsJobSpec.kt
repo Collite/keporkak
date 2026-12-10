@@ -23,6 +23,14 @@ class TheQueueAsksOfItsJobSpec : StringSpec({
 
         engine.hears(State(), arrival).none { it.name == "live.namespace_absent" } shouldBe true
         engine.react(State(), arrival, table("now" to NOW)).held shouldBe null
+
+        // A request a log before S4.18 left held with no job handed over: the queue lets it go without asking next_when.
+        val stray = folded(after(State(), """{"id":"m-panda-000010","thread":"m-panda-000010","from":"coder-1","to":"qa","kind":"qa-request","stage":"$first","subject":"qa-request","created":"$NOW","by":"seat:coder-1","args":$certify}""",
+            """{"event":"held","id":"m-panda-000010","by":"robot:QA-6","until":"live.namespace_absent"}"""))
+        val release = engine.holders(stray).single()
+        release.job shouldBe null
+        engine.hears(stray, release).none { it.name == "live.namespace_absent" } shouldBe true
+        engine.react(stray, release, table("now" to NOW)).released shouldBe listOf("m-panda-000010")
     }
 
     "with a job handed over whose namespace stands, the second is held naming that job's stage, and let go when it is gone" {
