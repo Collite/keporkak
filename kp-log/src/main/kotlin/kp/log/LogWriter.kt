@@ -53,6 +53,14 @@ class LogWriter private constructor(
 
     private var open: Judgement? = null
 
+    /**
+     * Why the writer takes no more lines, once a judgement's lines could not all be written (S4.19 T5): its lines took their
+     * `seq` when they were added, so a line written after them would leave a gap the next start refuses ("seq jumps"). What
+     * reached the disk ends in a judgement no `judged` line closes, which the next start voids (contracts.md §3). Null while
+     * the writer takes lines.
+     */
+    private var spent: String? = null
+
     /** Whether [stage]'s file ended with its own `exited` or `closed` and takes no more lines (§3, Rotation). */
     fun isClosed(stage: StageId): Boolean = Layout.stageFile(project, stage) in closed
 
@@ -77,6 +85,7 @@ class LogWriter private constructor(
      */
     fun judgement(): Judgement {
         if (!lock.isValid) throw LogRefusal("the writer is closed")
+        spent?.let { throw LogRefusal(it) }
         if (open != null) throw LogRefusal("a judgement is open already")
         return Judgement().also { open = it }
     }
@@ -132,7 +141,13 @@ class LogWriter private constructor(
             lines += judged
             take(judged)
             open = null
-            writeAll(lines, last = judged.file)
+            try {
+                writeAll(lines, last = judged.file)
+            } catch (error: Throwable) {
+                spent = "the lines of a judgement from seq ${lines.first().entry.seq} to ${judged.entry.seq} could not all be written " +
+                    "(${error.javaClass.simpleName}): the writer takes no more lines, and the next start settles the log"
+                throw error
+            }
             return judged.entry
         }
     }
@@ -150,6 +165,7 @@ class LogWriter private constructor(
     /** [draft] with the next `seq`, checked against the contract, and the file it goes to; nothing is changed. */
     private fun place(draft: JsonObject, stage: StageId?): Placed {
         if (!lock.isValid) throw LogRefusal("the writer is closed")
+        spent?.let { throw LogRefusal(it) }
         if ("seq" in draft) throw LogRefusal("the log assigns seq; a draft must not carry one")
         val entry = try {
             readEnvelope(withSeq(draft, last + 1))

@@ -35,9 +35,13 @@ class AStopInAJudgementSpec : FreeSpec({
                 runCatching { office.play("review-request") }.isFailure shouldBe true
                 // A thread the stop did not reach goes on: a fact arrives and is judged — or refused, the writer being spent.
                 office.changed("seat.process_gone", true, stage = STAGE, params = mapOf("seat" to "coder-1"))
+                office.journal.any { "could not all be written" in it && "the writer takes no more lines" in it } shouldBe true
                 office.restart()
 
+                // The start takes the log: what of the judgement reached the disk is voided — nothing, when the stop met its first record.
                 LogReader(office.project, panda).read().problems.shouldBeEmpty()
+                office.readBack().voidedJudgements().size shouldBe (if (k == 0) 0 else 1)
+                office.readBack().lines.none { it is kp.model.Fact && it.fact == "seat.process_gone" } shouldBe true
                 stops += 1
             }
         }
