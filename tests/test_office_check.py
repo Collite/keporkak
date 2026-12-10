@@ -275,7 +275,8 @@ class OfficeCheckTests(unittest.TestCase):
         self.kubeconfig(KUBECONFIG.format(context="bp-dsk"))
         self.assertIn(f"ok     {CLUSTER} from a seat's side: Client Version: v1.34.1", self.lines())
         self.assertEqual(set(record.read_text().splitlines()), {"version --client"})
-        (self.machine.bin / CLUSTER).unlink()
+        # A tool a seat cannot run: the stub fails — a host with one of its own in a system folder (CI's) does not reach it first.
+        self.machine.stub(CLUSTER, "exit 1")
         self.assertTrue(any(line.startswith(f"to do  {CLUSTER} from a seat's side: a seat does not find {CLUSTER} on its PATH") for line in self.lines()))
 
     def test_a_kubeconfig_there_the_users_alone_naming_each_live_target_is_ok_and_its_content_is_never_printed(self):
