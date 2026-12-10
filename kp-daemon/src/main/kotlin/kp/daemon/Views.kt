@@ -22,7 +22,7 @@ import kotlin.time.toJavaDuration
  * not keep (an item's class when an expiry reported it, its message's `args.default`), from the line the ticket's
  * number is the `seq` of. A ticket is that `seq`: issued once, never renumbered (contracts.md §1, Amendment 15).
  */
-internal class Views(private val office: Office, private val world: FactSource) {
+internal class Views(private val office: Office, private val world: FactSource, private val transcripts: java.nio.file.Path? = null) {
     /**
      * Bora's inbox: the open tickets — with [all], the answered ones and those its stage's end closed too — each with its
      * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).
@@ -92,7 +92,8 @@ internal class Views(private val office: Office, private val world: FactSource) 
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
-        return listOfNotNull(head, three, default) + answers + "   $SHOW $number"
+        val seats = if (open && stage != null) seats(number, stage).map { "   $it" } else emptyList()
+        return listOfNotNull(head, three, default) + answers + seats + "   $SHOW $number"
     }
 
     /**
@@ -131,7 +132,31 @@ internal class Views(private val office: Office, private val world: FactSource) 
         val body = message.body?.split('\n')?.map { "   | ${printable(it)}" } ?: listOf("   (none)")
         val pointers = message.pointers?.takeIf { it.isNotEmpty() }?.map { "   - ${printable(it.value)}" } ?: listOf("   (none)")
         val args = message.args?.takeIf { it.isNotEmpty() }?.let { listOf("   ${printable(it.toString(), json = true)}") } ?: listOf("   (none)")
-        return listOf(head, "subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args
+        val seats = if (number != null) message.stage?.let { seats(number, it.value) }.orEmpty() else emptyList()
+        return listOf(head, "subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args + seats
+    }
+
+    /**
+     * Under ticket [number] about [stage] (S4.19 T4; S4.17's run, findings 3 and 4): each seat of the stage in use — a seat the
+     * log's requests started for the stage ([SeatLog]) that the pool's reading holds in use ([PoolFacts.inUse]) — with its
+     * state, how long its agent has written nothing, the last line it wrote, read from its transcript, and the one ruling
+     * that wakes it, whatever it has sent. None when no seat of the stage is in use. The view names no rule and no state.
+     */
+    private fun seats(number: Long, stage: String): List<String> {
+        val state = office.state
+        val inUse = PoolFacts.inUse(state)
+        val seats = kp.daemon.seats.SeatLog(office.counted()).known.filter { (seat, known) -> known.stage == stage && seat in inUse }.keys.sorted()
+        if (seats.isEmpty()) return emptyList()
+        return listOf("seats of $stage in use:") + seats.flatMap { seat ->
+            listOf("   $seat · ${inUse.getValue(seat).state} · ${wrote(seat)}", "      $SUDO rule $number $CLEARED $SEAT=$seat")
+        }
+    }
+
+    /** How long [seat]'s agent has written nothing and the last line it wrote, from its transcript's last line with a time. */
+    private fun wrote(seat: String): String {
+        val (at, line) = transcripts?.let { Transcripts.last(it.resolve("$seat.log")) } ?: return "its agent has written nothing on its transcript"
+        val silent = java.time.Duration.between(at, office.clock.now()).coerceAtLeast(java.time.Duration.ZERO)
+        return "its agent has written nothing for ${kp.daemon.seats.StageQuiet.written(silent)} · last: ${printable(line)}"
     }
 
     /** A line of the stage list's header (PL-9: `rolls:`, `live:`, `touches:`), as the fact `stage.<line>` gives it. */
@@ -238,6 +263,8 @@ internal class Views(private val office: Office, private val world: FactSource) 
         const val APPROVAL = "approval"
         const val DECLINE = "decline"
         const val RULING = "ruling"
+        /** The outcome of Bora's ruling that wakes a seat whatever it has sent (S4.17's run, finding 4). */
+        const val CLEARED = "cleared"
     }
 }
 
@@ -259,3 +286,31 @@ private const val BACKSLASH = '\\'
 
 /** The characters [printable] writes as escapes: none of them is shown as itself. */
 private val UNPRINTED = setOf(CharCategory.CONTROL, CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
+
+/**
+ * A seat's transcript, `<roots.seats>/_transcripts/<seat>.log`, as the driver writes it (contracts.md §10): one line per event,
+ * `<time> <seat> <event>`. Only its tail is read.
+ */
+internal object Transcripts {
+    /** How much of a transcript's end is read for its last line. */
+    private const val TAIL = 65_536L
+
+    /** The time and the event of [file]'s last line that begins with a time; null when there is none, or no file. */
+    fun last(file: java.nio.file.Path): Pair<java.time.Instant, String>? {
+        val tail = runCatching {
+            java.io.RandomAccessFile(file.toFile(), "r").use { raf ->
+                val from = (raf.length() - TAIL).coerceAtLeast(0L)
+                val bytes = ByteArray((raf.length() - from).toInt())
+                raf.seek(from)
+                raf.readFully(bytes)
+                String(bytes, Charsets.UTF_8)
+            }
+        }.getOrNull() ?: return null
+        for (line in tail.split('\n').asReversed()) {
+            val parts = line.split(' ', limit = 3)
+            val at = parts.firstOrNull()?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() } ?: continue
+            return at to parts.getOrElse(2) { "" }
+        }
+        return null
+    }
+}

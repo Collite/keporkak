@@ -78,7 +78,7 @@ object Service {
             throw error
         }
         say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
-        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say), seated)
+        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts")), seated)
     }
 
     /** What keeps the service from starting on the office as it is: the rules, or the office's entry in them. */

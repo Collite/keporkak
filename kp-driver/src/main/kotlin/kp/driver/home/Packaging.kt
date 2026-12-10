@@ -79,7 +79,7 @@ class Packaging private constructor(
 
     /** The placeholders each word and server uses, by the word or server: for the check that something fills each. */
     internal fun placeholders(): List<Pair<String, String>> =
-        words.values.flatMap { word -> word.rules.flatMap { it.texts() }.flatMap(::placeholdersIn).distinct().map { "deny word '${word.name}'" to it } } +
+        words.values.flatMap { word -> (word.rules.flatMap { it.texts() } + word.denies).flatMap(::placeholdersIn).distinct().map { "deny word '${word.name}'" to it } } +
             servers.entries.flatMap { (name, server) -> placeholdersIn(server.url).distinct().map { "MCP server '$name'" to it } } +
             writable.flatMap(::placeholdersIn).distinct().map { "the writable set" to it }
 
@@ -136,7 +136,9 @@ class Packaging private constructor(
         val compiled = names.flatMap { name ->
             val word = words[name] ?: return@flatMap emptyList<CompiledRule>().also { problems += "deny word '$name' is not mapped by the packaging data" }
             val fill = Fill(values, problems, "deny word '$name'", profile.name)
-            word.rules.mapNotNull { rule -> rule.compile(word, fill, writable) }
+            // A word's words are filled per session as its rules' paths are (S4.19): the seat reads them as they stand here.
+            val denies = fill.text(word.denies) ?: return@flatMap emptyList<CompiledRule>()
+            word.rules.mapNotNull { rule -> rule.compile(word.name, denies, fill, writable) }
         }
         return if (problems.isEmpty()) Outcome.Ok(compiled) else Outcome.Failed(problems.distinct().joinToString("; "))
     }
@@ -163,13 +165,13 @@ class Packaging private constructor(
      * One rule with its placeholders filled; null when a value it needs is empty — the rule is left out. A `command`
      * is matched where a command starts — the data's `command_start` stands before it; a `line` anywhere in a line.
      */
-    private fun RawRule.compile(word: Word, fill: Fill, writable: List<String>): CompiledRule? {
+    private fun RawRule.compile(word: String, denies: String, fill: Fill, writable: List<String>): CompiledRule? {
         val command = command?.let { "$commandStart(?:" + (fill.expandRegex(it) ?: return null) + ")" }
             ?: line?.let { fill.expandRegex(it) ?: return null }
         val path = (if (outside != null) listOf("/**") else path.map { fill.expand(it, ::literal) ?: return null }.flatten())
         val except = except.map { fill.expand(it, ::literal) ?: return null }.flatten() + (if (outside != null) writable else emptyList())
         if (fill.failed) return null
-        return CompiledRule(word.name, word.denies, tools(tools), command, path.takeIf { it.isNotEmpty() }?.let(::globs), except.takeIf { it.isNotEmpty() }?.let(::globs))
+        return CompiledRule(word, denies, tools(tools), command, path.takeIf { it.isNotEmpty() }?.let(::globs), except.takeIf { it.isNotEmpty() }?.let(::globs))
     }
 
     /** A placeholder's value as literal text in a pattern. */
@@ -187,6 +189,22 @@ class Packaging private constructor(
                 results = results.flatMap { partial -> choices.map { partial.replace("{$name}", escape(it)) } }
             }
             return results
+        }
+
+        /**
+         * Words to be read, with each placeholder's value — a list's values joined by `, `. A placeholder with no value fails the
+         * compile, as one of a path does (S4.19): words are never left out, nor shown with a placeholder in them; null then.
+         */
+        fun text(text: String): String? {
+            var result = text
+            for (name in placeholdersIn(text).distinct()) {
+                val choices = choices(name) ?: return null.also {
+                    if (!failed) problems += "placeholder '{$name}' of $owner is filled by nothing" + (profile?.let { " in profile $it" } ?: "")
+                    failed = true
+                }
+                result = result.replace("{$name}", choices.joinToString(", "))
+            }
+            return result
         }
 
         /** A regular expression with each placeholder as literal text — a list as alternatives; null when one is empty. */

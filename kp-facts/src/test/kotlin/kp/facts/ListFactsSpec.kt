@@ -75,6 +75,18 @@ class ListFactsSpec : FreeSpec({
         office.observe("list.found_untriaged", "stage" to "KP/P3/S3.1") shouldBe value(2, "tasks-p3-s3.1-facts.md#L21,L23")
     }
 
+    "`list.found_untriaged` counts a Found line whatever its mark — `- `, `* `, a number with `.` or `)` — and nothing else: not a line indented under an item, a blank one, a bare mark, a numbered line of another section (S4.19 T3)" {
+        val office = Office(tempdir())
+        val found = listOf("- a", "1. b", "   - under b, and so b's", "2) c", "* d", "", "- ").joinToString("\n")
+        office.project.write(LIST_PATH, LIST.replace("- a discovery\n-\n- another\n", "$found\n").replace("## Retro notes\n-\n", "## Retro notes\n1. a retro note, no Found line\n"))
+
+        office.observe("list.found_untriaged", "stage" to "KP/P3/S3.1") shouldBe value(4, "tasks-p3-s3.1-facts.md#L21-L22,L24-L25")
+
+        // S4.17's list as its coder left it: ten numbered lines, the tenth with two digits (S4.17's run, finding 2).
+        office.project.write(LIST_PATH, LIST.replace("- a discovery\n-\n- another\n", (1..10).joinToString("") { "$it. choice: the $it-th\n" }))
+        office.observe("list.found_untriaged", "stage" to "KP/P3/S3.1") shouldBe value(10, "tasks-p3-s3.1-facts.md#L21-L30")
+    }
+
     "`list.lines` is the number of the list's lines" {
         val office = listed(Office(tempdir()))
 

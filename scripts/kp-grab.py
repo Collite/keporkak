@@ -4,7 +4,8 @@
 usage: kp-grab.py <stage, e.g. KP/P4/S4.14> [--since <seq>] [--keep]
 
 The file holds the stage's and the office's records since <seq> — the stage log's first by default — one readable line
-each; the last 60 lines of each of the stage's seats' transcripts without their `agent:` lines; `kp status --full` — the
+each; the last 60 lines of each of the stage's seats' transcripts without their `agent:` lines — a stage's seats are those
+its messages name and those the log's `seat.start` requests started for it, which name it by their cause (S4.19); `kp status --full` — the
 stage it grabs has ended when it runs (S4.17, Amendment 81); `kp inbox`.
 With --keep it writes the run's folder too, `<project>/rehearsals/<s4.nn>-run/`: the standing seats' transcripts from the
 stage's first record on, the stage's seats' without `agent:` lines, `kp status --full` (S4.16), and what `kp-times.py` prints
@@ -125,7 +126,13 @@ def main(argv):
     since = own[0]["seq"] if since is None else since
     office = [r for path in sorted((project / "mail/_office").glob("*.jsonl")) for r in records(path)]
     lines = sorted((r for r in own + office if r.get("seq", 0) >= since), key=lambda r: r["seq"])
-    seats = sorted({who for r in own if "kind" in r for who in (r.get("from"), r.get("to")) if isinstance(who, str) and SEAT.match(who)})
+    seats = {who for r in own if "kind" in r for who in (r.get("from"), r.get("to")) if isinstance(who, str) and SEAT.match(who)}
+    # And the seats the log's requests started for the stage (S4.19 T6): a `seat.start` names its stage by its cause, the
+    # stage's `session-report` — so a seat that has sent nothing is in the file too.
+    ids = {r["id"] for r in own if "kind" in r and "id" in r}
+    seats |= {r["with"]["seat"] for r in own + office if r.get("event") == "op" and r.get("op") == "seat.start" and r.get("phase") == "requested"
+              and r.get("cause") in ids and isinstance(r.get("with"), dict) and isinstance(r["with"].get("seat"), str) and SEAT.match(r["with"]["seat"])}
+    seats = sorted(seats)
     still = standing(os.environ.get("KP_OFFICE", "dsk"))
     theirs = [seat for seat in seats if seat not in still]
 

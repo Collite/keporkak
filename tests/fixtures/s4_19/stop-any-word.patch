@@ -1,0 +1,11 @@
+--- a/justfile
++++ b/justfile
+@@ -157,7 +157,7 @@
+     set -u
+     case "$*" in
+         ""|now) ;;
+-        *) echo "usage: just stop [now]" >&2; exit 2;;
++        *) ;;
+     esac
+     status=$(kp status 2>&1); asked=$?
+     flight=""

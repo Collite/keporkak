@@ -149,7 +149,33 @@ as-seat role *args:
 run:
     systemctl --user start keporkak.service
 
-stop:
+# `just stop` (S4.19 T6; S4.17's run, finding 6): prints what `kp status` shows in flight, and stops the service only when
+# that is none — a stop cancels an operation in flight, a standing seat's compaction among them. When `kp status` cannot
+# say, it does not stop either. `just stop now` stops it whatever is in flight.
+stop *now:
+    #!/usr/bin/env sh
+    set -u
+    case "$*" in
+        ""|now) ;;
+        *) echo "usage: just stop [now]" >&2; exit 2;;
+    esac
+    status=$(kp status 2>&1); asked=$?
+    flight=""
+    while IFS= read -r line; do
+        case "$line" in "operations in flight: "*) flight=$line;; esac
+    done <<EOF
+    $status
+    EOF
+    if [ "$asked" -ne 0 ] || [ -z "$flight" ]; then
+        echo "kp status could not say what is in flight:"
+        printf '%s\n' "$status"
+    else
+        echo "$flight"
+    fi
+    if [ "$*" != now ] && { [ "$asked" -ne 0 ] || [ "$flight" != "operations in flight: none" ]; }; then
+        echo "just stop: the service is not stopped — wait until kp status shows operations in flight: none, or run just stop now" >&2
+        exit 1
+    fi
     systemctl --user stop keporkak.service
 
 logs:
@@ -201,7 +227,7 @@ times stage *args: _python-env
 
 # What a run of a stage left, in one text file whose path it prints (S4.12 T6): `just grab <stage> [--since <seq>] [--keep]`
 # — the stage's and the office's records since <seq>, the last 60 lines of each of the stage's seats' transcripts without
-# their `agent:` lines, `kp status`, `kp inbox`. With --keep, also the run's folder `rehearsals/<s4.nn>-run/` in the
+# their `agent:` lines — a seat started for the stage that sent nothing among them (S4.19) — `kp status`, `kp inbox`. With --keep, also the run's folder `rehearsals/<s4.nn>-run/` in the
 # project, every file `.txt` — `kp status` among them, and `just times` with the stage's seats named (S4.16). The file is written under build/grab/.
 grab stage *args: _python-env
     build/python/bin/python scripts/kp-grab.py "$@"

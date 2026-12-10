@@ -57,7 +57,30 @@ class AStagesQuietIsWhatItsSeatsWroteSpec : StringSpec({
             office.seats.quiet(office.stage("S2.6"))!!.first shouldBe Duration.ZERO
         }
     }
+
+    // #98 item 2 (review-048's follow-ups): the branch had no case.
+    "a stage in an active state with no ticket open for Bora and an operation of it in flight is not quiet: stage.quiet_for is zero, naming the operation; once it ends, the quiet counts from its result" {
+        val held = java.util.concurrent.CopyOnWriteArrayList<(kp.mailroom.OperationResult) -> Unit>()
+        kp.daemon.TestOffice(operations = { request, done -> if (request.operation == "worktree.create") held += done else done(kp.mailroom.OperationResult.Ok()) }).use { office ->
+            val proposal = office.send("teamlead", """{"kind": "assignment-proposal", "stage": "$QUIET_STAGE", "subject": "coder-1", "args": {"role": "coder", "level": "senior", "seat": "coder-1"}}""")
+            office.kp("approve", "${office.ticket(proposal.id)}", peer = kp.daemon.Peer(kp.daemon.Peer.ROOT)).code shouldBe 0
+            val approval = office.id("approval")
+            fun quiet() = StageQuiet({ office.office }, { office.now }) { null }.of(QUIET_STAGE)!!
+
+            office.office.state.machine("stage", QUIET_STAGE)!!.state shouldBe "assigned"
+            office.now = office.now.plus(Duration.ofHours(2))
+            quiet() shouldBe (Duration.ZERO to "an operation of $QUIET_STAGE is in flight: worktree.create for $approval")
+
+            held.single()(kp.mailroom.OperationResult.Ok())
+            office.office.state.operations.none { it.op == "worktree.create" } shouldBe true
+            // The result is the last record about the stage: the quiet counts from it.
+            office.now = office.now.plus(Duration.ofMinutes(10))
+            quiet().first shouldBe Duration.ofMinutes(10)
+        }
+    }
 })
+
+private const val QUIET_STAGE = "KP/P2/S2.1"
 
 /** The office's clock moved on by [by]. */
 private fun SeatsOffice.pass(by: Duration) {

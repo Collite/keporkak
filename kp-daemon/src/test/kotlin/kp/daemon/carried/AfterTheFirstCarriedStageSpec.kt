@@ -40,11 +40,11 @@ class AfterTheFirstCarriedStageSpec : StringSpec({
                 "coder-2 writes $KP_LIST: allowed",
                 "coder-2 writes STATUS.md: refused by outside-worktree",
                 "reviewer-2 writes review-001.md: allowed",
-                "reviewer-2 writes $KP_LIST: refused by write-project-beyond-own-report",
+                "reviewer-2 writes $KP_LIST: refused by outside-worktree",
                 "coder-1 writes $TOY_LIST: allowed",
                 "coder-1 writes toy/STATUS.md: refused by outside-worktree",
                 "reviewer-1 writes toy/review-001.md: allowed",
-                "reviewer-1 writes $TOY_LIST: refused by write-project-beyond-own-report",
+                "reviewer-1 writes $TOY_LIST: refused by outside-worktree",
             )
         }
     }

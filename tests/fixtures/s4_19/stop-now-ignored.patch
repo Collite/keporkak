@@ -1,0 +1,11 @@
+--- a/justfile
++++ b/justfile
+@@ -172,7 +172,7 @@
+     else
+         echo "$flight"
+     fi
+-    if [ "$*" != now ] && { [ "$asked" -ne 0 ] || [ "$flight" != "operations in flight: none" ]; }; then
++    if true && { [ "$asked" -ne 0 ] || [ "$flight" != "operations in flight: none" ]; }; then
+         echo "just stop: the service is not stopped — wait until kp status shows operations in flight: none, or run just stop now" >&2
+         exit 1
+     fi

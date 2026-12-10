@@ -382,6 +382,19 @@ class Office(
         disk.armed = true
     }
 
+    /**
+     * The daemon stopped while a judgement is being written (S4.19 T5; S4.17's Found line 10): the mailroom started again on a
+     * disk whose write of the line [k] after the last the start wrote throws, once, as an interrupted thread's write does
+     * (`ClosedByInterruptException`) — nothing of that line reaches the disk. The threads still running go on: every write
+     * after it reaches the disk.
+     */
+    fun interruptWriterAt(k: Long) {
+        val disk = InterruptingDisk()
+        stop()
+        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = journal::add)
+        disk.target = readBack().lines.last().seq.toLong() + 1 + k
+    }
+
     /** As [start], on a disk that stops the writer after the line [after] matches — what the start itself writes included. */
     fun startStoppedAfter(after: (Envelope) -> Boolean) {
         mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = StoppingDisk(after).also { it.armed = true }, journal = journal::add)
@@ -507,6 +520,40 @@ class Office(
 
 /** The writer was stopped after the line a spec named: what a daemon killed there leaves on disk is all there is. */
 class WriterStopped : RuntimeException("the writer was stopped here")
+
+/** A disk whose write of the line numbered [target] throws, once, as an interrupted thread's does; every other write goes through. */
+private class InterruptingDisk : Channels {
+    @Volatile var target: Long? = null
+    private val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun open(path: Path, vararg options: java.nio.file.OpenOption): FileChannel = object : FileChannel() {
+        private val real = FileChannel.open(path, *options)
+        override fun write(src: ByteBuffer): Int {
+            val text = Charsets.UTF_8.decode(src.duplicate()).toString()
+            if (text.endsWith("\n") && parseLine(text.trimEnd('\n')).seq.toLong() == target && fired.compareAndSet(false, true)) {
+                real.close()
+                throw java.nio.channels.ClosedByInterruptException()
+            }
+            return real.write(src)
+        }
+        override fun write(srcs: Array<out ByteBuffer>, offset: Int, length: Int): Long = (offset until offset + length).sumOf { write(srcs[it]).toLong() }
+        override fun write(src: ByteBuffer, position: Long): Int = throw UnsupportedOperationException("the writer appends")
+        override fun force(metaData: Boolean) = real.force(metaData)
+        override fun read(dst: ByteBuffer): Int = real.read(dst)
+        override fun read(dsts: Array<out ByteBuffer>, offset: Int, length: Int): Long = real.read(dsts, offset, length)
+        override fun read(dst: ByteBuffer, position: Long): Int = real.read(dst, position)
+        override fun position(): Long = real.position()
+        override fun position(newPosition: Long): FileChannel = apply { real.position(newPosition) }
+        override fun size(): Long = real.size()
+        override fun truncate(size: Long): FileChannel = apply { real.truncate(size) }
+        override fun transferTo(position: Long, count: Long, target: WritableByteChannel): Long = real.transferTo(position, count, target)
+        override fun transferFrom(src: ReadableByteChannel, position: Long, count: Long): Long = real.transferFrom(src, position, count)
+        override fun map(mode: MapMode, position: Long, size: Long): MappedByteBuffer = real.map(mode, position, size)
+        override fun lock(position: Long, size: Long, shared: Boolean): FileLock = real.lock(position, size, shared)
+        override fun tryLock(position: Long, size: Long, shared: Boolean): FileLock? = real.tryLock(position, size, shared)
+        override fun implCloseChannel() = real.close()
+    }
+}
 
 /** A disk that, once [armed], lets one more line through after a line [after] matches, then throws [WriterStopped]. */
 private class StoppingDisk(private val after: (Envelope) -> Boolean) : Channels {

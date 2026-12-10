@@ -68,7 +68,7 @@ deny:
       - tools: [Write, Edit, MultiEdit, NotebookEdit]
         path: ["{worktree}/{pin_files}"]
   outside-worktree:
-    denies: writes outside what the session may write — its working directory, its scratch, its own file
+    denies: "writes outside what the session may write — its working directory, its scratch ({scratch}), its own file; this is a border, no person refused it: write the file under the scratch folder and go on"
     rules:
       - tools: [Write, Edit, MultiEdit, NotebookEdit]
         outside: writable
