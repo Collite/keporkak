@@ -4,7 +4,7 @@
 or `to`. It now takes a stage's seats from the log's requests that started them for it too — a `seat.start` names its stage
 by its cause, the `session-report` of that stage. `just stop` two minutes after an exit cancelled the Principal's
 compaction: it now prints what `kp status` shows in flight and stops only when nothing is; `just stop now` stops whatever
-is. The recipe is proven against a faked `systemctl` and `kp`, the only programs on its PATH — never the real ones.
+is. The recipe is proven against a faked `systemctl` and `kp`, first on its PATH — never the real ones.
 """
 import json
 import os
@@ -72,7 +72,7 @@ open tickets: none
 
 
 class StopWaitsForWhatIsInFlight(unittest.TestCase):
-    """`just stop` from the checkout's justfile, run with a PATH that holds only a faked `kp`, a faked `systemctl` and `sh`."""
+    """`just stop` from the checkout's justfile, run with a faked `kp` and a faked `systemctl` first on its PATH."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
@@ -86,9 +86,12 @@ class StopWaitsForWhatIsInFlight(unittest.TestCase):
         for name, text in (("kp", FAKE_KP), ("systemctl", FAKE_SYSTEMCTL)):
             (self.bin / name).write_text(text.format(calls=self.calls, status=self.status, code=self.code))
             (self.bin / name).chmod(0o755)
-        (self.bin / "sh").symlink_to(shutil.which("sh"))
         self.just = shutil.which("just")
         self.assertIsNotNone(self.just, "just is not on PATH")
+        # The fakes stand first on the PATH the recipe runs with: the real systemctl and kp are never reached.
+        self.env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}"}
+        for name in ("systemctl", "kp"):
+            self.assertEqual(shutil.which(name, path=self.env["PATH"]), str(self.bin / name))
 
     def tearDown(self):
         self.temp.cleanup()
@@ -96,7 +99,7 @@ class StopWaitsForWhatIsInFlight(unittest.TestCase):
     def stop(self, *args, flight="none"):
         self.status.write_text(STATUS.format(flight=flight))
         said = subprocess.run([self.just, "--justfile", str(ROOT / "justfile"), "--working-directory", str(self.folder), "stop", *args],
-                              text=True, capture_output=True, env={"PATH": str(self.bin), "HOME": str(self.folder)})
+                              text=True, capture_output=True, env=self.env)
         calls = self.calls.read_text().splitlines() if self.calls.exists() else []
         return said, calls
 
