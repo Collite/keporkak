@@ -75,8 +75,12 @@ internal class StageList(val text: Text) {
     /** The DONE items: the lines of the `DONE` section that begin `- `, the n-th being `D<n>`. */
     fun doneItems(): List<Int> = body(DONE).filter { it.value.startsWith("- ") }.map { it.index }
 
-    /** The lines of `Found while doing` that begin `- ` and hold more than the dash. */
-    fun found(): List<Int> = body(FOUND).filter { it.value.startsWith("- ") && it.value.substring(2).isNotBlank() }.map { it.index }
+    /**
+     * The lines of `Found while doing` that open an item and hold more than its mark: a line that begins `- `, `* `, or a
+     * number with `.` or `)` and a space (S4.19 T3). A line indented under an item is that item's; a blank line, a bare mark
+     * and any other line are no Found line.
+     */
+    fun found(): List<Int> = body(FOUND).filter { line -> ITEM.matchAt(line.value, 0)?.let { line.value.substring(it.range.last + 1).isNotBlank() } == true }.map { it.index }
 
     /** A task: its id `T<n>`, its line, and whether it is closed — ticked, and one of its lines holds `done <sha>`. */
     data class Task(val id: String, val index: Int, val closed: Boolean)
@@ -91,6 +95,8 @@ internal class StageList(val text: Text) {
         const val HEAD = "(head)"
         val SC = Regex("\\bSC-[0-9]+\\b")
         val TASK = Regex("^- \\[([ x])\\] T([0-9]+)(?![0-9])")
+        /** What opens an item of a list (S4.19 T3): its mark at the line's start — `-`, `*`, or a number and `.` or `)` — and a space. */
+        val ITEM = Regex("(?:[-*]|[0-9]+[.)]) ")
         val DONE_SHA = Regex("(?<![A-Za-z0-9])done [0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
     }
 }

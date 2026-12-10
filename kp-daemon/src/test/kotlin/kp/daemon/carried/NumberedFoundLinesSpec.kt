@@ -37,7 +37,8 @@ class NumberedFoundLinesSpec : StringSpec({
             (batch.seq.toLong() > request.seq.toLong()) shouldBe true
             val merge = s.messages().first { it.kind == "merge" }
             val refused = s.lines().filterIsInstance<Refused>().single { it.id == merge.id.value }
-            refused.json["rule"].toString() shouldBe "\"T-35\""
+            // T-35's requirement is written as its kind's too, which is judged first: the refusal names the kind.
+            refused.json["rule"].toString() shouldBe "\"merge\""
             refused.json["failed"].toString() shouldContain "\"list.found_untriaged\""
             s.lines().filterIsInstance<Delivered>().map { it.id } shouldContain batch.id.value
             principal.release()
