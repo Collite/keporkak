@@ -40,14 +40,15 @@ class AStallsTicketSaysWhoIsSilentSpec : StringSpec({
 
             val shown = commands.lines("show", "$ticket")
             val seats = shown.dropWhile { it != "seats of $S1 in use:" }
+            // S4.18 T3: `kp show` gives each seat's last whole text too — none here: the fake agents' turns write no `agent:` line.
             seats shouldBe listOf("seats of $S1 in use:") + listOf("coder-1", "reviewer-1").flatMap { seat ->
                 listOf("   $seat · ${office.office.state.machine("seat", seat)!!.state} · its agent has written nothing for 25m · last: ${last(transcripts, seat)}",
-                    "      sudo kp rule $ticket cleared seat=$seat")
+                    "      its last text: none on its transcript", "      sudo kp rule $ticket cleared seat=$seat")
             }
             shown.joinToString("\n") shouldNotContain "coder-2"
 
             val inbox = commands.lines("inbox")
-            inbox.shouldContainInOrder(listOf("#$ticket · B · ruling-request · $S1 · from teamlead") + seats.map { "   $it" } + "   kp show $ticket")
+            inbox.shouldContainInOrder(listOf("#$ticket · B · ruling-request · $S1 · from teamlead") + seats.filter { "its last text" !in it }.map { "   $it" } + "   kp show $ticket")
         }
     }
 })

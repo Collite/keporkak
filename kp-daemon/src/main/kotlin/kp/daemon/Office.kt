@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import kp.engine.Datum
 import kp.engine.FactRef
 import kp.engine.State
+import kp.log.Channels
 import kp.log.LogLine
 import kp.log.LogReader
 import kp.log.counted
@@ -52,6 +53,12 @@ class Office private constructor(
         private set
     @Volatile var closed = false
         private set
+    /**
+     * Told when a judgement's lines could not all be written and the log's writer is spent (S4.18 T4; contracts.md §3,
+     * Amendment 87): the `seq` of its first line and what failed — on the thread that judged it, under the mailroom's lock.
+     * The daemon around the office ends on it ([Daemon]); none is told before the office has one.
+     */
+    @Volatile var spent: ((from: Long, error: Throwable) -> Unit)? = null
 
     /** The fold of the log, as the mailroom works from it. */
     val state: State get() = mailroom.state
@@ -176,15 +183,16 @@ class Office private constructor(
          */
         fun start(
             name: String, project: Path, root: Path, world: FactSource, operations: Operations, deliveries: Deliveries, clock: Clock,
-            folded: (Office) -> Unit = {},
+            disk: Channels = Channels.files, folded: (Office) -> Unit = {},
         ): Office {
             val files = RuleFiles(root)
             val presence = Presence(clock)
             val facts = FactSource { fact, stage -> presence.observe(fact) ?: world.observe(fact, stage) }
             var office: Office? = null
             // A result is judged on its operation's thread (contracts.md §7, Amendment 36): its change is signalled there.
-            Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, journal = Journal::say,
-                resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() }) { mailroom ->
+            Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = Journal::say,
+                resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() },
+                spent = { from, error -> office?.spent?.invoke(from, error) }) { mailroom ->
                 val rules = InForceRules.of(files.lastRead).first ?: error("the mailroom started on rules kp-rules refuses")
                 presence.seed(mailroom.state)
                 presence.state = { mailroom.state }

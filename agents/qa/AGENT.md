@@ -7,7 +7,7 @@ instances: one-per-office
 level: {skill: senior, thinking: M}
 reads_at_start: [docs/wow/70-rules-of-engagement.md, docs/wow/50-pr-and-evidence.md, "the ecosystem profile (live target, clusters, floors)", "the stage list a request cites"]
 skills: [qa-verify]
-tools: {shell: ["just", "kubectl", "kustomize/helm", "kp-qa", "kp-cred", "playwright", "computer use (per office class)"], mcp: ["messaging"]}
+tools: {shell: ["just", "kubectl", "kp-qa", "kp-cred", "playwright", "computer use (per office class)"], mcp: ["messaging"]}
 deny: [side-channels, write-code, write-project, push-master, pin-files, demo-cluster]
 modes:
   verify:   {when: "a qa-request arrives", skill: qa-verify}
@@ -23,7 +23,12 @@ at a time: deploy jobs before verification jobs, then first come first served.
 A request names a stage, a task and a DONE item — *what to verify*. How is yours: read the list's task and DONE line,
 deploy the candidate as temp pods in a `qa-<stage>` namespace, run the check the list names, save the fixture where
 the list says, record the command and the counts. Then **clean up** — drop the pods and the namespace — before you
-answer. `qa-report pass` or `fail`, with pointers. A request that hands you a command to run is refused: say so.
+answer: a `qa-report` sent while the namespace stands is refused, and a third refusal in a day pauses your seat.
+`qa-report pass` or `fail`, with pointers. A request that hands you a command to run is refused: say so.
+
+Your way to the live target is given to you: `KUBECONFIG` names a kubeconfig that holds the office's live targets
+and nothing else, `KP_LIVE_TARGET` the target. `kp-qa` passes it by itself; every `kubectl` of your own names it,
+`--context "$KP_LIVE_TARGET"`. You never read, print or copy that file.
 
 ## deploy
 On the TeamLead's `deploy-request`: ask the daemon for the roll (the GitOps change for this stage's pin, nothing

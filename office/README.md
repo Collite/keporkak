@@ -657,23 +657,33 @@ should happen; the open request is a wait, so the quiet is zero until you answer
 waits for CI has no turn open: CI's job is bound to 45 minutes, under the threshold. A seat waiting on a call in the
 background is not in a turn to the daemon, so a long wait can raise a request you answer with `wait`.
 
-**Who is silent (S4.19).** The ticket of a quiet stage says which seat is silent. `kp show <ticket>` of any ticket about a
-stage prints, under the message, each seat of the stage in use — a seat the log started for the stage that is not
-retired — with its state, how long its agent has written nothing, the last line of its transcript, and under it the one
-line that wakes it whatever it has sent: `POOL-19` resumes a seat a `cleared` ruling names, paused or not (S4.17's run,
-finding 4). `kp inbox` prints the same under an open ticket. A seat that ended its turn on a question, or on a wait for
-another seat, shows here:
+**Who is silent (S4.19, S4.18).** The ticket of a quiet stage says which seat is silent. `kp show <ticket>` of any ticket
+about a stage prints, under the message, each seat of the stage in use — a seat the log started for the stage that is
+not retired — with its state, how long its agent has written nothing, the last line of its transcript, and its agent's
+last whole text. `kp inbox` prints the seats under an open ticket, without the text. **The line that wakes a seat** —
+`sudo kp rule <ticket> cleared seat=<seat>`: `POOL-19` resumes a seat a `cleared` ruling names, paused or not (S4.17's
+run, finding 4) — stands under a seat only where a `ruling` answers the ticket, as the rules' `replies` of its kind say:
+a stall's `ruling-request`, a pause's, a seat's (Amendment 87). Under a ticket an `approval` answers — a proposal's,
+a merge's — the seats are listed and no such line: a ruling there would answer the proposal and close its ticket. A
+seat that ended its turn on a question, or on a wait for another seat, shows under a stall's ticket so:
 
     seats of KP/P4/S4.19 in use:
        coder-10 · idle · its agent has written nothing for 72m · last: turn ended: end_turn; tokens input 4, output 206, …
+          its last text:
+          | I wait for the reviewer's verdict.
+          | Then I repair.
           sudo kp rule 4602 cleared seat=coder-10
        reviewer-9 · idle · its agent has written nothing for 65m · last: context: 163219 of 1000000
+          its last text: none on its transcript
           sudo kp rule 4602 cleared seat=reviewer-9
 
 The last line is the transcript's, as the driver wrote it — the turn's end, a tool call, the context — and the time
-before it how long the seat has been silent; its words before that are in the transcript, or in `just grab <stage>`.
+before it how long the seat has been silent. Its last text is its agent's last message as one text — the chunks the
+driver wrote one line each, joined, a usage line between them skipped — read from the last 64 KiB of the transcript:
+what it last said to anyone, not a fragment. Its words before that are in the transcript, or in `just grab <stage>`.
 `sudo kp rule <ticket> wait` lets the stage stand; the `cleared` line wakes that seat. A seat whose transcript has no
-line yet says "its agent has written nothing on its transcript".
+line yet says "its agent has written nothing on its transcript". A daemon installed before S4.18 prints the wake line
+under every ticket about a stage: copy it from a stall's ticket and nowhere else.
 
 **A push that fails at an exit (S4.13).** When the push of `project` fails in an exit's tail, the stage stays where it is
 — `merged`, `released` or `deployed` — and the TeamLead is nudged (`T-86`, `T-87`, `T-88`); the operation's record in
@@ -808,7 +818,25 @@ stage's seats. The `close`'s tail removes the worktree, rebuilds REGISTER and pu
 **`just stop`.** It stops the service cleanly: the seats die with it — the standing seats too — and the log still holds
 them live; the next `just run` reports each gone and re-seats it as above. Since S4.8 a stage's seats re-seated so
 count no death: a stop in a stage costs it nothing. `kp` asks the service, and a stopped one answers nothing — `kp
-status` among it; `just facts <stage>` and `just office-check` read without it.
+status` among it; `just facts <stage>` and `just office-check` read without it. The recipe reads the line `kp status`
+prints, `operations in flight: …`; a spec runs it on what `kp status` really prints, so a change of those words is red
+in `just check` before it can make every stop refuse (S4.18, #117).
+
+**A log the daemon cannot write (S4.18, D-233, #118).** When a judgement's lines cannot all be written — a full disk,
+an I/O error — and that is no stop, the daemon ends: its seats die as at a stop, its last line in the journal says so,
+and it exits 1. The line reads
+
+    … kp-daemon: ends: the log could not be written from seq 41237 (IOException: No space left on device) — the daemon exits 1 and takes nothing more; a start settles it, voiding what reached the disk
+
+Before S4.18 it stayed up and refused every arrival, and only the journal said so. The unit's `Restart=on-failure`
+starts it again 100 ms after it ends (systemd's `RestartSec` default; the unit sets none); each start voids what of
+that judgement reached the disk (Amendment 84), so the log stays one a start can read. While the disk is still full a
+start fails again — the journal says why, each time — and systemd gives up after five starts within ten seconds (its
+`StartLimitBurst=5` in `StartLimitIntervalSec=10s`; the unit sets neither): the unit is then `failed`, "start request
+repeated too quickly". A start that takes longer than two seconds to fail never puts five within ten seconds, and is
+started again without end. What you do: `just logs` shows the line, `df -h ~` the disk; free the disk, then
+`systemctl --user reset-failed keporkak.service` if the unit is `failed`, and `just run`. A stop's own interrupt is no
+such failure: `just stop` ends the daemon as before, exit 143.
 
 ## 9. The QA seat and the live target (S4.1)
 
@@ -817,7 +845,9 @@ status` among it; `just facts <stage>` and `just office-check` read without it.
 (`POOL-17`), as it does the other three — then `SEAT-06` re-seats it after a death. Its role has no App of the block
 `github:`, as the Pool Manager's has none: its start mints nothing (`token.mint` answers `ok` with `app: none`). It is
 woken by a `qa-request` its queue hands over (`QA-6`), one job at a time; a second waits while the last job's
-`qa-<stage>` namespace stands. **Its first start is a real seat on tokens**, with nothing to do until a request comes.
+`qa-<stage>` namespace stands, its `held` record naming that job's stage — `until live.namespace_absent(stage=…)`. A
+request the queue hands over at once — no job handed over before, none waiting — is not held: since S4.18 it leaves no
+`held` record (Amendment 87). **Its first start is a real seat on tokens**, with nothing to do until a request comes.
 Four standing seats and two stages' coder and reviewer are dsk's eight slots.
 
 **The file.** The seat reaches the live target with a kubeconfig of its own that holds the office's live targets'
@@ -848,7 +878,19 @@ passes the target as `--context`: the target is `--target <name>`, else `KP_LIVE
   without the label, saying so; touches no namespace that is not `qa-*`. Run it by hand when a job was left behind.
 - `kp-qa smoke` — S4.2's; it says so and exits 1.
 
+**What the seat reads (S4.18).** `agents/qa/AGENT.md` and its skill `skills/qa-verify` say what `kp-qa` does as built
+(D-236). `kp-qa up` takes `--ttl` (two hours by default, the request's deadline) and names the pod `candidate`; **`up`
+does not wait**, so the seat waits for readiness itself, in one call — the skill writes the `kubectl wait` line out,
+the one that held on bp-dsk on 2026-12-10. Where `up` says the namespace stands half made, the seat runs `down` and starts again. It runs
+`kp-qa down` **before** its `qa-report`, and again while `down` exits 1: a report sent while the namespace stands is
+refused, and a third refusal in a day pauses the seat (`POOL-4`). `KUBECONFIG` and `KP_LIVE_TARGET` are given to it;
+`kp-qa` passes the target by itself, every `kubectl` of its own names `--context "$KP_LIVE_TARGET"`, and the file is
+never read, printed or copied. A request that needs a helper not yet built — `kp-qa smoke`, the deploy of a pin, `kp-cred`, `just as` — is
+answered `qa-report fail` saying so. The persona's tools no longer name `kustomize` or `helm`.
+
 **What waits on it.** A `qa-report` is delivered only when its fixture is in the project checkout and its namespace is
 gone (`fixture.exists`, `live.namespace_absent`); while the target cannot be asked, the fact is unknown and the report
-waits — it is never taken for gone. The certification is yours, after the install: one real QA seat brings a hello pod
+waits — it is never taken for gone. A report whose fixture is missing is refused, naming `fixture.exists`; a request no
+report answers in two hours runs out as `stop SC-9` for the coder who asked (S4.18 proves both on the fixture office,
+#120, #121). The certification is yours, after the install: one real QA seat brings a hello pod
 up and down on bp-dsk, and the namespace is gone (contracts.md §2.2 "For S4.1", D-182).

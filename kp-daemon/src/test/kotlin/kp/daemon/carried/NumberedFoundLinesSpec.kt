@@ -41,7 +41,18 @@ class NumberedFoundLinesSpec : StringSpec({
             refused.json["rule"].toString() shouldBe "\"merge\""
             refused.json["failed"].toString() shouldContain "\"list.found_untriaged\""
             s.lines().filterIsInstance<Delivered>().map { it.id } shouldContain batch.id.value
+
+            // S4.18 T6 (S4.19's Found line 8): the Principal's triage moves both numbered lines out of the list, and the merge
+            // the TeamLead sends again on the triage's copy is let go.
             principal.release()
+            s.until("a merge delivered after the triage", seconds = 300) {
+                s.messages().filter { it.kind == "merge" }.any { m -> s.lines().filterIsInstance<Delivered>().any { it.id == m.id.value } }
+            }
+            val triages = s.messages().filter { it.kind == "triage" && it.re?.value == batch.id.value }
+            triages.map { it.args?.get("found")?.let { found -> (found as JsonPrimitive).content } } shouldBe listOf("1", "2")
+            val let = s.messages().filter { it.kind == "merge" }.first { m -> s.lines().filterIsInstance<Delivered>().any { it.id == m.id.value } }
+            (let.seq.toLong() > triages.maxOf { it.seq.toLong() }) shouldBe true
+            office.list.readText().substringAfter("## Found while doing").lines().none { it.startsWith("1. ") || it.startsWith("2) ") } shouldBe true
         }
     }
 })

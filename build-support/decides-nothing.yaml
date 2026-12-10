@@ -960,10 +960,10 @@ exceptions:
     reason: '`kp show` (S4.19 T4): a transcript line timed after the daemon''s clock is printed as no silence, never a
       negative one'
   - shape: comparison
-    in: Transcripts.last
+    in: Transcripts.tail
     code: coerceAtLeast(0L)
     line: val from = (raf.length() - TAIL).coerceAtLeast(0L)
-    reason: '`kp show` (S4.19 T4): where a transcript''s tail begins — its start when it is shorter than the tail read'
+    reason: '`kp show` (S4.19 T4, S4.18 T3): where a transcript''s tail begins — its start when it is shorter than the tail read'
   kp-daemon/src/main/kotlin/kp/daemon/Walk.kt:
   - shape: comparison
     in: Walk.Companion.permutations

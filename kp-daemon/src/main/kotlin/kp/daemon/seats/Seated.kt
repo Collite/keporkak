@@ -68,7 +68,7 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
             val performed = made.operations(operations).let { performs -> hold?.let { held(performs, it) } ?: performs }
             val deliveries = hold?.let { held(made, it) } ?: made
             val office = try {
-                Office.start(name, project, root, made.facts(world), performed, deliveries, clock, folded)
+                Office.start(name, project, root, made.facts(world), performed, deliveries, clock, folded = folded)
             } catch (error: Exception) {
                 made.close()
                 throw error

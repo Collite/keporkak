@@ -92,7 +92,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
-        val seats = if (open && stage != null) seats(number, stage).map { "   $it" } else emptyList()
+        val seats = if (open && stage != null) seats(number, stage, wakes = rulingAnswers(message)).map { "   $it" } else emptyList()
         return listOfNotNull(head, three, default) + answers + seats + "   $SHOW $number"
     }
 
@@ -132,23 +132,32 @@ internal class Views(private val office: Office, private val world: FactSource, 
         val body = message.body?.split('\n')?.map { "   | ${printable(it)}" } ?: listOf("   (none)")
         val pointers = message.pointers?.takeIf { it.isNotEmpty() }?.map { "   - ${printable(it.value)}" } ?: listOf("   (none)")
         val args = message.args?.takeIf { it.isNotEmpty() }?.let { listOf("   ${printable(it.toString(), json = true)}") } ?: listOf("   (none)")
-        val seats = if (number != null) message.stage?.let { seats(number, it.value) }.orEmpty() else emptyList()
+        val seats = if (number != null) message.stage?.let { seats(number, it.value, wakes = rulingAnswers(message), texts = true) }.orEmpty() else emptyList()
         return listOf(head, "subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args + seats
     }
 
     /**
+     * Whether a `ruling` answers [message] (contracts.md §2.2 "For S4.18", Amendment 87): its kind's `replies`, as the rules in
+     * force read them, name it — a stall's `ruling-request`, never a proposal an `approval` answers. The view lists no kind.
+     */
+    private fun rulingAnswers(message: Message): Boolean = RULING in office.rules.ruleSet.kinds[message.kind]?.replies.orEmpty()
+
+    /**
      * Under ticket [number] about [stage] (S4.19 T4; S4.17's run, findings 3 and 4): each seat of the stage in use — a seat the
      * log's requests started for the stage ([SeatLog]) that the pool's reading holds in use ([PoolFacts.inUse]) — with its
-     * state, how long its agent has written nothing, the last line it wrote, read from its transcript, and the one ruling
-     * that wakes it, whatever it has sent. None when no seat of the stage is in use. The view names no rule and no state.
+     * state, how long its agent has written nothing, the last line it wrote, read from its transcript; with [texts], its
+     * agent's last whole text (`kp show`, S4.18); and, when [wakes] — a `ruling` answers the ticket's item ([rulingAnswers],
+     * Amendment 87) — the one ruling that wakes it, whatever it has sent. None when no seat of the stage is in use. The view
+     * names no rule and no state.
      */
-    private fun seats(number: Long, stage: String): List<String> {
+    private fun seats(number: Long, stage: String, wakes: Boolean, texts: Boolean = false): List<String> {
         val state = office.state
         val inUse = PoolFacts.inUse(state)
         val seats = kp.daemon.seats.SeatLog(office.counted()).known.filter { (seat, known) -> known.stage == stage && seat in inUse }.keys.sorted()
         if (seats.isEmpty()) return emptyList()
         return listOf("seats of $stage in use:") + seats.flatMap { seat ->
-            listOf("   $seat · ${inUse.getValue(seat).state} · ${wrote(seat)}", "      $SUDO rule $number $CLEARED $SEAT=$seat")
+            listOf("   $seat · ${inUse.getValue(seat).state} · ${wrote(seat)}") + (if (texts) said(seat) else emptyList()) +
+                listOfNotNull("      $SUDO rule $number $CLEARED $SEAT=$seat".takeIf { wakes })
         }
     }
 
@@ -157,6 +166,15 @@ internal class Views(private val office: Office, private val world: FactSource, 
         val (at, line) = transcripts?.let { Transcripts.last(it.resolve("$seat.log")) } ?: return "its agent has written nothing on its transcript"
         val silent = java.time.Duration.between(at, office.clock.now()).coerceAtLeast(java.time.Duration.ZERO)
         return "its agent has written nothing for ${kp.daemon.seats.StageQuiet.written(silent)} · last: ${printable(line)}"
+    }
+
+    /**
+     * [seat]'s agent's last whole text (S4.18 T3; S4.19's Found line 9): its last message, its chunks joined as one text and
+     * each of its lines under `      | `, printed as text ([printable]); or that its transcript holds none.
+     */
+    private fun said(seat: String): List<String> {
+        val text = transcripts?.let { Transcripts.lastText(it.resolve("$seat.log")) } ?: return listOf("      its last text: none on its transcript")
+        return listOf("      its last text:") + text.split('\n').map { "      | ${printable(it)}" }
     }
 
     /** A line of the stage list's header (PL-9: `rolls:`, `live:`, `touches:`), as the fact `stage.<line>` gives it. */
@@ -204,7 +222,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
             leftOut(stages.size - shownStages.size, seats.size - shownSeats.size)?.let(::add)
             add("held: " + state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.joinToString("; ") { (id, hold) -> "$id by ${hold.by} until ${hold.until}" }.ifEmpty { "none" })
             add("waiting: " + Engine(rules.ruleSet).waits(state).filterValues { inScope(it.stage) }.entries.joinToString("; ") { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" }.ifEmpty { "none" })
-            add("operations in flight: " + state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.joinToString("; ") { "${it.op} for ${it.cause} since ${it.since}" }.ifEmpty { "none" })
+            add(IN_FLIGHT + state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.joinToString("; ") { "${it.op} for ${it.cause} since ${it.since}" }.ifEmpty { "none" })
             add("open tickets: " + Engine(rules.ruleSet).tickets(state).keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })
             add("budgets: ${slots.total} slots · per subscription ${slots.perSubscription.entries.joinToString(", ") { "${it.key} ${it.value}" }}" +
                 " · per office ${slots.perOffice.entries.joinToString(", ") { "${it.key} ${it.value}" }} · ${slots.stagesInFlightPerEffort} stages in flight per effort")
@@ -284,6 +302,12 @@ internal fun printable(text: String, json: Boolean = false): String = buildStrin
 
 private const val BACKSLASH = '\\'
 
+/**
+ * How `kp status` begins its line of the operations in flight (contracts.md §6), written here once (S4.18 T7, #117): `just stop`
+ * matches it in what `kp status` prints, and stops the service only when the line goes on with `none`.
+ */
+internal const val IN_FLIGHT = "operations in flight: "
+
 /** The characters [printable] writes as escapes: none of them is shown as itself. */
 private val UNPRINTED = setOf(CharCategory.CONTROL, CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
 
@@ -295,17 +319,20 @@ internal object Transcripts {
     /** How much of a transcript's end is read for its last line. */
     private const val TAIL = 65_536L
 
+    /** The last [TAIL] bytes of [file] as text; null when there is no file. */
+    private fun tail(file: java.nio.file.Path): String? = runCatching {
+        java.io.RandomAccessFile(file.toFile(), "r").use { raf ->
+            val from = (raf.length() - TAIL).coerceAtLeast(0L)
+            val bytes = ByteArray((raf.length() - from).toInt())
+            raf.seek(from)
+            raf.readFully(bytes)
+            String(bytes, Charsets.UTF_8)
+        }
+    }.getOrNull()
+
     /** The time and the event of [file]'s last line that begins with a time; null when there is none, or no file. */
     fun last(file: java.nio.file.Path): Pair<java.time.Instant, String>? {
-        val tail = runCatching {
-            java.io.RandomAccessFile(file.toFile(), "r").use { raf ->
-                val from = (raf.length() - TAIL).coerceAtLeast(0L)
-                val bytes = ByteArray((raf.length() - from).toInt())
-                raf.seek(from)
-                raf.readFully(bytes)
-                String(bytes, Charsets.UTF_8)
-            }
-        }.getOrNull() ?: return null
+        val tail = tail(file) ?: return null
         for (line in tail.split('\n').asReversed()) {
             val parts = line.split(' ', limit = 3)
             val at = parts.firstOrNull()?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() } ?: continue
@@ -313,4 +340,25 @@ internal object Transcripts {
         }
         return null
     }
+
+    /**
+     * The agent's last message in [file] as one text: the `agent:` lines of its last run — each a chunk the driver wrote as it
+     * came (kp-driver `Lines`), a usage update (`context:`) between them not ending it — joined, each `\\n` the driver wrote
+     * for a line break one again. Null when the tail read holds no `agent:` line, or there is no file.
+     */
+    fun lastText(file: java.nio.file.Path): String? {
+        val events = tail(file)?.split('\n')?.mapNotNull { line ->
+            line.split(' ', limit = 3).takeIf { parts -> runCatching { java.time.Instant.parse(parts.first()) }.isSuccess }?.getOrNull(2)
+        } ?: return null
+        val last = events.withIndex().lastOrNull { it.value.startsWith(AGENT) }?.index ?: return null
+        val chunks = ArrayList<String>()
+        for (event in events.subList(0, last + 1).asReversed()) {
+            if (event.startsWith(AGENT)) chunks += event.removePrefix(AGENT) else if (!event.startsWith(USAGE)) break
+        }
+        return chunks.asReversed().joinToString("").replace("\\r", "\r").replace("\\n", "\n")
+    }
+
+    /** How the driver begins a chunk of the agent's message, and a usage update. */
+    private const val AGENT = "agent: "
+    private const val USAGE = "context: "
 }

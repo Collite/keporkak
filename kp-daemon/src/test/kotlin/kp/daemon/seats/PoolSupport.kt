@@ -121,7 +121,12 @@ class FixtureLog(
     then: Map<String, String> = emptyMap(),
     /** S4.16: messages delivered with a deadline — waits open for their stages, none a ticket for Bora. */
     waits: List<Waiting> = emptyList(),
+    /** S4.18: messages to Bora, each delivered as class B with its ticket — the `seq` of its `delivered` record. */
+    items: List<Item> = emptyList(),
 ) {
+    /** S4.18: a message of [kind] from [from] to Bora about [stage], its ticket open. */
+    data class Item(val kind: String, val stage: String, val from: String)
+
     /** S4.16: a message of [kind] from [from] to [to] about [stage], delivered, waiting until [deadline]. */
     data class Waiting(val kind: String, val stage: String, val from: String, val to: String, val deadline: String)
 
@@ -136,7 +141,7 @@ class FixtureLog(
 
     private val requests = reports.mapIndexed { n, report -> report to "m-panda-8${"%05d".format(n + 1)}" }
 
-    val judgements: List<List<JsonObject>> = seats.mapIndexed { n, seat -> started(seat, "m-panda-9${"%05d".format(n + 1)}") } +
+    private val earlier: List<List<JsonObject>> = seats.mapIndexed { n, seat -> started(seat, "m-panda-9${"%05d".format(n + 1)}") } +
         requests.map { (report, request) -> requested(report, request) } +
         listOfNotNull(stages.takeIf { it.isNotEmpty() }?.map { (stage, state) -> record("transition", "machine" to "stage", "subject" to stage, "from" to "planned", "to" to state, "cause" to "fixture") }) +
         listOfNotNull(then.takeIf { it.isNotEmpty() }?.map { (stage, state) -> record("transition", "machine" to "stage", "subject" to stage, "from" to stages.getValue(stage), "to" to state, "cause" to "fixture") }) +
@@ -151,6 +156,20 @@ class FixtureLog(
             listOf(record("fact", "fact" to "seat.usage", "subject" to "${turn.seat}, turn", "value" to turn.count, "evidence" to turn.evidence,
                 "params" to mapOf("seat" to turn.seat, "window" to "turn"), when_ = turn.at))
         }
+
+    val judgements: List<List<JsonObject>> = earlier + ticketed(items, earlier.sumOf { it.size + 1 })
+
+    /** [items] as judgements after [before] lines: each its message and its `delivered` record, whose `seq` is its ticket. */
+    private fun ticketed(items: List<Item>, before: Int): List<List<JsonObject>> {
+        var seq = before
+        return items.mapIndexed { n, item ->
+            val id = "m-panda-6${"%05d".format(n + 1)}"
+            listOf(
+                message(id, id, item.from, "bora", item.kind, item.stage, null, emptyMap()),
+                record("delivered", "id" to id, "to" to listOf("bora"), "class" to "B", "ticket" to seq + 2),
+            ).also { seq += it.size + 1 }
+        }
+    }
 
     /** The lines as they count, `seq` from 1, each judgement closed by its `judged` line. */
     val lines: List<Envelope> = buildList {

@@ -59,10 +59,11 @@ class TheQaSeatSpec : StringSpec({
             val requests = s.messages().filter { it.kind == "qa-request" && it.by == "seat:coder-1" }
             requests.size shouldBe 2
             val (first, second) = requests.map { it.id.value }
-            // The first is handed over before the second comes — QA's queue, which has handed over no job yet, asks the fact
-            // with no stage at its arrival, holds it on the unknown and lets it go as the arrival ends; the second is held by
-            // the queue while the first job's namespace stands, and handed over once it is gone.
-            listOf(first, second).forEach { id -> s.lines().filterIsInstance<Held>().filter { it.id == id }.map { "${it.by} until ${it.until}" } shouldBe listOf("robot:QA-6 until live.namespace_absent") }
+            // The first is handed over before the second comes — QA's queue, which has handed over no job yet, asks nothing and
+            // holds nothing (S4.18 T5: no `held` record); the second is held by the queue while the first job's namespace
+            // stands, its hold naming that job's stage, and handed over once it is gone.
+            s.lines().filterIsInstance<Held>().filter { it.id == first }.shouldBeEmpty()
+            s.lines().filterIsInstance<Held>().filter { it.id == second }.map { "${it.by} until ${it.until}" } shouldBe listOf("robot:QA-6 until live.namespace_absent(stage=$CARRIED)")
             (s.seqOfDelivery(first) < s.seqOf(second)) shouldBe true
             listOf(first, second).forEach { id -> s.lines().filterIsInstance<Delivered>().single { it.id == id }.to shouldBe listOf("qa-1") }
 
@@ -92,6 +93,47 @@ class TheQaSeatSpec : StringSpec({
             calls.count { call -> call.getValue("args").jsonArray.any { it.jsonPrimitive.content == "--kubeconfig" } } shouldBe calls.count { (it["kubeconfig"] as? JsonPrimitive)?.contentOrNull == null }
             (calls.count { (it["kubeconfig"] as? JsonPrimitive)?.contentOrNull == null } > 0) shouldBe true
             s.refusedByTheirRenders().shouldBeEmpty()
+        }
+    }
+
+    // [qa-report's requirement fixture.exists(pointer: arg fixture) · the daemon's Fixture reader · S4.18 T6, #121]
+    "a qa-report whose fixture the project does not hold is refused through the service, naming fixture.exists" {
+        val office = FixtureOffice(standing = true, standingSeats = STANDING_WITH_QA, qa = true)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, markers, step = "qa-request"), "qa-1" to FakeScripts.qa(office, markers, missing = true))).use { s ->
+            s.start()
+            s.until("qa-1's two reports on its first job judged and its namespace dropped", seconds = 200) {
+                s.messages().count { it.kind == "qa-report" && it.by == "seat:qa-1" && s.outcome(it.id.value) != "none" } == 2
+            }
+
+            val reports = s.messages().filter { it.kind == "qa-report" && it.by == "seat:qa-1" }
+            reports.map { "${it.arg("fixture")} ${s.outcome(it.id.value)}" } shouldBe List(2) { "toy/fixtures/s0.2-missing.txt refused" }
+            reports.forEach { s.judged(it.id.value) shouldBe "qa-report: {\"fact\":\"fixture.exists\",\"pointer\":{\"arg\":\"fixture\"}}" }
+            s.lines().filterIsInstance<Transition>().none { it.machine == "stage" && it.rule == "T-15" } shouldBe true
+        }
+    }
+
+    // [qa-request's deadline (2h) · its expiry, `stop SC-9 for the asker` · the fixture's clock · S4.18 T6, #120]
+    "a qa-request no report answers expires after two hours of the fixture's clock, as stop SC-9 for the asker, with four standing seats" {
+        val office = FixtureOffice(standing = true, standingSeats = STANDING_WITH_QA, qa = true)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, markers, step = "qa-request"), "qa-1" to FakeScripts.qa(office, markers, answers = false))).use { s ->
+            s.start()
+            s.until("the first qa-request delivered to qa-1", seconds = 200) {
+                s.messages().any { it.kind == "qa-request" && it.by == "seat:coder-1" && s.outcome(it.id.value) == "delivered" }
+            }
+            STANDING_WITH_QA.map { it.first }.forEach { seat -> s.fold().machine("seat", seat)?.state shouldBe "ready" }
+            val request = s.messages().first { it.kind == "qa-request" && it.by == "seat:coder-1" }
+            val delivery = s.lines().filterIsInstance<Delivered>().single { it.id == request.id.value }
+            java.time.Duration.between(java.time.Instant.parse(delivery.at.value), java.time.Instant.parse(delivery.deadline!!.value)) shouldBe java.time.Duration.ofHours(2)
+            // Two hours of the fixture's clock and a minute: the request was handed over at most a moment ago.
+            s.clock.pass(java.time.Duration.ofMinutes(121))
+
+            s.until("the qa-request's expiry", seconds = 120) { s.messages().any { it.kind == "nudge" && it.by == "expiry:qa-request" } }
+            val nudge = s.messages().single { it.kind == "nudge" && it.by == "expiry:qa-request" }
+            "${nudge.to.value} ${nudge.arg("rule")} ${nudge.arg("sc")} ${nudge.arg("failed_guard")}" shouldBe "coder-1 SC-9 SC-9 QA deadline expired"
+            nudge.re?.value shouldBe request.id.value
+            s.messages().none { it.kind == "qa-report" } shouldBe true
         }
     }
 })

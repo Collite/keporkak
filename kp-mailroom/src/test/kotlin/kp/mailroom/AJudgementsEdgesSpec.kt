@@ -78,13 +78,13 @@ private fun waitingInQasQueue(office: Office): Answer {
     // What the expiry requested is performed and judged before the world changes (contracts.md §7, Amendment 36).
     office.mailroom.settle()
     namespaceAbsent(office, true)
-    office.readBack().story().count { it == "qa-request delivered" } shouldBe 1 // the first: held, and let go in its own judgement
-    listOf(first.status, job.status) shouldBe listOf(Status.HELD, Status.HELD)
+    office.readBack().story().count { it == "qa-request delivered" } shouldBe 1 // the first: handed over at once, never held (S4.18 T5)
+    listOf(first.status, job.status) shouldBe listOf(Status.DELIVERED, Status.HELD)
     office.seats.woken shouldNotContain ("qa" to job.id)
     return job
 }
 
-/** The live namespace of QA's stage, as the world has it — asked about the job's stage and, before any job, about none. */
+/** The live namespace of QA's stage, as the world has it — asked about the job's stage; before S4.18, before any job, about none. */
 private fun namespaceAbsent(office: Office, absent: Boolean) {
     office.facts.set(QA_STAGE, "live.namespace_absent", absent)
     office.facts.set("live.namespace_absent", absent)

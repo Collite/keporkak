@@ -144,6 +144,12 @@ class Mailroom private constructor(
      * judgement's own moves, with no second reading of the log.
      */
     private val moved: () -> Unit = {},
+    /**
+     * Told once, on the thread that judged it, when a judgement's lines could not all be written and the writer is spent
+     * (S4.18 T4; contracts.md §3, Amendment 87): the `seq` of its first line and what failed. Whether the daemon ends is its
+     * own to say — a stop's interrupt ends it already.
+     */
+    private val spent: (from: Long, error: Throwable) -> Unit = { _, _ -> },
 ) : AutoCloseable {
     /** The rule set every judgement reads: one per message, replaced only between two (architecture.md §3). */
     private val rules: RuleSet get() = inForce.ruleSet
@@ -155,6 +161,8 @@ class Mailroom private constructor(
     /** The judgement being written (contracts.md §3): its lines reach the disk together, closed by a `judged` line. */
     private var judgement: LogWriter.Judgement? = null
     private var judging = false
+    /** Whether [spent] has been told: once, the writer taking no line after. */
+    private var toldSpent = false
     /** Whether the judgement being written moved a seat or a stage: [moved] is told once it is on disk. */
     private var movedSeatOrStage = false
     /** What the judgement being written still carries: the messages the rules and the robots send in answer, the held messages let go. */
@@ -416,7 +424,10 @@ class Mailroom private constructor(
         } finally {
             arriving = null
         }
-        val reaction = if (robots) engine.react(folded, trigger, facts) else null
+        // A queue that has handed over a job reads its `next_when` about that job's stage, as its release does (S4.18 B1): a
+        // request it lets go now is not held.
+        val queued = engine.queued(folded, trigger)?.takeIf { robots }?.let { asked -> table(engine.hears(folded, asked), asked.job?.let(messages::get)?.stage?.value, now) }
+        val reaction = if (robots) engine.react(folded, trigger, facts, queued) else null
         val decision = engine.judge(folded, trigger, facts)
         // A message QA's queue keeps waits for QA: it is judged now, and refused now when it would be. One the Deputy
         // keeps waits for Bora: only what holds for every kind is checked — its kind's own requirements may hold only
@@ -932,6 +943,7 @@ class Mailroom private constructor(
             // with the error, which the daemon's journal shows.
             judgement?.takeIf { it.isOpen }?.abandon()
             judgement = null
+            writer.spentFrom?.takeIf { !toldSpent }?.let { from -> toldSpent = true; spent(from, error) }
             carrying.clear()
             while (world.size > worldBefore) world.removeLast()
             added.forEach { (seat, id) -> if (seat == null) messages.remove(id) else addressed[seat]?.let { ids -> ids.removeAt(ids.lastIndexOf(id)) } }
@@ -1095,12 +1107,14 @@ class Mailroom private constructor(
          * are in force, before the start carries anything again: what reads the fold reads it from then on (contracts.md
          * §4.4, Amendment 34). [resulted] is told each time an operation's result has been judged: it arrives from the
          * operation's own thread (Amendment 36), not through a way in whose caller signals. [moved] is told after each
-         * judgement that moved a seat or a stage (Amendment 45).
+         * judgement that moved a seat or a stage (Amendment 45). [spent] is told once when a judgement's lines could not all be
+         * written (S4.18 T4, Amendment 87).
          */
         fun start(
             project: Path, office: OfficeId, rules: RuleTexts, facts: FactSource, operations: Operations, deliveries: Deliveries, clock: Clock,
             robots: Boolean = false, disk: Channels = Channels.files, journal: (String) -> Unit = { System.err.println(it) },
-            resulted: () -> Unit = {}, moved: () -> Unit = {}, whenFolded: (Mailroom) -> Unit = {},
+            resulted: () -> Unit = {}, moved: () -> Unit = {}, spent: (from: Long, error: Throwable) -> Unit = { _, _ -> },
+            whenFolded: (Mailroom) -> Unit = {},
         ): Mailroom {
             val writer = LogWriter.open(project, office, disk)
             try {
@@ -1110,7 +1124,7 @@ class Mailroom private constructor(
                 if (inForce == null) throw MailroomRefusal("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
                 // Under the mailroom's lock, as every other step: a performer that answers from its own thread while the
                 // start is carrying its queue waits for it (issue #21).
-                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved).apply {
+                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent).apply {
                     synchronized(this) {
                         val entries = read.lines.map { it.entry }
                         // The judgement the log ends in begins after the last `judged` line — at the `voided` record after it, when
