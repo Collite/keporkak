@@ -51,6 +51,28 @@ class QueueSpec : StringSpec({
         office.handed() shouldBe listOf(running.id, deploy.id, early.id, late.id)
     }
 
+    "B1 — once a job has been handed over and its wait is over, a request the queue lets go in the same arrival leaves no held record; while the job's namespace stands, it is held" {
+        val office = qa()
+        office.facts.set("KP/P3/S3.1", "live.namespace_absent", false)
+        office.send("coder-1", """{"kind": "qa-request", "stage": "KP/P3/S3.1", "args": $certify}""")
+        office.clock.advance(121.minutes)
+        office.mailroom.tick()
+
+        val standing = office.send("coder-2", """{"kind": "qa-request", "stage": "KP/P3/S3.2", "args": $certify}""")
+        office.readBack().records<Held>().map { "${it.id} until ${it.until}" } shouldBe listOf("${standing.id} until live.namespace_absent(stage=KP/P3/S3.1)")
+
+        val other = qa()
+        other.facts.set("KP/P3/S3.1", "live.namespace_absent", true)
+        other.send("coder-1", """{"kind": "qa-request", "stage": "KP/P3/S3.1", "args": $certify}""")
+        other.clock.advance(121.minutes)
+        other.mailroom.tick()
+
+        val second = other.send("coder-2", """{"kind": "qa-request", "stage": "KP/P3/S3.2", "args": $certify}""")
+        other.readBack().records<Held>() shouldBe emptyList()
+        other.handed().last() shouldBe second.id
+        other.readBack().story().filter { it.startsWith("qa-request") } shouldBe listOf("qa-request delivered", "qa-request delivered")
+    }
+
     "a request the queue would keep that its kind refuses is refused at once, not kept" {
         val office = qa()
         office.facts.set("list.task_exists", false)

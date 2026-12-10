@@ -103,9 +103,16 @@ class Engine(private val rules: RuleSet) {
     /**
      * The robots' half (contracts.md §8, architecture.md §1): what each active robot's rules do with [trigger] — a
      * fact, a delivery, an arrival, an expiry, presence, an operation's result — and, for an arrival, whether a robot
-     * holds it; for a [Trigger.Release], what is released.
+     * holds it; for a [Trigger.Release], what is released. For an arrival a queue takes once it has handed over a job,
+     * [queued] is the table about that job's stage, as the queue reads it when it lets one go: whether the queue lets it go at once (S4.18 B1).
      */
-    fun react(state: State, trigger: Trigger, facts: Facts): Reaction = Reacting(rules, state, trigger, facts).run()
+    fun react(state: State, trigger: Trigger, facts: Facts, queued: Facts? = null): Reaction = Reacting(rules, state, trigger, facts, queued).run()
+
+    /**
+     * For an arrival a robot's queue would take, once it has handed over a job: the [Trigger.Release] about that job, whose
+     * needs ([hears]) the caller collects about the job's stage and hands to [react] (S4.18 B1; Amendment 87). Null otherwise.
+     */
+    fun queued(state: State, trigger: Trigger): Trigger.Release? = queued(rules, state, trigger)
 
     /** The robots that keep messages now, each as the [Trigger.Release] that asks what of it is released. */
     fun holders(state: State): List<Trigger.Release> = holders(rules, state)

@@ -221,9 +221,9 @@ class HeroesSpec : FreeSpec({
             )
         }
         "deploy-request → QA rolls the pin, runs the smoke → deploy-done → the exit" {
+            // S4.18 B1: the QA job before it is answered and its namespace gone: the queue lets the deploy go at its arrival.
             h3.rest() shouldBe listOf(
-                "deploy-request teamlead→qa, bora: held by robot:QA-6",
-                "deploy-request teamlead→qa, bora let go: delivered, class C",
+                "deploy-request teamlead→qa, bora: delivered, class C",
                 "roll qa→daemon, bora: delivered, class C · S3.2 released→released · asks gitops.roll",
                 "gitops.roll ok · S3.2 released→released",
                 "deploy-done qa→teamlead, bora: delivered, class C · S3.2 released→deployed",

@@ -37,6 +37,12 @@ class TheQueueAsksOfItsJobSpec : StringSpec({
         val handed = folded(after(State(), *sent("m-panda-000010", "qa-request", "coder-1", to = "qa", args = certify, stage = first)))
         val arrival = Trigger.Arrival(asked("m-panda-000020", second))
 
+        // B1: the arrival asks the queue's next_when of the job's stage — the table the mailroom collects for `queued`'s release.
+        val asked = engine.queued(handed, arrival)
+        asked?.job shouldBe "m-panda-000010"
+        engine.react(handed, arrival, table("now" to NOW), queued = table("now" to NOW, "live.namespace_absent" to true)).held shouldBe null
+        engine.react(handed, arrival, table("now" to NOW), queued = table("now" to NOW, "live.namespace_absent" to false)).held?.by shouldBe "robot:QA-6"
+
         val held = engine.react(handed, arrival, table("now" to NOW)).held
         held?.by shouldBe "robot:QA-6"
         held?.until shouldBe "live.namespace_absent(stage=$first)"

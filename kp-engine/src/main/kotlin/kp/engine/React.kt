@@ -52,7 +52,11 @@ class Reaction internal constructor(
  * read with the same evaluator and requirement forms as the guard's, `{robot: …}` from the robot's own thresholds —
  * and what they keep and let go. A rule `for: persona` is never read.
  */
-internal class Reacting(private val rules: RuleSet, private val state: State, private val trigger: Trigger, private val facts: Facts) {
+internal class Reacting(
+    private val rules: RuleSet, private val state: State, private val trigger: Trigger, private val facts: Facts,
+    /** For an arrival a queue takes, the table about its last job's stage ([queued]): what its `next_when` reads (S4.18 B1). */
+    private val queued: Facts? = null,
+) {
     private val context = Context.ofRobots(trigger, state)
     private val observed = LinkedHashMap<String, Datum>()
 
@@ -88,6 +92,19 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
         return Reaction(fired, sends, wakes, held, emptyList(), observed.toMap())
     }
 
+    /**
+     * Whether [robot]'s queue would hand over the next request now, its last job [job] (S4.18 B1): that job waits no more — a
+     * wait as the engine has it — and the queue's `next_when` holds in the job's own context, read from [queued]. With no
+     * such table, not: the request is held, and [freed] asks.
+     */
+    private fun free(robot: Robot, job: String): Boolean {
+        val table = queued ?: return false
+        if (job in Engine(rules).waits(state)) return false
+        val asked = Context.ofRobots(Trigger.Release(robot.role, job), state) ?: return false
+        val evaluation = Evaluation(rules, state, asked, table, robot)
+        return evaluation.holds(checkNotNull(robot.queue).nextWhen).also { observed.putAll(evaluation.observed) }
+    }
+
     /** Whether a rule's `on` is this trigger (contracts.md §8). */
     private fun hears(on: RobotTrigger): Boolean = when (on) {
         is RobotTrigger.Fact -> trigger is Trigger.Changed && trigger.fact == on.name
@@ -102,10 +119,11 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
      * Whether an active robot takes the arriving message (contracts.md §8), asked in their order: the lowest `order:` first
      * (Amendment 45; D-118), as the rule set keeps them.
      * Its queue takes a request of a kind the queue orders that is addressed to the robot's role, held `by` the queue's own
-     * id, once it has handed over a job or another request waits (S4.18 T5; contracts.md §2.2 "For S4.18", Amendment 87): it
-     * is handed over by [freed], and its `held` record names what releases it — the `next_when` of the last job handed over, about that
-     * job's stage. A request the queue would let go in the same arrival — none handed over, none waiting — is not held: it is
-     * the queue's still, no robot after it keeps it, it goes to its addressee, and the queue's `next_when` is not asked.
+     * id, unless it would let it go in the same arrival (S4.18 T5, B1; contracts.md §2.2 "For S4.18", Amendment 87): none
+     * waits before it, and the queue has handed over no job — or the last one waits no more and its `next_when` holds, read
+     * from [queued], the table about that job's stage, as [freed] reads it. Such a request is not held: it is the queue's
+     * still, no robot after it keeps it, and it goes to its addressee. One held is handed over by [freed]; its `held` record
+     * names what releases it — the `next_when` of the last job handed over, about that job's stage.
      * Its `intercepts` — a
      * kind, or a class and an addressee — route the message to the robot, which holds it when its rules answer the
      * asker with a kind addressed back to the asker (`to: {re: from}`, as DEP-1 says: send it "to the asker"); a message a robot
@@ -120,7 +138,7 @@ internal class Reacting(private val rules: RuleSet, private val state: State, pr
             val queue = robot.queue
             if (queue != null && message.kind in queue.order && roleOwns(robot.role, message.to)) {
                 val job = handedOver(state, robot)
-                if (job == null && state.held.values.none { it.by == ROBOT + queue.id }) return null
+                if (state.held.values.none { it.by == ROBOT + queue.id } && (job == null || free(robot, job))) return null
                 val about = job?.let(state.delivered::get)?.stage
                 return RobotHold(ROBOT + queue.id, releasedBy(queue.nextWhen) + (about?.let { "($STAGE=$it)" } ?: ""), ticket = false, classOf(rules, kind, evaluation))
             }
@@ -198,6 +216,18 @@ internal class RobotNeeds(private val rules: RuleSet, private val state: State, 
             needs += reading.needs
         }
         return needs.toList()
+    }
+}
+
+/**
+ * For an arrival a robot's queue would take once it has handed over a job (S4.18 B1): the [Trigger.Release] that asks about
+ * that job — whose needs the mailroom collects about the job's stage, as when the queue lets one go, and hands to `react` as `queued`.
+ */
+internal fun queued(rules: RuleSet, state: State, trigger: Trigger): Trigger.Release? {
+    val message = (trigger as? Trigger.Arrival)?.message ?: return null
+    return rules.robots.entries.firstNotNullOfOrNull { (file, robot) ->
+        robot.queue?.takeIf { message.kind in it.order && roleOwns(robot.role, message.to.value) } ?: return@firstNotNullOfOrNull null
+        handedOver(state, robot)?.let { job -> Trigger.Release(file, job) }
     }
 }
 

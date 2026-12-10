@@ -424,7 +424,10 @@ class Mailroom private constructor(
         } finally {
             arriving = null
         }
-        val reaction = if (robots) engine.react(folded, trigger, facts) else null
+        // A queue that has handed over a job reads its `next_when` about that job's stage, as its release does (S4.18 B1): a
+        // request it lets go now is not held.
+        val queued = engine.queued(folded, trigger)?.takeIf { robots }?.let { asked -> table(engine.hears(folded, asked), asked.job?.let(messages::get)?.stage?.value, now) }
+        val reaction = if (robots) engine.react(folded, trigger, facts, queued) else null
         val decision = engine.judge(folded, trigger, facts)
         // A message QA's queue keeps waits for QA: it is judged now, and refused now when it would be. One the Deputy
         // keeps waits for Bora: only what holds for every kind is checked — its kind's own requirements may hold only
