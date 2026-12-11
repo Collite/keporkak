@@ -1,7 +1,7 @@
 name: check
 
 # Push checks allow a green head before the stage PR is opened as ready.
-on: [push, pull_request]
+on: [push]
 
 permissions:
   contents: read
