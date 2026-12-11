@@ -1,0 +1,97 @@
+# D-241: S4.20's exit. A start found a stage's seat gone and its re-seat failed — the worktree's folder was missing. No
+# rule answered a failed re-seat: the seat stayed `gone`, the stage `paused`, and nothing asked a second re-seat. The
+# pool's robot now asks Bora (POOL-22); his ruling `reseat`, naming the seat, asks the re-seat once more (SEAT-43),
+# within the cap as past it; its `re-seated` returns the stage.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-re-seat-that-fails-reaches-bora
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+seats_start: ready
+facts:
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: true
+  bora.present: true
+steps:
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: coder-gone
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - T-59
+    - SEAT-06
+    seats:
+      coder-1: gone
+- operation: seat.reseat
+  request: coder-gone
+  result: failed
+  expect:
+    rules:
+    - POOL-22
+    sends:
+    - ruling-request
+- id: ask-1
+  who: pool
+  by: robot:POOL-22
+  kind: ruling-request
+  args:
+    seat: coder-1
+    default: reseat
+    citation: SEAT-43
+  expect:
+    state: paused
+    seats:
+      coder-1: gone
+- id: rule-1
+  who: bora
+  kind: ruling
+  signed: bora
+  re: ask-1
+  args:
+    outcome: reseat
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - FLAG_THREAD-01
+    - SEAT-43
+    seats:
+      coder-1: gone
+- operation: seat.reseat
+  request: rule-1
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+    seats:
+      coder-1: ready

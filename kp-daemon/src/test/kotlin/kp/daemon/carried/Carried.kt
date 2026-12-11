@@ -507,9 +507,11 @@ object FakeScripts {
      * Manager for a coder's seat and a reviewer's; it sends `assign` on the `nudge` that names `SEAT-02` for the coder's seat
      * — or, one that does not [waits], on the coder's `session-report` alone; `review-bind` on a `review-request`, once a
      * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS — refused, again on a `triage`'s copy
-     * after it (S4.10: a Found line not yet triaged) — and again on `T-37`'s nudge; on
+     * after it (S4.10: a Found line not yet triaged), once it holds the copy of a triage for each Found line the Principal
+     * moved for the batch (S4.21, #130) — and again on `T-37`'s nudge; on
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
-     * seats (Amendment 58). One that [attests] (S4.9) puts `attest` in its proposal, which its render names none for.
+     * seats (Amendment 58); on `T-93`'s, `T-94`'s or `T-95`'s, a `ruling-request` to Bora naming the failed operation and its
+     * reason, and on his `ruling` `stage-exit` once more (S4.21). One that [attests] (S4.9) puts `attest` in its proposal, which its render names none for.
      */
     fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false): String =
         seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }), rateLimit)
@@ -700,6 +702,31 @@ object FakeScripts {
                 status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")
             send("stage-exit", {})
 
+        def every_line_triaged(mail):
+            # S4.21 T5 (#130): the merge waits for the triage of every Found line of the batch, not for the first triage's copy.
+            # The Principal moves all of a batch's lines out of the list before its first triage, each noted in `_closed/`
+            # with the batch's id: from then on list.found_untriaged is 0, and a merge on the first copy went through before
+            # the last triage (CI 48778125628). A triage of a stop names no Found line: it waits for nothing.
+            args = mail.get("args") or {}
+            batch, number = args.get("since"), args.get("found")
+            if not batch or not number:
+                return True
+            (marks / ("triage-" + batch + "-" + number)).touch()
+            closed = project / "toy/_closed/tasks-p0-s0.2-smoke-found.md"
+            moved = sum(1 for line in closed.read_text().splitlines() if line.endswith("(" + batch + ")")) if closed.exists() else 0
+            return len(list(marks.glob("triage-" + batch + "-*"))) >= moved
+
+        def ask_bora(rule):
+            # The failed operation of the stage-exit's tail and its reason, as the stage's log records them.
+            log = project / "mail/TOY/p0-s0.2.jsonl"
+            records = [json.loads(line) for line in log.read_text().splitlines() if line.strip()] if log.exists() else []
+            failed = [r for r in records if r.get("op") in ("worktree.remove", "register.rebuild") and r.get("phase") == "failed"]
+            said = (failed[-1]["op"] + " failed: " + failed[-1].get("reason", "")) if failed else "a step of the exit's tail failed"
+            asked = send("ruling-request", {"default": "mend the cause; I send stage-exit once more", "citation": rule},
+                "The exit of " + stage + " is not done: " + said)
+            if asked.get("id"):
+                (marks / ("exit-asked-" + asked["id"])).touch()
+
         def merge():
             # A merge refused while a Found line waits for its triage is sent again when the triage's copy comes (S4.10).
             if (marks / "merge").exists():
@@ -735,11 +762,18 @@ object FakeScripts {
                     (marks / "passed").touch()
                     merge()
                 elif kind == "triage" and (marks / "passed").exists():
-                    merge()
+                    if every_line_triaged(mail):
+                        merge()
                 elif kind == "nudge" and args.get("rule") == "T-37":
                     once("merge-again-" + mail["id"], lambda: send("merge", {}))
                 elif kind == "nudge" and args.get("rule") == "T-36":
                     once("exited", exit_)
+                elif kind == "nudge" and args.get("rule") in ("T-93", "T-94", "T-95"):
+                    # S4.21 (D-241): a step of the exit's tail failed before the push — Bora is asked at once, with the
+                    # operation and the reason its record gives; nothing on the office is mended by the TeamLead itself.
+                    once("asked-bora-" + mail["id"], lambda args=args: ask_bora(args.get("rule")))
+                elif kind == "ruling" and mail.get("re") and (marks / ("exit-asked-" + mail["re"])).exists():
+                    once("exit-again-" + mail["id"], lambda: send("stage-exit", {}))
                 elif kind == "nudge" and args.get("rule") in ("T-45", "T-49", "T-52"):
                     for seat in ("coder-1", "reviewer-1"):
                         once("removed-" + seat, lambda seat=seat: send("session-request", {"action": "remove", "seat": seat}))

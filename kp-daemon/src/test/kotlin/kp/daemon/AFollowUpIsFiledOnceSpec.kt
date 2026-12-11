@@ -42,8 +42,35 @@ class AFollowUpIsFiledOnceSpec : StringSpec({
                 listOf("The hero's end has no negative case", "#104's bound has no case", "kp show's head line is unpinned")
         }
     }
+
+    // S4.21 T6 (#129 = #128): a follow-up said again in other words — the first's beginning, its space and full stop otherwise —
+    // is filed once; one that shares only its first word with an earlier one is filed.
+    "a re-verdict says the verdict's follow-up again as its beginning, and another again with other spaces and a full stop: neither is filed again; one that shares only a first word is" {
+        ActingOffice(mapOf("TOY/P0/S0.1" to "in_review"), table = REPAIRED).use { office ->
+            office.github.toyPullRequests(pull("state" to "open", "closed_at" to null, "merged_at" to null))
+            office.github.onRequests("POST", "/repos/Collite/kp-toy/issues",
+                Answer(201, filedIssue("number" to 128)), Answer(201, filedIssue("number" to 130)), Answer(201, filedIssue("number" to 131)))
+
+            office.send("reviewer-1", """{"kind": "verdict", "stage": "TOY/P0/S0.1", "subject": "FIX FIRST", "args": {"verdict": "FIX FIRST", "sha": "$TOY_HEAD",
+                "blockers": [{"id": "B1"}], "follow_ups": ["$EARLY_PATH; AWriterThatCannotWriteSpec covers only spentNow's untold", "Office.start reads the log twice"]}}""").status shouldBe Status.DELIVERED
+            office.awaitResults("issue.file", 1)
+            val verdict = office.idOf("verdict")
+            office.send("coder-1", """{"kind": "repair-done", "stage": "TOY/P0/S0.1", "subject": "repaired", "args": {"verdict": "$verdict"}}""").status shouldBe Status.DELIVERED
+            office.send("reviewer-1", """{"kind": "re-verdict", "stage": "TOY/P0/S0.1", "subject": "PASS-FU", "args": {"verdict": "PASS-FU", "sha": "$TOY_HEAD",
+                "blockers": [], "new_findings": [], "reviewed": ["B1"],
+                "follow_ups": ["$EARLY_PATH", "Office.start  reads the log\ttwice.", "Office.start writes no line before the fold"]}}""").status shouldBe Status.DELIVERED
+            office.awaitResults("issue.file", 2)
+
+            office.ops("issue.file").filterNot { it.startsWith("requested") } shouldBe listOf("""ok {"numbers":[128,130]}""", """ok {"numbers":[128,130,131]}""")
+            office.github.requests.filter { it.method == "POST" }.map { Json.parseToJsonElement(it.body).jsonObject.getValue("title").jsonPrimitive.content } shouldBe
+                listOf("$EARLY_PATH; AWriterThatCannotWriteSpec covers only spentNow's untold", "Office.start reads the log twice", "Office.start writes no line before the fold")
+        }
+    }
 }) {
     private companion object {
+        /** #129's text, the beginning of #128's (S4.20's review). */
+        const val EARLY_PATH = "#124's early path in Office.start (a write failing during the fold, before the office exists) has no spec"
+
         /** What the repair's judgement observes: a commit since the verdict, CI green on it, a response line for B1. */
         val REPAIRED: Map<String, Datum> = mapOf(
             "pr.head" to Datum.Text(TOY_HEAD),

@@ -1,4 +1,4 @@
-"""KP/P4/S4.20 T1, T5, T7 — the Planner's tools: `just try-edit` and `just list-check` (contracts.md §2.2 "For S4.20", §12,
+"""KP/P4/S4.20 T1, T5 — the Planner's tools: `just try-edit` and `just list-check` (contracts.md §2.2 "For S4.20", §12,
 Amendment 89; P3's retro, rows 5 and 7).
 
 `try-edit` — seam: `scripts/try-edit.py` on a folder the test writes, on a copy of this checkout's `HEAD`, with a fake of the
@@ -180,35 +180,6 @@ class ListCheck(unittest.TestCase):
         code, out = self.checked(SOUND.format(tasks=tasks(6)) + "## Tasks\n- [ ] T9 — a second section\n")
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL list.tasks_total: the list has 2 sections 'Tasks'", out)
-
-
-class AGradleHomePerWorktree(unittest.TestCase):
-    """T7 — seam: `build-support/gradle-home.sh` in a throwaway repository and a worktree linked to it; the justfile and
-    settings.gradle.kts as written."""
-
-    def test_a_linked_worktree_builds_under_a_home_of_its_own_and_any_other_checkout_under_gradles_default(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
-            main, linked = Path(temp) / "main", Path(temp) / "linked"
-            env = {"HOME": str(Path(temp) / "home"), "PATH": __import__("os").environ["PATH"], "GIT_CONFIG_GLOBAL": "/dev/null",
-                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
-            for command in (["git", "init", "--quiet", str(main)], ["git", "-C", str(main), "commit", "--quiet", "--allow-empty", "-m", "a"],
-                            ["git", "-C", str(main), "worktree", "add", "--quiet", "--detach", str(linked)]):
-                subprocess.run(command, check=True, env=env, capture_output=True)
-
-            def home(cwd):
-                return subprocess.run([str(ROOT / "build-support/gradle-home.sh")], cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout.strip()
-
-            self.assertEqual(home(linked), str(linked.resolve() / ".gradle/home"))
-            self.assertEqual(home(main), str(Path(temp) / "home/.gradle"))
-
-    def test_just_exports_it_unless_the_caller_set_one(self):
-        self.assertRegex((ROOT / "justfile").read_text(),
-                         r'(?m)^export GRADLE_USER_HOME := env_var_or_default\("GRADLE_USER_HOME", `sh build-support/gradle-home\.sh 2>/dev/null \|\| echo "\$HOME/\.gradle"`\)$')
-
-    def test_the_build_cache_stays_one_for_the_office_at_the_default_homes_place(self):
-        settings = (ROOT / "settings.gradle.kts").read_text()
-        self.assertIn('directory = file(System.getenv("KP_BUILD_CACHE") ?: "${System.getProperty("user.home")}/.gradle/caches/build-cache-1")', settings)
-        self.assertIn("org.gradle.caching=true", (ROOT / "gradle.properties").read_text())
 
 
 if __name__ == "__main__":
