@@ -507,7 +507,8 @@ object FakeScripts {
      * Manager for a coder's seat and a reviewer's; it sends `assign` on the `nudge` that names `SEAT-02` for the coder's seat
      * — or, one that does not [waits], on the coder's `session-report` alone; `review-bind` on a `review-request`, once a
      * reviewer's seat it asked for is ready; `merge` on a `verdict` or `re-verdict` PASS — refused, again on a `triage`'s copy
-     * after it (S4.10: a Found line not yet triaged) — and again on `T-37`'s nudge; on
+     * after it (S4.10: a Found line not yet triaged), once it holds the copy of a triage for each Found line the Principal
+     * moved for the batch (S4.21, #130) — and again on `T-37`'s nudge; on
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
      * seats (Amendment 58); on `T-93`'s, `T-94`'s or `T-95`'s, a `ruling-request` to Bora naming the failed operation and its
      * reason, and on his `ruling` `stage-exit` once more (S4.21). One that [attests] (S4.9) puts `attest` in its proposal, which its render names none for.
@@ -701,6 +702,20 @@ object FakeScripts {
                 status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")
             send("stage-exit", {})
 
+        def every_line_triaged(mail):
+            # S4.21 T5 (#130): the merge waits for the triage of every Found line of the batch, not for the first triage's copy.
+            # The Principal moves all of a batch's lines out of the list before its first triage, each noted in `_closed/`
+            # with the batch's id: from then on list.found_untriaged is 0, and a merge on the first copy went through before
+            # the last triage (CI 48778125628). A triage of a stop names no Found line: it waits for nothing.
+            args = mail.get("args") or {}
+            batch, number = args.get("since"), args.get("found")
+            if not batch or not number:
+                return True
+            (marks / ("triage-" + batch + "-" + number)).touch()
+            closed = project / "toy/_closed/tasks-p0-s0.2-smoke-found.md"
+            moved = sum(1 for line in closed.read_text().splitlines() if line.endswith("(" + batch + ")")) if closed.exists() else 0
+            return len(list(marks.glob("triage-" + batch + "-*"))) >= moved
+
         def ask_bora(rule):
             # The failed operation of the stage-exit's tail and its reason, as the stage's log records them.
             log = project / "mail/TOY/p0-s0.2.jsonl"
@@ -747,7 +762,8 @@ object FakeScripts {
                     (marks / "passed").touch()
                     merge()
                 elif kind == "triage" and (marks / "passed").exists():
-                    merge()
+                    if every_line_triaged(mail):
+                        merge()
                 elif kind == "nudge" and args.get("rule") == "T-37":
                     once("merge-again-" + mail["id"], lambda: send("merge", {}))
                 elif kind == "nudge" and args.get("rule") == "T-36":
