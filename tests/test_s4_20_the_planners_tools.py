@@ -199,7 +199,7 @@ class AGradleHomePerWorktree(unittest.TestCase):
 
     def test_just_exports_it_unless_the_caller_set_one(self):
         self.assertRegex((ROOT / "justfile").read_text(),
-                         r'(?m)^export GRADLE_USER_HOME := env_var_or_default\("GRADLE_USER_HOME", `build-support/gradle-home\.sh`\)$')
+                         r'(?m)^export GRADLE_USER_HOME := env_var_or_default\("GRADLE_USER_HOME", `sh build-support/gradle-home\.sh 2>/dev/null \|\| echo "\$HOME/\.gradle"`\)$')
 
     def test_the_build_cache_stays_one_for_the_office_at_the_default_homes_place(self):
         settings = (ROOT / "settings.gradle.kts").read_text()
