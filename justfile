@@ -1,5 +1,10 @@
 set positional-arguments
 
+# A Gradle home per worktree (S4.20 T7, Amendment 89): a stage's worktree builds under one of its own, `.gradle/home`; the main
+# checkout and CI under Gradle's default. The build cache stays one for the office (settings.gradle.kts). A GRADLE_USER_HOME
+# the caller sets is kept; a justfile copied without build-support/ — a spec's — builds under Gradle's default.
+export GRADLE_USER_HOME := env_var_or_default("GRADLE_USER_HOME", `sh build-support/gradle-home.sh 2>/dev/null || echo "$HOME/.gradle"`)
+
 # Install the fixed Python tool set once, inside ignored build output.
 _python-env:
     python3 build-support/bootstrap_python.py
@@ -132,6 +137,9 @@ install: _python-env
 # `just apps merge` (Amendment 37) is the live proof of the operations on GitHub, on Collite/kp-toy: what a merge into
 # the default branch must be refused, that pull request closed unmerged; a conflict and a merge between two branches of
 # its own; an issue filed and closed; its branches deleted. It never moves the default branch (office/README.md).
+# `just apps --check` (S4.20 T6, Amendment 89) compares each App's permissions and each ruleset's options on GitHub with what
+# pool/ names, both ways: one GitHub grants or holds and pool/ does not name fails it, and so does one pool/ names and GitHub
+# lacks. It reads with the Apps' claims and one token of metadata: read for each App, and changes nothing.
 apps *args:
     ./gradlew --console=plain -q :kp-daemon:installDist
     kp-daemon/build/install/kp-daemon/bin/kp-daemon apps "$@" --root "$PWD"
@@ -216,6 +224,23 @@ facts stage *args:
     set -eu
     ./gradlew --console=plain -q :kp-daemon:installDist
     exec kp-daemon/build/install/kp-daemon/bin/kp-daemon facts "$@" --root "$PWD"
+
+# A worked rule edit tried before it is proposed (S4.20 T5; contracts.md §12, Amendment 89): `just try-edit <folder> [--on <ref>]`
+# applies every *.diff of <folder> to a copy of <ref> (master unless said), puts its *.yaml walks under rules/walks/, runs
+# `just check`'s static steps there in their order — rules, changelog, schema-check — and each walk by name, and prints the
+# rules hash as `just facts` would. It changes nothing outside the copy, under build/try-edit/, removed at the end unless
+# --keep. Exit 0 every step passed · 1 a step failed · 2 a diff does not apply · 3 the folder holds no diff and no walk.
+try-edit folder *args: _python-env
+    ./gradlew --console=plain -q :kp-daemon:installDist
+    build/python/bin/python scripts/try-edit.py --from "{{invocation_directory()}}" "$@"
+
+# A stage's list read before it is proposed (S4.20 T5; contracts.md §12, Amendment 89): `just list-check <list> [--on <ref>]`
+# — what `assignment-proposal` asks of a list (the fence's three header values and its stop conditions, the tasks within the
+# caps, the lines within the cap), and every `path` and `path` (`:line`) the list cites, against <ref> (master unless said);
+# a path under `project/` against the project checkout ($KP_PROJECT, ~/Dev/keporkak/project). It writes nothing.
+# Exit 0 the list passes · 1 it does not · 2 the list or the ref cannot be read.
+list-check list *args: _python-env
+    build/python/bin/python scripts/list-check.py --from "{{invocation_directory()}}" "$@"
 
 # What a carried stage took (S4.12 T6): `just times <stage> [from seq] [bound] [seat …]` — the stage state by state, where
 # it waited on Bora, its refusals, its messages by kind, the operations over 5 s, each seat's tokens as the daemon counted

@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""A fake of `kp-daemon rules --root <copy>` for `just try-edit`'s tests (S4.20 T1): it prints `rules <hash>` where the hash is
+the first twelve digits of the SHA-256 of the copy's `agents/qa/AGENT.md` — what the test's own edit changes — so that a test
+sees that the copy, as edited, is what was hashed. The daemon's own `rulesHash` is `DaemonProcessSpec`'s to show."""
+import hashlib
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[sys.argv.index("--root") + 1])
+print("rules " + hashlib.sha256((root / "agents/qa/AGENT.md").read_bytes()).hexdigest()[:12])

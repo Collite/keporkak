@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.URI
@@ -45,6 +46,11 @@ sealed interface Minted {
     }
 
     data class Failed(val reason: String) : Minted
+}
+
+/** A ruleset as GitHub holds it (S4.20 T6): its id, its name, and its rules — each its type and its parameters' names. */
+data class Ruleset(val id: Long, val name: String, val rules: List<Rule>) {
+    data class Rule(val type: String, val parameters: List<String>)
 }
 
 /** What GitHub answered about an App: a value read from it, or `failed` with the reason. */
@@ -109,6 +115,55 @@ class GitHubApps(
         if (answer.status != OK) return Asked.Failed(refused("GET", "/app", answer))
         val slug = (answer.json() as? JsonObject)?.text("slug") ?: return Asked.Failed("GitHub's answer to GET /app names no slug")
         return Asked.Ok(slug)
+    }
+
+    /**
+     * The permissions GitHub grants [app] — `contents` → `write`… — as `GET /app` answers them, read with its claim and no
+     * installation token (S4.20 T6, `just apps --check`).
+     */
+    fun permissions(app: App): Asked<Map<String, String>> {
+        val claim = when (val signed = claim(app)) {
+            is Asked.Ok -> signed.value
+            is Asked.Failed -> return signed
+        }
+        val answer = when (val sent = send("GET", "/app", "Bearer $claim", null)) {
+            is Asked.Ok -> sent.value
+            is Asked.Failed -> return sent
+        }
+        if (answer.status != OK) return Asked.Failed(refused("GET", "/app", answer))
+        val granted = (answer.json() as? JsonObject)?.get("permissions") as? JsonObject ?: return Asked.Failed("GitHub's answer to GET /app names no permissions")
+        return Asked.Ok(granted.mapNotNull { (name, level) -> (level as? JsonPrimitive)?.contentOrNull?.let { name to it } }.toMap())
+    }
+
+    /**
+     * The rulesets of [repository] (`<owner>/<name>`) — those of the repository and those above it that apply to it, as
+     * `GET /repos/<repository>/rulesets` lists them — each read whole with `GET …/rulesets/<id>` (S4.20 T6): its id, its
+     * name, and for each of its rules the rule's type and the names of its parameters, in GitHub's order. [token] needs `metadata: read`.
+     */
+    fun rulesets(token: Token, repository: String): Asked<List<Ruleset>> {
+        val path = "/repos/$repository/rulesets"
+        val listed = when (val sent = send("GET", path, token.authorization(), null, api.resolve(path.removePrefix("/") + "?per_page=100"))) {
+            is Asked.Ok -> sent.value
+            is Asked.Failed -> return sent
+        }
+        if (listed.status != OK) return Asked.Failed(refused("GET", path, listed))
+        val ids = (listed.json() as? JsonArray ?: return Asked.Failed("GitHub's answer to GET $path is no list"))
+            .map { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.longOrNull ?: return Asked.Failed("a ruleset in GitHub's answer to GET $path has no id") }
+        return Asked.Ok(ids.map { id ->
+            val one = "$path/$id"
+            val answer = when (val sent = send("GET", one, token.authorization(), null)) {
+                is Asked.Ok -> sent.value
+                is Asked.Failed -> return sent
+            }
+            if (answer.status != OK) return Asked.Failed(refused("GET", one, answer))
+            val json = answer.json() as? JsonObject ?: return Asked.Failed("GitHub's answer to GET $one is no JSON object")
+            val rules = (json["rules"] as? JsonArray).orEmpty().map { rule ->
+                val shape = rule as? JsonObject ?: return Asked.Failed("a rule in GitHub's answer to GET $one is no JSON object")
+                Ruleset.Rule(shape.text("type") ?: return Asked.Failed("a rule in GitHub's answer to GET $one has no type"),
+                    (shape["parameters"] as? JsonObject)?.keys?.toList().orEmpty())
+            }
+            Ruleset(id, json.text("name") ?: "(no name)", rules)
+        })
     }
 
     /**

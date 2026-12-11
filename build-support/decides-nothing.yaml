@@ -13,6 +13,27 @@
 # The words for a conclusion about a seat: no name, literal or comment of the driver or the seat API holds one.
 conclusions: [stall, stalled, stalling, done, idle, hung, stuck]
 exceptions:
+  kp-daemon/src/main/kotlin/kp/daemon/AppsCheck.kt:
+  - shape: comparison
+    in: AppsCheck.run
+    code: rank(level) > rank(named[name])
+    line: 'seats.values.forEach { seat -> seat.permissions.forEach { (name, level) -> if (rank(level) > rank(named[name])) named[name] = level } }'
+    reason: '`just apps --check` (S4.20 T6, contracts.md §12, Amendment 89), a report Bora runs by hand after the install: what pool/ names for an App is the highest level any of its seats names of each permission — the union of pool/''s own words, which it prints; the daemon never runs it and nothing acts on it'
+  - shape: comparison
+    in: AppsCheck.run
+    code: rank(level) > rank(named[name])
+    line: 'rank(level) > rank(named[name]) -> fail("$identity: GitHub grants $name $level, where pool/ names $name ${named[name]} ($forSeats)")'
+    reason: '`just apps --check` (S4.20 T6, contracts.md §12, Amendment 89), a report Bora runs by hand after the install: a permission GitHub grants above the level pool/ names is printed as a difference — what GitHub holds against what the rules name, both said; no seat, operation or rule hears it'
+  - shape: comparison
+    in: AppsCheck.run
+    code: rank(held[name]) < rank(level)
+    line: 'if (rank(held[name]) < rank(level)) fail("$identity: pool/ names $name $level ($forSeats), which GitHub ${held[name]?.let { "grants only as $it" } ?: "does not grant"}")'
+    reason: '`just apps --check` (S4.20 T6, contracts.md §12, Amendment 89), a report Bora runs by hand after the install: a permission pool/ names that GitHub grants lower or not at all is printed as a difference, both sides said; it changes nothing and no performer reads it'
+  - shape: answerer
+    in: AppsCheck.rank
+    code: '"read"'
+    line: '"read" -> 1'
+    reason: '`just apps --check` (S4.20 T6, contracts.md §12, Amendment 89), a report Bora runs by hand after the install: GitHub''s own levels of a permission (none, read, write, admin), put in their order so that the two sides can be printed as differing; GitHub''s word, not an answer of the daemon''s'
   kp-daemon/src/main/kotlin/kp/daemon/AppsMerge.kt:
   - shape: timer
     in: AppsMerge.Proof.mergeable

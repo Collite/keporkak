@@ -15,11 +15,13 @@ import kotlin.system.exitProcess
 private const val USAGE = """kp-daemon run [--root DIR] [--office NAME] [--project DIR] [--socket PATH] [--listen HOST:PORT]
 kp-daemon rehearse <walk.yaml> [--root DIR] [--office NAME] [--socket PATH] [--seats scripted|fake --fake-classpath CP|real] [--world office [--project DIR] [--check]]
 kp-daemon facts <stage> [--root DIR] [--office NAME] [--project DIR]
-kp-daemon apps [merge | prove] [--root DIR] [--office NAME]
+kp-daemon rules [--root DIR]
+kp-daemon apps [merge | prove | --check] [--root DIR] [--office NAME]
 kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>
   as-seat: <command…> in the environment a seat of <role> on the office is started with, in a home thrown away after it (`just as-seat`);
            in --in, else the --root checkout; it prints the PATH it runs with and exits as the command did, asking the daemon for nothing
   apps: what GitHub says of each App of pool/offices.yaml's block github: (`just apps`); it prints no token
+  apps --check: each App's permissions and each ruleset's options on GitHub against what pool/ names, both ways (`just apps --check`)
   apps merge: the live proof of a merge, a close and an issue on the toy repository (`just apps merge`); it prints no token
   apps prove: the live proof of a seat's GitHub identity on the toy repository (`just apps prove`); it prints no token
   --root: the keporkak checkout whose rules are in force (default: the working folder)
@@ -27,6 +29,7 @@ kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>
            or Claude seats on the pinned adapter and the office's token (`just rehearse <walk> --seats real`: it spends tokens)
   --world office: the walk played on the office's own project checkout, log, main checkouts and GitHub, every fact read and every
            operation performed as the service does (contracts.md §12, Amendment 46); --check reads whether it may start, and changes nothing
+  rules: the rules hash of the --root checkout's rule files, as `just facts` prints it (`just try-edit`)
   facts: every fact of the project and of git for <stage>, its phase and its effort (`just facts <stage>`): it writes nothing
   --office: the office (default: the short host name) · --project: its project checkout (default: pool/offices.yaml's)
   --listen: where the seat API listens (default: the office's listen.mcp in pool/offices.yaml)
@@ -53,6 +56,14 @@ fun main(args: Array<String>) {
     val listen = option("--listen")
     val world = option("--world")
     val check = words.remove("--check")
+    if (command == "rules") {
+        // `just try-edit` (S4.20 T5, Amendment 89): the rules hash of the checkout at --root, as `just facts` prints it.
+        if (words.isNotEmpty()) fail("unknown words: $words")
+        val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
+        if (rules == null) fail("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
+        println("rules ${rules.hash.take(StageFacts.HASH)}")
+        return
+    }
     if (command == "facts") {
         val stage = words.singleOrNull() ?: fail("facts names one stage")
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
@@ -68,17 +79,21 @@ fun main(args: Array<String>) {
         val inForce = rules ?: fail("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
         exitProcess(
             when {
+                // `just apps --check` (S4.20 T6, Amendment 89): what GitHub holds against what pool/ names; it changes nothing.
+                check -> if (merge || prove) fail("--check reads the Apps; it is no part of merge or prove") else AppsCheck.run(inForce, office) { println(it) }
                 merge -> AppsMerge.run(inForce, office) { println(it) }
                 prove -> AppsProve.run(root, inForce, office) { println(it) }
                 else -> Apps.run(inForce, office) { println(it) }
             },
         )
     }
+    // The project whose log a start opens, once it is known: what a start that cannot write names (S4.20 T3).
+    var started: Path? = project
     try {
         val running: AutoCloseable = when (command) {
             "run" -> {
                 if (words.isNotEmpty()) fail("unknown words: $words")
-                service(root, office, project ?: projectOf(root, office), socket, listen)
+                service(root, office, (project ?: projectOf(root, office)).also { started = it }, socket, listen)
             }
             "rehearse" -> {
                 val walk = words.singleOrNull()?.let(Path::of) ?: fail("rehearse names one walk")
@@ -134,12 +149,25 @@ fun main(args: Array<String>) {
             stopped.countDown()
         })
         stopped.await()
-    } catch (error: RuntimeException) {
-        // What would not let it start: the log (a torn line, another writer), the rules, or a daemon on the socket.
-        if (error !is MailroomRefusal && error !is LogRefusal && error !is SocketRefusal) throw error
-        Journal.say("would not start: ${error.message}")
+    } catch (error: Exception) {
+        // What would not let it start: the log (a torn line, another writer), the rules, or a daemon on the socket — or a
+        // write that failed, a disk full among them (S4.20 T3, Amendment 89): one line that names it, and no stack trace.
+        Journal.say("would not start: " + (notStarting(error, started) ?: throw error))
         exitProcess(1)
     }
+}
+
+/**
+ * What a start that [error] ended says after "would not start: " (contracts.md §2.2 "For S4.20", Amendment 89): a refusal's
+ * own words — of the log, the mailroom or the socket — or, for an input or output that failed, which: the log under
+ * [project]'s `mail/` when the log's writer failed, else the error; null for any other, which is no refusal and ends as it did.
+ */
+internal fun notStarting(error: Throwable, project: Path?): String? {
+    if (error is MailroomRefusal || error is LogRefusal || error is SocketRefusal) return error.message
+    val failed = generateSequence(error) { it.cause }.firstOrNull { it is java.io.IOException } ?: return null
+    val what = "${failed.javaClass.simpleName}: ${failed.message ?: "no message"}"
+    val log = generateSequence(error) { it.cause }.any { cause -> cause.stackTrace.any { it.className.startsWith("kp.log.LogWriter") } }
+    return if (log) "the log could not be written under ${project?.resolve("mail") ?: "the project's mail/"} ($what)" else "a file could not be read or written at the start ($what)"
 }
 
 private fun fail(why: String): Nothing {

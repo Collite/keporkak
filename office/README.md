@@ -894,3 +894,42 @@ waits — it is never taken for gone. A report whose fixture is missing is refus
 report answers in two hours runs out as `stop SC-9` for the coder who asked (S4.18 proves both on the fixture office,
 #120, #121). The certification is yours, after the install: one real QA seat brings a hello pod
 up and down on bp-dsk, and the namespace is gone (contracts.md §2.2 "For S4.1", D-182).
+
+## 10. The Planner's tools, a start that cannot write, a Gradle home per worktree (S4.20)
+
+**`just try-edit <folder> [--on <ref>]`** tries a worked rule edit before it is proposed (contracts.md §12, Amendment 89).
+On a copy of `<ref>` — master unless said, a clone under `build/try-edit/` that borrows the repository's objects — it applies
+every `*.diff` of the folder in the order of their names, puts its `*.yaml` walks under `rules/walks/`, runs `just check`'s
+static steps there in their order (`just rules`, `just changelog`, `just schema-check`, the copy's own) and each walk by name,
+and prints the rules hash as `just facts` prints it — the daemon's own `rulesHash`, through `kp-daemon rules`. It changes
+nothing outside the copy and removes it at the end (`--keep` keeps it). A diff that does not apply ends it (exit 2); a step
+that fails is named (exit 1), and the hash is still printed. The copy runs with this checkout's Python environment: a ref
+whose `requirements.txt` differs is refused, not installed. S4.18's edit: `just try-edit
+~/Dev/keporkak/project/_closed/rule-edits-s4.18-261210/ --on f42b30c` prints `rules 4d9cdc265406`.
+
+**`just list-check <list> [--on <ref>]`** reads a stage's list as `assignment-proposal` asks — the requirements are read
+from the ref's rules: the fence's `rolls:`, `live:` and `touches:` and its stop conditions, the tasks within
+`stage_tasks_min` and `stage_tasks_max`, the lines within `stage_list_lines` — and checks every path and line the list cites
+between backticks against the ref: a path at the root, beside the last path cited, or as the one file that ends with it; one
+under `project/` in the project checkout as it stands (`$KP_PROJECT`, else `~/Dev/keporkak/project`). The requirements of
+the world — predecessors, a free seat, the slots — are named and not read. It writes nothing.
+
+**`just apps --check`** compares, on the office, what GitHub holds with what `pool/` names, both ways: each App's
+permissions (`GET /app`, with its claim) against those `github.seats` names for its seats, and each ruleset's options — a
+rule's type and each of its parameters — of every repository the Apps reach. A permission or an option GitHub holds and
+`pool/` does not name fails it, and so does a permission `pool/` names and GitHub lacks. It mints one token of
+`metadata: read` for each App, prints none, and changes nothing. **As the pool stands it fails on the real GitHub:** `pool/`
+names no ruleset option and no permission for `kp-merger`, which no seat uses — each is a line until a rule edit names them.
+Run it after the install; what it prints is the list for that edit.
+
+**A start that cannot write** — a disk still full, a log folder it may not write — says so in one journal line, `would not
+start: the log could not be written under <project>/mail (…)`, and exits 1, with no stack trace: as it does for a torn
+line, another writer or a daemon on the socket. The unit's `Restart=on-failure` starts it again, and its restart limit is
+yours (S4.18's run, finding 5): nothing here changes it.
+
+**A Gradle home per worktree.** `just`, in a stage's worktree, builds under a Gradle home of its own, `<worktree>/.gradle/home`
+(`build-support/gradle-home.sh`): its daemons, its locks and its downloads are its own, and another worktree's build does
+not wait on them. The main checkout and CI keep Gradle's default, `~/.gradle`; a `GRADLE_USER_HOME` you set is kept. The
+build cache stays one for the office, `~/.gradle/caches/build-cache-1` (`settings.gradle.kts`; `KP_BUILD_CACHE` names
+another), so a second worktree still takes the first's results. A fresh worktree's first build is cold for the rest: the
+wrapper's distribution and the dependencies are fetched into its home once. `.gradle/` is ignored, and goes with the worktree.
