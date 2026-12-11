@@ -212,7 +212,8 @@ def name_of(where, ref):
 
 def resolve(path, tree, project, last):
     """(where, path) for [path] — at the ref's root, beside the last path cited, as the one file that ends with it, or in
-    the project checkout — or what was wrong."""
+    the project checkout — or what was wrong. A leading `./` is the root's."""
+    path = path.removeprefix("./")
     if path.startswith("project/"):
         inside = path.removeprefix("project/")
         return (project, inside) if project.holds(inside) else f"not in the project checkout ({project.folder})"

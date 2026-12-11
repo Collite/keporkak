@@ -166,6 +166,10 @@ class ListCheck(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"FAIL cites: line 10: `kp-facts/src/main/kotlin/kp/facts/NoSuchList\.kt` — not at the ref \([0-9a-f]{12}\)")
 
+    def test_a_path_cited_from_the_root_as_dot_slash_is_found(self):
+        code, out = self.checked(SOUND.format(tasks=tasks(6)).replace("`rules/walks/`", "`rules/walks/` and `./gradlew`"))
+        self.assertEqual(code, 0, out)
+
     def test_a_line_past_a_files_end_fails_naming_it(self):
         length = len(git("show", "HEAD:kp-facts/src/main/kotlin/kp/facts/StageList.kt").removesuffix("\n").split("\n"))
         code, out = self.checked(SOUND.format(tasks=tasks(6)).replace("(`:1`)", f"(`:1`, `:{length + 1}`)"))
