@@ -150,7 +150,43 @@ class FakeApps(
             put("id", app.id)
             put("slug", app.slug)
             put("name", app.slug)
+            // What the App holds, and `metadata: read`, which every App holds (S4.20 T6).
+            put("permissions", JsonObject((app.holds + ("metadata" to "read")).toSortedMap().mapValues { JsonPrimitive(it.value) }))
         }
+    }
+
+    /** The rulesets each repository holds — `Collite/<name>` → their JSON as `GET …/rulesets/<id>` answers it (S4.20 T6). */
+    private val rulesets = java.util.concurrent.ConcurrentHashMap<String, List<JsonObject>>()
+
+    /**
+     * From now on `Collite/[repository]` holds [held], rulesets as GitHub writes them — `id`, `name`, `rules` of `type` and
+     * `parameters`: `GET /repos/Collite/<name>/rulesets` lists them and `…/rulesets/<id>` gives each, to a token that reaches
+     * the repository. The route is made at the first call: a server whose other routes serve `/repos` gives none.
+     */
+    fun rulesets(repository: String, held: List<JsonObject>) {
+        if (rulesets.isEmpty()) server.createContext("/repos/") { exchange -> repositoryRulesets(exchange) }
+        rulesets["Collite/$repository"] = held
+    }
+
+    private fun repositoryRulesets(exchange: HttpExchange) {
+        val request = AppsRequest(exchange.requestMethod, exchange.requestURI.toString(), exchange.requestHeaders.toMap(), "")
+        requests += request
+        val match = RULESETS.matchEntire(exchange.requestURI.path)
+        val token = issued.lastOrNull { "Bearer ${it.token}" == request.authorization }
+        val (status, json) = when {
+            token == null -> 401 to message("Bad credentials")
+            exchange.requestMethod != "GET" || match == null -> 404 to message("Not Found")
+            match.groupValues[1].removePrefix("Collite/") !in (token.repositories ?: token.app.reaches) -> 404 to message("Not Found")
+            match.groupValues[2].isEmpty() -> 200 to JsonArray(rulesets[match.groupValues[1]].orEmpty().map { set ->
+                buildJsonObject { put("id", set.getValue("id")); put("name", set.getValue("name")) }
+            })
+            else -> rulesets[match.groupValues[1]].orEmpty().firstOrNull { it["id"]?.jsonPrimitive?.content == match.groupValues[2].removePrefix("/") }
+                ?.let { 200 to it } ?: (404 to message("Not Found"))
+        }
+        val bytes = json.toString().toByteArray()
+        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(status, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
     }
 
     private fun repositories(request: AppsRequest): Pair<Int, JsonObject> {
@@ -205,6 +241,7 @@ class FakeApps(
 
     companion object {
         private val MINT = Regex("/app/installations/([0-9]+)/access_tokens")
+        private val RULESETS = Regex("/repos/([^/]+/[^/]+)/rulesets(/[0-9]+)?")
         private val ALPHABET = ('A'..'Z') + ('a'..'z') + ('0'..'9')
         private val URL_SAFE = ALPHABET + '-' + '_'
 

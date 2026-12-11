@@ -16,11 +16,12 @@ private const val USAGE = """kp-daemon run [--root DIR] [--office NAME] [--proje
 kp-daemon rehearse <walk.yaml> [--root DIR] [--office NAME] [--socket PATH] [--seats scripted|fake --fake-classpath CP|real] [--world office [--project DIR] [--check]]
 kp-daemon facts <stage> [--root DIR] [--office NAME] [--project DIR]
 kp-daemon rules [--root DIR]
-kp-daemon apps [merge | prove] [--root DIR] [--office NAME]
+kp-daemon apps [merge | prove | --check] [--root DIR] [--office NAME]
 kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>
   as-seat: <command…> in the environment a seat of <role> on the office is started with, in a home thrown away after it (`just as-seat`);
            in --in, else the --root checkout; it prints the PATH it runs with and exits as the command did, asking the daemon for nothing
   apps: what GitHub says of each App of pool/offices.yaml's block github: (`just apps`); it prints no token
+  apps --check: each App's permissions and each ruleset's options on GitHub against what pool/ names, both ways (`just apps --check`)
   apps merge: the live proof of a merge, a close and an issue on the toy repository (`just apps merge`); it prints no token
   apps prove: the live proof of a seat's GitHub identity on the toy repository (`just apps prove`); it prints no token
   --root: the keporkak checkout whose rules are in force (default: the working folder)
@@ -78,6 +79,8 @@ fun main(args: Array<String>) {
         val inForce = rules ?: fail("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
         exitProcess(
             when {
+                // `just apps --check` (S4.20 T6, Amendment 89): what GitHub holds against what pool/ names; it changes nothing.
+                check -> if (merge || prove) fail("--check reads the Apps; it is no part of merge or prove") else AppsCheck.run(inForce, office) { println(it) }
                 merge -> AppsMerge.run(inForce, office) { println(it) }
                 prove -> AppsProve.run(root, inForce, office) { println(it) }
                 else -> Apps.run(inForce, office) { println(it) }
