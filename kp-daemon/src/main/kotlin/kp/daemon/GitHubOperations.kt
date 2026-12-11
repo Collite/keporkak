@@ -90,20 +90,34 @@ class GitHubOperations private constructor(
 
     /**
      * A follow-up is filed once (contracts.md §7, Amendment 81): of [request]'s issues, [file] files those no earlier
-     * `issue.file` of [stage] filed for an item of `follow_ups` word for word, and the result gives, in each other item's place,
-     * the number filed for it before. What was filed is read from the log: each earlier request's `follow_ups` and the numbers
-     * of its `ok`, item by item. A `found` is filed as it is. Null when an item is no text.
+     * `issue.file` of [stage] filed for an item of `follow_ups` that is the same follow-up ([earlier]), and the result gives,
+     * in each other item's place, the number filed for it before. What was filed is read from the log: each earlier request's
+     * `follow_ups` and the numbers of its `ok`, item by item. A `found` is filed as it is. Null when an item is no text.
      */
     private fun filedOnce(office: Office, request: OperationRequest, stage: String, file: (List<Issue>) -> Performed): Performed? {
         val issues = issues(request) ?: return null
         val items = followUps(request.with.fields[FOLLOW_UPS]) ?: return file(issues)
         val before = filedBefore(office, stage, request.cause)
-        val fresh = items.indices.filter { items[it] !in before }
+        val numbersBefore = items.map { earlier(it, before) }
+        val fresh = items.indices.filter { numbersBefore[it] == null }
         val performed = file(fresh.map { issues[it] })
         val filed = ((performed as? Performed.Ok)?.result?.get(NUMBERS) as? List<*>) ?: return performed
         val numbers = fresh.zip(filed).toMap()
-        return Performed.Ok(performed.result + (NUMBERS to items.indices.map { numbers[it] ?: before.getValue(items[it]) }))
+        return Performed.Ok(performed.result + (NUMBERS to items.indices.map { numbers[it] ?: numbersBefore[it] }))
     }
+
+    /**
+     * The number filed before for [item], or null (S4.21 T6, #129 = #128): an item filed earlier is the same follow-up when it
+     * equals [item], begins with it, or is its beginning — each compared with every run of whitespace as one space, its ends
+     * trimmed, and without a final full stop. Of several, the first filed.
+     */
+    private fun earlier(item: String, before: Map<String, Any>): Any? {
+        val said = comparable(item).ifEmpty { return null }
+        return before.entries.firstOrNull { (filed, _) -> comparable(filed).let { it.isNotEmpty() && (said.startsWith(it) || it.startsWith(said)) } }?.value
+    }
+
+    /** [text] as follow-ups are compared: each run of whitespace one space, its ends trimmed, without a final full stop. */
+    private fun comparable(text: String): String = text.replace(WHITESPACE, " ").trim().removeSuffix(".").trimEnd()
 
     /** Each item of `follow_ups` an earlier `issue.file` of [stage] — asked by another message than [cause] — filed, with its number. */
     private fun filedBefore(office: Office, stage: String, cause: String): Map<String, Any> {
@@ -147,6 +161,7 @@ class GitHubOperations private constructor(
         private const val NUMBERS = "numbers"
         private const val OK = "ok"
         private const val REQUESTED = "requested"
+        private val WHITESPACE = Regex("\\s+")
 
         /** The operations on GitHub of [office]; [other] performs the rest; [say] is the journal. */
         fun of(office: String, other: Operations, api: URI = GitHubApps.GITHUB, say: (String) -> Unit = Journal::say): GitHubOperations =
