@@ -74,11 +74,13 @@ fun main(args: Array<String>) {
             },
         )
     }
+    // The project whose log a start opens, once it is known: what a start that cannot write names (S4.20 T3).
+    var started: Path? = project
     try {
         val running: AutoCloseable = when (command) {
             "run" -> {
                 if (words.isNotEmpty()) fail("unknown words: $words")
-                service(root, office, project ?: projectOf(root, office), socket, listen)
+                service(root, office, (project ?: projectOf(root, office)).also { started = it }, socket, listen)
             }
             "rehearse" -> {
                 val walk = words.singleOrNull()?.let(Path::of) ?: fail("rehearse names one walk")
@@ -134,12 +136,25 @@ fun main(args: Array<String>) {
             stopped.countDown()
         })
         stopped.await()
-    } catch (error: RuntimeException) {
-        // What would not let it start: the log (a torn line, another writer), the rules, or a daemon on the socket.
-        if (error !is MailroomRefusal && error !is LogRefusal && error !is SocketRefusal) throw error
-        Journal.say("would not start: ${error.message}")
+    } catch (error: Exception) {
+        // What would not let it start: the log (a torn line, another writer), the rules, or a daemon on the socket — or a
+        // write that failed, a disk full among them (S4.20 T3, Amendment 89): one line that names it, and no stack trace.
+        Journal.say("would not start: " + (notStarting(error, started) ?: throw error))
         exitProcess(1)
     }
+}
+
+/**
+ * What a start that [error] ended says after "would not start: " (contracts.md §2.2 "For S4.20", Amendment 89): a refusal's
+ * own words — of the log, the mailroom or the socket — or, for an input or output that failed, which: the log under
+ * [project]'s `mail/` when the log's writer failed, else the error; null for any other, which is no refusal and ends as it did.
+ */
+internal fun notStarting(error: Throwable, project: Path?): String? {
+    if (error is MailroomRefusal || error is LogRefusal || error is SocketRefusal) return error.message
+    val failed = generateSequence(error) { it.cause }.firstOrNull { it is java.io.IOException } ?: return null
+    val what = "${failed.javaClass.simpleName}: ${failed.message ?: "no message"}"
+    val log = generateSequence(error) { it.cause }.any { cause -> cause.stackTrace.any { it.className.startsWith("kp.log.LogWriter") } }
+    return if (log) "the log could not be written under ${project?.resolve("mail") ?: "the project's mail/"} ($what)" else "a file could not be read or written at the start ($what)"
 }
 
 private fun fail(why: String): Nothing {

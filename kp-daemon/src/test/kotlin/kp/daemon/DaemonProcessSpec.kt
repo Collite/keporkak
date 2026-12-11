@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import kp.model.Rules
 import org.slf4j.LoggerFactory
@@ -106,6 +107,28 @@ class DaemonProcessSpec : FreeSpec({
         daemon.process.waitFor(60, TimeUnit.SECONDS) shouldBe true
         daemon.process.exitValue() shouldBe 1
         daemon.journal() shouldContain "would not start: $project/mail/_office/panda-2026-11.jsonl:1: the last line is torn"
+    }
+
+    // [S4.20 T3, Amendment 89 · Main: notStarting — a start whose first write fails, as on a disk still full]
+    "a start on a log that cannot be written says so in one line, naming the write, and exits 1 with no stack trace" {
+        val socket = Files.createTempDirectory("kp-").resolve("kp.sock")
+        val project = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "unwritable-")
+        // The office's log folder is there and no file of it can be made: the start's first write — its `rules` record — fails.
+        val office = project.resolve("mail/_office").createDirectories()
+        office.toFile().setWritable(false, false) shouldBe true
+        try {
+            val daemon = Launched(project, socket)
+
+            daemon.process.waitFor(60, TimeUnit.SECONDS) shouldBe true
+            daemon.process.exitValue() shouldBe 1
+            val journal = daemon.journal()
+            journal.lines().count { "would not start: " in it } shouldBe 1
+            journal shouldContain "would not start: the log could not be written under $project/mail (AccessDeniedException: "
+            journal shouldNotContain "Exception in thread"
+            journal shouldNotContain "\tat "
+        } finally {
+            office.toFile().setWritable(true, false)
+        }
     }
 
     "the daemon brings no SLF4J provider, so the ACP SDK writes nothing at trace — a frame carries a seat's token" {

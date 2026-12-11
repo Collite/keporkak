@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldNotBeZero
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import kp.log.Channels
 import kp.log.LogReader
@@ -39,6 +40,9 @@ import kotlin.io.path.createDirectories
  * takes the log. A stop's interrupt still ends as it did in S4.19: the stop ends the daemon, not the failed write. The seam:
  * a daemon of the spec — the office's mailroom on a throwaway log, master's rules, h1-prime's table, no seat — on a disk
  * the spec fails ([Disk]), and its end told to the spec, not to the JVM that runs it.
+ *
+ * S4.20 T3 (review-056's follow-ups): an interrupt that is no stop's ends the daemon too — only a stop under way is spared
+ * (#123); a write that fails before the daemon is listening is told to it when it is (#124).
  */
 class AWriterThatCannotWriteSpec : StringSpec({
     "a write that fails and is no stop: the daemon ends, its exit is not 0, its last line says the log could not be written, from which seq, and that a start settles it; a start after it takes the log" {
@@ -66,21 +70,55 @@ class AWriterThatCannotWriteSpec : StringSpec({
         }
     }
 
-    "a stop's interrupt still ends as it did: the failed write does not end the daemon — the stop does — and a start after it takes the log" {
+    // [S4.20 T3, Collite/keporkak#123 · Daemon.spent: only a stop under way is spared, not an interrupt as such]
+    "an interrupt that is no stop's ends the daemon as any failed write does: its exit is not 0, its last line says from which seq" {
         Daemoned().use { run ->
+            val from = run.office.state.seq + 1
             run.disk.failing = { ClosedByInterruptException() }
 
             runCatching { run.office.submit(Sender.Seat("teamlead"), json(REPORT)) }
 
-            run.daemon.ending shouldBe false
-            run.office.closed shouldBe false
+            run.ended.get(60, TimeUnit.SECONDS).shouldNotBeZero()
+            run.office.closed shouldBe true
+            run.said.last() shouldContain "the log could not be written from seq $from (ClosedByInterruptException"
+        }
+    }
+
+    "a stop's interrupt still ends as it did: a write that fails while the daemon stops does not end it — the stop does — and a start after it takes the log" {
+        val failed = CompletableFuture<Throwable>()
+        lateinit var run: Daemoned
+        // What a stop's interrupt gives a write: the daemon closes what runs beside it, and one of them writes as it ends.
+        val beside = AutoCloseable {
+            run.disk.failing = { ClosedByInterruptException() }
+            runCatching { run.office.submit(Sender.Seat("teamlead"), json(REPORT)) }.exceptionOrNull()?.let(failed::complete)
+        }
+        run = Daemoned(beside = listOf(beside))
+        run.use {
             run.daemon.close()
+            failed.get(10, TimeUnit.SECONDS) shouldNotBe null
+            run.daemon.ending shouldBe false
             run.ended.isDone shouldBe false
             run.disk.failing = null
             run.startAgain().use { again ->
                 LogReader(run.project, OfficeId("panda")).read().problems.shouldBeEmpty()
-                again.lines().map { it.entry }.filterIsInstance<Voided>().size shouldBe 0
+                again.lines().map { it.entry }.filterIsInstance<Message>().none { it.kind == "status-report" } shouldBe true
             }
+        }
+    }
+
+    // [S4.20 T3, Collite/keporkak#124 · Office.spent: a failed write told before the daemon listens is kept for it]
+    "a write that fails after the mailroom's start and before the daemon's is told to the daemon when it starts: it ends, saying from which seq" {
+        Daemoned(daemonNow = false).use { run ->
+            val from = run.office.state.seq + 1
+            run.disk.failing = { IOException("No space left on device") }
+            runCatching { run.office.submit(Sender.Seat("teamlead"), json(REPORT)) }
+            run.disk.failing = null
+
+            run.startDaemon()
+
+            run.ended.get(60, TimeUnit.SECONDS).shouldNotBeZero()
+            run.office.closed shouldBe true
+            run.said.last() shouldContain "the log could not be written from seq $from"
         }
     }
 })
@@ -88,10 +126,10 @@ class AWriterThatCannotWriteSpec : StringSpec({
 private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""
 
 /**
- * A daemon of the spec on a throwaway log: [Office.start] on [disk], [Daemon.start] around it with its journal in [said]
- * and its end in [ended] — never the JVM's.
+ * A daemon of the spec on a throwaway log: [Office.start] on [disk], [Daemon.start] around it — at once, or at [startDaemon]
+ * when not [daemonNow] — with [beside] running beside it, its journal in [said] and its end in [ended], never the JVM's.
  */
-private class Daemoned : AutoCloseable {
+private class Daemoned(daemonNow: Boolean = true, private val beside: List<AutoCloseable> = emptyList()) : AutoCloseable {
     val project: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "spent-")
     private val facts = TableFacts(Walk.read(checkout.resolve("rules/walks/h1-prime.yaml")).facts)
     private val operations = Operations { _, done -> done(OperationResult.Ok()) }
@@ -100,14 +138,24 @@ private class Daemoned : AutoCloseable {
     val said = CopyOnWriteArrayList<String>()
     val ended = CompletableFuture<Int>()
     val office: Office = Office.start("panda", project, checkout, facts, operations, NoSeats, clock, disk = disk)
-    val daemon: Daemon = Daemon.start(office, facts, Files.createTempDirectory("kp-s4.18-").resolve("kp.sock"), SimulatedPeers(),
-        say = { said += it }, end = { ended.complete(it) })
+    private var started: Daemon? = null
+    val daemon: Daemon get() = started ?: error("the daemon is not started")
+
+    init {
+        if (daemonNow) startDaemon()
+    }
+
+    /** [Daemon.start] around the office. */
+    fun startDaemon() {
+        started = Daemon.start(office, facts, Files.createTempDirectory("kp-s4.18-").resolve("kp.sock"), SimulatedPeers(), beside = beside,
+            say = { said += it }, end = { ended.complete(it) })
+    }
 
     /** The office started again on the same log, on the machine's own disk: what `Restart=on-failure` does. */
     fun startAgain(): Office = Office.start("panda", project, checkout, facts, operations, NoSeats, clock)
 
     override fun close() {
-        daemon.close()
+        started?.close() ?: office.close()
     }
 }
 

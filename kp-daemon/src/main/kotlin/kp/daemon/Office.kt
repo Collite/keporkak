@@ -56,9 +56,28 @@ class Office private constructor(
     /**
      * Told when a judgement's lines could not all be written and the log's writer is spent (S4.18 T4; contracts.md §3,
      * Amendment 87): the `seq` of its first line and what failed — on the thread that judged it, under the mailroom's lock.
-     * The daemon around the office ends on it ([Daemon]); none is told before the office has one.
+     * The daemon around the office ends on it ([Daemon]). One that fails before the office has one — between the mailroom's
+     * start and the daemon's (S4.20 T3, #124) — is kept, and told the moment one is given: the mailroom tells it once only.
      */
-    @Volatile var spent: ((from: Long, error: Throwable) -> Unit)? = null
+    var spent: ((from: Long, error: Throwable) -> Unit)? = null
+        get() = synchronized(spending) { field }
+        set(value) {
+            val kept = synchronized(spending) {
+                field = value
+                untold?.takeIf { value != null }.also { if (it != null) untold = null }
+            }
+            kept?.let { (from, error) -> value!!(from, error) }
+        }
+
+    /** What [spent] guards, and a failed write told while the office had no [spent] to tell (#124). */
+    private val spending = Any()
+    private var untold: Pair<Long, Throwable>? = null
+
+    /** The mailroom's word that the log's writer is spent: told to [spent], or kept for it until it is given (#124). */
+    internal fun spentNow(from: Long, error: Throwable) {
+        val hear = synchronized(spending) { spent ?: null.also { untold = untold ?: (from to error) } }
+        hear?.invoke(from, error)
+    }
 
     /** The fold of the log, as the mailroom works from it. */
     val state: State get() = mailroom.state
@@ -189,16 +208,18 @@ class Office private constructor(
             val presence = Presence(clock)
             val facts = FactSource { fact, stage -> presence.observe(fact) ?: world.observe(fact, stage) }
             var office: Office? = null
+            // A write that fails before the office is made — while the mailroom folds — is told to it once it is (#124).
+            var early: Pair<Long, Throwable>? = null
             // A result is judged on its operation's thread (contracts.md §7, Amendment 36): its change is signalled there.
             Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = Journal::say,
                 resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() },
-                spent = { from, error -> office?.spent?.invoke(from, error) }) { mailroom ->
+                spent = { from, error -> office?.spentNow(from, error) ?: run { early = from to error } }) { mailroom ->
                 val rules = InForceRules.of(files.lastRead).first ?: error("the mailroom started on rules kp-rules refuses")
                 presence.seed(mailroom.state)
                 presence.state = { mailroom.state }
                 office = Office(name, project, mailroom, files, rules, presence, clock).also(folded)
             }
-            return checkNotNull(office) { "the mailroom started without folding its log" }
+            return checkNotNull(office) { "the mailroom started without folding its log" }.also { made -> early?.let { (from, error) -> made.spentNow(from, error) } }
         }
     }
 }

@@ -24,13 +24,14 @@ class Daemon private constructor(
     /**
      * A judgement's lines could not all be written from `seq` [from] (S4.18 T4; contracts.md §2.2 "For S4.18", §3, Amendment
      * 87; Collite/keporkak#118, Bora's choice D-233): a writer that cannot write ends the service. Unless a stop is under way —
-     * the daemon closing, or [error] the interrupt a stop gives a write, which ends it as it did (S4.19) — the daemon closes on
-     * a thread of its own (the caller holds the mailroom's lock, which the close takes), says as its last line that the log
+     * the daemon closing, which marks itself stopped before it interrupts anything, so that the interrupt a stop gives a write
+     * ends it as it did (S4.19) — the daemon closes on a thread of its own (the caller holds the mailroom's lock, which the close takes), says as its last line that the log
      * could not be written, from which seq, and that a start settles it, and ends with [EXIT]: the unit's `Restart=on-failure`
      * starts it again, and the start voids what reached the disk (Amendment 84). It does not stay up and refuse.
      */
     internal fun spent(from: Long, error: Throwable) {
-        if (stopped || office.closed || interrupt(error)) return
+        // An interrupt that is no stop's ends the daemon as any failed write does (S4.20 T3, #123): only a stop under way is spared.
+        if (stopped || office.closed) return
         synchronized(this) {
             if (ending) return
             ending = true
@@ -42,10 +43,6 @@ class Daemon private constructor(
             end(EXIT)
         }
     }
-
-    /** Whether [error] is what a stop's interrupt gives a write: its thread interrupted while it wrote, or waited. */
-    private fun interrupt(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }.any { it is java.nio.channels.ClosedByInterruptException || it is InterruptedException }
 
     /** Stops the daemon cleanly; a second call does nothing. */
     @Synchronized
