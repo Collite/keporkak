@@ -11,7 +11,7 @@ this repository's objects and writes none of them, under `build/try-edit/`, and 
 
 The copy runs with this checkout's Python environment (`build/python`), linked into it: the copy's `requirements.txt` is
 not installed again. `just changelog` compares the copy with its merge base with master as CI would (`origin/master` of the
-clone is this repository's `master`), so an edit on an older ref is read against that ref.
+clone is this repository's master as `just changelog` finds it: `origin/master`, else `master`), so an edit on an older ref is read against that ref.
 
 Each step prints `ok   <step>` or `FAIL <step> (exit n)` with the lines its output marked FAIL; then the rules hash of the
 copy as `rules <hash>` — printed when a step failed too, the copy's rule files being what they are — and a last line that
@@ -99,6 +99,13 @@ def tried(folder, diffs, walks, ref, sha, common, copy, hasher):
     if checked.returncode != 0:
         print(f"FAIL {ref} could not be checked out on the copy: {checked.stderr.strip()}")
         return DOES_NOT_APPLY
+    # The copy's `origin/master` is this repository's master as `just changelog` finds it here — `origin/master`, else
+    # `master`: a clone takes only local branches, and CI's checkout has no local `master`.
+    for name in ("origin/master", "master"):
+        master = run(["git", "rev-parse", "--verify", "--quiet", name + "^{commit}"], ROOT).stdout.strip()
+        if master:
+            run(["git", "update-ref", "refs/remotes/origin/master", master], copy)
+            break
     for diff in diffs:
         applied = run(["git", "apply", "--whitespace=nowarn", str(diff)], copy)
         if applied.returncode != 0:
