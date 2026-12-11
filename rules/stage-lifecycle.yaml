@@ -1210,6 +1210,24 @@ transitions:
     args:
       rule: T-86
       failed_guard: 'the push of the project failed: send stage-exit once more; if it fails again, ask Bora'
+- from: merged
+  to: merged
+  kind: stage-exit
+  guard: a step of the exit's tail before the push failed (observed) · the stage stays; the TeamLead is told and asks Bora (D-241)
+  id: T-93
+  'on': op-result
+  require:
+  - any:
+    - op: worktree.remove
+      eq: failed
+    - op: register.rebuild
+      eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-93
+      failed_guard: "the exit's tail failed before the push — the worktree's removal or REGISTER: the stage is not exited; ask Bora with what the operation's record says, and send stage-exit once more when he has answered"
 - from: released
   to: released
   kind: stage-exit
@@ -1271,6 +1289,24 @@ transitions:
     args:
       rule: T-87
       failed_guard: 'the push of the project failed: send stage-exit once more; if it fails again, ask Bora'
+- from: released
+  to: released
+  kind: stage-exit
+  guard: a step of the exit's tail before the push failed (observed) · the stage stays; the TeamLead is told and asks Bora (D-241)
+  id: T-94
+  'on': op-result
+  require:
+  - any:
+    - op: worktree.remove
+      eq: failed
+    - op: register.rebuild
+      eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-94
+      failed_guard: "the exit's tail failed before the push — the worktree's removal or REGISTER: the stage is not exited; ask Bora with what the operation's record says, and send stage-exit once more when he has answered"
 - from: deployed
   to: deployed
   kind: stage-exit
@@ -1334,6 +1370,24 @@ transitions:
     args:
       rule: T-88
       failed_guard: 'the push of the project failed: send stage-exit once more; if it fails again, ask Bora'
+- from: deployed
+  to: deployed
+  kind: stage-exit
+  guard: a step of the exit's tail before the push failed (observed) · the stage stays; the TeamLead is told and asks Bora (D-241)
+  id: T-95
+  'on': op-result
+  require:
+  - any:
+    - op: worktree.remove
+      eq: failed
+    - op: register.rebuild
+      eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-95
+      failed_guard: "the exit's tail failed before the push — the worktree's removal or REGISTER: the stage is not exited; ask Bora with what the operation's record says, and send stage-exit once more when he has answered"
 - from: recut
   to: recut
   kind: close
@@ -2184,14 +2238,11 @@ seat:
     to: gone
     kind: ruling
     'on': message
-    guard: 'Bora: one more re-seat, past the cap'
+    guard: 'Bora: one more re-seat — past the cap, or after a re-seat that failed (D-241)'
     require:
     - signed: bora
     - arg: outcome
       eq: reseat
-    - counter: seat_gone_events
-      gte:
-        cap: seat_gone_events_per_stage
     effects:
     - do: seat.reseat
       with:

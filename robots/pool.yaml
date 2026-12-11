@@ -170,6 +170,21 @@ rules:
     args:
       seat:
         trigger: seat
+- id: POOL-22
+  when: a re-seat failed
+  note: 'send a ruling-request to Bora (default reseat, citation SEAT-43, the seat): his reseat asks the re-seat once more'
+  'on':
+    op: seat.reseat
+    eq: failed
+  if: []
+  then:
+  - send: ruling-request
+    to: bora
+    args:
+      seat:
+        trigger: seat
+      default: reseat
+      citation: SEAT-43
 - id: POOL-2
   when: a seat is silent past the watchdog and has no tool call in progress
   note: send kill, then POOL-1
