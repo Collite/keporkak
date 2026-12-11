@@ -1,5 +1,10 @@
 set positional-arguments
 
+# A Gradle home per worktree (S4.20 T7, Amendment 89): a stage's worktree builds under one of its own, `.gradle/home`; the main
+# checkout and CI under Gradle's default. The build cache stays one for the office (settings.gradle.kts). A GRADLE_USER_HOME
+# the caller sets is kept.
+export GRADLE_USER_HOME := env_var_or_default("GRADLE_USER_HOME", `build-support/gradle-home.sh`)
+
 # Install the fixed Python tool set once, inside ignored build output.
 _python-env:
     python3 build-support/bootstrap_python.py
