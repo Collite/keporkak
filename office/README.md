@@ -214,7 +214,8 @@ Manager asks you: `kp inbox` shows a `ruling-request` from `pool`, `default: res
     sudo kp rule <ticket> reseat seat=<seat>   # one more re-seat: the seat comes back, and so does the stage
     sudo kp rule <ticket> recut                # the stage is recut; its seats are not retired with it
 
-Each later death asks you again. While you are away the request is held like every class-B item.
+Each later death asks you again. While you are away the request is held like every class-B item. Since S4.21 `reseat`
+holds within the cap too: it is how you answer a re-seat that failed (below, beside "A push that fails at an exit").
 
 A stage that came back after a `reseat` is not paused, and no ticket asks you about it; to recut it, answer a message
 of that stage by its id (T-85; contracts.md §6, Amendment 24) — the Pool Manager's `seat-gone` of the last death:
@@ -692,6 +693,25 @@ that fails too it sends you a `ruling-request` naming the stage and what the nud
 <stage>` or the log, mend the checkout and answer the request. Each `stage-exit` wakes the Principal's seat, which says
 "its exit is asked for" until the stage is `exited`. A conflict at the push is no longer yours to mend first (S4.14, below).
 
+**An exit's tail that fails (S4.21).** Before the push an exit removes the stage's worktree (`worktree.remove`) and
+rebuilds REGISTER (`register.rebuild`). When either fails the stage stays where it is — `merged`, `released` or
+`deployed` — and the TeamLead is nudged (`T-93`, `T-94`, `T-95`); it sends you a `ruling-request` at once that names
+the stage, the operation and the reason the operation's record gives in the stage's log (`kp show <ticket>`, `kp status
+<stage>`). Mend the cause **with the service running** — a file of no commit in the worktree, a process that writes into
+its folder, a `REGISTER.md` that cannot be written — and answer the ticket: the TeamLead sends `stage-exit` once more.
+Do not stop the service, remove the folder by hand and start it again: a start re-seats a stage's seats in the stage's
+worktree, and a missing folder fails that re-seat (next). `stage-exit` may still be sent three times a stage.
+
+**A re-seat that fails (S4.21).** When a seat's re-seat fails — at a start, or after a death — the seat stays `gone`, its
+stage `paused`, and the Pool Manager asks you (`POOL-22`): `kp inbox` shows a `ruling-request` from `pool`, `default:
+reseat`, `citation: SEAT-43`, with the seat in its answer line; `kp show <ticket>` and the log say why it failed. Mend
+the cause first — a stage's worktree folder that is missing: make it again, empty — then
+
+    sudo kp rule <ticket> reseat seat=<seat>   # the re-seat is asked once more; its re-seated returns the stage
+
+within the cap as past it. A `reseat` while the cause stands fails again and asks you again: one ticket for each answer
+of yours, and no loop without you.
+
 **The office follows origin (S4.14).** Every `watch.origin_every` of the office (2 minutes, `pool/offices.yaml`) the
 daemon fetches the project checkout's upstream with `kp-merger`'s token and, when the checkout is strictly behind,
 fast-forwards it — never a merge, never a commit, and no message sent; no rule asks it. So a list you push from
@@ -927,9 +947,6 @@ start: the log could not be written under <project>/mail (…)`, and exits 1, wi
 line, another writer or a daemon on the socket. The unit's `Restart=on-failure` starts it again, and its restart limit is
 yours (S4.18's run, finding 5): nothing here changes it.
 
-**A Gradle home per worktree.** `just`, in a stage's worktree, builds under a Gradle home of its own, `<worktree>/.gradle/home`
-(`build-support/gradle-home.sh`): its daemons, its locks and its downloads are its own, and another worktree's build does
-not wait on them. The main checkout and CI keep Gradle's default, `~/.gradle`; a `GRADLE_USER_HOME` you set is kept. The
-build cache stays one for the office, `~/.gradle/caches/build-cache-1` (`settings.gradle.kts`; `KP_BUILD_CACHE` names
-another), so a second worktree still takes the first's results. A fresh worktree's first build is cold for the rest: the
-wrapper's distribution and the dependencies are fetched into its home once. `.gradle/` is ignored, and goes with the worktree.
+**A Gradle home per worktree** (S4.20) was taken back in S4.21, because a Gradle daemon of the worktree's own home
+wrote into its folder while the exit removed it and the exit stood: `just` builds under the office's home again, and
+S4.6, which runs two stages at once, asks again for what it was to give.
