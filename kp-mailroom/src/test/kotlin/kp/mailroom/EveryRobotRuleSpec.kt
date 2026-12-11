@@ -119,6 +119,12 @@ class EveryRobotRuleSpec : StringSpec() {
         rule("POOL-14", "a re-seat that is ok — its prompt replayed the inbox (D-107): re-seated to the TeamLead") {
             night().apply { changed("seat.process_gone", true, stage = STAGE, params = mapOf("seat" to "coder-1")) }
         }
+        rule("POOL-22", "a re-seat that failed — its stage's worktree folder missing (S4.21): a ruling-request to Bora, default reseat, the seat") {
+            night().apply {
+                operations.failing["seat.reseat"] = "the working directory does not exist: creating it is worktree.create's"
+                changed("seat.process_gone", true, stage = STAGE, params = mapOf("seat" to "coder-1"))
+            }
+        }
         rule("POOL-2", "a seat silent past the watchdog, no tool call open: kill to the seat") {
             night().apply { changed("seat.silent_for", "6m", stage = STAGE, params = mapOf("seat" to "coder-1")) }
         }

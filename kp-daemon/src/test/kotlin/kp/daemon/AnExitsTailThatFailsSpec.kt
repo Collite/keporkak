@@ -1,6 +1,7 @@
 package kp.daemon
 
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.JsonPrimitive
@@ -98,8 +99,7 @@ class AnExitsTailThatFailsSpec : FreeSpec({
             repeat(3) { office.send("teamlead", exit()).status shouldBe Status.DELIVERED }
             val fourth = office.send("teamlead", exit())
 
-            fourth.status shouldBe Status.REFUSED
-            fourth.rule shouldBe "stage-exit"
+            fourth should refusedBy("stage-exit", "max_fires: 3, window: stage")
             office.office.state.stage(OFFICE_STAGE) shouldBe "merged"
             office.nudges().map { it.substringBefore(":") } shouldBe List(3) { "teamlead T-93" }
             office.office.lines().map { it.entry }.filterIsInstance<Op>().count { it.op == "worktree.remove" && it.phase == "failed" } shouldBe 3
