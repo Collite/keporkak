@@ -138,7 +138,7 @@ class GitHubApps(
     /**
      * The rulesets of [repository] (`<owner>/<name>`) — those of the repository and those above it that apply to it, as
      * `GET /repos/<repository>/rulesets` lists them — each read whole with `GET …/rulesets/<id>` (S4.20 T6): its id, its
-     * name, and for each of its rules the rule's type and the names of its parameters. [token] needs `metadata: read`.
+     * name, and for each of its rules the rule's type and the names of its parameters, in GitHub's order. [token] needs `metadata: read`.
      */
     fun rulesets(token: Token, repository: String): Asked<List<Ruleset>> {
         val path = "/repos/$repository/rulesets"
@@ -160,7 +160,7 @@ class GitHubApps(
             val rules = (json["rules"] as? JsonArray).orEmpty().map { rule ->
                 val shape = rule as? JsonObject ?: return Asked.Failed("a rule in GitHub's answer to GET $one is no JSON object")
                 Ruleset.Rule(shape.text("type") ?: return Asked.Failed("a rule in GitHub's answer to GET $one has no type"),
-                    (shape["parameters"] as? JsonObject)?.keys?.sorted().orEmpty())
+                    (shape["parameters"] as? JsonObject)?.keys?.toList().orEmpty())
             }
             Ruleset(id, json.text("name") ?: "(no name)", rules)
         })

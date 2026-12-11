@@ -41,7 +41,7 @@ object AppsCheck {
             val seats = block.seats.filterValues { it.app == identity }
             val named = HashMap<String, String>()
             seats.values.forEach { seat -> seat.permissions.forEach { (name, level) -> if (rank(level) > rank(named[name])) named[name] = level } }
-            val forSeats = seats.keys.sorted().joinToString(", ").ifEmpty { "no seat" }
+            val forSeats = seats.toSortedMap().keys.joinToString(", ").ifEmpty { "no seat" }
             when (val granted = apps.permissions(app)) {
                 is Asked.Failed -> fail("$identity: its permissions could not be read — ${granted.reason}")
                 is Asked.Ok -> {
