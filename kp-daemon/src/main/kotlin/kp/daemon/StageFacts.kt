@@ -100,7 +100,8 @@ object StageFacts {
     }
 
     private const val STAGE = "stage"
-    private const val HASH = 12
+    /** How much of the rules hash `just facts` prints: what `kp-daemon rules` prints too (S4.20 T5). */
+    const val HASH = 12
     private const val SLOT_OPEN = "budget.slot_open"
     private const val SLOTS_OVER = "budget.slots_over"
     private const val FLOOR_RANK = "roster.floor_rank"

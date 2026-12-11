@@ -109,6 +109,16 @@ class DaemonProcessSpec : FreeSpec({
         daemon.journal() shouldContain "would not start: $project/mail/_office/panda-2026-11.jsonl:1: the last line is torn"
     }
 
+    // [S4.20 T5 · Main: `kp-daemon rules` — what `just try-edit` prints, `rulesHash`'s own and not a copy of it]
+    "kp-daemon rules prints the rules hash of the --root checkout as just facts prints it: rulesHash of its rule files, 12 digits" {
+        val process = ProcessBuilder(checkout.resolve("kp-daemon/build/install/kp-daemon/bin/kp-daemon").toString(), "rules", "--root", checkout.toString())
+            .redirectErrorStream(true).start()
+        val printed = process.inputStream.bufferedReader().readText()
+        process.waitFor(60, TimeUnit.SECONDS) shouldBe true
+        process.exitValue() shouldBe 0
+        printed shouldBe "rules ${rulesHash(RuleFiles(checkout).read()).take(12)}\n"
+    }
+
     // [S4.20 T3, Amendment 89 · Main: notStarting — a start whose first write fails, as on a disk still full]
     "a start on a log that cannot be written says so in one line, naming the write, and exits 1 with no stack trace" {
         val socket = Files.createTempDirectory("kp-").resolve("kp.sock")

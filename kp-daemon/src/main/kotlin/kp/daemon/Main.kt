@@ -15,6 +15,7 @@ import kotlin.system.exitProcess
 private const val USAGE = """kp-daemon run [--root DIR] [--office NAME] [--project DIR] [--socket PATH] [--listen HOST:PORT]
 kp-daemon rehearse <walk.yaml> [--root DIR] [--office NAME] [--socket PATH] [--seats scripted|fake --fake-classpath CP|real] [--world office [--project DIR] [--check]]
 kp-daemon facts <stage> [--root DIR] [--office NAME] [--project DIR]
+kp-daemon rules [--root DIR]
 kp-daemon apps [merge | prove] [--root DIR] [--office NAME]
 kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>
   as-seat: <command…> in the environment a seat of <role> on the office is started with, in a home thrown away after it (`just as-seat`);
@@ -27,6 +28,7 @@ kp-daemon as-seat <role> [--in DIR] [--root DIR] [--office NAME] -- <command…>
            or Claude seats on the pinned adapter and the office's token (`just rehearse <walk> --seats real`: it spends tokens)
   --world office: the walk played on the office's own project checkout, log, main checkouts and GitHub, every fact read and every
            operation performed as the service does (contracts.md §12, Amendment 46); --check reads whether it may start, and changes nothing
+  rules: the rules hash of the --root checkout's rule files, as `just facts` prints it (`just try-edit`)
   facts: every fact of the project and of git for <stage>, its phase and its effort (`just facts <stage>`): it writes nothing
   --office: the office (default: the short host name) · --project: its project checkout (default: pool/offices.yaml's)
   --listen: where the seat API listens (default: the office's listen.mcp in pool/offices.yaml)
@@ -53,6 +55,14 @@ fun main(args: Array<String>) {
     val listen = option("--listen")
     val world = option("--world")
     val check = words.remove("--check")
+    if (command == "rules") {
+        // `just try-edit` (S4.20 T5, Amendment 89): the rules hash of the checkout at --root, as `just facts` prints it.
+        if (words.isNotEmpty()) fail("unknown words: $words")
+        val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
+        if (rules == null) fail("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
+        println("rules ${rules.hash.take(StageFacts.HASH)}")
+        return
+    }
     if (command == "facts") {
         val stage = words.singleOrNull() ?: fail("facts names one stage")
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())

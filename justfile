@@ -217,6 +217,23 @@ facts stage *args:
     ./gradlew --console=plain -q :kp-daemon:installDist
     exec kp-daemon/build/install/kp-daemon/bin/kp-daemon facts "$@" --root "$PWD"
 
+# A worked rule edit tried before it is proposed (S4.20 T5; contracts.md §12, Amendment 89): `just try-edit <folder> [--on <ref>]`
+# applies every *.diff of <folder> to a copy of <ref> (master unless said), puts its *.yaml walks under rules/walks/, runs
+# `just check`'s static steps there in their order — rules, changelog, schema-check — and each walk by name, and prints the
+# rules hash as `just facts` would. It changes nothing outside the copy, under build/try-edit/, removed at the end unless
+# --keep. Exit 0 every step passed · 1 a step failed · 2 a diff does not apply · 3 the folder holds no diff and no walk.
+try-edit folder *args: _python-env
+    ./gradlew --console=plain -q :kp-daemon:installDist
+    build/python/bin/python scripts/try-edit.py --from "{{invocation_directory()}}" "$@"
+
+# A stage's list read before it is proposed (S4.20 T5; contracts.md §12, Amendment 89): `just list-check <list> [--on <ref>]`
+# — what `assignment-proposal` asks of a list (the fence's three header values and its stop conditions, the tasks within the
+# caps, the lines within the cap), and every `path` and `path` (`:line`) the list cites, against <ref> (master unless said);
+# a path under `project/` against the project checkout ($KP_PROJECT, ~/Dev/keporkak/project). It writes nothing.
+# Exit 0 the list passes · 1 it does not · 2 the list or the ref cannot be read.
+list-check list *args: _python-env
+    build/python/bin/python scripts/list-check.py --from "{{invocation_directory()}}" "$@"
+
 # What a carried stage took (S4.12 T6): `just times <stage> [from seq] [bound] [seat …]` — the stage state by state, where
 # it waited on Bora, its refusals, its messages by kind, the operations over 5 s, each seat's tokens as the daemon counted
 # them with its share of the stage's `seat.cost` beside them — right within a dollar at each end (S4.16) — and for each seat
