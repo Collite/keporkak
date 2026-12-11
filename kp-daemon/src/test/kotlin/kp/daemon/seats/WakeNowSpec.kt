@@ -32,7 +32,8 @@ class WakeNowSpec : StringSpec({
         now(inUse = false) shouldBe WakeNow.FAIL
     }
 
-    "once the start has reported, a seat in use with no session and no re-seat in flight fails: no wake is kept for ever" {
+    // A wake kept before the report is failed by the report's sweep: AStartThatProvisionsProposesSpec's second case.
+    "a wake that comes after the start's report, for a seat in use with no session and no re-seat in flight, fails at once" {
         now(inUse = true, startReported = true) shouldBe WakeNow.FAIL
     }
 
