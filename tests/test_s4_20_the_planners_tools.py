@@ -88,6 +88,44 @@ class TryEdit(unittest.TestCase):
         self.assertIn("\nrules " + hashlib.sha256(after.encode()).hexdigest()[:12] + "\n", out)
         self.assertIn("try-edit: every step passed on HEAD", out)
 
+    # S4.23 T3: S4.21's worked edit kept its walks in a subfolder named walks, and try-edit read none of them.
+    def walk(self, name, where):
+        """A walk that passes on HEAD — the Reaper's, renamed [name] — written to [where] under the folder."""
+        text = (ROOT / "rules/walks/the-reaper-sends-the-attack-plan.yaml").read_text().replace("name: the-reaper-sends-the-attack-plan", "name: " + name)
+        (self.folder / where).mkdir(parents=True, exist_ok=True)
+        (self.folder / where / (name + ".yaml")).write_text(text)
+
+    def test_the_walks_at_the_folders_top_and_in_its_walks_subfolder_are_taken_and_counted(self):
+        self.walk("a-walk-at-the-top", ".")
+        self.walk("a-walk-in-walks", "walks")
+        code, out = self.tried()
+        self.assertEqual(code, 0, out)
+        self.assertIn("try-edit: took 2 walk(s): a-walk-at-the-top.yaml, walks/a-walk-in-walks.yaml\n", out)
+        for name in ("a-walk-at-the-top", "a-walk-in-walks"):
+            self.assertIn(f"ok   the walk {name}.yaml is under rules/walks/", out)
+            self.assertIn(f"ok   the walk {name}.yaml\n", out)
+        self.assertRegex(out, r"try-edit: every step passed on HEAD \([0-9a-f]{12}\) with 0 diff\(s\) and 2 walk\(s\)")
+
+    def test_a_folder_with_its_walks_only_in_walks_takes_them(self):
+        self.walk("a-walk-in-walks", "walks")
+        code, out = self.tried()
+        self.assertEqual(code, 0, out)
+        self.assertIn("try-edit: took 1 walk(s): walks/a-walk-in-walks.yaml\n", out)
+
+    def test_a_yaml_anywhere_else_in_the_folder_is_refused_naming_it_and_nothing_runs(self):
+        self.persona_diff()
+        self.walk("a-walk-at-the-top", ".")
+        self.walk("a-walk-astray", "notes")
+        self.walk("a-walk-deeper", "walks/old")
+        code, out = self.tried()
+        self.assertEqual(code, 1, out)
+        self.assertEqual([line for line in out.splitlines() if line.startswith("FAIL")], [
+            "FAIL notes/a-walk-astray.yaml is a *.yaml neither at the folder's top nor in its walks/: try-edit takes no walk from there",
+            "FAIL walks/old/a-walk-deeper.yaml is a *.yaml neither at the folder's top nor in its walks/: try-edit takes no walk from there",
+        ])
+        self.assertNotIn("applies", out)
+        self.assertNotIn("just rules", out)
+
     def test_just_try_edit_installs_the_daemon_and_runs_the_script_from_where_it_was_called(self):
         justfile = (ROOT / "justfile").read_text()
         self.assertRegex(justfile, r"(?m)^try-edit folder \*args: _python-env\n    \./gradlew --console=plain -q :kp-daemon:installDist\n"

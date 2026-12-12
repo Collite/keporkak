@@ -3,7 +3,8 @@
 §12, Amendment 89).
 
 On a copy of <ref> (master unless said) it applies every `*.diff` of <folder>, in the order of their names, and puts its
-`*.yaml` walks under `rules/walks/`; runs `just check`'s static steps on the copy, in `just check`'s order — `just rules`,
+`*.yaml` walks under `rules/walks/` — those at the folder's top and in a subfolder of it named `walks`, saying how many it
+took; a folder that holds a `*.yaml` anywhere else is refused, naming it (S4.23 T3); runs `just check`'s static steps on the copy, in `just check`'s order — `just rules`,
 `just changelog`, `just schema-check`, each the copy's own recipe and scripts, never a copy of their logic — and then each
 walk the folder brought, by name, on the copy's walker; and prints the rules hash as `just facts` prints it, computed by the
 daemon's own `rulesHash` on the copy's rule files. It changes nothing outside the copy: the copy is a clone that borrows
@@ -68,10 +69,23 @@ def main(argv):
         return NOTHING
     folder = (invoked / args[0]).resolve()
     diffs = sorted(folder.glob("*.diff"))
-    walks = sorted(folder.glob("*.yaml"))
+    # S4.23 T3: a worked edit keeps its walks at its top or in a subfolder named walks (S4.21's did); a *.yaml anywhere else
+    # is no walk try-edit would take, and is refused, named, before anything is tried.
+    walks = sorted(folder.glob("*.yaml")) + sorted((folder / "walks").glob("*.yaml"))
+    elsewhere = sorted(path for path in folder.rglob("*.yaml") if path.parent not in (folder, folder / "walks"))
+    if elsewhere:
+        for path in elsewhere:
+            print(f"FAIL {path.relative_to(folder)} is a *.yaml neither at the folder's top nor in its walks/: try-edit takes no walk from there")
+        return FAILED
+    names = [walk.name for walk in walks]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        print(f"FAIL a walk named twice, at the folder's top and in its walks/: {', '.join(twice)}")
+        return FAILED
     if not diffs and not walks:
         print(f"FAIL {folder} holds no *.diff and no *.yaml walk")
         return NOTHING
+    print(f"try-edit: took {len(walks)} walk(s)" + (": " + ", ".join(str(walk.relative_to(folder)) for walk in walks) if walks else ""))
     sha = run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], ROOT).stdout.strip()
     if not sha:
         print(f"FAIL {ref} is no commit of {ROOT}")
