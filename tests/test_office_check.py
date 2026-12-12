@@ -357,6 +357,32 @@ class OfficeCheckTests(unittest.TestCase):
     def test_an_office_that_stands_no_qa_seat_says_nothing_of_one(self):
         self.assertEqual(self.qa_writes(), [])
 
+    # S4.22 T6 (D-249): an office folder reached through a link.
+    def link_lines(self):
+        return [line for line in self.lines() if "reached through no link" in line]
+
+    def test_an_office_whose_folders_are_reached_through_no_link_says_nothing_of_links(self):
+        self.assertEqual(self.link_lines(), [])
+
+    def test_an_office_folder_reached_through_a_link_is_to_do_naming_where_it_leads(self):
+        moved = self.machine.base / "elsewhere"
+        moved.mkdir()
+        for written in ("Dev/keporkak/project", ".local/share/keporkak/seats"):
+            target = moved / written.replace("/", "-")
+            (self.machine.home / written).rename(target)
+            (self.machine.home / written).symlink_to(target)
+        # The scratch root itself a link; the worktrees' root left where it is.
+        (self.machine.home / "Dev/_scratch").rename(moved / "scratch")
+        (self.machine.home / "Dev/_scratch").symlink_to(moved / "scratch")
+        then = "and the seats' borders would deny every write: name that folder for it in pool/offices.yaml (office/README.md §9)"
+        result = self.machine.office_check()
+        self.assertEqual([line for line in result.stdout.splitlines() if "reached through no link" in line], [
+            f"to do  project checkout ~/Dev/keporkak/project reached through no link: it leads to {moved}/Dev-keporkak-project, {then}",
+            f"to do  root scratch ~/Dev/_scratch reached through no link: it leads to {moved}/scratch, {then}",
+            f"to do  root seats ~/.local/share/keporkak/seats reached through no link: it leads to {moved}/.local-share-keporkak-seats, {then}",
+        ])
+        self.assertEqual(result.returncode, 1)
+
     def test_an_unknown_office_is_refused_without_a_report(self):
         result = subprocess.run([sys.executable, "scripts/office-check.py", "--pool", str(self.machine.pool), "--office", "mac"], cwd=ROOT, text=True, capture_output=True)
         self.assertEqual(result.returncode, 2)

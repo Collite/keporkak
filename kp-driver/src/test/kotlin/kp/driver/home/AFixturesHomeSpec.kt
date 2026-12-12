@@ -50,6 +50,12 @@ class AFixturesHomeSpec : StringSpec({
             val code = places.codeRepos.first().createDirectories().resolve("README.md").apply { writeText("keporkak\n") }
             // A link under fixtures that leads out of it: to the effort's folder itself.
             Files.createSymbolicLink(project.resolve("fixtures/out"), project)
+            // S4.22's ruling (D-249): a link that stays under fixtures; a file link to the effort's STATUS.md; a link out of the
+            // project, to a place no deny rule covers.
+            Files.createSymbolicLink(project.resolve("fixtures/s4.22/inside"), Path.of("old"))
+            Files.createSymbolicLink(project.resolve("fixtures/status"), Path.of("../STATUS.md"))
+            val elsewhere = sources.root.resolve("elsewhere").createDirectories()
+            Files.createSymbolicLink(project.resolve("fixtures/away"), elsewhere)
             val home = sources.qaHome(places)
 
             listOf(
@@ -65,7 +71,11 @@ class AFixturesHomeSpec : StringSpec({
                 "$project/mail/KP/p4-s4.22.jsonl",
                 "$code",
                 "$project/fixtures/out/STATUS.md",
-            ).map { path -> "$path: ${judged(sources, home, path)}" } shouldBe listOf(
+                "$project/fixtures/s4.22/inside/hello.txt",
+                "$project/fixtures/status",
+                "$project/fixtures/away/notes.md",
+                "$project/fixtures/s4.22/a\nb.txt",
+            ).map { path -> "${path.replace("\n", "\\n")}: ${judged(sources, home, path)}" } shouldBe listOf(
                 "$project/fixtures/s4.22/new/hello.txt: both allow",
                 "$project/fixtures/s4.22/old/seen.txt: both allow",
                 "$project/toy/fixtures/s4.22/new/hello.txt: both allow",
@@ -78,6 +88,12 @@ class AFixturesHomeSpec : StringSpec({
                 "$project/mail/KP/p4-s4.22.jsonl: both deny write-project-beyond-own-files",
                 "$code: both deny write-code",
                 "$project/fixtures/out/STATUS.md: both deny write-project-beyond-own-files",
+                "$project/fixtures/s4.22/inside/hello.txt: both allow",
+                "$project/fixtures/status: both deny write-project-beyond-own-files",
+                // No deny rule covers where it leads, so hooks/deny says nothing; the answerer finds it outside what the seat
+                // may write — as it finds any write outside, linked or not.
+                "$project/fixtures/away/notes.md: hooks/deny allow, the answerer deny: a write outside what the session may write",
+                "$project/fixtures/s4.22/a\\nb.txt: both deny: one of its paths holds a line break",
             )
         }
     }

@@ -420,6 +420,19 @@ def check_seat_permissions(report, homes):
         report.ok(item, f"{len(tables)} home{'s' if len(tables) != 1 else ''} {how}; each denies `{SEAT_CALLS[0]}` and `{SEAT_CALLS[1]}`, by border {', '.join(sorted(borders))}")
 
 
+def check_links(report, office):
+    """S4.22 (D-249): the borders judge a path as written and where its links lead it, against the office's folders as
+    pool/offices.yaml names them — so a folder of the office reached through a link makes every write of every seat
+    land outside them, and be denied. To do for each of the project checkout, the worktrees' root, the scratch root and
+    the seats' root that is there and leads elsewhere; nothing said when none does."""
+    folders = [("project checkout", office["project"]["checkout"])] + [(f"root {name}", office["roots"][name]) for name in ("worktrees", "scratch", "seats")]
+    for item, written in folders:
+        path = os.path.normpath(home(written))
+        if os.path.exists(path) and os.path.realpath(path) != path:
+            report.todo(f"{item} {written} reached through no link",
+                        f"it leads to {os.path.realpath(path)}, and the seats' borders would deny every write: name that folder for it in pool/offices.yaml (office/README.md §9)")
+
+
 def unglob(pattern):
     """The globs a home's `writable` pattern was compiled from (kp-driver's Packaging.globs): `^(a|b)$`, each glob's
     `**` as `.*`, its `*` as `[^/]*`, its `?` as `[^/]`, each other character escaped where a pattern reads it. None when
@@ -661,6 +674,7 @@ def main():
     check_sudo_rule(report, args.sudoers, office["user"])
     check_seat_permissions(report, args.homes)
     check_qa_writes(report, office)
+    check_links(report, office)
     check_live_targets(report, args.office, office)
     check_service(report, office)
     check_vendor_configuration(report, office)

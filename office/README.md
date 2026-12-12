@@ -927,8 +927,18 @@ check answered and never a secret — nothing checks that but the skill. `just o
 seat, the globs its home leaves writable in the project — read from its `permissions.json`, no file's content — and
 is to do when that is more than `fixtures/**` of the efforts' folders. The home is built again at every start of the
 seat: a QA seat standing before S4.22's install writes nothing in the project until its next re-seat on the installed
-daemon. Not yet held: a write through a link under `fixtures` that leads out of it is judged by the link's own path
-(S4.22's stop, Bora's ruling).
+daemon.
+
+**A path is judged where it leads, too (S4.22, D-249).** Both judges of a seat's write — `hooks/deny` and the driver's
+answerer — read each path of a call as it is written and as its links resolve it (`realpath -m` in the hook, the same
+walk in the answerer): a rule that covers either form denies, and the answerer finds a write inside what the seat may
+write only when both forms are. So a link under `fixtures` cannot lead a Write out of it; a link that stays under it
+does not stand in the way. This holds for every seat and for reads too. A seat's shell writes are judged by the
+command's text only, as before. **An office whose folders are reached through a link denies every write of every
+seat**: the borders are made from the folders as `pool/offices.yaml` names them, and the resolved form of every path
+falls outside them. `just office-check` says so — to do for the project checkout, the worktrees' root, the scratch root
+or the seats' root that leads elsewhere, naming where — and says nothing when none does. The hook needs `realpath -m`
+on the seat's path (dsk's is uutils' `realpath`, which has it); without it, every call that names a path is denied.
 
 ## 10. The Planner's tools, a start that cannot write, a Gradle home per worktree (S4.20)
 
