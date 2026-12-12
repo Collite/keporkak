@@ -915,6 +915,26 @@ report answers in two hours runs out as `stop SC-9` for the coder who asked (S4.
 #120, #121). The certification is yours, after the install: one real QA seat brings a hello pod
 up and down on bp-dsk, and the namespace is gone (contracts.md §2.2 "For S4.1", D-182).
 
+**A QA job's life (S4.23, D-252).** The coder asks **last**: when its other tasks are done, its last commit is pushed and
+CI is green on it, it sends `qa-request` with that commit's whole sha in `verify`, beside what is to be verified — and
+pushes nothing until the report, because the stage exits only on a passing report whose `sha` is the pull request's
+head (`T-44`): a push after the report makes it stale. The QA seat deploys the image the list's `[QA]` task names and
+reports the commit the request names; a request that names none is answered `fail`, `sha: unknown`. **A `fail` comes
+back to the asker** and the stage stays where it is (`T-98` in `building`, `T-99` in `candidate_deployed`, `T-100` in
+`fix_round`): the coder mends, pushes and asks again. A pass moves the stage once, from `building` (`T-15`); a further
+pass — a second `[QA]` item, or the head a fix round mended — is taken and the stage stays (`T-96`, `T-97`). **In a fix
+round** the coder asks again after its last push and sends `repair-done` after that pass. A `fail` needs its fixture
+and the namespace gone as a pass does. **A stage has three requests** (`qa-request`'s `max_fires`): a fail, a pass and
+one fix round use them up, and a fourth is refused. On master before S4.23 a `fail` had no arrow and was refused — and a
+QA seat's third refusal in a day pauses it.
+
+What reaches you, and nothing else of a job: **a request no report answers in two hours** runs out as a `nudge`
+`SC-9` to the coder who asked, which stops on it and asks the Principal; **a seat's third refusal in a day** — a report
+sent while the namespace stands, or naming a fixture that is not there — pauses it (`POOL-4`) and asks you with a
+`ruling-request`, default `cleared`: `sudo kp inbox` shows it, `sudo kp rule <ticket> cleared seat=qa-1` lets it go on
+(`POOL-19`, §8). S4.23 plays each
+of these on the fixture office with fake seats (`AQaJobThatCanEndSpec`); no stage has yet run one on bp-dsk.
+
 **Where a fixture lives (S4.22).** In the project checkout, under the folder `fixtures` of its effort's folder —
 `fixtures/…` for KP, whose folder is the checkout itself, `toy/fixtures/…` for the toy (contracts.md §2.2 "For S4.22",
 Amendment 93). The QA seat writes it itself: its persona carries `write-project-beyond-own-files`, and the daemon gives
