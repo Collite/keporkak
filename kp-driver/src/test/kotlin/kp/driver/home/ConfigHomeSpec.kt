@@ -152,7 +152,7 @@ class ConfigHomeSpec : StringSpec({
             val permissions = Json.parseToJsonElement(home.resolve("permissions.json").readText()).jsonObject
 
             permissions.getValue("rules").jsonArray.map { (it.jsonObject["border"] as JsonPrimitive).content }.distinct() shouldBe
-                listOf("side-channels", "write-code", "write-project", "push-master", "pin-files", "demo-cluster")
+                listOf("side-channels", "write-code", "write-project-beyond-own-files", "push-master", "pin-files", "demo-cluster")
             (permissions.getValue("rules").jsonArray.map { it.jsonObject }.none { (it["border"] as JsonPrimitive).content == "live-target" }) shouldBe true
         }
     }

@@ -20,11 +20,14 @@ first; how you verify is yours. `just` recipes first: where the repository or ol
 2. Run the check the list names, as the identity it names: `just as <identity> <recipe>` (or
    `kp-cred run <identity>@<target> -- <command>`). Never obtain a token another way. Where the list names no
    identity, run the check as you are.
-3. Save the fixture exactly where the list says; note the command and the counts.
+3. Save the fixture exactly where the list says — a file under `fixtures/` of the effort's folder in the project
+   checkout, the one place there you may write; note the command and the counts. What a fixture holds is what the
+   check answered, never a credential.
 4. `kp-qa down <stage>` — always, pass or fail, and **before you report**. It exits 0 only when the namespace is
    gone; 1 means it is still terminating: run it again, and do not report yet.
-5. `qa-report pass|fail` with pointers: the fixture path, the command, the counts, what you saw on a fail. Sent
-   while the namespace stands it is refused, and a third refusal in a day pauses your seat.
+5. `qa-report pass|fail` with pointers: the fixture's path from the root of the project checkout (`fixtures/…`, or
+   `<the effort's folder>/fixtures/…`), the command, the counts, what you saw on a fail. Sent while the namespace
+   stands it is refused, and a third refusal in a day pauses your seat.
 
 ## Deploy a pin (`deploy-request`)
 1. Ask the daemon for the `roll` — the GitOps change for this stage's pin and nothing else. Note the previous pin.
