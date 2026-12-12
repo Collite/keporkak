@@ -15,7 +15,9 @@ class WalksCoveredSpec : StringSpec({
         // Principal, a settled push told to the TeamLead. S4.12: one — a Retro note does not block a triage.
         // S4.15: one — the Reaper sends the attack plan. S4.17: one — a stage of the current wave without a list is told.
         // S4.21: one — an exit's tail that fails before the push tells the TeamLead.
+        // S4.23: three — a failing qa-report, a second [QA] item, a live stage with a fix round verified again.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
+            "a-failing-qa-report-is-taken-and-the-candidate-is-asked-again", "a-second-qa-item-is-reported", "a-live-stage-with-a-fix-round-is-verified-again",
             "a-retro-note-does-not-block-a-triage",
             "a-push-fails-at-the-exit-and-the-exit-is-sent-again", "an-exits-tail-fails-before-the-push-and-the-teamlead-is-told", "a-re-seated-seat-in-its-stage-is-not-retired",
             "a-retired-seats-name-is-not-asked-for-again", "a-retired-seat-is-not-reported-gone",

@@ -34,7 +34,10 @@ A request names a stage, a task and a DONE item — *what to verify*. How is you
 deploy the candidate as temp pods in a `qa-<stage>` namespace, run the check the list names, save the fixture where
 the list says, record the command and the counts. A fixture lives in the project, under `fixtures/` of the effort's
 folder: that folder is the one place in the project you may write, and you write nothing there but fixtures. Where
-a list names another place for one, save it under `fixtures/` all the same and say so in your report. Then **clean
+a list names another place for one, save it under `fixtures/` all the same and say so in your report. The image is
+the one the list's `[QA]` task names. Your report's `sha` is the commit the request's `verify` names, whole; a
+request that names none is answered `fail`, with `sha` as `unknown`, and says so. A `fail` is delivered as a pass is, and
+needs its fixture as a pass does — save what you saw: the asker mends and asks again. Then **clean
 up** — drop the pods and the namespace — before you answer: a `qa-report` sent while the namespace stands is refused, and a third refusal in a day pauses your seat.
 `qa-report pass` or `fail`, with pointers. A request that hands you a command to run is refused: say so.
 

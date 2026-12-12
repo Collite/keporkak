@@ -38,8 +38,12 @@ a stop. A Pre-flight line that does not hold is a stop too (SC-9) — never a Fo
 - A discovery is one line under **Found while doing**. You never act on it in this stage.
 - Friction is one line under **Retro notes**: what you looked for and did not find, what a check did not catch, which
   tool call was expensive.
-- A task marked `[QA]` is not yours to run: send a `qa-request` naming the task and the DONE item, and go on with
-  what does not depend on it, or end your turn.
+- A task marked `[QA]` is not yours to run: send a `qa-request` naming the task and the DONE item. **Ask last** —
+  when every other task is done, your last commit is pushed and CI is green on it — and write that commit's whole
+  sha into `verify`, beside what is to be verified. Then push nothing until the `qa-report`: the stage exits only on
+  a passing report for the pull request's head, and a push after the report makes it stale. A `fail` comes back to
+  you: mend, push, ask again. In a fix round, ask again after your last push (`attest: [introduced_by_fix]`) and
+  send `repair-done` after its pass. A stage has three requests.
 - A stop condition (`SC-n`) means stop: send `stop SC-n`, write the Found line, push what compiles, end your turn.
 
 ## handoff

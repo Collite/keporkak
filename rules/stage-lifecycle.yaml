@@ -310,6 +310,111 @@ transitions:
       msg: stage
   effects: []
 - from: candidate_deployed
+  to: candidate_deployed
+  kind: qa-report
+  guard: 'outcome=pass on a further qa-request of a live stage — a second [QA] item, or the first again · stage live: ≠ none · fixture saved · temp pods
+    dropped (observed) · the stage stays (D-252)'
+  id: T-96
+  'on': message
+  require:
+  - arg: outcome
+    eq: pass
+  - re: kind
+    eq: qa-request
+  - fact: stage.live
+    ne: none
+  - fact: fixture.exists
+    pointer:
+      arg: fixture
+  - fact: live.namespace_absent
+    stage:
+      msg: stage
+  effects: []
+- from: fix_round
+  to: fix_round
+  kind: qa-report
+  guard: 'outcome=pass on a further qa-request of a live stage — the head a fix round mended, verified again · stage live: ≠ none · fixture saved · temp pods
+    dropped (observed) · the stage stays (D-252)'
+  id: T-97
+  'on': message
+  require:
+  - arg: outcome
+    eq: pass
+  - re: kind
+    eq: qa-request
+  - fact: stage.live
+    ne: none
+  - fact: fixture.exists
+    pointer:
+      arg: fixture
+  - fact: live.namespace_absent
+    stage:
+      msg: stage
+  effects: []
+- from: building
+  to: building
+  kind: qa-report
+  guard: 'outcome=fail on a qa-request of a live stage — the candidate does not hold · stage live: ≠ none · fixture saved · temp pods dropped
+    (observed) · the stage stays and the asker is told (D-252)'
+  id: T-98
+  'on': message
+  require:
+  - arg: outcome
+    eq: fail
+  - re: kind
+    eq: qa-request
+  - fact: stage.live
+    ne: none
+  - fact: fixture.exists
+    pointer:
+      arg: fixture
+  - fact: live.namespace_absent
+    stage:
+      msg: stage
+  effects: []
+- from: candidate_deployed
+  to: candidate_deployed
+  kind: qa-report
+  guard: 'outcome=fail on a qa-request of a live stage — a further item does not hold · stage live: ≠ none · fixture saved · temp pods dropped
+    (observed) · the stage stays and the asker is told (D-252)'
+  id: T-99
+  'on': message
+  require:
+  - arg: outcome
+    eq: fail
+  - re: kind
+    eq: qa-request
+  - fact: stage.live
+    ne: none
+  - fact: fixture.exists
+    pointer:
+      arg: fixture
+  - fact: live.namespace_absent
+    stage:
+      msg: stage
+  effects: []
+- from: fix_round
+  to: fix_round
+  kind: qa-report
+  guard: 'outcome=fail on a qa-request of a live stage — the mended head does not hold · stage live: ≠ none · fixture saved · temp pods dropped
+    (observed) · the stage stays and the asker is told (D-252)'
+  id: T-100
+  'on': message
+  require:
+  - arg: outcome
+    eq: fail
+  - re: kind
+    eq: qa-request
+  - fact: stage.live
+    ne: none
+  - fact: fixture.exists
+    pointer:
+      arg: fixture
+  - fact: live.namespace_absent
+    stage:
+      msg: stage
+  effects: []
+- from: candidate_deployed
   to: ready_for_review
   kind: review-request
   guard: see below

@@ -277,13 +277,16 @@ class HeroesSpec : FreeSpec({
         sweep.onMaster shouldBe requirements.size
         sweep.swept shouldBe (requirements - sweep.exceptions.map { it.requirement }.toSet()).size
         sweep.reasons() shouldBe listOf(
-            "78 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
+            "88 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
                 "T-01#1-6 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
-                "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
+                "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-96#4-5 (qa-report), T-97#4-5 (qa-report), T-98#4-5 (qa-report), " +
+                "T-99#4-5 (qa-report), T-100#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
                 "T-30#1 (ruling), T-31#1 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1,3 (stage-exit), T-47#1 (deploy-done), T-48#1,3 (stage-exit), " +
                 "T-50#3 (deploy-failed), T-51#1,3 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), " +
                 "T-60#1 (re-seated), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-3 (seat-gone), " +
                 "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-5 (phase-exit-request), PHASE-02#1 (approval)",
+            // S4.23: T-96 to T-100, a qa-report taken beside T-15 — a pass or a fail from building, candidate_deployed and fix_round:
+            // #1 its outcome tells it from its twin, #2-3 are named under the first candidate of its state, #4-5 under the kind.
             // S4.13: T-86 to T-88, a failed push at an exit's tail, each beside the transition of its exit. S4.14: T-89 to T-92 and
             // PHASE-05, a conflict the push met, each beside the failed push it tells apart from T-86 to T-88 by project.push_conflict.
             // S4.21: T-93 to T-95, a step of an exit's tail that failed before the push, each beside the failed push of its state.
@@ -291,9 +294,10 @@ class HeroesSpec : FreeSpec({
                 "T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-89#1-2, T-86#1-2, T-93#1, T-63#1, T-64#1, T-90#1-2, T-87#1-2, T-94#1, " +
                 "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, " +
                 "PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
-            "15 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
-                "T-14#1 (T-13), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55)",
-            "10 · it tells two candidates from the same state apart: breaking it fires the other: T-21#3 (T-24), T-24#3 (T-29), T-25#1 (T-26), T-26#1 (T-25), " +
+            "21 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
+                "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55)",
+            "16 · it tells two candidates from the same state apart: breaking it fires the other: " +
+                "T-15#1 (T-98), T-96#1 (T-99), T-97#1 (T-100), T-98#1 (T-15), T-99#1 (T-96), T-100#1 (T-97), T-21#3 (T-24), T-24#3 (T-29), T-25#1 (T-26), T-26#1 (T-25), " +
                 "T-29#3 (T-34), T-34#3 (T-29), T-35#8 (T-38), T-38#1 (T-35), T-70#1 (T-72), T-72#1 (T-70)",
             "5 · judged when a deadline passes, which no message carries: nothing is refused — an expiry that breaks it fires nothing: T-32#1, FLAG_THREAD-04#1-2, FLAG_THREAD-05#1-2",
             "4 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome)",

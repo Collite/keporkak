@@ -1,0 +1,239 @@
+# D-252: part 2 of S4.1's certification. A qa-report had one arrow — a pass, from `building`. A failing report had none
+# and was refused; a second [QA] item could not be reported; and after a fix round nothing could verify the mended
+# head, so a live stage could not exit. A report, pass or fail, is taken in `building`, `candidate_deployed` and
+# `fix_round`; only the first pass moves the stage.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-second-qa-item-is-reported
+stage: S9.9
+initial: planned
+final: exited
+note: 'D-252: a stage with two [QA] items: the first passes (T-15); the second fails and is taken (T-99), then passes
+  (T-96), the stage staying candidate_deployed.'
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+facts:
+  plan.predecessors_exited: true
+  pool.seat_available: true
+  budget.slot_open: true
+  list.fence_complete: true
+  list.tasks_total: 8
+  list.lines: 90
+  git.branch_exists: true
+  list.stop_conditions:
+  - SC-3
+  list.sections_changed:
+  - Found while doing
+  stage.rolls: none
+  stage.live: bp-dsk
+  list.found_untriaged: 0
+  list.tasks_open: 8
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+    reviewer-1: reviewer-1
+    pool: pool-1
+  roster.rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.model_rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.floor_rank: 2
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: false
+  project.proof_files: 0
+  git.stray_changes: 0
+  pr.evidence_present: true
+  plan.last_stage_exited: false
+  list.task_exists: true
+  list.done_item_exists: true
+  fixture.exists: true
+  live.namespace_absent: true
+  live.rollout_complete: true
+  status.entries: 5
+steps:
+- id: proposal
+  who: teamlead
+  kind: assignment-proposal
+  args:
+    role: coder
+    level: senior
+    seat: coder-1
+  expect:
+    state: proposed
+- id: approval
+  who: bora
+  kind: approval
+  signed: bora
+  re: proposal
+  args: {}
+  expect:
+    state: assigned
+- operation: worktree.create
+  request: approval
+  result: ok
+  expect:
+    state: assigned
+- id: assign
+  who: teamlead
+  kind: assign
+  args:
+    seat: coder-1
+  expect:
+    states:
+      seat: busy
+- who: coder-1
+  kind: started
+  re: assign
+  args: {}
+  expect:
+    state: building
+- id: first-item
+  who: coder-1
+  kind: qa-request
+  args:
+    task: T5
+    done: D1
+    verify: the first live DONE item holds at commit head-1
+- who: qa
+  kind: qa-report
+  re: first-item
+  args:
+    outcome: pass
+    fixture: fixtures/s9-9/first
+    command: fake check
+    counts:
+      checks: 1
+    sha: head-1
+  facts:
+    pr.head: head-1
+  expect:
+    state: candidate_deployed
+    transitions:
+    - T-15
+- id: second-item
+  who: coder-1
+  kind: qa-request
+  args:
+    task: T6
+    done: D2
+    verify: the second live DONE item holds at commit head-1
+- who: qa
+  kind: qa-report
+  re: second-item
+  args:
+    outcome: fail
+    fixture: fixtures/s9-9/second-fail
+    command: fake check
+    counts:
+      checks: 1
+    sha: head-1
+  facts:
+    pr.head: head-1
+  expect:
+    state: candidate_deployed
+    transitions:
+    - T-99
+- id: second-again
+  who: coder-1
+  kind: qa-request
+  args:
+    task: T6
+    done: D2
+    verify: the second live DONE item holds at commit head-1
+- who: qa
+  kind: qa-report
+  re: second-again
+  args:
+    outcome: pass
+    fixture: fixtures/s9-9/second
+    command: fake check
+    counts:
+      checks: 1
+    sha: head-1
+  facts:
+    pr.head: head-1
+  expect:
+    state: candidate_deployed
+    transitions:
+    - T-96
+- id: review-request
+  who: coder-1
+  kind: review-request
+  args:
+    attest:
+    - done_lines_hold
+  facts:
+    pr.ready: true
+    ci.state: green
+    list.tasks_open: 0
+  expect:
+    state: ready_for_review
+- id: bind
+  who: teamlead
+  kind: review-bind
+  re: review-request
+  args:
+    reviewer: reviewer-1
+  expect:
+    state: in_review
+- id: pass
+  who: reviewer-1
+  kind: verdict
+  re: bind
+  args:
+    verdict: PASS-FU
+    sha: head-1
+    blockers: []
+    follow_ups:
+    - title: follow-up outside this stage
+      pointer: Found F1
+  facts:
+    pr.review_on: approved
+  expect:
+    state: passed
+- operation: issue.file
+  request: pass
+  result: ok
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+- operation: git.merge
+  request: merge
+  result: ok
+  expect:
+    state: merged
+- who: teamlead
+  kind: stage-exit
+  args: {}
+  facts:
+    status.entry_present: true
+    pr.head: unverified-head
+  expect:
+    refused: true
+    refusal_contains: no arrow
+    refused_by: T-44
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  facts:
+    status.entry_present: true
+    pr.head: head-1
+- operation: worktree.remove
+  request: exit
+  result: ok
+- operation: register.rebuild
+  request: exit
+  result: ok
+- operation: project.commit_push
+  request: exit
+  result: ok
+  expect:
+    state: exited
