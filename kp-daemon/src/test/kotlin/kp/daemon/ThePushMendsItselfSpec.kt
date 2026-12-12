@@ -143,4 +143,37 @@ class ThePushMendsItselfSpec : FreeSpec({
             office.office.state.stage(OFFICE_STAGE) shouldBe "exited"
         }
     }
+
+    // S4.22 T4 (Amendment 93) [Seats.officeFiles gains fixtures/** of each effort's folder · OfficeOperations.push · ProjectPush's own]
+    "S4.22: a conflict in a fixture under the toy's fixtures folder is settled for the office's side: the push ends ok naming it, and the stage exits" {
+        OfficeOnDisk(mapOf(OFFICE_STAGE to "merged"), worktree = true).use { office ->
+            val fixture = "toy/fixtures/toy/p0/s0.2/hello.txt"
+            office.projectRemote.moves(mapOf(fixture to "hello: 0 pods ready\n"))
+            kp.ops.git(office.project, "pull", "--quiet", "--no-rebase", "origin", "master")
+            office.projectRemote.moves(mapOf(fixture to "hello: origin's line\n"))
+            office.project.resolve(fixture).writeText("hello: 1 pod ready, 0 restarts\n")
+
+            val sent = office.send("teamlead", exit())
+
+            office.pushed(sent.id) shouldBe "project.commit_push ok"
+            office.projectRemote.show(fixture) shouldBe "hello: 1 pod ready, 0 restarts"
+            office.push(sent.id).result!!["settled"]?.jsonPrimitive?.content shouldBe fixture
+            office.office.state.stage(OFFICE_STAGE) shouldBe "exited"
+        }
+    }
+
+    "S4.22: a fixture written under KP's fixtures folder before the stage's exit is in the commit the exit pushes" {
+        OfficeOnDisk(mapOf(OFFICE_STAGE to "merged"), worktree = true).use { office ->
+            val fixture = "fixtures/kp/p3/s3.3/hello.txt"
+            office.project.resolve(fixture).also { it.parent.toFile().mkdirs() }.writeText("hello: 1 pod ready, 0 restarts\n")
+
+            val sent = office.send("teamlead", exit())
+
+            office.pushed(sent.id) shouldBe "project.commit_push ok"
+            office.projectRemote.show(fixture) shouldBe "hello: 1 pod ready, 0 restarts"
+            // The exit's one commit holds it, beside the register and the log the exit wrote.
+            kp.ops.git(office.projectRemote.dir, "show", "--name-only", "--format=", "master").lines().filter { "fixtures" in it } shouldBe listOf(fixture)
+            office.office.state.stage(OFFICE_STAGE) shouldBe "exited"
+        }
+    }
 })

@@ -1,5 +1,6 @@
 """The office check's other paths, on the same fake machine as the S0.3 specs — for the next developer."""
 import importlib.util
+import json
 import os
 from pathlib import Path
 import stat as stat_module
@@ -304,6 +305,57 @@ class OfficeCheckTests(unittest.TestCase):
         offices = self.machine.pool / "offices.yaml"
         offices.write_text(offices.read_text().replace("    watch: {every: 30s, origin_every: 2m}\n  dsk:", "    watch: {every: 30s, origin_every: 2m}\n    standing:\n      - {seat: qa-1, role: qa}\n  dsk:", 1))
         self.assertIn("to do  qa kubeconfig: the office stands a QA seat and names no qa.kubeconfig: name it in pool/offices.yaml (contracts.md §9, Amendment 85)", self.lines())
+
+    # S4.22 T6 (contracts.md §2.2 "For S4.22", Amendment 93): what a standing QA seat's home leaves writable in the project.
+    def qa_home(self, *globs):
+        """Panda stands qa-1; with [globs], its home in the seats' root, its `writable` compiled from them as kp-driver's
+        Packaging.globs compiles them — `~` the fake home — beside its scratch."""
+        offices = self.machine.pool / "offices.yaml"
+        if "{seat: qa-1, role: qa}" not in offices.read_text().split("  dsk:")[0]:
+            offices.write_text(offices.read_text().replace("    watch: {every: 30s, origin_every: 2m}\n  dsk:", "    watch: {every: 30s, origin_every: 2m}\n    standing:\n      - {seat: qa-1, role: qa}\n  dsk:", 1))
+        if not globs:
+            return
+        def pattern(glob):
+            out, i = "", 0
+            while i < len(glob):
+                if glob.startswith("**", i):
+                    out, i = out + ".*", i + 2
+                elif glob[i] == "*":
+                    out, i = out + "[^/]*", i + 1
+                else:
+                    out, i = out + ("\\" + glob[i] if glob[i] in "\\^$.|?*+()[]{}" else glob[i]), i + 1
+            return out
+        whole = [str(self.machine.home / "Dev/_scratch/seats") + "/**"] + [glob.replace("~", str(self.machine.home), 1) for glob in globs]
+        seat = self.machine.home / ".local/share/keporkak/seats/qa-1"
+        seat.mkdir(parents=True, exist_ok=True)
+        (seat / "permissions.json").write_text(json.dumps({"version": 1, "writable": "^(" + "|".join(map(pattern, whole)) + ")$", "rules": []}))
+
+    def qa_writes(self):
+        return [line for line in self.lines() if "qa-1 writes in the project" in line]
+
+    def test_a_qa_seats_home_that_leaves_fixtures_of_the_efforts_folders_writable_is_ok_and_names_the_globs(self):
+        self.qa_home("~/Dev/keporkak/project/fixtures/**", "~/Dev/keporkak/project/toy/fixtures/**")
+        self.assertEqual(self.qa_writes(), ["ok     qa-1 writes in the project: ~/Dev/keporkak/project/fixtures/**, ~/Dev/keporkak/project/toy/fixtures/**"])
+
+    def test_a_qa_seats_home_that_leaves_more_writable_in_the_project_is_to_do_naming_what_is_more(self):
+        then = " — just install, then the seat's next re-seat builds its home again (office/README.md §9)"
+        for more in ("~/Dev/keporkak/project/STATUS.md", "~/Dev/keporkak/project/tasks-p*-s*-*.md", "~/Dev/keporkak/project/**",
+                     "~/Dev/keporkak/project/_closed/fixtures/**", "~/Dev/keporkak/**", "/**"):
+            with self.subTest(more=more):
+                self.qa_home("~/Dev/keporkak/project/fixtures/**", "~/Dev/keporkak/project/toy/fixtures/**", more)
+                result = self.machine.office_check()
+                self.assertIn(f"to do  qa-1 writes in the project: its home leaves more than fixtures/** of the efforts' folders writable: {more}{then}",
+                              result.stdout.splitlines())
+                self.assertEqual(result.returncode, 1)
+
+    def test_a_qa_seat_with_no_home_yet_or_one_that_leaves_nothing_in_the_project_is_ok(self):
+        self.qa_home()
+        self.assertEqual(self.qa_writes(), ["ok     qa-1 writes in the project: no home yet — the daemon builds it at the seat's start; just office-check again after it"])
+        self.qa_home("~/Dev/elsewhere/**")
+        self.assertEqual(self.qa_writes(), ["ok     qa-1 writes in the project: nothing"])
+
+    def test_an_office_that_stands_no_qa_seat_says_nothing_of_one(self):
+        self.assertEqual(self.qa_writes(), [])
 
     def test_an_unknown_office_is_refused_without_a_report(self):
         result = subprocess.run([sys.executable, "scripts/office-check.py", "--pool", str(self.machine.pool), "--office", "mac"], cwd=ROOT, text=True, capture_output=True)

@@ -763,12 +763,13 @@ class Seats(
 
     /**
      * The project file [role] may write (contracts.md §2.2, Amendment 61) — which only a `…-beyond-own-…` word leaves
-     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Pool Manager's seat none; the TeamLead and
-     * the Principal none but their globs ([ownGlobs]); any other role its stage's list, as master has it — the coder's.
+     * writable (kp-driver's ConfigHomes): the reviewer its record ([record]); the Pool Manager's seat none; the TeamLead, the
+     * Principal and QA none but their globs ([ownGlobs]; QA's, Amendment 93: not a stage's list either); any other role its
+     * stage's list, as master has it — the coder's.
      */
     private fun ownFile(role: String, layout: Layout): Path? = when (role) {
         REVIEWER -> record(layout)
-        TEAMLEAD, PRINCIPAL, POOL -> null
+        TEAMLEAD, PRINCIPAL, POOL, QA -> null
         else -> layout.list
     }
 
@@ -808,14 +809,8 @@ class Seats(
         return folder.resolve("review-%03d.md".format(((written + kept).maxOrNull() ?: 0) + 1))
     }
 
-    /**
-     * What the TeamLead and the Principal may write in the project besides (contracts.md §2.2, Amendments 61 and 62), as
-     * globs, of each effort the office's project names: the TeamLead its `STATUS.md`, its `tasks-overview.md` and its
-     * stages' lists; the Principal its stages' lists and its `_closed/` folder. None for another role.
-     */
-    private fun ownGlobs(role: String): List<String> = OWN_GLOBS[role].orEmpty().let { globs ->
-        efforts().values.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> globs.map { folder.resolve(it).toString() } }
-    }
+    /** What [role] may write in the project besides an own file, as globs, of each effort the office's project names ([ownGlobs]). */
+    private fun ownGlobs(role: String): List<String> = ownGlobs(role, project, efforts().values)
 
     private fun efforts(): Map<String, String> = rules()?.pool?.offices?.get(officeName)?.project?.efforts.orEmpty() + moreEfforts
 
@@ -1084,11 +1079,24 @@ class Seats(
         private const val TEAMLEAD = "teamlead"
         private const val PRINCIPAL = "principal"
         private const val POOL = "pool"
-        /** What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62). */
+        private const val QA = "qa"
+        /** What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62, 93). */
         private val OWN_GLOBS = mapOf(
             TEAMLEAD to listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md"),
             PRINCIPAL to listOf("tasks-p*-s*-*.md", "_closed/**"),
+            QA to listOf("fixtures/**"),
         )
+
+        /**
+         * What [role] may write in the [project] checkout besides an own file (contracts.md §2.2, Amendments 61, 62 and 93), as
+         * absolute globs, of each effort's folder of [efforts] — each normalized, so that KP's folder `.` names
+         * `<project>/fixtures/…`, never `<project>/./fixtures/…`: the TeamLead its `STATUS.md`, its `tasks-overview.md` and its
+         * stages' lists; the Principal its stages' lists and its `_closed/` folder; QA its `fixtures` folder. None for another
+         * role, and none on an office whose project names no effort.
+         */
+        internal fun ownGlobs(role: String, project: Path, efforts: Collection<String>): List<String> = OWN_GLOBS[role].orEmpty().let { globs ->
+            efforts.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> globs.map { folder.resolve(it).toString() } }
+        }
         private val REVIEW_RECORD = Regex("^review-([0-9]+)\\.md$")
         /** A review's record in an effort's folder (Amendment 63), as a glob. */
         private const val REVIEW_GLOB = "review-*.md"

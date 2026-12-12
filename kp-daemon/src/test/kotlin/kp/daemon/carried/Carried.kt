@@ -530,7 +530,8 @@ object FakeScripts {
      * (QA-6). Its reports say `pass`; a second job sends none — the first's pass moved the stage on (T-15), and the rules give
      * a `qa-report` no arrow from there. What `kp-qa` said is kept in its folder, `kp-qa.log`. S4.18: one that is not
      * [answers] answers no `qa-request` (#120: the request's expiry); one whose fixture is [missing] names a file the project
-     * does not hold (#121: `fixture.exists`).
+     * does not hold (#121: `fixture.exists`). S4.22: before it reports, it writes its fixture under `fixtures` of the toy's
+     * folder, `toy/fixtures/<the stage's id in lower case>/hello.txt`, and names that path from the project's root.
      */
     fun qa(office: FixtureOffice, markers: Path, usage: Long = 500, answers: Boolean = true, missing: Boolean = false): String =
         seat(office, markers, "qa-1", "qa", usage, listOfNotNull("silent".takeUnless { answers }, "missing-fixture".takeIf { missing }))
@@ -801,7 +802,16 @@ object FakeScripts {
                     if held_another():
                         break
                     time.sleep(0.1)
-            fixture = "toy/fixtures/s0.2-missing.txt" if "missing-fixture" in options else "toy/fixtures/s0.2-hello.txt"
+            if "missing-fixture" in options:
+                fixture = "toy/fixtures/s0.2-missing.txt"
+            else:
+                # S4.22 (Amendment 93): the seat writes its fixture itself, under `fixtures` of the effort's folder, named by
+                # the stage's id in lower case — what the check answered, nothing else — and reports its path from the
+                # project's root. A script writes it, not the agent's Write tool: no border judges this write.
+                fixture = "toy/fixtures/" + asked.lower() + "/hello.txt"
+                written = project / fixture
+                written.parent.mkdir(parents=True, exist_ok=True)
+                written.write_text("hello: 1 pod ready, 0 restarts\n")
             report = {"outcome": "pass", "fixture": fixture, "command": "kp-qa up, then the list's check",
                       "counts": {"pods": 1, "ready": 1}, "sha": "0" * 40}
             # Its report sent while the namespace stands: one refusal, of the three a seat may have in a day (POOL-4).

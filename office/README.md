@@ -915,6 +915,21 @@ report answers in two hours runs out as `stop SC-9` for the coder who asked (S4.
 #120, #121). The certification is yours, after the install: one real QA seat brings a hello pod
 up and down on bp-dsk, and the namespace is gone (contracts.md §2.2 "For S4.1", D-182).
 
+**Where a fixture lives (S4.22).** In the project checkout, under the folder `fixtures` of its effort's folder —
+`fixtures/…` for KP, whose folder is the checkout itself, `toy/fixtures/…` for the toy (contracts.md §2.2 "For S4.22",
+Amendment 93). The QA seat writes it itself: its persona carries `write-project-beyond-own-files`, and the daemon gives
+the role `qa` one glob, `fixtures/**` of each effort's folder, and no own file — nothing else of the project is writable
+to it. A list names a fixture from the effort's folder as `fixtures/<the stage's id in lower case>/…`; the seat's
+`qa-report` gives its path from the checkout's root (`toy/fixtures/toy/p0/s0.2/hello.txt`). `fixture.exists` asks only
+that the file is there: that it lies under `fixtures` is the persona's, not the rules'. **The next push of the project
+commits it** with everything else, and a conflict in one is settled for the office's side: a fixture holds what the
+check answered and never a secret — nothing checks that but the skill. `just office-check` says, of each standing QA
+seat, the globs its home leaves writable in the project — read from its `permissions.json`, no file's content — and
+is to do when that is more than `fixtures/**` of the efforts' folders. The home is built again at every start of the
+seat: a QA seat standing before S4.22's install writes nothing in the project until its next re-seat on the installed
+daemon. Not yet held: a write through a link under `fixtures` that leads out of it is judged by the link's own path
+(S4.22's stop, Bora's ruling).
+
 ## 10. The Planner's tools, a start that cannot write, a Gradle home per worktree (S4.20)
 
 **`just try-edit <folder> [--on <ref>]`** tries a worked rule edit before it is proposed (contracts.md §12, Amendment 89).
