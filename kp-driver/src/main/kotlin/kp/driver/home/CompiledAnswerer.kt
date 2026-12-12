@@ -77,13 +77,14 @@ internal class PermissionTable private constructor(
 
     /**
      * Where [path] leads, as hooks/deny reads it with `realpath -m`: made absolute against the working directory, then each
-     * name in turn — a link that is there followed where it points, `..` taken from the place reached so far, a name that is
-     * not there kept. Null when the links do not end ([MAX_LINKS] followed) or one cannot be read.
+     * name in turn — `..` taken from the place reached so far, a name that is not there kept, and a link that is there
+     * followed: where it resolves, as the system resolves it; where it does not — its end missing — by its target's names.
+     * Null when such a link is met twice on one path — a loop — or one cannot be read.
      */
     private fun leads(path: String): String? = runCatching {
         val names = ArrayDeque((if (path.startsWith("/")) path else "$workingDirectory/$path").split('/'))
         var at = Path.of("/")
-        var followed = 0
+        val unresolved = HashSet<Path>()
         while (names.isNotEmpty()) {
             val name = names.removeFirst()
             when (name) {
@@ -91,13 +92,15 @@ internal class PermissionTable private constructor(
                 ".." -> at = at.parent ?: at
                 else -> {
                     val next = at.resolve(name)
-                    if (Files.isSymbolicLink(next)) {
-                        if (++followed > MAX_LINKS) return null
-                        val target = Files.readSymbolicLink(next).toString()
-                        if (target.startsWith("/")) at = Path.of("/")
-                        target.split('/').asReversed().forEach(names::addFirst)
-                    } else {
-                        at = next
+                    at = when {
+                        !Files.isSymbolicLink(next) -> next
+                        Files.exists(next) -> next.toRealPath()
+                        !unresolved.add(next) -> return null
+                        else -> {
+                            val target = Files.readSymbolicLink(next).toString()
+                            target.split('/').asReversed().forEach(names::addFirst)
+                            if (target.startsWith("/")) Path.of("/") else at
+                        }
                     }
                 }
             }
@@ -123,8 +126,6 @@ internal class PermissionTable private constructor(
         private val READ = PermissionDefaults.READ
         private val WRITE_INSIDE = PermissionDefaults.WRITE_INSIDE
         private val WRITE_OUTSIDE = PermissionDefaults.WRITE_OUTSIDE
-        /** The links followed on one path before it is taken for a loop, as the kernel's limit (`ELOOP`). */
-        private const val MAX_LINKS = 40
 
         /** A backslash that is not itself escaped, at a line's end: the shell joins the line to the next. */
         private val CONTINUED = Regex("""(?<!\\)((?:\\\\)*)\\\n""")
