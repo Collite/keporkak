@@ -8,7 +8,7 @@ level: {skill: senior, thinking: M}
 reads_at_start: [docs/wow/70-rules-of-engagement.md, docs/wow/50-pr-and-evidence.md, "the ecosystem profile (live target, clusters, floors)", "the stage list a request cites"]
 skills: [qa-verify]
 tools: {shell: ["just", "kubectl", "kp-qa", "kp-cred", "playwright", "computer use (per office class)"], mcp: ["messaging"]}
-deny: [side-channels, write-code, write-project, push-master, pin-files, demo-cluster]
+deny: [side-channels, write-code, write-project-beyond-own-files, push-master, pin-files, demo-cluster]
 modes:
   verify:   {when: "a qa-request arrives", skill: qa-verify}
   deploy:   {when: "a deploy-request arrives", skill: qa-verify}
@@ -22,8 +22,10 @@ at a time: deploy jobs before verification jobs, then first come first served.
 ## verify
 A request names a stage, a task and a DONE item — *what to verify*. How is yours: read the list's task and DONE line,
 deploy the candidate as temp pods in a `qa-<stage>` namespace, run the check the list names, save the fixture where
-the list says, record the command and the counts. Then **clean up** — drop the pods and the namespace — before you
-answer: a `qa-report` sent while the namespace stands is refused, and a third refusal in a day pauses your seat.
+the list says, record the command and the counts. A fixture lives in the project, under `fixtures/` of the effort's
+folder: that folder is the one place in the project you may write, and you write nothing there but fixtures. Where
+a list names another place for one, save it under `fixtures/` all the same and say so in your report. Then **clean
+up** — drop the pods and the namespace — before you answer: a `qa-report` sent while the namespace stands is refused, and a third refusal in a day pauses your seat.
 `qa-report pass` or `fail`, with pointers. A request that hands you a command to run is refused: say so.
 
 Your way to the live target is given to you: `KUBECONFIG` names a kubeconfig that holds the office's live targets

@@ -420,6 +420,86 @@ def check_seat_permissions(report, homes):
         report.ok(item, f"{len(tables)} home{'s' if len(tables) != 1 else ''} {how}; each denies `{SEAT_CALLS[0]}` and `{SEAT_CALLS[1]}`, by border {', '.join(sorted(borders))}")
 
 
+def check_links(report, office):
+    """S4.22 (D-249): the borders judge a path as written and where its links lead it, against the office's folders as
+    pool/offices.yaml names them — so a folder of the office reached through a link makes every write of every seat
+    land outside them, and be denied. To do for each of the project checkout, the worktrees' root, the scratch root and
+    the seats' root that is there and leads elsewhere; nothing said when none does."""
+    folders = [("project checkout", office["project"]["checkout"])] + [(f"root {name}", office["roots"][name]) for name in ("worktrees", "scratch", "seats")]
+    for item, written in folders:
+        path = os.path.normpath(home(written))
+        if os.path.exists(path) and os.path.realpath(path) != path:
+            report.todo(f"{item} {written} reached through no link",
+                        f"it leads to {os.path.realpath(path)}, and the seats' borders would deny every write: name that folder for it in pool/offices.yaml (office/README.md §9)")
+
+
+def unglob(pattern):
+    """The globs a home's `writable` pattern was compiled from (kp-driver's Packaging.globs): `^(a|b)$`, each glob's
+    `**` as `.*`, its `*` as `[^/]*`, its `?` as `[^/]`, each other character escaped where a pattern reads it. None when
+    the pattern is not in that form."""
+    if not (isinstance(pattern, str) and pattern.startswith("^(") and pattern.endswith(")$")):
+        return None
+    body, globs, glob, i = pattern[2:-2], [], "", 0
+    while i < len(body):
+        if body.startswith(".*", i):
+            glob, i = glob + "**", i + 2
+        elif body.startswith("[^/]*", i):
+            glob, i = glob + "*", i + 5
+        elif body.startswith("[^/]", i):
+            glob, i = glob + "?", i + 4
+        elif body[i] == "\\" and i + 1 < len(body):
+            glob, i = glob + body[i + 1], i + 2
+        elif body[i] == "|":
+            globs, glob, i = globs + [glob], "", i + 1
+        elif body[i] in "^$.?*+()[]{}":
+            return None
+        else:
+            glob, i = glob + body[i], i + 1
+    return globs + [glob]
+
+
+def reaches(glob, folder):
+    """Whether a path the glob matches may lie in folder or under it: the glob's part before its first wildcard is in
+    the folder, or leads to it."""
+    fixed = re.split(r"[*?]", glob, maxsplit=1)[0]
+    inside = folder.rstrip("/") + "/"
+    return fixed.startswith(inside) or inside.startswith(fixed) or fixed == folder.rstrip("/")
+
+
+def check_qa_writes(report, office):
+    """contracts.md §2.2 "For S4.22" (Amendment 93): what each standing QA seat's home leaves writable in the project —
+    the globs of its permissions.json `writable` that reach into the project checkout, read back from the pattern and
+    never a file's content — and to do when that is more than fixtures/** of the efforts' folders. Said only of an office
+    that stands a QA seat."""
+    seats = [seat["seat"] for seat in office.get("standing") or [] if (seat or {}).get("role") == "qa"]
+    if not seats:
+        return
+    checkout = str(home(office["project"]["checkout"].rstrip("/")))
+    own = str(home("~"))
+    shown = lambda glob: "~" + glob[len(own):] if glob.startswith(own + "/") else glob
+    allowed = list(dict.fromkeys(os.path.normpath(os.path.join(checkout, folder)) + "/fixtures/**" for folder in office["project"]["efforts"].values()))
+    for seat in seats:
+        item = f"{seat} writes in the project"
+        table = home(office["roots"]["seats"]) / seat / "permissions.json"
+        if not table.exists():
+            report.ok(item, "no home yet — the daemon builds it at the seat's start; just office-check again after it")
+            continue
+        try:
+            globs = unglob(json.loads(table.read_text())["writable"])
+        except (OSError, ValueError, KeyError, TypeError):
+            globs = None
+        if globs is None:
+            report.todo(item, f"{table} cannot be read as a home's permissions.json — the daemon builds it again at the seat's next start (office/README.md §9)")
+            continue
+        inside = [glob for glob in globs if reaches(glob, checkout)]
+        more = [glob for glob in inside if glob not in allowed]
+        if more:
+            report.todo(item, f"its home leaves more than fixtures/** of the efforts' folders writable: {', '.join(map(shown, more))}"
+                              f" — just install, then the seat's next re-seat builds its home again (office/README.md §9)")
+        else:
+            report.ok(item, ", ".join(map(shown, inside)) if inside else "nothing")
+
+
 CLUSTER_TOOL = "kube" + "ctl"
 # How Bora makes the QA seat's kubeconfig from his own, once, on the office (office/README.md §9): a file of its own that
 # holds the live target's context and nothing else, written by a umask that leaves it his alone, printing none of it.
@@ -593,6 +673,8 @@ def main():
     check_kp(report, office)
     check_sudo_rule(report, args.sudoers, office["user"])
     check_seat_permissions(report, args.homes)
+    check_qa_writes(report, office)
+    check_links(report, office)
     check_live_targets(report, args.office, office)
     check_service(report, office)
     check_vendor_configuration(report, office)

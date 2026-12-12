@@ -11,6 +11,7 @@ import kp.driver.Answer
 import kp.driver.Answerer
 import kp.driver.Explained
 import kp.driver.PermissionRequest
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.readText
 
@@ -37,7 +38,8 @@ class CompiledAnswerer(private val seatsRoot: Path) : Answerer {
  * `permissions.json`, as the `deny` hook reads it too (hooks/deny): the same rules, matched the same way. A rule
  * denies a call when its `tool` expression matches the tool's whole name, its `command` expression is found in one of
  * the [lines] of the input's `command`, and one of the call's paths matches `path` and not `except`. A call's paths
- * are the fields of its input that `paths` names, resolved against the working directory, `.` and `..` removed.
+ * are the fields of its input that `paths` names, resolved against the working directory, `.` and `..` removed — and,
+ * beside each, where its links lead it (S4.22, D-249).
  */
 internal class PermissionTable private constructor(
     private val workingDirectory: String,
@@ -53,7 +55,12 @@ internal class PermissionTable private constructor(
         val fields = input as? JsonObject ?: return Explained(Answer.DENY, "its paths cannot be read: the input is not an object")
         val given = pathFields.mapNotNull { fields[it] }
         if (given.any { (it as? JsonPrimitive)?.isString != true || it.content.isEmpty() }) return Explained(Answer.DENY, "its paths cannot be read")
-        val paths = given.map { normalize((it as JsonPrimitive).content) }
+        val written = given.map { (it as JsonPrimitive).content }
+        // A path is judged as it is written and where its links lead it (S4.22, D-249), as hooks/deny judges it: either form
+        // a rule covers denies, and a write is inside only when both forms are.
+        if (written.any { '\n' in it }) return Explained(Answer.DENY, "one of its paths holds a line break")
+        val leads = written.map { leads(it) ?: return Explained(Answer.DENY, "where one of its paths leads cannot be read") }
+        val paths = written.map(::normalize) + leads
         val lines = (fields["command"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::lines)
         rules.firstOrNull { rule ->
             rule.tool.matches(tool) &&
@@ -67,6 +74,39 @@ internal class PermissionTable private constructor(
             else -> Explained(defaults.getValue(WRITE_OUTSIDE), "a write outside what the session may write")
         }
     }
+
+    /**
+     * Where [path] leads, as hooks/deny reads it with `realpath -m`: made absolute against the working directory, then each
+     * name in turn — `..` taken from the place reached so far, a name that is not there kept, and a link that is there
+     * followed: where it resolves, as the system resolves it; where it does not — its end missing — by its target's names.
+     * Null when such a link is met twice on one path — a loop — or one cannot be read.
+     */
+    private fun leads(path: String): String? = runCatching {
+        val names = ArrayDeque((if (path.startsWith("/")) path else "$workingDirectory/$path").split('/'))
+        var at = Path.of("/")
+        val unresolved = HashSet<Path>()
+        while (names.isNotEmpty()) {
+            val name = names.removeFirst()
+            when (name) {
+                "", "." -> {}
+                ".." -> at = at.parent ?: at
+                else -> {
+                    val next = at.resolve(name)
+                    at = when {
+                        !Files.isSymbolicLink(next) -> next
+                        Files.exists(next) -> next.toRealPath()
+                        !unresolved.add(next) -> return null
+                        else -> {
+                            val target = Files.readSymbolicLink(next).toString()
+                            target.split('/').asReversed().forEach(names::addFirst)
+                            if (target.startsWith("/")) Path.of("/") else at
+                        }
+                    }
+                }
+            }
+        }
+        at.toString()
+    }.getOrNull()
 
     /** [path] made absolute against the working directory, with `.`, `..` and empty names removed — as hooks/deny does. */
     private fun normalize(path: String): String {

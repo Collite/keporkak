@@ -34,13 +34,37 @@ jq -e 'type == "object" and (.working_directory | type) == "string" and (.paths 
 	|| refuse "the seat's permissions.json cannot be read"
 input=$(cat) || refuse "its input cannot be read"
 
+# Where each path leads (S4.22, T3): a path is judged as it is written and as the links on its way resolve it, so a write
+# through a link is judged where it lands as well. `realpath -m` reads the links of the names that are there and keeps
+# the names that are not. Without it, or with a path that holds a line break, where a path leads cannot be read: the
+# call is denied.
+written=$(printf '%s' "$input" | jq -c --slurpfile table "$table" '
+	$table[0] as $t
+	| (if (.tool_input | type) == "object" then .tool_input else {} end) as $fields
+	| [$t.paths[] as $field | $fields[$field] | strings | select(. != "")
+		| if startswith("/") then . else $t.working_directory + "/" + . end]' 2>/dev/null) || refuse "its input cannot be read"
+leads='[]'
+if [ "$written" != "[]" ]; then
+	command -v realpath >/dev/null 2>&1 && realpath -m / >/dev/null 2>&1 \
+		|| refuse "realpath -m is missing, so where a path leads cannot be read"
+	printf '%s' "$written" | jq -e 'all(.[]; test("\n") | not)' >/dev/null 2>&1 || refuse "one of its paths holds a line break"
+	count=$(printf '%s' "$written" | jq 'length' 2>/dev/null) || refuse "its input cannot be read"
+	at=0
+	while [ "$at" -lt "$count" ]; do
+		one=$(printf '%s' "$written" | jq -r ".[$at]" 2>/dev/null) || refuse "its input cannot be read"
+		led=$(realpath -m -- "$one" 2>/dev/null) || refuse "where one of its paths leads cannot be read"
+		leads=$(printf '%s' "$leads" | jq -c --arg led "$led" '. + [$led]' 2>/dev/null) || refuse "its input cannot be read"
+		at=$((at + 1))
+	done
+fi
+
 # A call's paths: the fields of its input that the table's `paths` names, made absolute against the working directory,
-# with ".", ".." and empty names removed. A call's command lines: its input's command, split at each newline, after a
+# with ".", ".." and empty names removed — and, beside each, the path it leads to (above). A call's command lines: its input's command, split at each newline, after a
 # backslash that is not itself escaped and ends a line has joined that line to the next, as the shell joins them. A
 # rule matches when its `tool` expression matches the whole tool name, its `command` expression is found in one of the
 # command's lines — each judged on its own, so no pattern runs across a newline — and one path matches `path` and not
 # `except`.
-reason=$(printf '%s' "$input" | jq -r --slurpfile table "$table" '
+reason=$(printf '%s' "$input" | jq -r --slurpfile table "$table" --argjson leads "$leads" '
 	def lines: gsub("(?<keep>(?<!\\\\)(?:\\\\\\\\)*)\\\\\n"; "\(.keep // "")") | if . == "" then [""] else split("\n") end;
 	def normalize($wd):
 		(if startswith("/") then . else $wd + "/" + . end)
@@ -53,7 +77,7 @@ reason=$(printf '%s' "$input" | jq -r --slurpfile table "$table" '
 	| (.tool_name // "") as $tool
 	| (.tool_input // null) as $input
 	| (if ($input | type) == "object" then $input else {} end) as $fields
-	| [$t.paths[] as $field | $fields[$field] | strings | select(. != "") | normalize($t.working_directory)] as $paths
+	| ([$t.paths[] as $field | $fields[$field] | strings | select(. != "") | normalize($t.working_directory)] + $leads) as $paths
 	| (if ($fields.command | type) == "string" then $fields.command | lines else null end) as $lines
 	| first($t.rules[]
 		| select(.tool as $re | $tool | test($re))

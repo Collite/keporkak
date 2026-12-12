@@ -18,7 +18,12 @@ import kp.model.Message
 import kp.model.Op
 import kp.model.Transition
 import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 import kotlin.io.path.readLines
+import kotlin.io.path.readText
+
+/** [path] as the packaging writes a literal into a pattern (kp-driver's `regexLiteral`): each of `\^$.|?*+()[]{}` escaped. */
+private fun literal(path: java.nio.file.Path): String = path.toString().map { if (it in "\\^$.|?*+()[]{}") "\\$it" else "$it" }.joinToString("")
 
 /**
  * KP/P4/S4.1 T1, T7 — the office's QA seat, through the daemon (D-30, D-31, D-207, D-208; contracts.md §2.2 "For S4.1",
@@ -26,7 +31,8 @@ import kotlin.io.path.readLines
  * standing seats — dsk's three and `qa-1` — on a faked cluster ([FixtureOffice] with `qa`): the faked cluster tool of
  * `tests/fakes/` on the office's `seat_path`, a made-up kubeconfig the pool names, the toy's list `live: bp-dsk` with a
  * `[QA]` DONE item. The QA seat is S2.1's fake agent running `kp-qa` as a QA seat does ([FakeScripts.qa]); the daemon reads
- * `live.namespace_absent` from the same faked cluster. No case reaches a cluster.
+ * `live.namespace_absent` from the same faked cluster. No case reaches a cluster. S4.22 (T2, T5; Amendment 93): what the home
+ * the daemon builds for `qa-1` leaves writable in the project, and a fixture the QA seat writes itself before it reports.
  */
 class TheQaSeatSpec : StringSpec({
     // [Service.start → POOL-17 for qa-1 · SEAT-01, SEAT-15, SEAT-02 · GitHubIdentity.mint for a role with no App]
@@ -42,6 +48,23 @@ class TheQaSeatSpec : StringSpec({
             s.binding("qa-1")?.let { "${it.role} stage=${it.stage}" } shouldBe "qa stage=null"
             s.minted("qa-1") shouldBe "none"
             s.minted("pool-1") shouldBe "none"
+            // S4.22 T2 (Amendment 93): qa-1's home, as Seats builds it, leaves writable its scratch and fixtures/** of each effort's
+            // folder — `.` and `toy`, each normalized — and no own file: not a stage's list, nor anything else of the project.
+            val permissions = Json.parseToJsonElement(office.seats.resolve("qa-1/permissions.json").readText()).jsonObject
+            val inProject = permissions.getValue("writable").jsonPrimitive.content.removePrefix("^(").removeSuffix(")$").split('|')
+                .filter { it.startsWith(literal(office.project) + "/") }
+            inProject shouldBe listOf("${literal(office.project)}/fixtures/.*", "${literal(office.project)}/toy/fixtures/.*")
+            permissions.getValue("rules").jsonArray.map { it.jsonObject }.single { it.getValue("border").jsonPrimitive.content == "write-project-beyond-own-files" }
+                .getValue("except").jsonPrimitive.content shouldBe "^(${inProject.joinToString("|")})$"
+            listOf("fixtures/s0.2/a/hello.txt", "toy/fixtures/s0.2/a/hello.txt", "toy/STATUS.md", "toy/tasks-p0-s0.2-smoke.md", "STATUS.md", "fixturesX/a")
+                .map { "qa-1 writes $it: ${s.asks("qa-1", it)}" } shouldBe listOf(
+                    "qa-1 writes fixtures/s0.2/a/hello.txt: allowed",
+                    "qa-1 writes toy/fixtures/s0.2/a/hello.txt: allowed",
+                    "qa-1 writes toy/STATUS.md: refused by write-project-beyond-own-files",
+                    "qa-1 writes toy/tasks-p0-s0.2-smoke.md: refused by write-project-beyond-own-files",
+                    "qa-1 writes STATUS.md: refused by write-project-beyond-own-files",
+                    "qa-1 writes fixturesX/a: refused by write-project-beyond-own-files",
+                )
         }
     }
 
@@ -49,6 +72,9 @@ class TheQaSeatSpec : StringSpec({
     "a [QA] item: qa-request delivered to qa-1; a second held by QA-6 while the namespace stands; the qa-report refused while it stands and delivered once it is gone" {
         val office = FixtureOffice(standing = true, standingSeats = STANDING_WITH_QA, qa = true)
         val markers = office.folder.resolve("markers").createDirectories()
+        // S4.22 T5: the fixture qa-1 writes in this run — not there before it.
+        val fixture = "toy/fixtures/${CARRIED.lowercase()}/hello.txt"
+        office.project.resolve(fixture).exists() shouldBe false
         Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, markers, step = "qa-request"), "qa-1" to FakeScripts.qa(office, markers))).use { s ->
             s.start()
             val ran = markers.resolve("qa-1/kp-qa.log")
@@ -70,6 +96,9 @@ class TheQaSeatSpec : StringSpec({
             // The report sent while the namespace stood is refused on live.namespace_absent; the one after `down` is delivered.
             val reports = s.messages().filter { it.kind == "qa-report" && it.by == "seat:qa-1" }
             reports.map { "${if (it.re?.value == first) "first" else "other"} ${it.arg("outcome")} ${s.outcome(it.id.value)}" } shouldBe listOf("first pass refused", "first pass delivered")
+            // S4.22 T5: the delivered report names the fixture qa-1 wrote in this run, by its path from the project's root.
+            reports.map { it.arg("fixture") } shouldBe listOf(fixture, fixture)
+            office.project.resolve(fixture).readText() shouldBe "hello: 1 pod ready, 0 restarts\n"
             s.judged(reports[0].id.value) shouldBe "qa-report: {\"fact\":\"live.namespace_absent\",\"stage\":{\"msg\":\"stage\"}}"
             // The second request is handed over only after the first job's delivered report: its namespace gone.
             (s.seqOfDelivery(reports[1].id.value) < s.seqOfDelivery(second)) shouldBe true

@@ -32,8 +32,10 @@ at a time: deploy jobs before verification jobs, then first come first served.
 ## verify
 A request names a stage, a task and a DONE item — *what to verify*. How is yours: read the list's task and DONE line,
 deploy the candidate as temp pods in a `qa-<stage>` namespace, run the check the list names, save the fixture where
-the list says, record the command and the counts. Then **clean up** — drop the pods and the namespace — before you
-answer: a `qa-report` sent while the namespace stands is refused, and a third refusal in a day pauses your seat.
+the list says, record the command and the counts. A fixture lives in the project, under `fixtures/` of the effort's
+folder: that folder is the one place in the project you may write, and you write nothing there but fixtures. Where
+a list names another place for one, save it under `fixtures/` all the same and say so in your report. Then **clean
+up** — drop the pods and the namespace — before you answer: a `qa-report` sent while the namespace stands is refused, and a third refusal in a day pauses your seat.
 `qa-report pass` or `fail`, with pointers. A request that hands you a command to run is refused: say so.
 
 Your way to the live target is given to you: `KUBECONFIG` names a kubeconfig that holds the office's live targets
