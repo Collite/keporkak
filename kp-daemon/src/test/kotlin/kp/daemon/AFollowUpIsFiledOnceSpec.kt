@@ -66,6 +66,29 @@ class AFollowUpIsFiledOnceSpec : StringSpec({
                 listOf("$EARLY_PATH; AWriterThatCannotWriteSpec covers only spentNow's untold", "Office.start reads the log twice", "Office.start writes no line before the fold")
         }
     }
+
+    // S4.23 T7 (#132): the other way round — a follow-up that begins with one filed earlier for the stage, words added after it,
+    // is the same follow-up and is not filed again (GitHubOperations.earlier, `said.startsWith(it)`).
+    "a re-verdict says the verdict's follow-up again with words added after it: it is not filed again, and the result gives the earlier number in its place" {
+        ActingOffice(mapOf("TOY/P0/S0.1" to "in_review"), table = REPAIRED).use { office ->
+            office.github.toyPullRequests(pull("state" to "open", "closed_at" to null, "merged_at" to null))
+            office.github.onRequests("POST", "/repos/Collite/kp-toy/issues", Answer(201, filedIssue("number" to 132)), Answer(201, filedIssue("number" to 133)))
+
+            office.send("reviewer-1", """{"kind": "verdict", "stage": "TOY/P0/S0.1", "subject": "FIX FIRST", "args": {"verdict": "FIX FIRST", "sha": "$TOY_HEAD",
+                "blockers": [{"id": "B1"}], "follow_ups": ["$EARLY_PATH"]}}""").status shouldBe Status.DELIVERED
+            office.awaitResults("issue.file", 1)
+            val verdict = office.idOf("verdict")
+            office.send("coder-1", """{"kind": "repair-done", "stage": "TOY/P0/S0.1", "subject": "repaired", "args": {"verdict": "$verdict"}}""").status shouldBe Status.DELIVERED
+            office.send("reviewer-1", """{"kind": "re-verdict", "stage": "TOY/P0/S0.1", "subject": "PASS-FU", "args": {"verdict": "PASS-FU", "sha": "$TOY_HEAD",
+                "blockers": [], "new_findings": [], "reviewed": ["B1"],
+                "follow_ups": ["$EARLY_PATH; AWriterThatCannotWriteSpec covers only spentNow's untold", "Office.start writes no line before the fold"]}}""").status shouldBe Status.DELIVERED
+            office.awaitResults("issue.file", 2)
+
+            office.ops("issue.file").filterNot { it.startsWith("requested") } shouldBe listOf("""ok {"numbers":[132]}""", """ok {"numbers":[132,133]}""")
+            office.github.requests.filter { it.method == "POST" }.map { Json.parseToJsonElement(it.body).jsonObject.getValue("title").jsonPrimitive.content } shouldBe
+                listOf(EARLY_PATH, "Office.start writes no line before the fold")
+        }
+    }
 }) {
     private companion object {
         /** #129's text, the beginning of #128's (S4.20's review). */

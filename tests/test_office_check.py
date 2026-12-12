@@ -383,6 +383,19 @@ class OfficeCheckTests(unittest.TestCase):
         ])
         self.assertEqual(result.returncode, 1)
 
+    # S4.23 T7 (#135): the fourth folder, the worktrees' root, reached through a link — and it alone.
+    def test_the_worktrees_root_reached_through_a_link_is_to_do_naming_where_it_leads(self):
+        moved = self.machine.base / "elsewhere"
+        moved.mkdir()
+        (self.machine.home / "Dev/keporkak/_wt").rename(moved / "wt")
+        (self.machine.home / "Dev/keporkak/_wt").symlink_to(moved / "wt")
+        result = self.machine.office_check()
+        self.assertEqual([line for line in result.stdout.splitlines() if "reached through no link" in line], [
+            f"to do  root worktrees ~/Dev/keporkak/_wt reached through no link: it leads to {moved}/wt, and the seats' borders would deny every write: "
+            "name that folder for it in pool/offices.yaml (office/README.md §9)",
+        ])
+        self.assertEqual(result.returncode, 1)
+
     def test_an_unknown_office_is_refused_without_a_report(self):
         result = subprocess.run([sys.executable, "scripts/office-check.py", "--pool", str(self.machine.pool), "--office", "mac"], cwd=ROOT, text=True, capture_output=True)
         self.assertEqual(result.returncode, 2)
