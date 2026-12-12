@@ -92,9 +92,17 @@ class SeatsWorkSpec : StringSpec({
     }
 
     "a protocol that closes while its process lives is reported closed; a process that ends is reported gone, once" {
-        SeatsOffice(scripts = mapOf("coder-1" to """{"turns": [[{"do": "hangup"}]]}""")).use { office ->
+        // S4.23 T6 (CI 48858222632): a close is a death, and the death a re-seat that prompts the seat's next session — which, had
+        // it hung up as well, closed a second protocol, reported once too: two closes of two sessions, the second only when the
+        // re-seat came before the spec looked. Its agent hangs up once; the spec waits for the re-seat's turn before it counts.
+        val hungUp = SeatsOffice.holdPath("hung-up-${System.nanoTime()}")
+        SeatsOffice(scripts = mapOf("coder-1" to """{"turns": [[{"do": "hangup", "once": "$hungUp"}, {"do": "end", "usage": {"input": 90, "output": 10, "total": 100}}]]}""")).use { office ->
             office.send("principal", "triage", """{"outcome": "issue", "found": "0", "since": "m-panda-000001"}""")
             office.until("coder-1's close reported") { office.lines().any { it is Fact && it.fact == "seat.protocol_closed" && it.subject == "coder-1" } }
+            office.until("coder-1 re-seated, its re-seat's turn ended") {
+                office.ops("seat.reseat").any { it.phase == "ok" && it.result?.text("seat") == "coder-1" } &&
+                    office.lines().any { it is Fact && it.fact == "seat.usage" && it.subject.startsWith("coder-1,") && it.seq > office.ops("seat.reseat").last { op -> op.phase == "ok" }.seq }
+            }
 
             office.agents.die("coder-2") shouldBe true
             office.until("coder-2's end reported") { office.lines().any { it is Fact && it.subject == "coder-2" } }
