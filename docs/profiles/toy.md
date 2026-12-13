@@ -32,6 +32,10 @@ demo_context: null
 - **Releases:** nothing is published before the pin stage that S1.2 provokes — the release `consumer` needs is
   deliberately not published (H-1′). The coordinates and registry are decided when S1.2 is cut (default: GitHub
   Packages of `Collite/kp-toy`); the demo's image goes to the repository's container registry (`toy/plan.md` §4).
+  The toy has no `just release` yet: its first is its pin stage's. To be released by Keporkak (S4.24, Amendment 97), it
+  is a `release` recipe in the toy's `justfile`, run at the stage's merge commit in a detached worktree, with the
+  office's `seat_path` first on its path and no GitHub token; it exits 0 within an hour, and its last line that begins
+  `tag: ` names the tag — e.g. `tag: v0.2.0` — which the daemon makes at that commit as `kp-merger`.
 - **Library references (PL-12):** the Kotlin standard library only (`lib` has no other dependency); JUnit 5 for tests.
 - **Scratch:** `~/Dev/_scratch/kp-toy/<stage>/` (EX-15).
 - **DCO:** agents add Bora's `Signed-off-by` with his configured identity (`git commit -s`; authorized, EX-14).

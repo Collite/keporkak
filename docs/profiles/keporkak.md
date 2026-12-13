@@ -37,7 +37,12 @@ demo_context: null
   version, and `just office-check` compares the two) · the SDKs' pins are the catalog's alone (contracts.md §9,
   Amendment 10) (EX-4).
 - **Releases:** none in v1. The daemon is upgraded on the office only at a phase exit, by Bora (`just install`), never by a
-  merge (plan.md §4.2).
+  merge (plan.md §4.2). Keporkak has no `just release`, and its stages roll nothing. What a repository's recipe must do
+  to be released by Keporkak (S4.24, contracts.md §7, Amendment 97): a `release` recipe in its `justfile`, which the
+  daemon runs as the office user in a detached worktree at the stage's merge commit, with the office's `seat_path` first
+  on its path and no GitHub token in its environment — what it builds and where it puts it are the repository's, with
+  its own means; it exits 0 within the `release` kind's deadline (an hour), and its last line that begins `tag: ` names
+  the tag, a name git takes for a ref. The daemon then makes that tag at that commit on GitHub as `kp-merger`.
 - **Library references (PL-12):** context7 — the ACP Kotlin SDK `/websites/deepwiki_agentclientprotocol_kotlin-sdk`,
   the protocol `/websites/agentclientprotocol`, the MCP Kotlin SDK `/modelcontextprotocol/kotlin-sdk`. The spike in
   `~/Dev/_scratch/ba-spike-acp/` may be read and cited; nothing is copied from it without a task that says so.
