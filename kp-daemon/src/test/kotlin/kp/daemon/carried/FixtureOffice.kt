@@ -69,10 +69,15 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * S4.1: with [qa], the office is one a QA seat works on, on a faked cluster: the faked cluster tool of `tests/fakes/` is
  * in [cluster], which `seat_path` names; `qa.kubeconfig` names [kubeconfig], a made-up file under the fixture's folder;
  * the toy's list says `live: bp-dsk` and holds a `[QA]` DONE item, D5; and the project holds [QA_FIXTURE].
+ *
+ * S4.24: with [rolls], the toy's list rolls that (`rolls: <name>`, its header's first value, as `stage.rolls` reads it), and
+ * the office's `seat_path` names [release], a folder holding the toy's faked recipe: a `just` whose `release` builds as
+ * [RELEASE_OUTCOMES] say, one line per build — `fail`, or the tag it prints — and keeps each build in [RELEASE_BUILDS]. The toy
+ * holds no `justfile`: the faked `just` is the recipe, found first on the path a seat's tools make.
  */
 class FixtureOffice(
     watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING,
-    originEvery: String? = null, private val qa: Boolean = false,
+    originEvery: String? = null, private val qa: Boolean = false, private val rolls: String? = null,
 ) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     /** The folder of the faked cluster tool, its world (`state.json`) and its record (`calls.jsonl`), with [qa]. */
@@ -80,6 +85,10 @@ class FixtureOffice(
         if (qa) Files.copy(checkout.resolve("tests/fakes/kubectl"), cluster.resolve("kubectl")).toFile().setExecutable(true)
     }
     /** A made-up kubeconfig: no test reads or copies the office's own (S4.1, Amendment 85). */
+    /** With [rolls], the folder of the toy's faked recipe, which `seat_path` names. */
+    val release: Path = folder.resolve("release").createDirectories().also { release ->
+        if (rolls != null) release.resolve("just").apply { writeText(fakeJust(release)); toFile().setExecutable(true) }
+    }
     val kubeconfig: Path = folder.resolve("kubeconfig.yaml").apply { writeText("# made up for the fixture\ncontexts:\n- name: bp-dsk\n") }
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
     private val server = FakeApps.local()
@@ -133,7 +142,8 @@ class FixtureOffice(
         val entry = Regex("(?ms)^  $FIXTURE_OFFICE:\n.*?(?=^  [a-z]+:\n|^[a-z]|\\z)")
         val text = offices.readText()
         val panda = entry.find(text)?.value ?: error("pool/offices.yaml has no entry $FIXTURE_OFFICE")
-        val tools = if (qa) "[\"$cluster\"]" else seatPath
+        val folders = listOfNotNull(cluster.takeIf { qa }, release.takeIf { rolls != null }).map { "\"$it\"" }
+        val tools = if (folders.isNotEmpty()) folders.joinToString(", ", "[", "]") else seatPath
         val fixture = panda
             .replace(Regex("(?m)^    qa: \\{vendor: claude\\}$"), if (qa) "    qa: {vendor: claude, kubeconfig: \"$kubeconfig\"}" else "    qa: {vendor: claude}")
             .replace(Regex("(?m)^      worktrees: .*$"), "      worktrees: \"$worktrees\"")
@@ -158,6 +168,9 @@ class FixtureOffice(
     private fun projectFiles(): Map<String, String> {
         val toy = Path.of(checkNotNull(javaClass.getResource("/carried/toy/plan.md")).toURI()).parent
         val files = toy.listDirectoryEntries("*.md").associate { "toy/${it.name}" to it.readText() }.mapValues { (name, text) ->
+            if (rolls == null || name != "toy/tasks-p0-s0.2-smoke.md") text
+            else text.replace("rolls: none  ·", "rolls: $rolls  ·").also { check(it != text) { "the toy's list says no 'rolls: none' to make it roll" } }
+        }.mapValues { (name, text) ->
             if (!qa || name != "toy/tasks-p0-s0.2-smoke.md") text
             else text.replace("rolls: none  ·  live: none  ·", "rolls: none  ·  live: bp-dsk  ·").replace(
                 "- `README.md` names `gradle.properties` as the one place\n",
@@ -181,6 +194,25 @@ class FixtureOffice(
     }
 }
 
+/** The file of [FixtureOffice.release] whose n-th line says how the n-th build ends: `fail`, else the tag it prints. */
+const val RELEASE_OUTCOMES = "outcomes"
+/** The file of [FixtureOffice.release] where each build is kept: `<n> <commit> <branch or -> <folder> <variables holding a token>`. */
+const val RELEASE_BUILDS = "builds"
+
+/** The toy's faked recipe (S4.24): `just release` as a repository's would end, by [RELEASE_OUTCOMES]; past its lines, `tag: v0.2.0`. */
+private fun fakeJust(release: Path): String = """
+    #!/bin/sh
+    [ "§1" = release ] || { echo "the toy has no recipe §1"; exit 9; }
+    n=§(( §(wc -l < '{builds}' 2>/dev/null || echo 0) + 1 ))
+    tokens=§(env | cut -d= -f1 | grep -ci token)
+    echo "§n §(git rev-parse HEAD) §(git branch --show-current || true)- §(pwd -P) §tokens" >> '{builds}'
+    outcome=§(sed -n "§{n}p" '{outcomes}' 2>/dev/null)
+    echo "building the toy at §(git rev-parse --short HEAD)"
+    if [ "§outcome" = fail ]; then echo "the toy's image did not build"; exit 1; fi
+    echo "tag: §{outcome:-v0.2.0}"
+""".trimIndent().replace('§', '$').replace("{builds}", release.resolve(RELEASE_BUILDS).toString())
+    .replace("{outcomes}", release.resolve(RELEASE_OUTCOMES).toString()) + "\n"
+
 /**
  * `Collite/kp-toy` on the fixture's local GitHub (S3.5 T1): what the walk's way asks of GitHub, kept as GitHub keeps it,
  * on the toy's bare remote [remote]. A pull request is opened from a branch the remote holds — its author the App whose
@@ -189,6 +221,10 @@ class FixtureOffice(
  * `master` made as `kp-merger[bot]`. Every commit the remote holds has one check run, completed, success: the fixture's CI.
  * The default branch is held by two rulesets — the coder's App to `update`, `kp-merger` to green checks — neither of
  * which an App may bypass. Every request is kept ([requests]).
+ *
+ * S4.24: a tag is a ref of the remote, `refs/tags/<tag>`, read as GitHub's `git/ref/tags/<tag>` gives it and made by
+ * `git/refs` — by `kp-merger` alone, as its rulesets would have it. The first [tagsToFail] it makes are made, and answered
+ * 502: the write done, its answer lost.
  */
 class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repository: String, private val remote: Path, private val apps: FakeApps) {
     private class Pull(val number: Int, val author: String, val head: String, val base: String, val title: String, val body: String, val created: Instant) {
@@ -207,6 +243,8 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
 
     /** How many merges, the first ones, the fixture's GitHub refuses as not mergeable (S4.0: a merge that fails once). */
     @Volatile var mergesToRefuse = 0
+    /** How many tags, the first ones, the fixture's GitHub makes and then answers 502 (S4.24: a tag that fails after a good build). */
+    @Volatile var tagsToFail = 0
     private val pulls = CopyOnWriteArrayList<Pull>()
     private val reviews = CopyOnWriteArrayList<Review>()
     private val comments = CopyOnWriteArrayList<Comment>()
@@ -260,6 +298,8 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
             })
             method == "POST" && path.matches(Regex("/issues/[0-9]+/comments")) -> comment(app, number(path), body)
             method == "GET" && path.matches(Regex("/compare/[0-9a-f]{40}\\.\\.\\.[0-9a-f]{40}")) -> compare(path.substringAfter("/compare/"))
+            method == "GET" && path.startsWith("/git/ref/tags/") -> tagged(path.removePrefix("/git/ref/tags/"))
+            method == "POST" && path == "/git/refs" -> tag(app, body)
             method == "GET" && path == "/rules/branches/$MASTER" -> 200 to buildJsonArray {
                 add(buildJsonObject { put("type", "update"); put("ruleset_id", 1) })
                 add(buildJsonObject { put("type", "required_status_checks"); put("ruleset_id", 2) })
@@ -350,6 +390,27 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
         pull.mergeCommit = sha
         pull.mergedBy = bot
         return 200 to buildJsonObject { put("sha", sha); put("merged", true); put("message", "Pull Request successfully merged") }
+    }
+
+    /** The tags the remote holds, each `<tag> <commit>`. */
+    fun tags(): List<String> = git(remote, "for-each-ref", "--format=%(refname:strip=2) %(objectname)", "refs/tags").lines().filter { it.isNotBlank() }
+
+    /** `git/ref/tags/<tag>`: the commit the tag is at, or 404. */
+    private fun tagged(tag: String): Pair<Int, JsonElement> {
+        val sha = runCatching { git(remote, "rev-parse", "--verify", "--quiet", "refs/tags/$tag") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return 404 to message("Not Found")
+        return 200 to buildJsonObject { put("ref", "refs/tags/$tag"); put("object", buildJsonObject { put("sha", sha); put("type", "commit") }) }
+    }
+
+    /** `git/refs`: a tag made at a commit the remote holds, by `kp-merger` alone. */
+    @Synchronized private fun tag(app: kp.ops.FakeApp, body: String): Pair<Int, JsonElement> {
+        if (app.identity != "kp-merger") return 403 to message("Resource not accessible by integration")
+        val asked = Json.parseToJsonElement(body) as JsonObject
+        val ref = asked.text("ref")?.takeIf { it.startsWith("refs/tags/") } ?: return 422 to message("Reference name is not valid")
+        val sha = asked.text("sha")?.takeIf(::holds) ?: return 422 to message("Object does not exist")
+        if (runCatching { git(remote, "rev-parse", "--verify", "--quiet", ref) }.isSuccess) return 422 to message("Reference already exists")
+        git(remote, "update-ref", ref, sha)
+        if (tagsToFail > 0) return (502 to message("Server Error")).also { tagsToFail-- }
+        return 201 to buildJsonObject { put("ref", ref); put("object", buildJsonObject { put("sha", sha); put("type", "commit") }) }
     }
 
     /** A comment on issue — or pull request — [number], by [app]. */
