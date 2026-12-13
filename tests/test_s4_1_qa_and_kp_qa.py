@@ -42,11 +42,11 @@ class Cluster:
         record = self.bin / "calls.jsonl"
         return [json.loads(line)["args"] for line in record.read_text().splitlines()] if record.exists() else []
 
-    def run(self, *args, target=TARGET):
+    def run(self, *args, target=TARGET, cwd=None):
         env = {"PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", "KUBECONFIG": str(self.kubeconfig), "LANG": "C.UTF-8"}
         if target is not None:
             env["KP_LIVE_TARGET"] = target
-        return subprocess.run([str(TOOL), *args], capture_output=True, text=True, env=env, timeout=60)
+        return subprocess.run([str(TOOL), *args], capture_output=True, text=True, env=env, timeout=60, cwd=cwd)
 
 
 def namespace(labels=None, terminating=False):
@@ -157,11 +157,61 @@ class KpQaTest(unittest.TestCase):
         self.assertEveryCallNames(TARGET)
         self.assertNoSecret(ran)
 
-    def test_smoke_is_s4_2s_and_exits_non_zero_with_no_call(self):
-        ran = self.cluster.run("smoke", "s1")
-        self.assertNotEqual(ran.returncode, 0)
-        self.assertIn("S4.2", ran.stderr)
+    # KP/P4/S4.2 T6 (contracts.md §12, Amendment 99): `smoke <stage> <recipe…>` runs `just <recipe…>` in the main checkout of
+    # the stage's repository — the one whose git holds the worktree the stage's worktree.create record names — the target in
+    # KP_LIVE_TARGET; its last lines, then one line `smoke: pass` or `smoke: fail (exit n)`; exit 0 only on a pass.
+    def smoke_office(self, recorded=True):
+        """A project checkout with the stage's log, the toy's main checkout and the stage's worktree of it, and a faked `just`
+        that says where it ran and with which target, and ends as the file `plan` beside it says."""
+        quiet = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x.invalid",
+                 "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x.invalid"}
+        def git(*args):
+            subprocess.run(["git", *args], check=True, capture_output=True, env=quiet)
+        main, project, worktree = self.folder / "kp-toy", self.folder / "project", self.folder / "worktrees" / "toy-p0-s0.2"
+        for folder in (main, project):
+            git("init", "--quiet", str(folder))
+            (folder / "README.md").write_text("x\n")
+            git("-C", str(folder), "add", "-A")
+            git("-C", str(folder), "commit", "--quiet", "-m", "first")
+        git("-C", str(main), "worktree", "add", "--quiet", "-b", "feat/toy-smoke", str(worktree))
+        (project / "mail/TOY").mkdir(parents=True)
+        made = {"v": 1, "seq": 7, "event": "op", "op": "worktree.create", "phase": "ok", "cause": "m-panda-000003",
+                "result": {"repository": "kp-toy", "branch": "feat/toy-smoke", "worktree": str(worktree)}}
+        (project / "mail/TOY/p0-s0.2.jsonl").write_text((json.dumps(made) + "\n" if recorded else "") + '{"v":1,"seq":8,"event":"read"}\n')
+        (self.cluster.bin / "just").write_text("#!/bin/sh\nfor n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do echo \"line $n\"; done\n"
+            "echo \"ran $* in $(pwd -P) on $KP_LIVE_TARGET\"\nexit $(cat '" + str(self.cluster.bin / "plan") + "' 2>/dev/null || echo 0)\n")
+        (self.cluster.bin / "just").chmod(0o755)
+        return main, project
+
+    def test_smoke_runs_the_recipe_in_the_stages_main_checkout_with_the_target_and_says_pass(self):
+        main, project = self.smoke_office()
+        ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", "hello", cwd=project)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        lines = ran.stdout.splitlines()
+        self.assertEqual(lines[0], f"smoke: TOY/P0/S0.2 on {TARGET}: just smoke hello in {main.resolve()}")
+        self.assertEqual(lines[-2], f"ran smoke hello in {main.resolve()} on {TARGET}")
+        self.assertEqual(lines[-1], "smoke: pass")
+        self.assertNotIn("line 1\n", ran.stdout, "only the last lines")
         self.assertEqual(self.cluster.calls(), [])
+        self.assertNoSecret(ran)
+
+    def test_smoke_says_fail_with_the_exit_and_exits_1_and_names_the_target_it_was_given(self):
+        main, project = self.smoke_office()
+        (self.cluster.bin / "plan").write_text("3")
+        ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", "--target", "other-ctx", "--project", str(project))
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertEqual(ran.stdout.splitlines()[-2:], [f"ran smoke in {main.resolve()} on other-ctx", "smoke: fail (exit 3)"])
+
+    def test_smoke_with_no_record_of_the_stages_worktree_runs_nothing_and_without_a_target_is_refused(self):
+        _, project = self.smoke_office(recorded=False)
+        ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", cwd=project)
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("names no worktree.create that ended ok", ran.stderr)
+        self.assertNotIn("ran smoke", ran.stdout)
+        refused = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", target=None, cwd=project)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("KP_LIVE_TARGET", refused.stderr)
+        self.assertEqual(self.cluster.run("smoke", "TOY/P0/S0.2", cwd=project).returncode, 2, "a smoke names its recipe")
 
     def test_it_has_no_show_export_or_copy_and_names_no_kubeconfig_flag(self):
         for word in ("show", "export", "copy"):

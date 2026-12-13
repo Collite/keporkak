@@ -6,7 +6,14 @@
   kp-qa down <stage> [--target <name>]                            drops the namespace and its pods; exit 0 only when the
                                                                   namespace is gone
   kp-qa janitor [--target <name>]                                 drops every qa-* namespace past its ttl
-  kp-qa smoke <stage>                                             S4.2's: not built yet
+  kp-qa smoke <stage> <recipe…> [--target <name>] [--project <path>]
+                                                                  `just <recipe…>` in the main checkout of the stage's
+                                                                  repository, the target in KP_LIVE_TARGET; its last
+                                                                  lines, then `smoke: pass` or `smoke: fail (exit n)`
+
+The stage's repository is the one its `worktree.create` record names (Amendment 40): the project checkout — `--project`,
+else the git checkout the call is made in, a QA seat's working directory — holds the stage's log `mail/<effort>/
+p<n>-s<n.m>.jsonl`, whose record names the stage's worktree; its main checkout is the one whose git holds that worktree.
 
 The target is `--target`, else KP_LIVE_TARGET — the office's only live target, which the daemon gives a QA seat — else
 it refuses. Every call of the cluster tool passes the target as `--context`: the kubeconfig — KUBECONFIG, which the daemon
@@ -31,7 +38,10 @@ PREFIX = "keporkak.qa/"
 DEFAULT_TTL = "2h"
 WAIT = "120s"
 UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
-USAGE = "usage: kp-qa up <stage> <image> [--ttl <duration>] [--target <name>] | down <stage> [--target <name>] | janitor [--target <name>] | smoke <stage>"
+USAGE = "usage: kp-qa up <stage> <image> [--ttl <duration>] [--target <name>] | down <stage> [--target <name>] | janitor [--target <name>] | smoke <stage> <recipe…> [--target <name>] [--project <path>]"
+# How long a smoke's recipe may run, and how many of its last lines are printed.
+SMOKE_LIMIT = 1800
+SMOKE_LINES = 20
 
 
 class Refused(Exception):
@@ -209,8 +219,81 @@ def janitor(words, given, environment):
     return 1 if failed else 0
 
 
+def git_read(folder, *args):
+    """What `git -C <folder> <args>` printed, trimmed; None when it failed."""
+    try:
+        ran = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return ran.stdout.strip() if ran.returncode == 0 else None
+
+
+def stage_log(project, stage):
+    """The stage's log in the project: `mail/<effort>/p<n>-s<n.m>.jsonl` (contracts.md §3)."""
+    match = re.fullmatch(r"([A-Z][A-Z0-9-]*)/P([0-9]+)/S([0-9]+\.[0-9]+)", stage)
+    if not match:
+        raise Refused(f"'{stage}' is no stage id such as KP/P4/S4.2")
+    effort, phase, number = match.groups()
+    return os.path.join(project, "mail", effort, f"p{phase}-s{number}.jsonl")
+
+
+def main_checkout(project, stage):
+    """The main checkout of the stage's repository (S4.2 T6): the worktree the stage's `worktree.create` record names — the
+    record every later operation reads its repository from (contracts.md §7, Amendment 40) — and the checkout whose git
+    holds it. None, and why, when the log names none or the worktree is gone."""
+    log = stage_log(project, stage)
+    made = None
+    try:
+        with open(log, encoding="utf-8") as lines:
+            for line in lines:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if record.get("event") == "op" and record.get("op") == "worktree.create" and record.get("phase") == "ok":
+                    made = (record.get("result") or {}).get("worktree") or made
+    except OSError:
+        return None, f"the stage's log {log} cannot be read"
+    if not made:
+        return None, f"the stage's log {log} names no worktree.create that ended ok: its repository is not known"
+    common = git_read(made, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not common:
+        return None, f"the stage's worktree {made} is not there, or is no git worktree: its repository is not known"
+    return os.path.dirname(common.rstrip("/")), None
+
+
 def smoke(words, given, environment):
-    complain("smoke is S4.2's (contracts.md §12, Amendment 85): it is not built yet, and nothing was run")
+    """`just <recipe…>` in the main checkout of the stage's repository, the target in KP_LIVE_TARGET (contracts.md §12,
+    Amendment 99): the recipe's last lines, then `smoke: pass` or `smoke: fail (exit n)`; exit 0 only on a pass."""
+    if len(words) < 2:
+        raise Refused(USAGE)
+    stage, recipe = words[0], words[1:]
+    target = target_of(given, environment)
+    project = given.get("project") or git_read(os.getcwd(), "rev-parse", "--show-toplevel")
+    if not project:
+        raise Refused("no project checkout: run where the office's project checkout is, or give --project <path>")
+    main, why = main_checkout(project, stage)
+    if not main:
+        complain(f"smoke: {why}; nothing was run")
+        return 1
+    say(f"smoke: {stage} on {target}: just {' '.join(recipe)} in {main}")
+    try:
+        ran = subprocess.run(["just", *recipe], cwd=main, capture_output=True, text=True, timeout=SMOKE_LIMIT,
+                             env={**environment, "KP_LIVE_TARGET": target}, stdin=subprocess.DEVNULL)
+        code, output = ran.returncode, ran.stdout + ran.stderr
+    except FileNotFoundError:
+        code, output = 127, "no just on the path"
+    except subprocess.TimeoutExpired as expired:
+        partial = expired.stdout or ""
+        if isinstance(partial, bytes):
+            partial = partial.decode(errors="replace")
+        code, output = 124, partial + f"\njust {' '.join(recipe)} did not end within {SMOKE_LIMIT} s"
+    for line in [line for line in output.splitlines() if line.strip()][-SMOKE_LINES:]:
+        say(line)
+    if code == 0:
+        say("smoke: pass")
+        return 0
+    say(f"smoke: fail (exit {code})")
     return 1
 
 
@@ -218,7 +301,7 @@ COMMANDS = {
     "up": (up, {"ttl", "target"}),
     "down": (down, {"target"}),
     "janitor": (janitor, {"target"}),
-    "smoke": (smoke, {"target"}),
+    "smoke": (smoke, {"target", "project"}),
 }
 
 
