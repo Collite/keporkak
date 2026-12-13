@@ -55,6 +55,24 @@ class EngineJudgesSpec : StringSpec({
         engine.judge(assigned, Arrival(message("started", from = "coder-1", body = fortyOneLines)), facts) should refusedBy("started", "caps.body_lines: 40")
     }
 
+    // S4.25 T1 (contracts.md §2.1, Amendment 102): eight seat hops on a thread — a seat's message is still refused by the cap,
+    // and a nudge the mailroom sends there is not: the mailroom's own messages are neither counted nor refused by it.
+    "on a thread holding eight seat hops a seat's message is refused naming caps.hops_per_thread, and a mailroom nudge is delivered" {
+        val thread = "m-panda-000061"
+        val seats = (61..68).flatMap { n -> sent("m-panda-0000$n", "stop", from = "coder-1", thread = thread).toList() }
+        val nudges = (71..74).flatMap { n -> sent("m-panda-0000$n", "nudge", from = "mailroom", to = "coder-1", thread = thread, args = NUDGE).toList() }
+        val eightHops = folded(log(move("stage", STAGE, "planned", "assigned"), *(seats + nudges).toTypedArray()))
+        val sevenHops = folded(log(move("stage", STAGE, "planned", "assigned"), *(seats.dropLast(2) + nudges).toTypedArray()))
+        val facts = table("now" to NOW, "git.branch_exists" to true, "refusals.today" to 0)
+        val engine = supervised()
+
+        eightHops.hops(thread) shouldBe 8
+        engine.judge(eightHops, Arrival(message("started", from = "coder-1", thread = thread)), facts) should refusedBy("started", "caps.hops_per_thread: 8")
+        engine.judge(sevenHops, Arrival(message("started", from = "coder-1", thread = thread)), facts).outcome shouldBe Outcome.DELIVER
+        val nudge = message("nudge", from = "mailroom", by = "effect:T-71", to = "coder-1", thread = thread, args = NUDGE)
+        engine.judge(eightHops, Arrival(nudge), facts).outcome shouldBe Outcome.DELIVER
+    }
+
     "of two candidate transitions, the first in file order whose requirements hold is the one that fires" {
         val passed = folded(log(move("stage", STAGE, "in_review", "passed")))
         val merge = message("merge", from = "teamlead", to = "daemon")
@@ -93,3 +111,6 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-stage-of-the-current-wave-without-a-list-is-told").map { it.refused } shouldBe listOf(true, false)
     }
 })
+
+/** A nudge's args, as an arrow's emit writes them. */
+private const val NUDGE = """{"rule":"T-71","failed_guard":"the roll is made"}"""

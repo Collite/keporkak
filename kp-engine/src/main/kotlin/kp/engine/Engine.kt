@@ -270,7 +270,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
 
     /**
      * What the engine enforces for every kind with no requirement written (contracts.md §4.1, §2.1): the sender's
-     * role owns the kind, `args` against the declaration, the body's line cap, the thread's hop cap, `max_fires`
+     * role owns the kind, `args` against the declaration, the body's line cap, the thread's hop cap — not for a message the
+     * mailroom itself sends (Amendment 102) — `max_fires`
      * within the window — `null` is `caps.max_fires_default`, and no count on a kind only the mailroom sends — and the addressee, when a seat, a robot or Bora names
      * one: an emit the rules declare is addressed by the rule that declares it. A refusal quotes the rule file's field.
      */
@@ -280,7 +281,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val bodyLines = cap(BODY_LINES)
         if (bodyLines != null && lines(message.body).toBigDecimal() > bodyLines) return "caps.$BODY_LINES: ${bodyLines.toPlainString()}" to null
         val hops = cap(HOPS)
-        if (hops != null && state.hops(message.thread).toBigDecimal() >= hops) return "caps.$HOPS: ${hops.toPlainString()}" to null
+        // A message the mailroom itself sends is no hop and is never refused by the cap (Amendment 102).
+        if (hops != null && countsAsHop(message.from) && state.hops(message.thread).toBigDecimal() >= hops) return "caps.$HOPS: ${hops.toPlainString()}" to null
         val maximum = maximum(rules, kind)
         if (maximum != null && fires(state, kind, message.from, message.stage, ::now).toBigDecimal() >= maximum) {
             val written = if (kind.maxFires != null) "max_fires: ${kind.maxFires}" else "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"

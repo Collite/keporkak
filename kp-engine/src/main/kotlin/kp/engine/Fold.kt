@@ -83,7 +83,10 @@ data class State(
     val tickets: Map<Long, Ticket> = emptyMap(),
     /** party → ids delivered to it and in no `read` record of it, in delivery order. */
     val unread: Map<String, List<String>> = emptyMap(),
-    /** thread → its delivered messages. */
+    /**
+     * thread → its hops: its delivered messages that a seat, a robot or Bora sent (contracts.md §2.1, Amendment 102). A
+     * message the mailroom itself sends — an arrow's emit, a refusal's or an expiry's nudge — is not counted.
+     */
     val hops: Map<String, Int> = emptyMap(),
     /** seat → its refusals on the day of its last refusal. */
     val refusals: Map<String, Refusals> = emptyMap(),
@@ -180,7 +183,7 @@ private class Folding(state: State) {
                     val delivery = Delivery(line.id, message.kind, message.from, message.to, message.stage, message.thread, message.re, message.by, message.args, line.deliveryClass, at, message.signed)
                     s = s.copy(delivered = s.delivered + (line.id to delivery))
                     wait(line.id, message, if (line.carriesDeadline) Carried(line.deadline?.value) else null)
-                    s = s.copy(hops = s.hops + (message.thread to s.hops(message.thread).inc()))
+                    if (countsAsHop(message.from)) s = s.copy(hops = s.hops + (message.thread to s.hops(message.thread).inc()))
                 }
                 line.answers?.let { answered ->
                     s = s.copy(answered = s.answered + answered, deadlines = s.deadlines - answered)
@@ -322,3 +325,11 @@ private fun seatUp(line: Op): String? {
     return seat("result") ?: seat("with")
 }
 
+/** The sender of the messages the mailroom itself sends: an arrow's emit, a refusal's or an expiry's nudge (contracts.md §2.1). */
+internal const val THE_MAILROOM = "mailroom"
+
+/**
+ * Whether a message from [from] is a hop of its thread (contracts.md §2.1, Amendment 102): a seat's, a robot's or Bora's is;
+ * one the mailroom itself sends is not counted against `caps.hops_per_thread`, nor refused by it.
+ */
+internal fun countsAsHop(from: String): Boolean = from != THE_MAILROOM

@@ -120,6 +120,20 @@ class FoldWaitsSpec : StringSpec({
         state.hops("m-panda-000001") shouldBe 2
         state.hops("m-panda-000009") shouldBe 0
     }
+    // S4.25 T1 (contracts.md §2.1, Amendment 102): a message the mailroom itself sends is no hop of its thread.
+    "a thread's hops are the messages of seats, robots and Bora delivered on it; a nudge the mailroom sends on it is not counted" {
+        val state = folded(log(
+            send("m-panda-000001", "deploy-request", "teamlead", "qa"),
+            delivered("m-panda-000001", "qa"),
+            send("m-panda-000002", "roll", "qa", "daemon", re = "m-panda-000001"),
+            delivered("m-panda-000002", "daemon"),
+            send("m-panda-000003", "nudge", "mailroom", "qa", re = "m-panda-000002"),
+            delivered("m-panda-000003", "qa", "board"),
+            send("m-panda-000004", "anomaly-stop", "deputy", "teamlead", re = "m-panda-000001"),
+            delivered("m-panda-000004", "teamlead"),
+        ))
+        state.hops("m-panda-000001") shouldBe 3
+    }
     "a seat's refusals of the day are the count its last refusal that day carries, the day taken in UTC from its at" {
         val refusal = { id: String, at: String, today: Int -> """{"event":"refused","at":"$at","id":"$id","rule":"stop","requirement":"r","refusals_today":$today}""" }
         val state = folded(log(

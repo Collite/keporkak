@@ -218,6 +218,7 @@ class HeroesSpec : FreeSpec({
                 "release teamlead→daemon, bora: delivered, class C · S3.2 merged→merged (release_attempts 1) · asks release.build",
                 "release.build ok · S3.2 merged→merged · asks tag.create",
                 "tag.create ok · S3.2 merged→released",
+                "nudge mailroom→teamlead, board (effect:T-42): delivered", // S4.25: the stage released, told to the TeamLead (D-265)
             )
         }
         "deploy-request → QA rolls the pin, runs the smoke → deploy-done → the exit" {
@@ -226,6 +227,7 @@ class HeroesSpec : FreeSpec({
                 "deploy-request teamlead→qa, bora: delivered, class C",
                 "roll qa→daemon, bora: delivered, class C · S3.2 released→released (roll_attempts 1) · asks gitops.roll",
                 "gitops.roll ok · S3.2 released→released",
+                "nudge mailroom→qa, board (effect:T-71): delivered", // S4.25: the roll made, told to QA (D-265)
                 "deploy-done qa→teamlead, bora: delivered, class C · S3.2 released→deployed",
                 "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered · S3.2 deployed→deployed · asks worktree.remove",
                 "worktree.remove ok · S3.2 deployed→deployed · asks register.rebuild",
@@ -243,9 +245,11 @@ class HeroesSpec : FreeSpec({
                 "deploy-request teamlead→qa, bora: delivered, class C",
                 "roll qa→daemon, bora: delivered, class C · S3.2-rollback released→released (roll_attempts 1) · asks gitops.roll",
                 "gitops.roll ok · S3.2-rollback released→released",
+                "nudge mailroom→qa, board (effect:T-71): delivered", // S4.25: the roll made, told to QA (D-265)
                 """deploy-failed qa→teamlead: refused by deploy-failed: {"counter":"rollbacks_completed","gt":0}""",
                 "roll qa→daemon, bora: delivered, class C · S3.2-rollback released→released · asks gitops.revert",
                 "gitops.revert ok · S3.2-rollback released→released (rollbacks_completed 1)",
+                "nudge mailroom→qa, board (effect:T-73): delivered", // S4.25: the revert made, told to QA (D-265)
                 "deploy-failed qa→teamlead, bora: delivered, class C · S3.2-rollback released→tail_failed",
             )
             rollback.kp("status", rollback.stage()).text.lines() shouldContain "stage REHEARSAL/P3/S3.2: tail_failed · roll_attempts 1 · rollbacks_completed 1"
