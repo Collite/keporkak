@@ -1,5 +1,6 @@
 package kp.daemon
 
+import kotlinx.serialization.json.JsonPrimitive
 import kp.daemon.seats.Roots
 import kp.engine.Datum
 import kp.facts.GitHub
@@ -8,6 +9,9 @@ import kp.facts.Located
 import kp.mailroom.OperationRequest
 import kp.mailroom.OperationResult
 import kp.mailroom.Operations
+import kp.model.Envelope
+import kp.model.Message
+import kp.model.Op
 import kp.ops.App
 import kp.ops.GitHubApps
 import kp.ops.GitMerge
@@ -16,17 +20,20 @@ import kp.ops.IssueFile
 import kp.ops.Performed
 import kp.ops.PrClose
 import kp.ops.StageOnGitHub
+import kp.ops.TagCreate
 import java.math.BigDecimal
 import java.net.URI
 import java.util.concurrent.Executors
 
 /**
- * The service's operations on GitHub (contracts.md §7, Amendment 37; S3.9): `git.merge`, `pr.close` and `issue.file`,
+ * The service's operations on GitHub (contracts.md §7, Amendments 37, 97; S3.9, S4.24): `git.merge`, `pr.close`, `issue.file`
+ * and `tag.create`,
  * each performed once by `kp-ops` as `kp-merger`, on a thread of its own — the mailroom judges the result when it comes,
  * and holds no lock meanwhile. The stage is the request's `with.stage`, else its cause's; its repository and branch are
  * those of its `worktree.create` record, as the facts read them (Amendment 40) — with none, the operation `failed`; the
  * block `github:` and the office's secrets folder are those of the rules in force. A merge's head is the `pr.head` the judgement of its `merge` observed, read from
- * the log ([observedHead]) and never from GitHub. A request with no result at a start is the mailroom's to end
+ * the log ([observedHead]) and never from GitHub; a tag's commit is the `sha` of the stage's merge that ended `ok`, its name
+ * the `tag` of the stage's last build that ended `ok`, both read from the log the same way ([lastOk]). A request with no result at a start is the mailroom's to end
  * `failed: interrupted`: nothing here is performed again. Every other operation is [other]'s. [say] is the journal: it
  * hears each failure's reason, never a token — no token reaches this class.
  */
@@ -83,6 +90,7 @@ class GitHubOperations private constructor(
         return when (request.operation) {
             GIT_MERGE -> GitMerge(apps, merger, api).perform(where, request.cause, office.observedHead(request.cause))
             PR_CLOSE -> PrClose(apps, merger, api).perform(where)
+            TAG_CREATE -> office.counted().let { counted -> TagCreate(apps, merger, api).perform(where, lastOk(counted, stage, GIT_MERGE, SHA), lastOk(counted, stage, RELEASE_BUILD, TAG)) }
             else -> filedOnce(office, request, stage) { fresh -> IssueFile(apps, merger, api).perform(where, request.cause, fresh) }
                 ?: return failed(request, "its follow_ups are not texts, nor is its found")
         }
@@ -153,7 +161,11 @@ class GitHubOperations private constructor(
         private const val GIT_MERGE = "git.merge"
         private const val PR_CLOSE = "pr.close"
         private const val ISSUE_FILE = "issue.file"
-        private val PERFORMED = setOf(GIT_MERGE, PR_CLOSE, ISSUE_FILE)
+        private const val TAG_CREATE = "tag.create"
+        private const val RELEASE_BUILD = "release.build"
+        private const val SHA = "sha"
+        private const val TAG = "tag"
+        private val PERFORMED = setOf(GIT_MERGE, PR_CLOSE, ISSUE_FILE, TAG_CREATE)
         private const val STAGE = "stage"
         private const val FOUND = "found"
         private const val FOLLOW_UPS = "follow_ups"
@@ -178,4 +190,23 @@ class GitHubOperations private constructor(
             }))
         }
     }
+}
+
+/**
+ * The text [field] of the result of [stage]'s last [operation] that ended `ok`, from the log's lines as they count, [counted]
+ * (contracts.md §7, Amendment 97): a merge's `sha`, a build's `tag` — the stage being the one its request named
+ * (`with.stage`), else its cause's; null when none ended `ok`. The fold keeps no result: the log is read back, as for
+ * [observedHead] and [worktreeOf].
+ */
+internal fun lastOk(counted: List<Envelope>, stage: String, operation: String, field: String): String? {
+    val about = HashMap<String, String>()
+    counted.filterIsInstance<Message>().forEach { message -> message.stage?.let { about[message.id.value] = it.value } }
+    var last: String? = null
+    for (op in counted.filterIsInstance<Op>()) {
+        if (op.op != operation) continue
+        if (op.phase == "requested") (op.with?.get("stage") as? JsonPrimitive)?.takeIf { it.isString }?.let { about[op.cause] = it.content }
+        if (op.phase != "ok" || about[op.cause] != stage) continue
+        (op.result?.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { last = it }
+    }
+    return last
 }

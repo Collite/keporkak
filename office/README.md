@@ -995,3 +995,40 @@ yours (S4.18's run, finding 5): nothing here changes it.
 **A Gradle home per worktree** (S4.20) was taken back in S4.21, because a Gradle daemon of the worktree's own home
 wrote into its folder while the exit removed it and the exit stood: `just` builds under the office's home again, and
 S4.6, which runs two stages at once, asks again for what it was to give.
+
+## 11. A release — built and tagged (S4.24)
+
+**What a `release` asks of you.** A stage whose list rolls something (`rolls: <name>`, not `none`) does not exit at
+`merged`: the TeamLead sends `release`. It is class C — you are copied, and you must be present for it to go through. The
+daemon then builds and tags (contracts.md §7, Amendment 97):
+
+1. `release.build`, on the office as you: the repository's main checkout fetches `origin` — no file of it changes — and a
+   detached worktree `<roots.worktrees>/<repository>-<stage>-release` (e.g. `kp-toy-toy-p0-s0.2-release`) is made at the
+   commit of the stage's merge, as its `git.merge` record gave it. There `just release` runs, with the office's
+   `seat_path` first on its path and no GitHub token in its environment. The last line it prints that begins `tag: `
+   names the tag. The worktree is removed whatever the end.
+2. `tag.create`, on GitHub as `kp-merger`: that tag at that commit. A tag of that name there already at that commit is
+   `ok`; at another commit it is `failed`, naming both, and nothing on GitHub is changed.
+3. The stage is `released`.
+
+**When a build or a tag fails.** The first time, the stage stays `merged` (`T-43`) and the TeamLead may send `release`
+once more: it builds again from the start, and a tag the first one made at the same commit is found and is `ok`. A second
+failure ends the stage `tail_failed` (`T-46`); a third `release` is refused by the kind (`max_fires: 2`). A `release`
+nobody answers within its deadline also ends it `tail_failed` (`T-78`). A build has the `release` kind's `deadline` in
+the rules in force to run — an hour today; past it the recipe and every process it started, its whole session, are ended.
+
+**Where it says why.** The stage's log, `mail/<effort>/p<n>-s<n.m>.jsonl`, holds the failed operation's record: its
+`reason` begins `just release exited <n>`, `just release printed no line 'tag: <name>'` or `just release did not end
+within …`, and goes on with the output's last twelve lines, joined by ` | `. The journal (`just logs`) has the same line,
+`release.build for <message id> failed — …`, or for a tag `github: tag.create for <message id> failed — …`. No token is in
+either.
+
+**A leftover.** A stop or a kill in the middle of a build leaves its release worktree, and the recipe goes on in its own
+session: the start records the build `failed: interrupted`, performs nothing again, and its journal names what is at that
+path. The next build removes it before its own; nothing else touches it. To clear it by hand, with no build running: end
+what still runs there (`pgrep -s <its session id>`, then `pkill -s <id>`), then `git -C <main checkout> worktree remove
+--force <path>` and `git -C <main checkout> worktree prune`.
+
+**Not shown here.** `kp-merger`'s App has never made a tag on the real GitHub: its specs make tags on a fake. That its
+`contents: write` is enough, and that no ruleset of the repository refuses it a tag, is yours to see on the first real
+release. Neither Keporkak nor the toy has a `just release` yet (`docs/profiles/`, "Releases").

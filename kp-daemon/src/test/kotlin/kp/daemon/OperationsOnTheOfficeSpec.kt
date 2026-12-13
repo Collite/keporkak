@@ -127,13 +127,27 @@ class OperationsOnTheOfficeSpec : FreeSpec({
 
     "every operation without a performer on the office answers failed, naming itself" {
         val operations = OfficeOperations(checkout, "panda", checkout)
-        val answers = listOf("git.merge", "pr.close", "issue.file", "release.build", "gitops.roll", "board.regenerate").map { operation ->
+        val answers = listOf("git.merge", "pr.close", "issue.file", "gitops.roll", "board.regenerate").map { operation ->
             var answer: OperationResult? = null
             operations.perform(OperationRequest(operation, "m-panda-000001", Datum.Fields(emptyMap()))) { answer = it }
             answer
         }
 
-        answers shouldBe listOf("git.merge", "pr.close", "issue.file", "release.build", "gitops.roll", "board.regenerate").map { OperationResult.Failed("no performer for $it on this office yet") }
+        answers shouldBe listOf("git.merge", "pr.close", "issue.file", "gitops.roll", "board.regenerate").map { OperationResult.Failed("no performer for $it on this office yet") }
+    }
+
+    // S4.24 T5: release.build is performed on the office, tag.create on GitHub; the roll is still S4.2's.
+    "the daemon's performers answer \"no performer\" for neither release.build nor tag.create, and still do for gitops.roll" {
+        val operations = GitHubOperations.of("panda", OfficeOperations(checkout, "panda", checkout)) {}
+        val answers = listOf("release.build", "tag.create", "gitops.roll").associateWith { operation ->
+            val answered = java.util.concurrent.CompletableFuture<OperationResult>()
+            operations.perform(OperationRequest(operation, "m-panda-000001", Datum.Fields(mapOf("stage" to Datum.Text(OFFICE_STAGE))))) { answered.complete(it) }
+            answered.get(60, TimeUnit.SECONDS)
+        }
+
+        answers.filter { (operation, answer) -> answer == OperationResult.Failed("no performer for $operation on this office yet") }.keys shouldBe setOf("gitops.roll")
+        answers.getValue("release.build") shouldBe OperationResult.Failed("the daemon has not read its log yet")
+        answers.getValue("tag.create") shouldBe OperationResult.Failed("the daemon has not read its log yet")
     }
 
     "a daemon killed while its worktree.create runs records it failed, interrupted, at its next start, performs nothing again, and its journal says what was left at the worktree's path" {

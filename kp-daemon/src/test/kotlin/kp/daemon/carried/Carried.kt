@@ -640,12 +640,18 @@ object FakeScripts {
      * `T-36`'s, the STATUS entry and `stage-exit`; on `T-45`'s, `T-49`'s or `T-52`'s, a request to remove each of the stage's
      * seats (Amendment 58); on `T-93`'s, `T-94`'s or `T-95`'s, a `ruling-request` to Bora naming the failed operation and its
      * reason, and on his `ruling` `stage-exit` once more (S4.21). One that [attests] (S4.9) puts `attest` in its proposal, which its render names none for.
+     * S4.24: one that [releases] a stage that rolls sends `release` on `T-36`'s nudge in place of the exit — the first at once,
+     * each later one when the spec has made the file `release-<n>` under its folder of the markers ([releaseAgain]).
      */
     fun teamlead(
         office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false,
-        exitsWhenTold: Boolean = false,
+        exitsWhenTold: Boolean = false, releases: Int = 0,
     ): String = seat(office, markers, "teamlead-1", "teamlead", usage,
-        listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }, "exits-when-told".takeIf { exitsWhenTold }), rateLimit)
+        listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }, "exits-when-told".takeIf { exitsWhenTold },
+            "releases=$releases".takeIf { releases > 0 }), rateLimit)
+
+    /** S4.24: the marker under the TeamLead's folder that has it send its [n]-th `release`. */
+    fun releaseAgain(n: Int) = "release-$n"
 
     /**
      * S4.23: a TeamLead that [FakeScripts.teamlead] `exitsWhenTold` sends its `stage-exit` only once the spec has made the file
@@ -855,6 +861,14 @@ object FakeScripts {
                 return
             send("stage-exit", {})
 
+        def release_():
+            # S4.24: a stage that rolls is released, not exited (T-40); each later release once the spec says so.
+            count = next((int(option.split("=")[1]) for option in options if option.startswith("releases=")), 0)
+            send("release", {})
+            for n in range(2, count + 1):
+                told("release-" + str(n))
+                send("release", {})
+
         def told(name):
             for _ in range(3000):
                 if (marks / name).exists():
@@ -926,6 +940,8 @@ object FakeScripts {
                         merge()
                 elif kind == "nudge" and args.get("rule") == "T-37":
                     once("merge-again-" + mail["id"], lambda: send("merge", {}))
+                elif kind == "nudge" and args.get("rule") == "T-36" and any(option.startswith("releases=") for option in options):
+                    once("released", release_)
                 elif kind == "nudge" and args.get("rule") == "T-36":
                     once("exited", exit_)
                 elif kind == "nudge" and args.get("rule") in ("T-93", "T-94", "T-95"):

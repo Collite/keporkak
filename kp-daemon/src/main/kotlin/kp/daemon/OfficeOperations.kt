@@ -13,6 +13,8 @@ import kp.ops.Minted
 import kp.ops.Performed
 import kp.ops.ProjectPush
 import kp.ops.Register
+import kp.ops.ReleaseBuild
+import kp.ops.StageRelease
 import kp.ops.StageWorktree
 import kp.ops.Worktrees
 import kp.facts.noWorktreeRecord
@@ -21,6 +23,7 @@ import java.net.URI
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.time.toJavaDuration
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.listDirectoryEntries
@@ -32,7 +35,9 @@ import kotlin.io.path.name
  * office [office] — the project checkout [project], the main checkout of the stage's repository, its worktree.
  * `worktree.create` reads a stage's repository and branch from its list's title and first line, as the list Bora approved
  * names them now, and its record names them (Amendment 40); every later operation takes them from that record —
- * `worktree.remove` removes what it names. Its default branch is the profile's. `notify.bora` ends `ok` at once: the inbox is the notification. Every other
+ * `worktree.remove` removes what it names. Its default branch is the profile's. `release.build` (Amendment 97) builds in a
+ * release worktree of the repository that record names, at the `sha` of the stage's merge that ended `ok`, read from the log
+ * ([lastOk]), with the office's `seat_path` first on the recipe's path, within the `release` kind's `deadline`. `notify.bora` ends `ok` at once: the inbox is the notification. Every other
  * operation without a performer answers `failed`, naming itself. [keporkak] is the checkout whose `scripts/` and
  * `docs/profiles/` it reads; [api] is GitHub's REST root; [say] is the journal.
  */
@@ -56,6 +61,7 @@ class OfficeOperations(
             NOTIFY_BORA -> OperationResult.Ok()
             WORKTREE_CREATE -> worktree(request) { placed -> Worktrees(git).create(placed.worktree).named(placed) }
             WORKTREE_REMOVE -> removed(request)
+            RELEASE_BUILD -> built(request)
             REGISTER_REBUILD -> entry()?.let { entry -> synchronized(onProject) { Register(keporkak.resolve(REGISTER_SCRIPT), say = say).rebuild(project, entry.project.efforts.toList()) }.answer() }
                 ?: OperationResult.Failed(noOffice())
             PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
@@ -101,7 +107,7 @@ class OfficeOperations(
      */
     override fun on(request: OperationRequest): String? {
         val stage = stageOf(request)
-        val main = stage?.let { runCatching { if (request.operation == WORKTREE_REMOVE) recorded(it) else place(it) }.getOrNull()?.worktree?.main }
+        val main = stage?.let { runCatching { if (request.operation == WORKTREE_REMOVE || request.operation == RELEASE_BUILD) recorded(it) else place(it) }.getOrNull()?.worktree?.main }
         return checkout(request, stage, main)
     }
 
@@ -118,6 +124,10 @@ class OfficeOperations(
             "${Worktrees(git).describe(worktree)}; nothing touches it"
         }
         PROJECT_COMMIT_PUSH -> "${ProjectPush(project, ::mint, git).describe()}; nothing touches it"
+        RELEASE_BUILD -> stageOf(request)?.let { stage ->
+            val placed = runCatching { recorded(stage) }.getOrElse { return "${it.message}; nothing touches it" } ?: return "${noWorktreeRecord(stage)}; nothing touches it"
+            ReleaseBuild(git).describe(releaseWorktree(placed, stage))
+        }
         else -> null
     }
 
@@ -186,6 +196,32 @@ class OfficeOperations(
         return Placed(made.repository, StageWorktree(main, defaultBranch(effort).orEmpty(), made.branch, worktree, roots.scratch.resolve(name)))
     }
 
+    /**
+     * `release.build` (contracts.md §7, Amendment 97): in the release worktree of the repository the stage's `worktree.create`
+     * record names, at the commit of its merge that ended `ok`; its failure's reason, the output's last lines, in the journal.
+     */
+    private fun built(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val office = reading ?: return OperationResult.Failed("the daemon has not read its log yet")
+        val placed = try {
+            recorded(stage)
+        } catch (missing: Missing) {
+            return OperationResult.Failed(missing.message)
+        } ?: return OperationResult.Failed("${noWorktreeRecord(stage)}: the repository to build is not known")
+        val limit = office.rules.ruleSet.kinds[RELEASE]?.deadline?.toJavaDuration()
+            ?: return OperationResult.Failed("the rules in force give the kind $RELEASE no deadline: a build would have no end")
+        val tools = entry()?.seatPath.orEmpty().map(Seats::home)
+        val release = StageRelease(stage, placed.worktree.main, releaseWorktree(placed, stage), lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, limit)
+        return ReleaseBuild(git).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    /** The release worktree of [stage] (Amendment 97): `<roots.worktrees>/<repository>-<stage>-release`, the stage as its worktree's name is. */
+    private fun releaseWorktree(placed: Placed, stage: String): Path {
+        val entry = entry() ?: throw Missing(noOffice())
+        val name = Seats.worktree(stage) ?: throw Missing("$stage is no stage id")
+        return Roots.of(entry.roots).worktrees.resolve("${placed.repository}-$name-release")
+    }
+
     /** A stage's worktree, placed, and its [repository]: the `<repo>` of its list's title (Amendment 32), or its record's (Amendment 40). */
     private class Placed(val repository: String, val worktree: StageWorktree)
 
@@ -240,6 +276,10 @@ class OfficeOperations(
         private const val REGISTER_REBUILD = "register.rebuild"
         private const val PROJECT_COMMIT_PUSH = "project.commit_push"
         private const val BOARD_REGENERATE = "board.regenerate"
+        private const val RELEASE_BUILD = "release.build"
+        private const val RELEASE = "release"
+        private const val GIT_MERGE = "git.merge"
+        private const val SHA = "sha"
         private const val STAGE = "stage"
         private const val OFFICE = "office"
         private const val ORIGIN = "origin"
@@ -255,12 +295,12 @@ class OfficeOperations(
         private val STAGE_FORM = Regex("^([A-Z][A-Z0-9-]*)/P([0-9]+)/S([0-9]+\\.[0-9]+)$")
 
         /**
-         * What [request] works on, as the office names it (contracts.md §7, Amendment 36): a stage's worktree operation,
+         * What [request] works on, as the office names it (contracts.md §7, Amendments 36, 97): a stage's worktree operation or its build,
          * the [main] checkout of its repository — or, with none known, the stage's worktree; the project's operations,
          * the project checkout. Null: no checkout another operation works on.
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
-            WORKTREE_CREATE, WORKTREE_REMOVE -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
+            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
             PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE -> "the project checkout"
             else -> null
         }

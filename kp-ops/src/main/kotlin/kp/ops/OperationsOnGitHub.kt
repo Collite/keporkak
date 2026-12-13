@@ -95,6 +95,87 @@ class GitMerge(private val apps: GitHubApps, private val merger: App, api: URI =
 }
 
 /**
+ * `tag.create` (contracts.md §7, Amendment 97): as `kp-merger`, with a token minted for the stage's repository and for
+ * [PERMISSIONS] alone, it makes the tag the stage's last good build named at the merge's commit — a lightweight tag, the
+ * ref `refs/tags/<tag>`. A tag there already at that commit is `ok`: what a second `release` after a failed tag finds; one
+ * at another commit is `failed`, naming both, and nothing is changed. Without a commit or a tag, or with a tag's name git
+ * takes as no ref name, it is `failed` and GitHub is asked nothing. No token is in any result.
+ */
+class TagCreate(private val apps: GitHubApps, private val merger: App, api: URI = GitHubApps.GITHUB, http: HttpClient = GitHubApps.client()) {
+    private val rest = GitHubRest(api, http)
+
+    /** Tags [commit] — the `sha` of the stage's merge that ended `ok` — in [where]'s repository with [tag], the stage's built one. */
+    fun perform(where: StageOnGitHub, commit: String?, tag: String?): Performed {
+        if (commit == null) return Performed.Failed("no git.merge of ${where.stage} ended ok: there is no commit to tag — $ASKED_NOTHING")
+        if (tag == null) return Performed.Failed("no release.build of ${where.stage} ended ok: there is no tag to make — $ASKED_NOTHING")
+        if (!refName("$TAGS$tag")) return Performed.Failed("'$tag' is no ref name git takes as $TAGS$tag — $ASKED_NOTHING")
+        val token = when (val minted = apps.mint(merger, listOf(where.repository.substringAfter('/')), PERMISSIONS)) {
+            is Minted.Ok -> minted.token
+            is Minted.Failed -> return Performed.Failed(minted.reason)
+        }
+        val path = "/repos/${where.repository}/git/ref/tags/${segments(tag)}"
+        val there = when (val sent = rest.send("GET", path, token)) {
+            is GitHubRest.Sent.NotReached -> return Performed.Failed(sent.reason)
+            is GitHubRest.Sent.Answered -> sent.reply
+        }
+        when (there.status) {
+            GitHubRest.OK -> {
+                val at = when (val pointed = pointedAt(where, there, token)) {
+                    is Pointed.At -> pointed.sha
+                    is Pointed.Unknown -> return Performed.Failed(pointed.reason)
+                }
+                return if (at == commit) Performed.Ok(mapOf(TAG to tag))
+                else Performed.Failed("the tag $tag of ${where.repository} is at $at, not at the merge's commit $commit")
+            }
+            NOT_FOUND -> Unit
+            else -> return Performed.Failed(rest.refused("GET", path, there))
+        }
+        val refs = "/repos/${where.repository}/git/refs"
+        val made = when (val sent = rest.send("POST", refs, token, buildJsonObject { put("ref", "$TAGS$tag"); put("sha", commit) })) {
+            is GitHubRest.Sent.NotReached -> return Performed.Failed("${sent.reason} — GitHub may have made the tag $tag: a second release finds it")
+            is GitHubRest.Sent.Answered -> sent.reply
+        }
+        return if (made.status == GitHubRest.CREATED) Performed.Ok(mapOf(TAG to tag)) else Performed.Failed(rest.refused("POST", refs, made))
+    }
+
+    private sealed interface Pointed {
+        class At(val sha: String) : Pointed
+        class Unknown(val reason: String) : Pointed
+    }
+
+    /** The commit a tag's ref points at: its object when a commit, the object of its tag object when annotated. */
+    private fun pointedAt(where: StageOnGitHub, reply: GitHubRest.Reply, token: Token): Pointed {
+        val target = (reply.json as? JsonObject)?.get("object") as? JsonObject ?: return Pointed.Unknown("GitHub's answer for the tag names no object")
+        val sha = target.text("sha") ?: return Pointed.Unknown("GitHub's answer for the tag names no sha")
+        if (target.text("type") != ANNOTATED) return Pointed.At(sha)
+        val path = "/repos/${where.repository}/git/tags/$sha"
+        val tagged = when (val sent = rest.send("GET", path, token)) {
+            is GitHubRest.Sent.NotReached -> return Pointed.Unknown(sent.reason)
+            is GitHubRest.Sent.Answered -> sent.reply
+        }
+        if (tagged.status != GitHubRest.OK) return Pointed.Unknown(rest.refused("GET", path, tagged))
+        return ((tagged.json as? JsonObject)?.get("object") as? JsonObject)?.text("sha")?.let { Pointed.At(it) }
+            ?: Pointed.Unknown("GitHub's answer to GET $path names no object")
+    }
+
+    companion object {
+        /** What tagging asks of a token: reading and writing the repository's refs. */
+        val PERMISSIONS: Map<String, String> = mapOf("contents" to "write")
+        private const val TAG = "tag"
+        private const val TAGS = "refs/tags/"
+        private const val ANNOTATED = "tag"
+        private const val NOT_FOUND = 404
+        private const val ASKED_NOTHING = "GitHub was asked nothing"
+
+        /** Whether git takes [ref] as a ref's name: `git check-ref-format`, which reads no repository. */
+        fun refName(ref: String): Boolean = GitCommand().run(java.nio.file.Path.of("/"), "check-ref-format", ref).ok
+
+        /** A tag's name in a URL's path: each of its parts encoded, the slashes between them kept. */
+        private fun segments(tag: String): String = tag.split('/').joinToString("/") { java.net.URLEncoder.encode(it, Charsets.UTF_8).replace("+", "%20") }
+    }
+}
+
+/**
  * `pr.close` (contracts.md §7, Amendment 37): as `kp-merger`, with a token minted for the stage's repository and for
  * [PERMISSIONS] alone, it closes the stage's pull request. One already closed, and none at all, are `ok`: there was
  * nothing to close, and the result says so. A merged one is `failed`.
