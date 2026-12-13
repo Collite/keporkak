@@ -290,6 +290,134 @@ object FakeScripts {
     }
 
     /**
+     * S4.23 (D-252): the coder of a live stage that asks QA as its persona now says — last, once its work is pushed, the commit's
+     * whole sha in `verify`; a `fail` that comes back is asked again; [plan] says what it does on a pass:
+     * - `building` — nothing more: the first pass moves the stage (`T-15`);
+     * - `second-item` — a second `[QA]` item is asked after the first pass, again after its `fail`, and once more after its
+     *   pass: that fourth request of the stage is past the cap;
+     * - `fix-round` — `review-request`; woken by a `FIX FIRST`, it repairs — one commit pushed, B1 answered on the pull request —
+     *   and asks QA again on the mended head, again after a `fail`, and sends `repair-done`
+     *   after the pass.
+     * Each message is sent once, through the seat API's `send`; its id kept in `coder-1/sent` of [markers].
+     */
+    fun coderAsksQa(office: FixtureOffice, markers: Path, plan: String, usage: Long = 1100): String {
+        check(plan in setOf("building", "second-item", "fix-round")) { "the coder asks QA in building, second-item or fix-round, not $plan" }
+        val work = office.folder.resolve("coder-work.sh").apply { writeText(coderWork(office, null)) }
+        val program = office.folder.resolve("coder-qa.py").apply { writeText(CODER_QA) }
+        val assigned = markers.resolve("assigned")
+        val command = listOf(checkout.resolve("build/python/bin/python").toString(), program.toString(), plan, markers.toString(), office.apps.api, CARRIED_BRANCH)
+            .joinToString(" ") { "'$it'" }
+        val turn = buildJsonArray {
+            add(told("assign from teamlead", assigned))
+            addAll(send(office, markers.resolve("started"), "started", buildJsonObject {}, assigned))
+            add(buildJsonObject { put("do", "shell"); put("command", "sh '$work'"); put("if_file", assigned.toString()) })
+            add(buildJsonObject { put("do", "shell"); put("command", command); put("if_file", assigned.toString()) })
+            add(end(usage))
+        }
+        val turns = JsonArray(List(QA_TURNS) { turn })
+        return buildJsonObject { put("turns", turns); put("loaded_turns", turns) }.toString()
+    }
+
+    /** How many turns the coder that asks QA holds: one per mail that wakes it, for as long as a spec plays. */
+    private const val QA_TURNS = 40
+
+    /**
+     * The coder's asking of QA ([coderAsksQa]): it reads the mail of its turn's prompt as the standing seats do, and keeps what
+     * it sent under `coder-1` of the markers. Run in the stage's worktree.
+     */
+    private val CODER_QA = """
+        import json, os, pathlib, re, subprocess, sys, urllib.request
+
+        plan, marks, api, branch = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+        own = marks / "coder-1"
+        own.mkdir(parents=True, exist_ok=True)
+        lines = os.environ.get("FAKE_PROMPT", "").split("\n")
+        mails = []
+        for at, line in enumerate(lines):
+            if re.match(r"^Mail m-[a-z0-9]+-[0-9]+: [a-z-]+ from ", line) and at + 1 < len(lines):
+                try:
+                    mails.append(json.loads(lines[at + 1]))
+                except ValueError:
+                    pass
+
+        def post(url, data, headers):
+            asked = urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else b"", headers=headers, method="POST")
+            with urllib.request.urlopen(asked, timeout=60) as answer:
+                return answer.read().decode()
+
+        def send(kind, args):
+            body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "send", "arguments": {"kind": kind, "subject": kind, "args": args}}}
+            text = post(os.environ["KP_HOOK_URL"] + "/mcp", body, {"Authorization": "Bearer " + os.environ["KP_SESSION_TOKEN"],
+                "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+            data = next((line[5:].strip() for line in text.splitlines() if line.startswith("data:")), text)
+            said = json.loads(data)["result"]["content"][0]["text"]
+            print("send", kind, "->", said)
+            sent = next(iter(re.findall(r"m-[a-z0-9]+-[0-9]+", said)), None)
+            if sent:
+                with (own / "sent").open("a") as kept:
+                    kept.write(sent + "\n")
+
+        def once(mark, act):
+            if (own / mark).exists():
+                return
+            act()
+            (own / mark).touch()
+
+        def git(*args):
+            return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+        def asked():
+            return len(list(own.glob("qa-request-*")))
+
+        def ask(what):
+            # The commit's whole sha in `verify`, beside what is to be verified (agents/coder/AGENT.md, D-252). No `attest`:
+            # the persona asks `introduced_by_fix` in a fix round, but the coder's render names no `attest` for qa-request,
+            # and the fixture refuses a fake that sends what its render does not name (S4.23's Found line).
+            args = {"task": "T1", "done": "D5", "verify": what + ", at commit " + git("rev-parse", "HEAD")}
+            once("qa-request-" + str(asked() + 1), lambda: send("qa-request", args))
+
+        def repaired():
+            return (own / "repaired").exists()
+
+        def repair(verdict):
+            # One commit more, pushed; B1 answered on the pull request; the verdict kept for repair-done.
+            if not (own / "committed").exists():
+                with open("gradle.properties", "a") as properties:
+                    properties.write("repaired=B1\n")
+                git("add", "gradle.properties")
+                git("commit", "-q", "-m", "B1: the version, said once again")
+                git("push", "-q", "origin", "HEAD:refs/heads/" + branch)
+                (own / "committed").touch()
+            token = json.loads(post(os.environ["KP_HOOK_URL"] + "/hook/github-token", None, {"Authorization": "Bearer " + os.environ["KP_SESSION_TOKEN"]}))["token"]
+            pulls = json.loads(urllib.request.urlopen(urllib.request.Request(api + "repos/Collite/kp-toy/pulls?head=Collite:" + branch + "&state=open",
+                headers={"Authorization": "Bearer " + token}), timeout=60).read().decode())
+            post(api + "repos/Collite/kp-toy/issues/" + str(pulls[0]["number"]) + "/comments", {"body": "B1: the version is said once again, in " + git("rev-parse", "--short", "HEAD")},
+                {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+            (own / "verdict").write_text(verdict)
+            (own / "repaired").touch()
+
+        def reported(outcome):
+            if outcome == "fail":
+                ask("the hello pod comes up again after the mend")
+            elif plan == "second-item" and asked() in (1, 3):
+                ask("the second [QA] item: the hello pod is dropped with its namespace")
+            elif plan == "fix-round" and not repaired():
+                once("review-request", lambda: send("review-request", {"attest": ["done_lines_hold"]}))
+            elif plan == "fix-round":
+                once("repair-done", lambda: send("repair-done", {"verdict": (own / "verdict").read_text()}))
+
+        # Asked last: once the work is pushed (this turn's work script ran before), the first request.
+        if asked() == 0:
+            ask("a hello pod of the candidate comes up in its qa namespace")
+        for mail in mails:
+            args = mail.get("args") or {}
+            if mail["kind"] == "qa-report":
+                once("read-" + mail["id"], lambda args=args: reported(args.get("outcome")))
+            elif mail["kind"] == "verdict" and args.get("verdict") == "FIX FIRST" and plan == "fix-round":
+                once("repair-" + mail["id"], lambda mail=mail: (repair(mail["id"]), ask("the hello pod comes up on the mended head")))
+    """.trimIndent() + "\n"
+
+    /**
      * The fake reviewer; with [records] (S4.8), it writes its record through its seat's deny hook before each verdict — what the
      * service's fixture plays ([Serviced]); a rehearsal's reviewer writes none, its walk's project checkout clean at each start.
      */
@@ -513,8 +641,19 @@ object FakeScripts {
      * seats (Amendment 58); on `T-93`'s, `T-94`'s or `T-95`'s, a `ruling-request` to Bora naming the failed operation and its
      * reason, and on his `ruling` `stage-exit` once more (S4.21). One that [attests] (S4.9) puts `attest` in its proposal, which its render names none for.
      */
-    fun teamlead(office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false): String =
-        seat(office, markers, "teamlead-1", "teamlead", usage, listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }), rateLimit)
+    fun teamlead(
+        office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false,
+        exitsWhenTold: Boolean = false,
+    ): String = seat(office, markers, "teamlead-1", "teamlead", usage,
+        listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }, "exits-when-told".takeIf { exitsWhenTold }), rateLimit)
+
+    /**
+     * S4.23: a TeamLead that [FakeScripts.teamlead] `exitsWhenTold` sends its `stage-exit` only once the spec has made the file
+     * [EXIT_FIRST] under its folder of the markers, and — refused — once more when the spec has made [EXIT_AGAIN]: what lets
+     * a spec move the pull request's head between them, as a push would.
+     */
+    const val EXIT_FIRST = "exit-first"
+    const val EXIT_AGAIN = "exit-again"
 
     /**
      * The Principal (`agents/principal`, `## triage`; S4.10): a `found-batch` or a `stop` — each once — is triaged: the Found
@@ -532,9 +671,15 @@ object FakeScripts {
      * [answers] answers no `qa-request` (#120: the request's expiry); one whose fixture is [missing] names a file the project
      * does not hold (#121: `fixture.exists`). S4.22: before it reports, it writes its fixture under `fixtures` of the toy's
      * folder, `toy/fixtures/<the stage's id in lower case>/hello.txt`, and names that path from the project's root.
+     * S4.23 (D-252): one given [outcomes] works each job as its persona now says — the job's outcome the n-th of [outcomes]
+     * (`pass` past them), its fixture `job-<n>.txt` beside, the namespace dropped before its one report, whose `sha` is the
+     * commit the request's `verify` names; on job [refusing] it first sends the two reports that are refused — one while the
+     * namespace stands, one naming a fixture the project does not hold.
      */
-    fun qa(office: FixtureOffice, markers: Path, usage: Long = 500, answers: Boolean = true, missing: Boolean = false): String =
-        seat(office, markers, "qa-1", "qa", usage, listOfNotNull("silent".takeUnless { answers }, "missing-fixture".takeIf { missing }))
+    fun qa(
+        office: FixtureOffice, markers: Path, usage: Long = 500, answers: Boolean = true, missing: Boolean = false, outcomes: List<String>? = null, refusing: Int = 0,
+    ): String = seat(office, markers, "qa-1", "qa", usage, listOfNotNull("silent".takeUnless { answers }, "missing-fixture".takeIf { missing },
+        outcomes?.let { "outcomes=" + it.joinToString(",") }, "refusing=$refusing".takeIf { refusing > 0 }))
 
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
     private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null): String {
@@ -701,7 +846,21 @@ object FakeScripts {
             entry = "- **" + datetime.datetime.now(datetime.timezone.utc).date().isoformat() + " — S0.2 exited.** Carried on the office by its roles' own seats (KP S4.0)."
             if entry not in status.read_text():
                 status.write_text(status.read_text().rstrip("\n") + "\n" + entry + "\n")
+            if "exits-when-told" in options:
+                # S4.23: the spec moves the pull request's head before each exit, as a push would; a refused exit is sent again.
+                told("$EXIT_FIRST")
+                if send("stage-exit", {}).get("status") == "refused":
+                    told("$EXIT_AGAIN")
+                    send("stage-exit", {})
+                return
             send("stage-exit", {})
+
+        def told(name):
+            for _ in range(3000):
+                if (marks / name).exists():
+                    return
+                time.sleep(0.1)
+            raise SystemExit("the spec never made " + name)
 
         def every_line_triaged(mail):
             # S4.21 T5 (#130): the merge waits for the triage of every Found line of the batch, not for the first triage's copy.
@@ -823,13 +982,41 @@ object FakeScripts {
             if first:
                 reply(mail["id"], "qa-report", report)
 
+        def planned(mail, outcomes, refusing):
+            # S4.23 (D-252): a job as the QA persona now does it — the outcome the spec plans for this job, the job's own fixture
+            # written either way, the namespace dropped before the report, and the report's `sha` the commit the request's
+            # `verify` names, else `unknown`. On the job [refusing] it first reports while the namespace stands, then with a
+            # fixture the project does not hold: each refused, two of a seat's three in a day.
+            asked = mail.get("stage") or stage
+            job = len(list(marks.glob("verified-*"))) + 1
+            outcome = outcomes[job - 1] if job <= len(outcomes) else "pass"
+            named = re.search(r"\b[0-9a-f]{40}\b", (mail.get("args") or {}).get("verify", ""))
+            kp_qa("up", asked, "registry.example/hello:1", "--ttl", "30m")
+            fixture = "toy/fixtures/" + asked.lower() + "/job-" + str(job) + ".txt"
+            written = project / fixture
+            written.parent.mkdir(parents=True, exist_ok=True)
+            written.write_text("hello: 1 pod ready, 0 restarts\n" if outcome == "pass" else "hello: 0 pods ready, CrashLoopBackOff\n")
+            report = {"outcome": outcome, "fixture": fixture, "command": "kp-qa up, then the list's check",
+                      "counts": {"pods": 1, "ready": 1 if outcome == "pass" else 0}, "sha": named.group(0) if named else "unknown"}
+            if job == refusing:
+                reply(mail["id"], "qa-report", report)
+            kp_qa("down", asked)
+            if job == refusing:
+                reply(mail["id"], "qa-report", dict(report, fixture="toy/fixtures/s0.2-missing.txt"))
+            reply(mail["id"], "qa-report", report)
+
         def qa():
             # S4.18 (#120): a QA seat that answers nothing, so that the request's deadline passes.
             if "silent" in options:
                 return
+            outcomes = next((o[len("outcomes="):].split(",") for o in options if o.startswith("outcomes=")), None)
+            refusing = next((int(o[len("refusing="):]) for o in options if o.startswith("refusing=")), 0)
             for mail in mails:
                 if mail["kind"] == "qa-request":
-                    once("verified-" + mail["id"], lambda mail=mail: verify(mail))
+                    if outcomes is not None:
+                        once("verified-" + mail["id"], lambda mail=mail: planned(mail, outcomes, refusing))
+                    else:
+                        once("verified-" + mail["id"], lambda mail=mail: verify(mail))
 
         {"pool": pool, "teamlead": teamlead, "principal": principal, "qa": qa}.get(role, lambda: None)()
     """.trimIndent() + "\n"

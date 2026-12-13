@@ -1,5 +1,6 @@
 package kp.daemon
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldNotBeZero
@@ -8,6 +9,7 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import kp.log.Channels
 import kp.log.LogReader
+import kp.log.LogRefusal
 import kp.mailroom.Clock
 import kp.mailroom.OperationResult
 import kp.mailroom.Operations
@@ -42,7 +44,8 @@ import kotlin.io.path.createDirectories
  * the spec fails ([Disk]), and its end told to the spec, not to the JVM that runs it.
  *
  * S4.20 T3 (review-056's follow-ups): an interrupt that is no stop's ends the daemon too — only a stop under way is spared
- * (#123); a write that fails before the daemon is listening is told to it when it is (#124).
+ * (#123); a write that fails before the daemon is listening is told to it when it is (#124). S4.23 T7 (#128): and one that
+ * fails during the fold, before [Office.start] has made the office: the start fails, and `early` is never reached.
  */
 class AWriterThatCannotWriteSpec : StringSpec({
     "a write that fails and is no stop: the daemon ends, its exit is not 0, its last line says the log could not be written, from which seq, and that a start settles it; a start after it takes the log" {
@@ -121,6 +124,31 @@ class AWriterThatCannotWriteSpec : StringSpec({
             run.said.last() shouldContain "the log could not be written from seq $from"
         }
     }
+
+    // [S4.23 T7, Collite/keporkak#128 · Office.start's early path: a write that fails while the office is being made, before Office.start has it]
+    // What #124's `early` was to carry never reaches a daemon: the failed write spends the writer, and the start's own `rules`
+    // record after the fold is then refused — Office.start throws, and the start fails as a start that cannot write does (S4.20 T3).
+    "a write that fails during the fold, before Office.start has made the office: the start throws, naming the judgement that could not be written, and a start after it takes the log" {
+        var from = 0L
+        lateinit var folder: Path
+        val thrown = shouldThrow<LogRefusal> {
+            Daemoned(daemonNow = false, folded = { made ->
+                folder = project
+                from = made.state.seq + 1
+                disk.failing = { IOException("No space left on device") }
+                runCatching { made.submit(Sender.Seat("teamlead"), json(REPORT)) }
+                disk.failing = null
+            }).close()
+        }
+        from shouldNotBe 0L
+        thrown.message!! shouldContain "the lines of a judgement from seq $from to "
+        thrown.message!! shouldContain "(IOException)"
+        Office.start("panda", folder, checkout, TableFacts(Walk.read(checkout.resolve("rules/walks/h1-prime.yaml")).facts), Operations { _, done -> done(OperationResult.Ok()) },
+            NoSeats, Clock { Instant.parse("2026-12-10T09:00:00Z") }).use { again ->
+            LogReader(folder, OfficeId("panda")).read().problems.shouldBeEmpty()
+            again.lines().map { it.entry }.filterIsInstance<Message>().none { it.kind == "status-report" } shouldBe true
+        }
+    }
 })
 
 private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""
@@ -128,8 +156,11 @@ private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "
 /**
  * A daemon of the spec on a throwaway log: [Office.start] on [disk], [Daemon.start] around it — at once, or at [startDaemon]
  * when not [daemonNow] — with [beside] running beside it, its journal in [said] and its end in [ended], never the JVM's.
+ * [folded] is what [Office.start] tells of the office it made once the log is folded, before it returns it (S4.23, #128).
  */
-private class Daemoned(daemonNow: Boolean = true, private val beside: List<AutoCloseable> = emptyList()) : AutoCloseable {
+private class Daemoned(
+    daemonNow: Boolean = true, private val beside: List<AutoCloseable> = emptyList(), folded: Daemoned.(Office) -> Unit = {},
+) : AutoCloseable {
     val project: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "spent-")
     private val facts = TableFacts(Walk.read(checkout.resolve("rules/walks/h1-prime.yaml")).facts)
     private val operations = Operations { _, done -> done(OperationResult.Ok()) }
@@ -137,7 +168,7 @@ private class Daemoned(daemonNow: Boolean = true, private val beside: List<AutoC
     val disk = Disk()
     val said = CopyOnWriteArrayList<String>()
     val ended = CompletableFuture<Int>()
-    val office: Office = Office.start("panda", project, checkout, facts, operations, NoSeats, clock, disk = disk)
+    val office: Office = Office.start("panda", project, checkout, facts, operations, NoSeats, clock, disk = disk, folded = { folded(it) })
     private var started: Daemon? = null
     val daemon: Daemon get() = started ?: error("the daemon is not started")
 

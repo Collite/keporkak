@@ -45,6 +45,9 @@ tasks.register("handshakeClasspath") {
     dependsOn(handshake.classesTaskName)
     val out = layout.buildDirectory.file("handshake.classpath")
     val classpath = handshake.runtimeClasspath
+    // S4.23 T4: the text it writes is its input — written again when the classpath changes, and under another Gradle home,
+    // whose paths differ, never kept from one.
+    inputs.property("classpath", providers.provider { classpath.asPath })
     outputs.file(out)
     doLast { out.get().asFile.writeText(classpath.asPath) }
 }

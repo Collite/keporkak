@@ -25,7 +25,7 @@ first; how you verify is yours. `just` recipes first: where the repository or ol
    check answered, never a credential.
 4. `kp-qa down <stage>` — always, pass or fail, and **before you report**. It exits 0 only when the namespace is
    gone; 1 means it is still terminating: run it again, and do not report yet.
-5. `qa-report pass|fail` with pointers: the fixture's path from the root of the project checkout (`fixtures/…`, or
+5. `qa-report pass|fail` — `sha` is the commit the request's `verify` names — with pointers: the fixture's path from the root of the project checkout (`fixtures/…`, or
    `<the effort's folder>/fixtures/…`), the command, the counts, what you saw on a fail. Sent while the namespace
    stands it is refused, and a third refusal in a day pauses your seat.
 
