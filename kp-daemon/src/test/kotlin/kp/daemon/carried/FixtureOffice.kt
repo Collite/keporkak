@@ -72,7 +72,8 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  *
  * S4.24: with [rolls], the toy's list rolls that (`rolls: <name>`, its header's first value, as `stage.rolls` reads it), and
  * the office's `seat_path` names [release], a folder holding the toy's faked recipe: a `just` whose `release` builds as
- * [RELEASE_OUTCOMES] say, one line per build — `fail`, or the tag it prints — and keeps each build in [RELEASE_BUILDS]. The toy
+ * [RELEASE_OUTCOMES] say, one line per build — `fail`, `hold`, or the tag it prints — and keeps each build in [RELEASE_BUILDS].
+ * A build that holds writes its process's id in [RELEASE_HOLDING] and sleeps ten minutes: a build a stop cuts. The toy
  * holds no `justfile`: the faked `just` is the recipe, found first on the path a seat's tools make.
  */
 class FixtureOffice(
@@ -91,7 +92,8 @@ class FixtureOffice(
     }
     val kubeconfig: Path = folder.resolve("kubeconfig.yaml").apply { writeText("# made up for the fixture\ncontexts:\n- name: bp-dsk\n") }
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
-    private val server = FakeApps.local()
+    // S4.24: each request on a thread of its own, so that a held tag keeps no other request waiting.
+    private val server = FakeApps.local().apply { executor = java.util.concurrent.Executors.newCachedThreadPool { Thread(it, "fixture-github").apply { isDaemon = true } } }
     val apps = FakeApps(server, secrets.resolve("apps")).also { apps -> THE_APPS.forEach(apps::add) }
     val toyRemote = Remote("kp-toy.git", mapOf(
         "README.md" to "# kp-toy\n\nThe toy library of Keporkak's fixture office.\n",
@@ -196,6 +198,8 @@ class FixtureOffice(
 
 /** The file of [FixtureOffice.release] whose n-th line says how the n-th build ends: `fail`, else the tag it prints. */
 const val RELEASE_OUTCOMES = "outcomes"
+/** The file of [FixtureOffice.release] where a build that holds writes its process's id, once it holds. */
+const val RELEASE_HOLDING = "holding"
 /** The file of [FixtureOffice.release] where each build is kept: `<n> <commit> <branch or -> <folder> <variables holding a token>`. */
 const val RELEASE_BUILDS = "builds"
 
@@ -209,9 +213,10 @@ private fun fakeJust(release: Path): String = """
     outcome=§(sed -n "§{n}p" '{outcomes}' 2>/dev/null)
     echo "building the toy at §(git rev-parse --short HEAD)"
     if [ "§outcome" = fail ]; then echo "the toy's image did not build"; exit 1; fi
+    if [ "§outcome" = hold ]; then echo §§ > '{holding}'; exec sleep 600; fi
     echo "tag: §{outcome:-v0.2.0}"
 """.trimIndent().replace('§', '$').replace("{builds}", release.resolve(RELEASE_BUILDS).toString())
-    .replace("{outcomes}", release.resolve(RELEASE_OUTCOMES).toString()) + "\n"
+    .replace("{outcomes}", release.resolve(RELEASE_OUTCOMES).toString()).replace("{holding}", release.resolve(RELEASE_HOLDING).toString()) + "\n"
 
 /**
  * `Collite/kp-toy` on the fixture's local GitHub (S3.5 T1): what the walk's way asks of GitHub, kept as GitHub keeps it,
@@ -224,7 +229,8 @@ private fun fakeJust(release: Path): String = """
  *
  * S4.24: a tag is a ref of the remote, `refs/tags/<tag>`, read as GitHub's `git/ref/tags/<tag>` gives it and made by
  * `git/refs` — by `kp-merger` alone, as its rulesets would have it. The first [tagsToFail] it makes are made, and answered
- * 502: the write done, its answer lost.
+ * 502: the write done, its answer lost. While [tagHold] is set, a request to make a tag waits until it is counted down —
+ * [tagAsked] counted down once one waits — and then makes it.
  */
 class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repository: String, private val remote: Path, private val apps: FakeApps) {
     private class Pull(val number: Int, val author: String, val head: String, val base: String, val title: String, val body: String, val created: Instant) {
@@ -245,6 +251,9 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
     @Volatile var mergesToRefuse = 0
     /** How many tags, the first ones, the fixture's GitHub makes and then answers 502 (S4.24: a tag that fails after a good build). */
     @Volatile var tagsToFail = 0
+    /** S4.24: what a request to make a tag waits for, while set; [tagAsked] once one waits. */
+    @Volatile var tagHold: java.util.concurrent.CountDownLatch? = null
+    val tagAsked = java.util.concurrent.CountDownLatch(1)
     private val pulls = CopyOnWriteArrayList<Pull>()
     private val reviews = CopyOnWriteArrayList<Review>()
     private val comments = CopyOnWriteArrayList<Comment>()
@@ -404,6 +413,11 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
     /** `git/refs`: a tag made at a commit the remote holds, by `kp-merger` alone. */
     @Synchronized private fun tag(app: kp.ops.FakeApp, body: String): Pair<Int, JsonElement> {
         if (app.identity != "kp-merger") return 403 to message("Resource not accessible by integration")
+        tagHold?.let { hold ->
+            tagAsked.countDown()
+            hold.await(5, java.util.concurrent.TimeUnit.MINUTES)
+            tagHold = null
+        }
         val asked = Json.parseToJsonElement(body) as JsonObject
         val ref = asked.text("ref")?.takeIf { it.startsWith("refs/tags/") } ?: return 422 to message("Reference name is not valid")
         val sha = asked.text("sha")?.takeIf(::holds) ?: return 422 to message("Object does not exist")
