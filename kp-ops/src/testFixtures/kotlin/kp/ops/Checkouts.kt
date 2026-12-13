@@ -52,13 +52,14 @@ class Remote(name: String, files: Map<String, String>) {
     /** A clone of this remote at [name] beside it, its `master` tracking the remote's. */
     fun clone(name: String): Path = home.resolve(name).also { git(home, "clone", "--quiet", dir.toString(), it.toString()) }
 
-    /** The remote moves: one commit, by someone else, that writes [files]. */
-    fun moves(files: Map<String, String>, message: String = "moved elsewhere") {
-        git(elsewhere, "pull", "--quiet", "--no-rebase", "origin", "master")
+    /** The remote moves: one commit on [branch], by someone else, that writes [files]. */
+    fun moves(files: Map<String, String>, message: String = "moved elsewhere", branch: String = "master") {
+        git(elsewhere, "fetch", "--quiet", "origin")
+        git(elsewhere, "checkout", "--quiet", "-B", branch, "origin/$branch")
         files.forEach { (path, text) -> write(elsewhere, path, text) }
         git(elsewhere, "add", "-A")
         git(elsewhere, "commit", "--quiet", "-m", message)
-        git(elsewhere, "push", "--quiet", "origin", "master")
+        git(elsewhere, "push", "--quiet", "origin", branch)
     }
 
     /** The sha of the remote's [branch]. */

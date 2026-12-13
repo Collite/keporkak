@@ -388,8 +388,18 @@ exceptions:
     code: '"release"'
     line: private const val RELEASE = "release"
     reason: '`release.build` (S4.24, Amendment 97): the kind whose `deadline` in the rules in force bounds a build — named to read that value from the rules, never to judge a message of it'
+  - shape: timer
+    in: OfficeOperations.rolled
+    code: toJavaDuration()
+    line: 'val limit = office.rules.ruleSet.kinds[ROLL]?.deadline?.toJavaDuration() ?: return OperationResult.Failed("the rules in force give the kind $ROLL no deadline: a roll would have no end")'
+    reason: '`gitops.roll` (S4.2, contracts.md §7, Amendment 99): how long `just pin` may run is the `roll` kind''s `deadline` in the rules in force, read and handed to the runner as it is; the rules set it, the daemon converts it'
+  - shape: kind
+    in: OfficeOperations.Companion.ROLL
+    code: '"roll"'
+    line: private const val ROLL = "roll"
+    reason: '`gitops.roll` (S4.2, Amendment 99): the kind whose `deadline` in the rules in force bounds a roll — named to read that value from the rules, never to judge a message of it'
   - shape: comparison
-    in: OfficeOperations.place
+    in: OfficeOperations.list
     code: 'sortedBy { it.name }'
     line: 'val lists = folder.takeIf { it.isDirectory() }?.listDirectoryEntries("tasks-p$phase-s$number-*.md").orEmpty().sortedBy { it.name }'
     reason: 'a stage''s list files in the order of their names, so that a refusal naming two of them names them the same way each time (contracts.md §7, Amendment 36)'
