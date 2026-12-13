@@ -378,6 +378,16 @@ exceptions:
     line: IDLE_FOR -> Datum.of(ChronoUnit.SECONDS.between(signed, clock.now()))
     reason: '`bora.idle_for` as the vocabulary defines it: the time since his last signed command, reported; the rules compare'
   kp-daemon/src/main/kotlin/kp/daemon/OfficeOperations.kt:
+  - shape: timer
+    in: OfficeOperations.built
+    code: toJavaDuration()
+    line: 'val limit = office.rules.ruleSet.kinds[RELEASE]?.deadline?.toJavaDuration() ?: return OperationResult.Failed("the rules in force give the kind $RELEASE no deadline: a build would have no end")'
+    reason: '`release.build` (S4.24, contracts.md §7, Amendment 97): how long a build may run is the `release` kind''s `deadline` in the rules in force, read and handed to the performer as it is; the rules set it, the daemon converts it'
+  - shape: kind
+    in: OfficeOperations.Companion.RELEASE
+    code: '"release"'
+    line: private const val RELEASE = "release"
+    reason: '`release.build` (S4.24, Amendment 97): the kind whose `deadline` in the rules in force bounds a build — named to read that value from the rules, never to judge a message of it'
   - shape: comparison
     in: OfficeOperations.place
     code: 'sortedBy { it.name }'
@@ -1539,6 +1549,17 @@ exceptions:
     code: '"merge"'
     line: run("merge", "--abort")
     reason: 'git''s subcommand that gives up a merge with a conflict left, not the message kind `merge`'
+  kp-ops/src/main/kotlin/kp/ops/ReleaseBuild.kt:
+  - shape: timer
+    in: ReleaseBuild.recipe
+    code: waitFor(release.limit.toMillis(), TimeUnit.MILLISECONDS)
+    line: val ended = process.waitFor(release.limit.toMillis(), TimeUnit.MILLISECONDS)
+    reason: '`release.build` (S4.24, Amendment 97): the recipe runs at most the limit it is handed — the `release` kind''s `deadline` in the rules in force; past it the run is ended and failed, as the amendment says'
+  - shape: kind
+    in: ReleaseBuild.Companion.RECIPE
+    code: '"release"'
+    line: private const val RECIPE = "release"
+    reason: '`release.build` (S4.24, Amendment 97): the name of the repository''s recipe, `just release`, which the performer runs — the repository''s word, not a kind the daemon judges'
   kp-ops/src/main/kotlin/kp/ops/Register.kt:
   - shape: timer
     in: Register.Companion.LIMIT

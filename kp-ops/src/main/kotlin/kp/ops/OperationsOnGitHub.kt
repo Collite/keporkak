@@ -167,8 +167,8 @@ class TagCreate(private val apps: GitHubApps, private val merger: App, api: URI 
         private const val NOT_FOUND = 404
         private const val ASKED_NOTHING = "GitHub was asked nothing"
 
-        /** Whether git takes [ref] as a ref's name: `git check-ref-format`, run with nothing but its argument. */
-        fun refName(ref: String): Boolean = runOnce(listOf("git", "check-ref-format", ref), java.time.Duration.ofSeconds(30)).ok
+        /** Whether git takes [ref] as a ref's name: `git check-ref-format`, which reads no repository. */
+        fun refName(ref: String): Boolean = GitCommand().run(java.nio.file.Path.of("/"), "check-ref-format", ref).ok
 
         /** A tag's name in a URL's path: each of its parts encoded, the slashes between them kept. */
         private fun segments(tag: String): String = tag.split('/').joinToString("/") { java.net.URLEncoder.encode(it, Charsets.UTF_8).replace("+", "%20") }

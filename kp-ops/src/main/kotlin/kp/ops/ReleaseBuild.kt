@@ -54,7 +54,7 @@ class ReleaseBuild(private val git: GitCommand = GitCommand(), private val envir
         try {
             val ran = recipe(release, output.toFile())
             val lines = output.readLines().map { it.trimEnd() }
-            val last = lines.filter { it.isNotBlank() }.takeLast(LAST_LINES).joinToString(" | ") { if (it.length > LINE) it.take(LINE) + "…" else it }
+            val last = lines.filter { it.isNotBlank() }.takeLast(LAST_LINES).joinToString(" | ") { it.take(LINE) }
             val tag = lines.lastOrNull { it.startsWith(TAG_LINE) }?.removePrefix(TAG_LINE)?.trim()?.takeIf { it.isNotEmpty() }
             return when {
                 ran == null -> Performed.Failed("just release did not end within ${release.limit} in ${release.worktree}: it and what it started were ended — $last")
@@ -100,7 +100,8 @@ class ReleaseBuild(private val git: GitCommand = GitCommand(), private val envir
             val all = (members + process.descendants().toList() + process.toHandle()).filter { it.isAlive }
             if (all.isEmpty()) return
             all.forEach { it.destroyForcibly() }
-            all.forEach { runCatching { it.onExit().get(WAIT_SECONDS, TimeUnit.SECONDS) } }
+            // A killed process ends: its exit is awaited, so that the next round sees what is left.
+            all.forEach { runCatching { it.onExit().join() } }
         }
     }
 
@@ -126,7 +127,6 @@ class ReleaseBuild(private val git: GitCommand = GitCommand(), private val envir
         private const val LAST_LINES = 12
         private const val LINE = 300
         private const val ROUNDS = 5
-        private const val WAIT_SECONDS = 10L
         private val GITHUB_TOKEN = Regex("^(gh[pousr]_|github_pat_)")
 
         /** A variable not passed on to the recipe: one whose name says it holds a token, or whose value is a GitHub token. */
