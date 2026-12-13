@@ -6,6 +6,7 @@ file was kept up to date whatever the classpath became — under another Gradle 
 cache left in it. The seam: `./gradlew` on this checkout, the three tasks run three times — as the build has them, with an
 init script that adds one file to each classpath, and as the build has them again. No test of this file starts an agent.
 """
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -33,10 +34,27 @@ allprojects { p ->
 """
 
 
-def gradle(*arguments):
-    run = subprocess.run(["./gradlew", "--console=plain", "-q", *arguments, *TASKS], cwd=ROOT, text=True, capture_output=True, timeout=1800)
+def gradle(*arguments, environment=None):
+    run = subprocess.run(["./gradlew", "--console=plain", "-q", *arguments, *TASKS], cwd=ROOT, text=True, capture_output=True, timeout=1800,
+                         env=environment)
     if run.returncode != 0:
         raise AssertionError(f"./gradlew {' '.join(arguments)} failed:\n{run.stdout}\n{run.stderr}")
+
+
+def the_gradle_home():
+    """The Gradle home the build runs under: GRADLE_USER_HOME, else ~/.gradle."""
+    return Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle").resolve()
+
+
+def a_second_home(folder):
+    """KP/P4/S4.25 T6 (#139): a second Gradle home under [folder] that downloads nothing. Its wrapper's distributions and its
+    dependency cache are the first home's, by a link each — the build runs offline from them — and nothing else of the first
+    home is in it: no properties file, no build cache, no daemon. Every path the build resolves under it is the second home's."""
+    first, home = the_gradle_home(), folder / "gradle-home"
+    (home / "caches").mkdir(parents=True)
+    (home / "wrapper").symlink_to(first / "wrapper", target_is_directory=True)
+    (home / "caches" / "modules-2").symlink_to(first / "caches" / "modules-2", target_is_directory=True)
+    return home
 
 
 def written():
@@ -59,6 +77,26 @@ class TheClasspathTasksSeeTheirInputs(unittest.TestCase):
             # And back: none keeps it.
             gradle()
             self.assertEqual({task: str(extra) in text for task, text in written().items()}, dict.fromkeys(TASKS, False))
+
+    def test_under_a_second_gradle_home_each_classpath_task_writes_that_homes_paths_and_back_under_the_first_its_own(self):
+        # #139: a file written under one Gradle home is not kept under another — shown by a run under a second home, made under
+        # the test's temporary folder, that downloads nothing (offline, from the first home's dependency cache).
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
+            home = a_second_home(Path(temp))
+            second = {**os.environ, "GRADLE_USER_HOME": str(home)}
+            gradle()
+            first = written()
+            self.assertEqual({task: str(home) in text for task, text in first.items()}, dict.fromkeys(TASKS, False))
+            try:
+                gradle("--offline", environment=second)
+                under = written()
+                self.assertEqual({task: str(home / "caches" / "modules-2") in text for task, text in under.items()}, dict.fromkeys(TASKS, True), under)
+                self.assertEqual({task: str(the_gradle_home() / "caches" / "modules-2") in text for task, text in under.items()}, dict.fromkeys(TASKS, False))
+            finally:
+                subprocess.run(["./gradlew", "--stop"], cwd=ROOT, env=second, capture_output=True, timeout=300)
+            # Back under the first home: each file names the first home's paths again, and none of the second's.
+            gradle()
+            self.assertEqual(written(), first)
 
 
 if __name__ == "__main__":
