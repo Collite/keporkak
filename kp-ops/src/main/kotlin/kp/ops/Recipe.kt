@@ -8,19 +8,21 @@ import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.deleteRecursively
-import kotlin.io.path.readLines
 
 /**
  * A recipe's end (contracts.md §7, Amendment 98): its exit status — null when it did not end within its limit, -1 when it
- * could not be started — and its output's lines, each with its trailing blanks cut.
+ * could not be started — the last [lines] of its output that are not blank, each with its trailing blanks cut — at most
+ * [LAST_LINES], kept as they were read, never the whole output (S4.25, #141) — and the last line that begins with what the
+ * caller asked to be [remembered] for, null when none did.
  */
-data class RecipeRan(val exit: Int?, val lines: List<String>) {
-    /** The output's last lines that are not blank, as a failure names them: at most twelve, each cut at 300 characters. */
-    val last: String get() = lines.filter { it.isNotBlank() }.takeLast(LAST_LINES).joinToString(" | ") { it.take(LINE) }
+data class RecipeRan(val exit: Int?, val lines: List<String>, val remembered: String? = null) {
+    /** The output's last lines that are not blank, as a failure names them: each cut at 300 characters. */
+    val last: String get() = lines.joinToString(" | ") { it.take(LINE) }
 
-    private companion object {
+    companion object {
+        /** How many of its output's last lines that are not blank a recipe's end keeps. */
         const val LAST_LINES = 12
-        const val LINE = 300
+        private const val LINE = 300
     }
 }
 
@@ -33,12 +35,27 @@ data class RecipeRan(val exit: Int?, val lines: List<String>) {
  * environment keeps a token from it, and nothing more.
  */
 class Recipe(private val environment: Map<String, String> = System.getenv()) {
-    /** `just <args>` in [folder] with [tools] first on its path, [given] added to its environment, for at most [limit]. */
-    fun run(folder: Path, args: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String> = emptyMap()): RecipeRan {
+    /**
+     * `just <args>` in [folder] with [tools] first on its path, [given] added to its environment, for at most [limit]. Its output
+     * is read a line at a time, its last lines that are not blank kept as they are read (#141), and the last that begins with
+     * [remember] — a release's `tag: ` line — kept beside them.
+     */
+    fun run(folder: Path, args: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String> = emptyMap(), remember: String? = null): RecipeRan {
         val output = Files.createTempFile("kp-recipe-", ".log")
         try {
             val exit = ran(folder, args, tools, limit, given, output.toFile())
-            return RecipeRan(exit, output.readLines().map { it.trimEnd() })
+            val kept = ArrayDeque<String>()
+            var remembered: String? = null
+            output.toFile().bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.map { it.trimEnd() }.forEach { line ->
+                    if (remember != null && line.startsWith(remember)) remembered = line
+                    if (line.isNotBlank()) {
+                        kept.addLast(line)
+                        if (kept.size > RecipeRan.LAST_LINES) kept.removeFirst()
+                    }
+                }
+            }
+            return RecipeRan(exit, kept.toList(), remembered)
         } finally {
             output.deleteIfExists()
         }
