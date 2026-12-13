@@ -85,7 +85,7 @@ data class State(
     val unread: Map<String, List<String>> = emptyMap(),
     /**
      * thread → its hops: its delivered messages that a seat, a robot or Bora sent (contracts.md §2.1, Amendment 102). A
-     * message the mailroom itself sends — an arrow's emit, a refusal's or an expiry's nudge — is not counted.
+     * message the mailroom itself sends — an arrow's emit, what it says of a refusal or an expiry — is not counted.
      */
     val hops: Map<String, Int> = emptyMap(),
     /** seat → its refusals on the day of its last refusal. */
@@ -325,7 +325,7 @@ private fun seatUp(line: Op): String? {
     return seat("result") ?: seat("with")
 }
 
-/** The sender of the messages the mailroom itself sends: an arrow's emit, a refusal's or an expiry's nudge (contracts.md §2.1). */
+/** The sender of the messages the mailroom itself sends: an arrow's emit, what it says of a refusal or an expiry (contracts.md §2.1). */
 internal const val THE_MAILROOM = "mailroom"
 
 /**
