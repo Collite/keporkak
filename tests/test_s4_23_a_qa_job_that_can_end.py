@@ -80,8 +80,9 @@ class TheClasspathTasksSeeTheirInputs(unittest.TestCase):
 
     def test_under_a_second_gradle_home_each_classpath_task_writes_that_homes_paths_and_back_under_the_first_its_own(self):
         # #139: a file written under one Gradle home is not kept under another — shown by a run under a second home, made under
-        # the test's temporary folder, that downloads nothing (offline, from the first home's dependency cache).
-        with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
+        # the test's temporary folder, that downloads nothing (offline, from the first home's dependency cache). The second home's
+        # daemon is stopped at the end; what it may still write while it goes is no failure of the test's cleanup.
+        with tempfile.TemporaryDirectory(dir=ROOT / "build", ignore_cleanup_errors=True) as temp:
             home = a_second_home(Path(temp))
             second = {**os.environ, "GRADLE_USER_HOME": str(home)}
             gradle()
