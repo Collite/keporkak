@@ -47,7 +47,8 @@ class TheTailOnTheOfficeSpec : StringSpec({
             r.branch() shouldBe listOf("kp-merger gitops: $CARRIED rolls toy-image to v0.2.0 on bp-dsk", "Fixture toy-image at v0.1.0", "Fixture the first commit")
             r.pinned() shouldBe "image: toy-image:v0.2.0"
             r.pins().map { it.drop(3) } shouldBe listOf(listOf("bp-dsk", "toy-image", "v0.2.0", "0"))
-            r.smokes().map { it.drop(1) } shouldBe listOf(listOf(r.office.toy.toRealPath().toString(), "bp-dsk", "smoke"))
+            // S4.25 T4: the smoke ran at the merge commit the release was built at, in a detached worktree beside the stage's own.
+            r.smokes().map { it.drop(1) } shouldBe listOf(listOf(r.office.github.merged()!!.first, r.office.worktrees.toRealPath().resolve("kp-toy-toy-p0-s0.2-smoke").toString(), "bp-dsk", "smoke"))
             r.verifies() shouldBe listOf(listOf(r.okSha("gitops.roll"), "bp-dsk", "v0.2.0", "bp-dsk"))
             r.left().shouldBeEmpty()
             r.s.refusedByTheirRenders().shouldBeEmpty()
@@ -225,7 +226,7 @@ private class Tail(triesAThird: Boolean = false, setUp: (FixtureOffice) -> Unit 
     /** Each `just pin` the faked recipe kept: `<n> <commit> <folder> <target> <what> <pin> <variables naming a token>`. */
     fun pins(): List<List<String>> = kept(PINS)
 
-    /** Each smoke the faked recipe kept: `<n> <folder> <KP_LIVE_TARGET> <recipe…>`. */
+    /** Each smoke the faked recipe kept: `<n> <commit> <folder> <KP_LIVE_TARGET> <recipe…>`. */
     fun smokes(): List<List<String>> = kept(SMOKES)
 
     private fun kept(name: String): List<List<String>> = office.release.resolve(name).takeIf { it.exists() }?.readLines().orEmpty().map { it.split(' ') }
@@ -235,9 +236,13 @@ private class Tail(triesAThird: Boolean = false, setUp: (FixtureOffice) -> Unit 
         markers.resolve("qa-1").resolve(name).toFile().createNewFile()
     }
 
-    /** The GitOps worktrees under the worktrees' root, and those its main checkout still lists. */
-    fun left(): List<String> = office.worktrees.toFile().list().orEmpty().filter { it.startsWith("olymp-") } +
-        git(office.olymp!!, "worktree", "list", "--porcelain").lines().filter { it.startsWith("worktree ") }.drop(1)
+    /**
+     * The GitOps worktrees under the worktrees' root, and those its main checkout still lists; S4.25 T4: and a smoke's worktree
+     * of the toy, on disk or listed by the toy's main checkout.
+     */
+    fun left(): List<String> = office.worktrees.toFile().list().orEmpty().filter { it.startsWith("olymp-") || it.endsWith("-smoke") } +
+        git(office.olymp!!, "worktree", "list", "--porcelain").lines().filter { it.startsWith("worktree ") }.drop(1) +
+        git(office.toy, "worktree", "list", "--porcelain").lines().filter { it.startsWith("worktree ") && it.endsWith("-smoke") }
 
     fun delivered(message: Message): Boolean = s.lines().any { it is Delivered && it.id == message.id.value }
 

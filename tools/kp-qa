@@ -7,13 +7,17 @@
                                                                   namespace is gone
   kp-qa janitor [--target <name>]                                 drops every qa-* namespace past its ttl
   kp-qa smoke <stage> <recipe…> [--target <name>] [--project <path>]
-                                                                  `just <recipe…>` in the main checkout of the stage's
-                                                                  repository, the target in KP_LIVE_TARGET; its last
-                                                                  lines, then `smoke: pass` or `smoke: fail (exit n)`
+                                                                  `just <recipe…>` in a detached worktree of the stage's
+                                                                  repository at the commit its release was built at, the
+                                                                  target in KP_LIVE_TARGET; its last lines, then
+                                                                  `smoke: pass` or `smoke: fail (exit n)`
 
 The stage's repository is the one its `worktree.create` record names (Amendment 40): the project checkout — `--project`,
 else the git checkout the call is made in, a QA seat's working directory — holds the stage's log `mail/<effort>/
 p<n>-s<n.m>.jsonl`, whose record names the stage's worktree; its main checkout is the one whose git holds that worktree.
+A smoke runs at the `sha` of the stage's last `git.merge` that ended `ok` — the commit `release.build` built at — in a
+detached worktree `<repository>-<the stage's worktree's name>-smoke` beside the stage's own, made by the tool and removed
+whatever the end; what a killed smoke left there the next removes first. It fetches nothing (S4.25, Amendment 101).
 
 The target is `--target`, else KP_LIVE_TARGET — the office's only live target, which the daemon gives a QA seat — else
 it refuses. Every call of the cluster tool passes the target as `--context`: the kubeconfig — KUBECONFIG, which the daemon
@@ -28,6 +32,7 @@ id as written.
 Exit: 0 done · 1 the target did not do it, or could not be asked · 2 refused: the words were wrong, or no target.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -237,12 +242,22 @@ def stage_log(project, stage):
     return os.path.join(project, "mail", effort, f"p{phase}-s{number}.jsonl")
 
 
-def main_checkout(project, stage):
-    """The main checkout of the stage's repository (S4.2 T6): the worktree the stage's `worktree.create` record names — the
-    record every later operation reads its repository from (contracts.md §7, Amendment 40) — and the checkout whose git
-    holds it. None, and why, when the log names none or the worktree is gone."""
+class Released:
+    """Where a stage's smoke runs (S4.25 T4; contracts.md §12, Amendment 101): the [main] checkout of its repository, the
+    [commit] of its `git.merge` that ended `ok` — the commit `release.build` built at — and the detached worktree [path]
+    beside the stage's own worktree, `<repository>-<the stage's worktree's name>-smoke`."""
+
+    def __init__(self, main, commit, path):
+        self.main, self.commit, self.path = main, commit, path
+
+
+def released(project, stage):
+    """The stage's smoke's place, read from its log: the worktree its `worktree.create` record names — the record every later
+    operation reads its repository from (contracts.md §7, Amendment 40) — the checkout whose git holds it, and the `sha` of
+    its last `git.merge` that ended `ok`, as `release.build` reads it. None, and why, when the log names either not, or the
+    worktree is gone."""
     log = stage_log(project, stage)
-    made = None
+    made, repository, commit = None, None, None
     try:
         with open(log, encoding="utf-8") as lines:
             for line in lines:
@@ -250,35 +265,33 @@ def main_checkout(project, stage):
                     record = json.loads(line)
                 except ValueError:
                     continue
-                if record.get("event") == "op" and record.get("op") == "worktree.create" and record.get("phase") == "ok":
-                    made = (record.get("result") or {}).get("worktree") or made
+                if not isinstance(record, dict) or record.get("event") != "op" or record.get("phase") != "ok":
+                    continue
+                result = record.get("result") if isinstance(record.get("result"), dict) else {}
+                if record.get("op") == "worktree.create" and result.get("worktree"):
+                    made, repository = result.get("worktree"), result.get("repository")
+                if record.get("op") == "git.merge" and isinstance(result.get("sha"), str) and result.get("sha"):
+                    commit = result["sha"]
     except OSError:
         return None, f"the stage's log {log} cannot be read"
     if not made:
         return None, f"the stage's log {log} names no worktree.create that ended ok: its repository is not known"
+    if not commit:
+        return None, f"the stage's log {log} names no git.merge that ended ok: there is no released commit to smoke"
     common = git_read(made, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if not common:
         return None, f"the stage's worktree {made} is not there, or is no git worktree: its repository is not known"
-    return os.path.dirname(common.rstrip("/")), None
+    main = os.path.dirname(common.rstrip("/"))
+    name = os.path.basename(made.rstrip("/"))
+    path = os.path.join(os.path.dirname(made.rstrip("/")), f"{repository or os.path.basename(main)}-{name}-smoke")
+    return Released(main, commit, path), None
 
 
-def smoke(words, given, environment):
-    """`just <recipe…>` in the main checkout of the stage's repository, the target in KP_LIVE_TARGET (contracts.md §12,
-    Amendment 99): the recipe's last lines, then `smoke: pass` or `smoke: fail (exit n)`; exit 0 only on a pass."""
-    if len(words) < 2:
-        raise Refused(USAGE)
-    stage, recipe = words[0], words[1:]
-    target = target_of(given, environment)
-    project = given.get("project") or git_read(os.getcwd(), "rev-parse", "--show-toplevel")
-    if not project:
-        raise Refused("no project checkout: run where the office's project checkout is, or give --project <path>")
-    main, why = main_checkout(project, stage)
-    if not main:
-        complain(f"smoke: {why}; nothing was run")
-        return 1
-    say(f"smoke: {stage} on {target}: just {' '.join(recipe)} in {main}")
+def recipe_run(recipe, folder, environment, target):
+    """`just <recipe…>` in [folder] with the target in KP_LIVE_TARGET, nothing on its input, for at most SMOKE_LIMIT: its
+    exit — 124 past the limit, 127 with no `just` — and its output's lines that are not blank."""
     try:
-        ran = subprocess.run(["just", *recipe], cwd=main, capture_output=True, text=True, timeout=SMOKE_LIMIT,
+        ran = subprocess.run(["just", *recipe], cwd=folder, capture_output=True, text=True, timeout=SMOKE_LIMIT,
                              env={**environment, "KP_LIVE_TARGET": target}, stdin=subprocess.DEVNULL)
         code, output = ran.returncode, ran.stdout + ran.stderr
     except FileNotFoundError:
@@ -288,7 +301,69 @@ def smoke(words, given, environment):
         if isinstance(partial, bytes):
             partial = partial.decode(errors="replace")
         code, output = 124, partial + f"\njust {' '.join(recipe)} did not end within {SMOKE_LIMIT} s"
-    for line in [line for line in output.splitlines() if line.strip()][-SMOKE_LINES:]:
+    return code, [line for line in output.splitlines() if line.strip()]
+
+
+def removed(main, path):
+    """The smoke's worktree removed — listed by the main checkout, or a folder left — and the list pruned: None, or why not.
+    What a killed smoke left is removed so by the stage's next smoke, before its own (Amendment 101)."""
+    if os.path.lexists(path):
+        git_read(main, "worktree", "remove", "--force", "--force", path)
+        if os.path.lexists(path):
+            try:
+                if os.path.isdir(path) and not os.path.islink(path):
+                    for folder, folders, files in os.walk(path, topdown=False):
+                        for name in files + [f for f in folders if os.path.islink(os.path.join(folder, f))]:
+                            os.unlink(os.path.join(folder, name))
+                        for name in folders:
+                            if not os.path.islink(os.path.join(folder, name)):
+                                os.rmdir(os.path.join(folder, name))
+                    os.rmdir(path)
+                else:
+                    os.unlink(path)
+            except OSError as error:
+                return f"{path}: {error}"
+    if git_read(main, "worktree", "prune") is None:
+        return f"pruning the worktrees of {main} failed"
+    return None
+
+
+def smoke(words, given, environment):
+    """`just <recipe…>` in a detached worktree of the stage's repository at the commit its release was built at, the target
+    in KP_LIVE_TARGET (contracts.md §12, Amendments 99, 101): the recipe's last lines, then `smoke: pass` or `smoke: fail
+    (exit n)`; exit 0 only on a pass. The worktree is made beside the stage's own — what a killed smoke left there removed
+    first — and removed whatever the end. Nothing is fetched: the release's fetch brought the commit."""
+    if len(words) < 2:
+        raise Refused(USAGE)
+    stage, recipe = words[0], words[1:]
+    target = target_of(given, environment)
+    project = given.get("project") or git_read(os.getcwd(), "rev-parse", "--show-toplevel")
+    if not project:
+        raise Refused("no project checkout: run where the office's project checkout is, or give --project <path>")
+    place, why = released(project, stage)
+    if not place:
+        complain(f"smoke: {why}; nothing was run")
+        say("smoke: fail (nothing was run)")
+        return 1
+    left = removed(place.main, place.path)
+    if left:
+        complain(f"smoke: the worktree a smoke left could not be removed: {left}; nothing was run")
+        say("smoke: fail (nothing was run)")
+        return 1
+    if git_read(place.main, "worktree", "add", "--quiet", "--detach", place.path, place.commit) is None:
+        removed(place.main, place.path)
+        complain(f"smoke: no worktree of {place.main} could be made at {place.commit}, the commit the release was built at "
+                 f"(nothing is fetched); nothing was run")
+        say("smoke: fail (nothing was run)")
+        return 1
+    try:
+        say(f"smoke: {stage} on {target}: just {' '.join(recipe)} in {place.path} at {place.commit}")
+        code, output = recipe_run(recipe, place.path, environment, target)
+    finally:
+        gone = removed(place.main, place.path)
+        if gone:
+            complain(f"smoke: the smoke's worktree could not be removed: {gone} — the stage's next smoke removes it")
+    for line in output[-SMOKE_LINES:]:
         say(line)
     if code == 0:
         say("smoke: pass")

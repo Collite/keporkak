@@ -83,7 +83,7 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * `pin` writes `clusters/<target>/<what>.yaml` unless the n-th line of [PIN_OUTCOMES] says `fail`; `verify-deploy` is the
  * faked cluster — exit 1 while [ROLLOUT] says `pending`, else 0 when the worktree's commit pins the pin; `smoke` passes
  * unless the n-th line of [SMOKE_OUTCOMES] says `fail`, or `move` — it fails, and someone else moves `deploy` first, in the
- * same file. Each run is kept in [PINS], [VERIFIES] and [SMOKES].
+ * same file. Each run is kept in [PINS], [VERIFIES] and [SMOKES] — a smoke's with the commit it ran at (S4.25).
  */
 class FixtureOffice(
     watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING,
@@ -264,7 +264,7 @@ private fun fakeJust(release: Path, elsewhere: Path?): String = """
       echo "§2 does not serve §3"; exit 1 ;;
     smoke)
       nth '{smokes}'
-      echo "§n §(pwd -P) §KP_LIVE_TARGET §*" >> '{smokes}'
+      echo "§n §(git rev-parse HEAD) §(pwd -P) §KP_LIVE_TARGET §*" >> '{smokes}'
       outcome=§(sed -n "§{n}p" '{smoke-outcomes}' 2>/dev/null)
       if [ "§outcome" = move ]; then
         git -C '{elsewhere}' pull --quiet --no-rebase origin deploy && echo "image: toy-image:changed-by-hand" > '{elsewhere}/clusters/bp-dsk/toy-image.yaml' &&

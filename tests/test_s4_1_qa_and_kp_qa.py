@@ -4,6 +4,10 @@ The seam: the tool run as a QA seat runs it, with the faked cluster tool of `tes
 a world of namespaces beside itself and records every call. No case reaches a cluster. What the fake assumes of the real
 tool's answers is said in the fake, where each answer is made.
 """
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -157,16 +161,20 @@ class KpQaTest(unittest.TestCase):
         self.assertEveryCallNames(TARGET)
         self.assertNoSecret(ran)
 
-    # KP/P4/S4.2 T6 (contracts.md §12, Amendment 99): `smoke <stage> <recipe…>` runs `just <recipe…>` in the main checkout of
-    # the stage's repository — the one whose git holds the worktree the stage's worktree.create record names — the target in
-    # KP_LIVE_TARGET; its last lines, then one line `smoke: pass` or `smoke: fail (exit n)`; exit 0 only on a pass.
-    def smoke_office(self, recorded=True):
-        """A project checkout with the stage's log, the toy's main checkout and the stage's worktree of it, and a faked `just`
-        that says where it ran and with which target, and ends as the file `plan` beside it says."""
+    # KP/P4/S4.2 T6 (contracts.md §12, Amendment 99): `smoke <stage> <recipe…>` runs `just <recipe…>` for the stage's repository
+    # — the one whose git holds the worktree the stage's worktree.create record names — the target in KP_LIVE_TARGET; its last
+    # lines, then one line `smoke: pass` or `smoke: fail (exit n)`; exit 0 only on a pass.
+    # KP/P4/S4.25 T4 (Amendment 101): it runs in a detached worktree of that repository at the commit of the stage's git.merge
+    # that ended ok — the commit release.build built at — made beside the stage's worktree and removed whatever the end; it
+    # fetches nothing. No such record: nothing is run, and the smoke fails saying why.
+    def smoke_office(self, recorded=True, merged=True):
+        """A project checkout with the stage's log, the toy's main checkout and the stage's worktree of it, the merge commit on
+        the main checkout's master with a later commit on top — the checkout's head is not what was released — and a faked
+        `just` that says where it ran, at which commit and with which target, and ends as the file `plan` beside it says."""
         quiet = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x.invalid",
                  "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x.invalid"}
         def git(*args):
-            subprocess.run(["git", *args], check=True, capture_output=True, env=quiet)
+            return subprocess.run(["git", *args], check=True, capture_output=True, text=True, env=quiet).stdout.strip()
         main, project, worktree = self.folder / "kp-toy", self.folder / "project", self.folder / "worktrees" / "toy-p0-s0.2"
         for folder in (main, project):
             git("init", "--quiet", str(folder))
@@ -174,36 +182,57 @@ class KpQaTest(unittest.TestCase):
             git("-C", str(folder), "add", "-A")
             git("-C", str(folder), "commit", "--quiet", "-m", "first")
         git("-C", str(main), "worktree", "add", "--quiet", "-b", "feat/toy-smoke", str(worktree))
+        (main / "released.txt").write_text("the merge\n")
+        git("-C", str(main), "add", "-A")
+        git("-C", str(main), "commit", "--quiet", "-m", "the merge")
+        self.merge = git("-C", str(main), "rev-parse", "HEAD")
+        (main / "later.txt").write_text("after the release\n")
+        git("-C", str(main), "add", "-A")
+        git("-C", str(main), "commit", "--quiet", "-m", "later")
+        self.smoke_worktree = self.folder / "worktrees" / "kp-toy-toy-p0-s0.2-smoke"
         (project / "mail/TOY").mkdir(parents=True)
         made = {"v": 1, "seq": 7, "event": "op", "op": "worktree.create", "phase": "ok", "cause": "m-panda-000003",
                 "result": {"repository": "kp-toy", "branch": "feat/toy-smoke", "worktree": str(worktree)}}
-        (project / "mail/TOY/p0-s0.2.jsonl").write_text((json.dumps(made) + "\n" if recorded else "") + '{"v":1,"seq":8,"event":"read"}\n')
+        merge = {"v": 1, "seq": 9, "event": "op", "op": "git.merge", "phase": "ok", "cause": "m-panda-000010", "result": {"sha": self.merge}}
+        lines = ([json.dumps(made)] if recorded else []) + ['{"v":1,"seq":8,"event":"read"}'] + ([json.dumps(merge)] if merged else [])
+        (project / "mail/TOY/p0-s0.2.jsonl").write_text("\n".join(lines) + "\n")
         (self.cluster.bin / "just").write_text("#!/bin/sh\nfor n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do echo \"line $n\"; done\n"
-            "echo \"ran $* in $(pwd -P) on $KP_LIVE_TARGET\"\nexit $(cat '" + str(self.cluster.bin / "plan") + "' 2>/dev/null || echo 0)\n")
+            "echo \"ran $* in $(pwd -P) at $(git rev-parse HEAD) on $KP_LIVE_TARGET\"\n"
+            "[ \"$(cat '" + str(self.cluster.bin / "plan") + "' 2>/dev/null)\" = hold ] && exec sleep 60\n"
+            "exit $(cat '" + str(self.cluster.bin / "plan") + "' 2>/dev/null || echo 0)\n")
         (self.cluster.bin / "just").chmod(0o755)
         return main, project
 
-    def test_smoke_runs_the_recipe_in_the_stages_main_checkout_with_the_target_and_says_pass(self):
+    def assertNoSmokeWorktreeLeft(self, main):
+        """Only the stage's own worktree is beside the main checkout: no smoke's, listed or on disk."""
+        listed = subprocess.run(["git", "-C", str(main), "worktree", "list", "--porcelain"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual([line.split(" ", 1)[1] for line in listed.splitlines() if line.startswith("worktree ")][1:],
+                         [str((self.folder / "worktrees" / "toy-p0-s0.2").resolve())])
+        self.assertEqual(sorted(os.listdir(self.folder / "worktrees")), ["toy-p0-s0.2"])
+
+    def test_smoke_runs_the_recipe_at_the_released_commit_in_a_detached_worktree_beside_the_stages_and_says_pass(self):
         main, project = self.smoke_office()
         ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", "hello", cwd=project)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         lines = ran.stdout.splitlines()
-        self.assertEqual(lines[0], f"smoke: TOY/P0/S0.2 on {TARGET}: just smoke hello in {main.resolve()}")
-        self.assertEqual(lines[-2], f"ran smoke hello in {main.resolve()} on {TARGET}")
+        self.assertEqual(lines[0], f"smoke: TOY/P0/S0.2 on {TARGET}: just smoke hello in {self.smoke_worktree.resolve()} at {self.merge}")
+        self.assertEqual(lines[-2], f"ran smoke hello in {self.smoke_worktree.resolve()} at {self.merge} on {TARGET}")
         self.assertEqual(lines[-1], "smoke: pass")
         self.assertNotIn("line 1\n", ran.stdout, "only the last lines")
         self.assertEqual(self.cluster.calls(), [])
         self.assertNoSecret(ran)
+        self.assertNoSmokeWorktreeLeft(main)
 
     def test_smoke_says_fail_with_the_exit_and_exits_1_and_names_the_target_it_was_given(self):
         main, project = self.smoke_office()
         (self.cluster.bin / "plan").write_text("3")
         ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", "--target", "other-ctx", "--project", str(project))
         self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
-        self.assertEqual(ran.stdout.splitlines()[-2:], [f"ran smoke in {main.resolve()} on other-ctx", "smoke: fail (exit 3)"])
+        self.assertEqual(ran.stdout.splitlines()[-2:], [f"ran smoke in {self.smoke_worktree.resolve()} at {self.merge} on other-ctx", "smoke: fail (exit 3)"])
+        self.assertNoSmokeWorktreeLeft(main)
 
     def test_smoke_with_no_record_of_the_stages_worktree_runs_nothing_and_without_a_target_is_refused(self):
-        _, project = self.smoke_office(recorded=False)
+        main, project = self.smoke_office(recorded=False)
         ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", cwd=project)
         self.assertEqual(ran.returncode, 1)
         self.assertIn("names no worktree.create that ended ok", ran.stderr)
@@ -212,6 +241,53 @@ class KpQaTest(unittest.TestCase):
         self.assertEqual(refused.returncode, 2)
         self.assertIn("KP_LIVE_TARGET", refused.stderr)
         self.assertEqual(self.cluster.run("smoke", "TOY/P0/S0.2", cwd=project).returncode, 2, "a smoke names its recipe")
+        self.assertNoSmokeWorktreeLeft(main)
+
+    def test_smoke_with_no_git_merge_that_ended_ok_runs_nothing_fails_and_says_why(self):
+        main, project = self.smoke_office(merged=False)
+        ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", cwd=project)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("names no git.merge that ended ok", ran.stderr)
+        self.assertIn("nothing was run", ran.stderr)
+        self.assertNotIn("ran smoke", ran.stdout)
+        self.assertEqual(ran.stdout.splitlines()[-1], "smoke: fail (nothing was run)")
+        self.assertNoSmokeWorktreeLeft(main)
+
+    def test_smoke_fetches_nothing_a_merge_commit_the_checkout_lacks_runs_nothing_and_fails(self):
+        main, project = self.smoke_office()
+        log = project / "mail/TOY/p0-s0.2.jsonl"
+        log.write_text(log.read_text().replace(self.merge, "0123456789abcdef0123456789abcdef01234567"))
+        ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", cwd=project)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("nothing is fetched", ran.stderr)
+        self.assertNotIn("ran smoke", ran.stdout)
+        self.assertNoSmokeWorktreeLeft(main)
+
+    def test_what_a_killed_smoke_left_is_removed_by_the_next_before_its_own(self):
+        main, project = self.smoke_office()
+        subprocess.run(["git", "-C", str(main), "worktree", "add", "--quiet", "--detach", str(self.smoke_worktree), "HEAD"], check=True, capture_output=True)
+        (self.smoke_worktree / "left-by-a-killed-smoke.txt").write_text("x\n")
+        ran = self.cluster.run("smoke", "TOY/P0/S0.2", "smoke", cwd=project)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(ran.stdout.splitlines()[-2], f"ran smoke in {self.smoke_worktree.resolve()} at {self.merge} on {TARGET}")
+        self.assertNoSmokeWorktreeLeft(main)
+
+    def test_a_recipe_past_its_limit_fails_and_its_worktree_is_removed(self):
+        # The limit stays thirty minutes in the tool; the tool is loaded here and its limit, for this run alone, one second.
+        main, project = self.smoke_office()
+        (self.cluster.bin / "plan").write_text("hold")
+        loader = importlib.machinery.SourceFileLoader("kp_qa_tool", str(TOOL))
+        tool = importlib.util.module_from_spec(importlib.util.spec_from_loader("kp_qa_tool", loader))
+        loader.exec_module(tool)
+        self.assertEqual(tool.SMOKE_LIMIT, 1800)
+        tool.SMOKE_LIMIT = 1
+        said = io.StringIO()
+        environment = {"PATH": f"{self.cluster.bin}{os.pathsep}{os.environ.get('PATH', '')}", "KP_LIVE_TARGET": TARGET}
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+            code = tool.main(["smoke", "TOY/P0/S0.2", "smoke", "--project", str(project)], environment)
+        self.assertEqual(code, 1)
+        self.assertEqual(said.getvalue().splitlines()[-2:], ["just smoke did not end within 1 s", "smoke: fail (exit 124)"])
+        self.assertNoSmokeWorktreeLeft(main)
 
     def test_it_has_no_show_export_or_copy_and_names_no_kubeconfig_flag(self):
         for word in ("show", "export", "copy"):
