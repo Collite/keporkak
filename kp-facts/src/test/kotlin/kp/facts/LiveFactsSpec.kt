@@ -46,8 +46,31 @@ class LiveFactsSpec : FreeSpec({
             }
             asked shouldBe emptyList()
         }
-        "live.rollout_complete stays unknown: it is S4.2's" {
-            LiveFacts(absent).observe("live.rollout_complete", mapOf("target" to "bp-dsk", "pin" to "x")).missing!! shouldContain "S4.2"
+    }
+
+    // KP/P4/S4.2 T5 (Amendment 99): through one reader of a rollout, tabled here; LiveWorldSpec reads the daemon's on git.
+    "live.rollout_complete(target, pin): true, false, and unknown when the reader cannot say — never false for a failure" - {
+        val none = LiveTarget { error("the live target's namespaces are not asked for a rollout") }
+        "as the reader answers" {
+            val asked = mutableListOf<String>()
+            fun facts(answer: RolloutAnswer) = LiveFacts(none) { target, pin -> asked += "$target $pin"; answer }
+            facts(RolloutAnswer.Complete("served")).observe(ROLLOUT, mapOf("target" to "bp-dsk", "pin" to "v0.2.0")).value shouldBe true
+            facts(RolloutAnswer.NotComplete("not yet")).observe(ROLLOUT, mapOf("target" to "bp-dsk", "pin" to "v0.2.0")).value shouldBe false
+            facts(RolloutAnswer.Failed("the recipe exited 2")).observe(ROLLOUT, mapOf("target" to "bp-dsk", "pin" to "v0.2.0")).missing!! shouldContain "the recipe exited 2"
+            asked shouldBe List(3) { "bp-dsk v0.2.0" }
+        }
+        "no target — or none — or no pin: unknown, and the reader is not asked" {
+            val asked = mutableListOf<String>()
+            val facts = LiveFacts(none) { target, pin -> asked += "$target $pin"; RolloutAnswer.Complete("served") }
+            listOf(mapOf("pin" to "v1"), mapOf("target" to "none", "pin" to "v1"), mapOf("target" to "bp-dsk")).forEach { params ->
+                facts.observe(ROLLOUT, params).value shouldBe null
+            }
+            asked shouldBe emptyList()
+        }
+        "a recipe's end as the fact reads it: exit 0 complete, 1 not complete, any other or past the limit not known" {
+            (RolloutAnswer.of(0, "just verify-deploy", "ok") is RolloutAnswer.Complete) shouldBe true
+            (RolloutAnswer.of(1, "just verify-deploy", "pending") is RolloutAnswer.NotComplete) shouldBe true
+            listOf(2, 127, -1, null).forEach { (RolloutAnswer.of(it, "just verify-deploy", "") is RolloutAnswer.Failed) shouldBe true }
         }
     }
 
@@ -97,6 +120,7 @@ class LiveFactsSpec : FreeSpec({
     private companion object {
         const val ABSENT = "live.namespace_absent"
         const val FIXTURE = "fixture.exists"
+        const val ROLLOUT = "live.rollout_complete"
         const val SECRET = "a-made-up-credential"
     }
 }

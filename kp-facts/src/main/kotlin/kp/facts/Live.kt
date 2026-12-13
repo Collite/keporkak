@@ -27,17 +27,65 @@ fun interface LiveTarget {
 }
 
 /**
+ * What the GitOps repository's own recipe answers of a rollout (contracts.md §7 "For S4.2", Amendment 99): complete, not
+ * complete, or not known — a run that could not be made, ended otherwise, or took longer than a live fact may.
+ */
+sealed interface RolloutAnswer {
+    data class Complete(val evidence: String) : RolloutAnswer
+
+    data class NotComplete(val evidence: String) : RolloutAnswer
+
+    /** The recipe could not say: never taken for a rollout that is not complete. */
+    data class Failed(val reason: String) : RolloutAnswer
+
+    companion object {
+        /**
+         * `just verify-deploy <target> <pin>`'s end as the fact reads it (Amendment 99): exit 0 complete, 1 not complete, any
+         * other end — null: past the limit — not known; [what] names the run, [last] its last lines.
+         */
+        fun of(exit: Int?, what: String, last: String): RolloutAnswer = when (exit) {
+            0 -> Complete("$what exited 0 — $last")
+            1 -> NotComplete("$what exited 1 — $last")
+            null -> Failed("$what did not end within a live fact's limit; it was ended — $last")
+            else -> Failed("$what exited $exit — $last")
+        }
+    }
+}
+
+/**
+ * The one reader of a rollout (S4.2 T5; Amendment 99): whether the live target [target] serves the pin [pin] — by the last
+ * `gitops.roll` with that pin that ended `ok` on the target's GitOps repository, and that repository's `just verify-deploy`.
+ * The daemon reads it; a spec tables it with a reader of its own.
+ */
+fun interface Rollout {
+    fun complete(target: String, pin: String): RolloutAnswer
+}
+
+/**
  * The live target's facts (contracts.md §4.4, §2.2 "For S4.1", Amendment 85), read through [target]:
  * - `live.namespace_absent(name | stage)` — whether the namespace [name], or a stage's `qa-<stage>` ([qaNamespace]), is
  *   gone from the target: true or false as the target answers, and **unknown, never false or true, when it cannot be
  *   asked** or answers what is neither; a name no namespace can have is unknown, and the target is not asked;
- * - `live.rollout_complete` — unknown: S4.2's.
+ * - `live.rollout_complete(target, pin)` (S4.2, Amendment 99) — through [rollout]: true when the GitOps repository's recipe
+ *   says the target serves the pin, false when it says it does not or no roll of that pin ever landed, and **unknown when it
+ *   cannot say** — never false for a failure; without a target and a pin it is unknown and nothing is asked.
  */
-class LiveFacts(private val target: LiveTarget) {
+class LiveFacts(private val target: LiveTarget, private val rollout: Rollout = Rollout { _, _ -> RolloutAnswer.Failed("no reader of a rollout is given") }) {
     fun observe(fact: String, params: Map<String, Any> = emptyMap()): Observation = when (fact) {
         NAMESPACE_ABSENT -> namespaceAbsent(params)
-        ROLLOUT_COMPLETE -> Observation.Unknown("live.rollout_complete is not read yet: it is S4.2's (contracts.md §2.2, Amendment 85)")
+        ROLLOUT_COMPLETE -> rolloutComplete(params)
         else -> Observation.Unknown("the live target's facts do not answer '$fact'")
+    }
+
+    private fun rolloutComplete(params: Map<String, Any>): Observation {
+        val target = (params["target"] as? String)?.takeIf { it.isNotBlank() && it != "none" }
+            ?: return Observation.Unknown("live.rollout_complete is asked with no live target: nothing is asked")
+        val pin = (params["pin"] as? String)?.takeIf { it.isNotBlank() } ?: return Observation.Unknown("live.rollout_complete is asked with no pin: nothing is asked")
+        return when (val answer = rollout.complete(target, pin)) {
+            is RolloutAnswer.Complete -> Observation.Value(true, answer.evidence)
+            is RolloutAnswer.NotComplete -> Observation.Value(false, answer.evidence)
+            is RolloutAnswer.Failed -> Observation.Unknown("whether $target serves $pin cannot be said: ${answer.reason}")
+        }
     }
 
     private fun namespaceAbsent(params: Map<String, Any>): Observation {
