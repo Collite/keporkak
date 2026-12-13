@@ -121,7 +121,6 @@ office-check *args: _python-env
 # the office user, and prints the one step that is Bora's, with sudo — it runs none (office/README.md).
 install: _python-env
     build/python/bin/python scripts/install.py
-    sudo install -o root -g root -m 0755 /home/bora/Dev/keporkak/keporkak/scripts/kp /usr/local/bin/kp
 
 # What GitHub says of each App of pool/offices.yaml's block `github:` (contracts.md §12, Amendment 33): the name it shows,
 # the repositories its installation reaches, and for each role whether its permissions can be minted. Run on the office,
