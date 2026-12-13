@@ -1,5 +1,6 @@
 package kp.driver.home
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
@@ -97,6 +98,47 @@ class AFixturesHomeSpec : StringSpec({
             )
         }
     }
+
+    // S4.25 T3 (#136; contracts.md §11, Amendment 101): a loop of links under fixtures — two links to each other under the test's
+    // own temporary folder. One `realpath` fails on it (uutils, dsk's), another keeps the names it could not follow (GNU's, CI's):
+    // the machine's own is one, and a fake first on the hook's path is the other. Both deny; the answerer denies in words that
+    // name the links. A dangling link — once, and twice on one path with other names after it — and a link that resolves are
+    // judged as before by the hook, under either, and alike by the answerer.
+    "a write through a loop of links is denied by the hook with a realpath that fails on it and with one that keeps the names, and by the answerer in words that name the links" {
+        Sources().use { sources ->
+            val places = qa(sources)
+            val project = places.project
+            val fixtures = project.resolve("fixtures/s4.25").createDirectories()
+            Files.createSymbolicLink(fixtures.resolve("loop-a"), Path.of("loop-b"))
+            Files.createSymbolicLink(fixtures.resolve("loop-b"), Path.of("loop-a"))
+            Files.createSymbolicLink(project.resolve("fixtures/into-the-loop"), Path.of("s4.25/loop-a"))
+            Files.createSymbolicLink(fixtures.resolve("dangling"), Path.of("not-there"))
+            fixtures.resolve("old").createDirectories()
+            Files.createSymbolicLink(fixtures.resolve("resolves"), Path.of("old"))
+            val home = sources.qaHome(places)
+            val realpaths = Realpaths(sources.root.resolve("realpaths"), fixtures.resolve("loop-a/probe"))
+            val loop = "deny: ${PermissionTable.LOOP}"
+            val unread = "deny: where one of its paths leads cannot be read"
+
+            val paths = listOf(
+                "$fixtures/loop-a/hello.txt", "$project/fixtures/into-the-loop/hello.txt", "$fixtures/loop-b", "fixtures/s4.25/loop-a/hello.txt",
+                "$fixtures/dangling/hello.txt", "$fixtures/dangling/../dangling/hello.txt", "$fixtures/resolves/hello.txt",
+            )
+            for ((which, path) in listOf("fails" to realpaths.failing, "keeps" to realpaths.keeping)) {
+                withClue("the realpath that $which on a loop") {
+                    paths.map { written -> "$written: hook ${Hooks.deny(home, write(written), path)}, answerer ${sources.answer(home.fileName.toString(), write(written))}" } shouldBe listOf(
+                        "$fixtures/loop-a/hello.txt: hook ${if (which == "fails") unread else loop}, answerer $loop",
+                        "$project/fixtures/into-the-loop/hello.txt: hook ${if (which == "fails") unread else loop}, answerer $loop",
+                        "$fixtures/loop-b: hook ${if (which == "fails") unread else loop}, answerer $loop",
+                        "fixtures/s4.25/loop-a/hello.txt: hook ${if (which == "fails") unread else loop}, answerer $loop",
+                        "$fixtures/dangling/hello.txt: hook allow, answerer allow",
+                        "$fixtures/dangling/../dangling/hello.txt: hook allow, answerer allow",
+                        "$fixtures/resolves/hello.txt: hook allow, answerer allow",
+                    )
+                }
+            }
+        }
+    }
 }) {
     private companion object {
         /** The places the daemon gives a seat of the role `qa` on an office whose efforts' folders are `.` and `toy`. */
@@ -117,6 +159,36 @@ class AFixturesHomeSpec : StringSpec({
             val answerer = sources.answer(home.fileName.toString(), call)
             return if (hook == answerer) "both $hook" else "hooks/deny $hook, the answerer $answerer"
         }
+
+        /**
+         * The two `realpath`s a seat's machine may have (#136), as PATH folders for the hook: [failing], whose `realpath -m` fails on
+         * a loop of links — uutils', dsk's — and [keeping], whose `realpath -m` keeps the names it could not follow — GNU's, CI's.
+         * The machine's own is the one it is, asked of [probe], a path through a loop; the other is a fake, first on the path:
+         * Python's `os.path.realpath`, which keeps the names, and — for the one that fails — the same, failing when a name it
+         * kept is still a link. Never the machine's own renamed.
+         */
+        class Realpaths(folder: Path, probe: Path) {
+            private val machineFails: Boolean = ProcessBuilder("realpath", "-m", "--", probe.toString()).apply {
+                environment()["PATH"] = SYSTEM_PATH
+            }.redirectErrorStream(true).start().let { it.inputStream.readAllBytes(); it.waitFor() != 0 }
+            val failing: String = if (machineFails) SYSTEM_PATH else fake(folder.resolve("fails"), fails = true)
+            val keeping: String = if (!machineFails) SYSTEM_PATH else fake(folder.resolve("keeps"), fails = false)
+
+            private fun fake(dir: Path, fails: Boolean): String {
+                dir.createDirectories().resolve("realpath").apply {
+                    writeText("#!/usr/bin/env python3\n# a fake realpath -m for a spec (S4.25 T3): Python's, which keeps the names of a loop\n" +
+                        "import os, sys\nled = os.path.realpath([a for a in sys.argv[1:] if a not in ('-m', '--')][-1])\n" +
+                        "on = led\nwhile ${if (fails) "on not in ('/', '')" else "False"}:\n" +
+                        "    if os.path.islink(on):\n        sys.exit('realpath: ' + led + ': Too many levels of symbolic links')\n    on = os.path.dirname(on)\n" +
+                        "print(led)\n")
+                    toFile().setExecutable(true)
+                }
+                return "$dir:$SYSTEM_PATH"
+            }
+        }
+
+        /** The PATH the hooks run with ([Hooks.run]). */
+        const val SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin"
 
         /** [path] as the packaging writes a literal into a pattern. */
         fun quoted(path: Path): String = globs(listOf(path.toString())).removePrefix("^(").removeSuffix(")$")

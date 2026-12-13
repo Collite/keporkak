@@ -59,7 +59,13 @@ internal class PermissionTable private constructor(
         // A path is judged as it is written and where its links lead it (S4.22, D-249), as hooks/deny judges it: either form
         // a rule covers denies, and a write is inside only when both forms are.
         if (written.any { '\n' in it }) return Explained(Answer.DENY, "one of its paths holds a line break")
-        val leads = written.map { leads(it) ?: return Explained(Answer.DENY, "where one of its paths leads cannot be read") }
+        val leads = written.map {
+            when (val led = leads(it)) {
+                is Led.At -> led.path
+                Led.Loop -> return Explained(Answer.DENY, LOOP)
+                Led.Unread -> return Explained(Answer.DENY, "where one of its paths leads cannot be read")
+            }
+        }
         val paths = written.map(::normalize) + leads
         val lines = (fields["command"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(::lines)
         rules.firstOrNull { rule ->
@@ -75,16 +81,24 @@ internal class PermissionTable private constructor(
         }
     }
 
+    /** Where a path leads ([leads]): a place, through a loop of links, or not read. */
+    private sealed interface Led {
+        class At(val path: String) : Led
+        object Loop : Led
+        object Unread : Led
+    }
+
     /**
      * Where [path] leads, as hooks/deny reads it with `realpath -m`: made absolute against the working directory, then each
      * name in turn — `..` taken from the place reached so far, a name that is not there kept, and a link that is there
      * followed: where it resolves, as the system resolves it; where it does not — its end missing — by its target's names.
-     * Null when such a link is met twice on one path — a loop — or one cannot be read.
+     * A loop (#136) when such a link is met again with the same names still to walk: following it can never end. A dangling
+     * link met twice with other names after it — `d/l/../l/x` — is followed twice, as `realpath -m` follows it.
      */
-    private fun leads(path: String): String? = runCatching {
+    private fun leads(path: String): Led = runCatching {
         val names = ArrayDeque((if (path.startsWith("/")) path else "$workingDirectory/$path").split('/'))
         var at = Path.of("/")
-        val unresolved = HashSet<Path>()
+        val followed = HashSet<Pair<Path, List<String>>>()
         while (names.isNotEmpty()) {
             val name = names.removeFirst()
             when (name) {
@@ -95,7 +109,7 @@ internal class PermissionTable private constructor(
                     at = when {
                         !Files.isSymbolicLink(next) -> next
                         Files.exists(next) -> next.toRealPath()
-                        !unresolved.add(next) -> return null
+                        !followed.add(next to names.toList()) -> return Led.Loop
                         else -> {
                             val target = Files.readSymbolicLink(next).toString()
                             target.split('/').asReversed().forEach(names::addFirst)
@@ -105,8 +119,8 @@ internal class PermissionTable private constructor(
                 }
             }
         }
-        at.toString()
-    }.getOrNull()
+        Led.At(at.toString())
+    }.getOrElse { Led.Unread }
 
     /** [path] made absolute against the working directory, with `.`, `..` and empty names removed — as hooks/deny does. */
     private fun normalize(path: String): String {
@@ -126,6 +140,9 @@ internal class PermissionTable private constructor(
         private val READ = PermissionDefaults.READ
         private val WRITE_INSIDE = PermissionDefaults.WRITE_INSIDE
         private val WRITE_OUTSIDE = PermissionDefaults.WRITE_OUTSIDE
+
+        /** What a path through a loop of links is denied with — hooks/deny's words (#136). */
+        const val LOOP = "one of its paths leads through links that cannot be followed"
 
         /** A backslash that is not itself escaped, at a line's end: the shell joins the line to the next. */
         private val CONTINUED = Regex("""(?<!\\)((?:\\\\)*)\\\n""")
