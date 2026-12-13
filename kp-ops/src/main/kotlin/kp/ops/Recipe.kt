@@ -44,17 +44,17 @@ class Recipe(private val environment: Map<String, String> = System.getenv()) {
         val output = Files.createTempFile("kp-recipe-", ".log")
         try {
             val exit = ran(folder, args, tools, limit, given, output.toFile())
-            val kept = ArrayDeque<String>()
+            // A ring of the last lines that are not blank, each written over the oldest: what is kept is bounded as it is read.
+            val ring = arrayOfNulls<String>(RecipeRan.LAST_LINES)
+            var read = 0L
             var remembered: String? = null
             output.toFile().bufferedReader(Charsets.UTF_8).useLines { lines ->
                 lines.map { it.trimEnd() }.forEach { line ->
                     if (remember != null && line.startsWith(remember)) remembered = line
-                    if (line.isNotBlank()) {
-                        kept.addLast(line)
-                        if (kept.size > RecipeRan.LAST_LINES) kept.removeFirst()
-                    }
+                    if (line.isNotBlank()) ring[(read++ % ring.size).toInt()] = line
                 }
             }
+            val kept = ring.indices.mapNotNull { ring[((read + it) % ring.size).toInt()] }
             return RecipeRan(exit, kept.toList(), remembered)
         } finally {
             output.deleteIfExists()
