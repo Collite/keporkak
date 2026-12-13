@@ -896,8 +896,9 @@ passes the target as `--context`: the target is `--target <name>`, else `KP_LIVE
 - `kp-qa down <stage>` — drops the namespace and its pods; exits 0 only when it is gone, 1 while it is terminating.
 - `kp-qa janitor` — drops every `qa-*` namespace past its `keporkak.qa/expires`; keeps one within its ttl, and one
   without the label, saying so; touches no namespace that is not `qa-*`. Run it by hand when a job was left behind.
-- `kp-qa smoke <stage> <recipe…>` (S4.2) — `just <recipe…>` in the main checkout of the stage's repository, the target in
-  `KP_LIVE_TARGET`; prints the recipe's last lines and `smoke: pass` or `smoke: fail (exit n)`, and exits 0 only on a pass.
+- `kp-qa smoke <stage> <recipe…>` (S4.2, S4.25) — `just <recipe…>` in a detached worktree of the stage's repository at the
+  commit its release was built at (§12), the target in `KP_LIVE_TARGET`; prints the recipe's last lines and `smoke: pass` or
+  `smoke: fail (exit n)`, and exits 0 only on a pass.
   It finds the repository by the stage's `worktree.create` record in the project's log; see §12.
 
 **What the seat reads (S4.18).** `agents/qa/AGENT.md` and its skill `skills/qa-verify` say what `kp-qa` does as built
@@ -1035,7 +1036,7 @@ what still runs there (`pgrep -s <its session id>`, then `pkill -s <id>`), then 
 `contents: write` is enough, and that no ruleset of the repository refuses it a tag, is yours to see on the first real
 release. Neither Keporkak nor the toy has a `just release` yet (`docs/profiles/`, "Releases").
 
-## 12. A deploy — rolled, verified, smoked (S4.2)
+## 12. A deploy — rolled, verified, smoked (S4.2, S4.25)
 
 **What a deploy asks of you.** A released stage that is live somewhere (`live: <target>`) is deployed before it exits.
 Three messages carry it, and each is class C: you are copied, and **you must be present** for each to go through.
@@ -1063,9 +1064,32 @@ office does not have, a repository it does not hold, or no branch.
   it is false without asking anything. Else `just verify-deploy <target> <pin>` runs in a worktree at that roll's commit
   (`-rollout`), with `KUBECONFIG` the office's `qa.kubeconfig` and `KP_LIVE_TARGET` the target, within thirty seconds: exit 0
   is true, 1 false, anything else — or a longer run — unknown, and the message waits.
-- The smoke is QA's: `kp-qa smoke <stage> <recipe…>` runs `just <recipe…>` in the main checkout of the stage's repository.
+- The smoke is QA's: `kp-qa smoke <stage> <recipe…>` runs `just <recipe…>` **on what was released** (S4.25): in a
+  detached worktree of the stage's repository at the commit of its `git.merge` that ended `ok` — the commit `release.build`
+  built at — made beside the stage's own worktree (`<repository>-<stage>-smoke`) by the tool, as QA's seat, not by the
+  daemon. It fetches nothing: the release's fetch brought the commit. With no such merge on the stage's log, nothing is run
+  and the smoke fails, saying why. The main checkout's own head is never what is smoked.
 
-Each worktree is removed whatever the end; one an interrupted run left is removed by the next.
+Each worktree is removed whatever the end; one an interrupted run left is removed by the next — the smoke's too: a smoke
+that is killed leaves its worktree, and the stage's next smoke removes it before making its own.
+
+**Who is told at each step** (S4.25, Amendment 101). Each step's next seat is woken by a nudge the rules send — delivered to
+it, copied to the board — and no seat reads the log to know its turn. A nudge to a busy seat waits in its inbox; one to a
+seat that is gone waits for its re-seat.
+
+| step | the daemon's arrow | who is told | what it then does |
+|---|---|---|---|
+| `release` built and tagged | `T-42` | the TeamLead | live somewhere: `deploy-request` to QA, the tag as the pin; live nowhere: the STATUS entry and `stage-exit` |
+| `roll` forward ended `ok` | `T-71` | QA | waits for the rollout, runs the smoke; a pass — `deploy-done`; a fail — `roll` revert |
+| a roll failed | `T-101` | QA | `roll` forward once more — the second and last — or `roll` revert |
+| `roll` revert ended `ok`, or nothing to revert | `T-73` | QA | sees the previous state serves, then `deploy-failed` |
+| a revert failed | `T-102` | QA and the TeamLead | QA reports nothing; the TeamLead asks you, default `revert` |
+| your `ruling` `revert` in `released` | `T-103` | QA | `roll` revert once more |
+| `deploy-done` delivered | — | the TeamLead (its addressee) | the STATUS entry and `stage-exit` |
+
+A ruling of yours with another outcome while the stage is `released` is delivered as before and tells QA nothing. A
+message the mailroom sends — each of these nudges — is no hop of its thread (Amendment 102): a long tail never reaches the
+cap of eight on QA's report.
 
 **What a GitOps repository's two recipes must do.** Keporkak names them; the repository writes them.
 
@@ -1081,8 +1105,9 @@ forward roll is refused. Nothing reaches you but the copies of each `roll`.
 **When a revert fails** (`T-102`) — **the night call.** The live target may stand on the new pin, which nobody verified.
 The stage stays `released`; QA and the TeamLead are told. QA reports nothing. The TeamLead sends you a `ruling-request`
 with what the daemon said — typically `the revert of <sha> conflicts on <branch> of <repository>: <files>`: someone changed
-the same lines after the roll. Mend the branch (or the cluster) yourself, then rule (`kp rule <ticket> …`): on your word QA
-sends its second revert. If that one fails too, there is no third: the stage waits for the `deploy-request` to run out.
+the same lines after the roll. Its default is `revert`. Mend the branch (or the cluster) yourself, then rule `revert`
+(`kp rule <ticket> revert …`): your ruling tells QA (`T-103`), and QA sends its second revert. Another outcome tells QA
+nothing. If the second revert fails too, there is no third: the stage waits for the `deploy-request` to run out.
 
 **Where it says why.** The stage's log holds each `gitops.roll` and `gitops.revert` record; a failure's `reason` names the
 recipe's exit and its last lines, or the push's refusal, or the conflicting files. The journal (`just logs`) has the same

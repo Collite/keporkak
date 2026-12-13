@@ -40,6 +40,7 @@ class AQaJobThatCanEndSpec : StringSpec({
                 "fail delivered T-98 building→building", "pass delivered T-15 building→candidate_deployed",
             )
             s.answeredOnTheirCommits()
+            s.answeredOn(office) shouldBe listOf(WORK, WORK)
             // The failing report woke the coder — the TeamLead its copy — and the coder's second request came after it.
             val fail = s.reports().single { it.arg("outcome") == "fail" && s.outcome(it) == "delivered" }
             s.lines().filterIsInstance<Delivered>().single { it.id == fail.id.value }.woke shouldBe listOf("coder-1", "teamlead-1")
@@ -65,6 +66,7 @@ class AQaJobThatCanEndSpec : StringSpec({
                 "fail delivered T-99 candidate_deployed→candidate_deployed", "pass delivered T-96 candidate_deployed→candidate_deployed",
             )
             s.answeredOnTheirCommits()
+            s.answeredOn(office) shouldBe listOf(WORK, WORK, WORK)
             s.requests().map { s.outcome(it) } shouldBe listOf("delivered", "delivered", "delivered", "refused")
             s.judgedBy(s.requests()[3]) shouldBe "qa-request: max_fires: 3, window: stage"
             s.fold().stage(CARRIED) shouldBe "candidate_deployed"
@@ -92,6 +94,9 @@ class AQaJobThatCanEndSpec : StringSpec({
                 "fail delivered T-100 fix_round→fix_round", "pass delivered T-97 fix_round→fix_round",
             )
             s.answeredOnTheirCommits()
+            // #138: the commits the reports name, read from the toy's remote and not from the requests the fake QA copies — the
+            // first pass on the work's commit, the fix round's T-100 fail and T-97 pass on the mended head.
+            s.answeredOn(office) shouldBe listOf(WORK, MENDED, MENDED)
             // The mended head is the one verified last, and repair-done came after its pass.
             val verified = s.reports().last().arg("sha")!!
             val repairDone = s.messages().single { it.kind == "repair-done" && it.by == "seat:coder-1" }
@@ -122,6 +127,19 @@ private fun Serviced.reports(): List<Message> = messages().filter { it.kind == "
 
 /** The `qa-request`s coder-1 sent, in order. */
 private fun Serviced.requests(): List<Message> = messages().filter { it.kind == "qa-request" && it.by == "seat:coder-1" }
+
+/**
+ * S4.25 T6 (#138): what each delivered report's `sha` is on the toy's remote — the subject of the stage branch's commit it names,
+ * read from the remote's history: a report's commit is checked against what was pushed, not against the request it copies.
+ */
+private fun Serviced.answeredOn(office: FixtureOffice): List<String> {
+    val subjects = git(office.toyRemote.dir, "log", "--format=%H %s", "refs/heads/$CARRIED_BRANCH").lines().associate { it.substringBefore(' ') to it.substringAfter(' ') }
+    return reports().filter { outcome(it) == "delivered" }.map { subjects[it.arg("sha")] ?: "no commit of the stage branch: ${it.arg("sha")}" }
+}
+
+/** The subjects of the fake coder's two commits on the stage branch: its work, and the fix round's mend. */
+private const val WORK = "S0.2: the version, said once, in gradle.properties"
+private const val MENDED = "B1: the version, said once again"
 
 /** The `stage-exit`s teamlead-1 sent, in order. */
 private fun Serviced.exits(): List<Message> = messages().filter { it.kind == "stage-exit" && it.by == "seat:teamlead-1" }

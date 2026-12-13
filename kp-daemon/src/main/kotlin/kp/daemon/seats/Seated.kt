@@ -55,11 +55,11 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
         /**
          * The office [name] on [project]'s log in front of [seats], the seat API on [listen]; [folded] is told the office
          * before its start carries any judgement again ([Office.start]). A fixture's [hold] is told what the office performs
-         * before it begins ([Hold]); the service gives none.
+         * before it begins ([Hold]); the service gives none. [journal] is the mailroom's journal from its start on.
          */
         fun start(
             name: String, project: Path, root: Path, world: FactSource, operations: Operations, clock: Clock, listen: String,
-            folded: (Office) -> Unit = {}, hold: Hold? = null,
+            folded: (Office) -> Unit = {}, hold: Hold? = null, journal: (String) -> Unit = kp.daemon.Journal::say,
             seats: (startingRules: () -> InForceRules?) -> Seats,
         ): Seated {
             var started: Office? = null
@@ -68,7 +68,7 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
             val performed = made.operations(operations).let { performs -> hold?.let { held(performs, it) } ?: performs }
             val deliveries = hold?.let { held(made, it) } ?: made
             val office = try {
-                Office.start(name, project, root, made.facts(world), performed, deliveries, clock, folded = folded)
+                Office.start(name, project, root, made.facts(world), performed, deliveries, clock, folded = folded, journal = journal)
             } catch (error: Exception) {
                 made.close()
                 throw error

@@ -254,8 +254,9 @@ class TheRolesGetSeatsSpec : StringSpec({
         quiet().use { s ->
             s.start()
             s.standingReady()
-            // S4.13 (Amendment 70): its process ends between turns — a turn a wake at the start began has ended first.
-            s.until("teamlead-1 idle") { s.running!!.seated.seats.idle("teamlead-1") }
+            // S4.13 (Amendment 70): its process ends between turns — a turn a wake at the start began has ended first. S4.25 T8: and
+            // with nothing on its way to it — idle alone holds between two wakes, and a re-seat then rightly prompts (the case below).
+            s.until("teamlead-1 quiet") { s.quietNow("teamlead-1") }
             val session = s.running!!.seated.seats.session("teamlead-1")
             s.agents.die("teamlead-1") shouldBe true
             s.until("teamlead-1 re-seated") { s.messages().any { it.kind == "re-seated" && it.arg("seat") == "teamlead-1" } && s.fold().machine("seat", "teamlead-1")?.state == "ready" }
@@ -270,6 +271,44 @@ class TheRolesGetSeatsSpec : StringSpec({
             s.fold().counters.values.flatMap { it.keys }.filter { it == "seat_gone_events" }.shouldBeEmpty()
             s.lines().filterIsInstance<Op>().single { it.op == "seat.reseat" && it.phase == "ok" }.result?.get("session")?.jsonPrimitive?.content shouldBe session
             s.lines().filterIsInstance<Transition>().filter { it.machine == "stage" && it.to == "paused" }.shouldBeEmpty()
+        }
+    }
+
+    // [S4.25 T8: Seats.reseat prompts a seat that holds mail to wake it (Amendment 70) · the spec's wait: idle is not quiet]
+    // What let the re-seat above prompt the TeamLead under load (S4.22's stop, line 5; S4.23's Found line 3): the spec waited for
+    // the seat idle, which it is between two wakes — a wake taken by the mailroom and not yet prompted — and ended its process
+    // there. Forced here: the TeamLead's first wake held while its process ends. The daemon is right; the spec waits for quiet.
+    "a standing seat idle between two wakes — a wake of it held on its way — is prompted by its re-seat with its mail: idle is not quiet" {
+        val holding = java.util.concurrent.CountDownLatch(1)
+        val released = java.util.concurrent.CountDownLatch(1)
+        val first = java.util.concurrent.atomic.AtomicBoolean()
+        val hold = object : kp.daemon.seats.Seated.Hold {
+            override fun wake(seat: String, message: Message): String? {
+                if (seat != "teamlead-1" || !first.compareAndSet(false, true)) return null
+                holding.countDown()
+                released.await(5, java.util.concurrent.TimeUnit.MINUTES)
+                return "held by the spec while the TeamLead's process ended"
+            }
+        }
+        quiet(hold).use { s ->
+            try {
+                s.start()
+                s.standingReady()
+                holding.await(2, java.util.concurrent.TimeUnit.MINUTES) shouldBe true
+                s.until("teamlead-1 idle") { s.running!!.seated.seats.idle("teamlead-1") }
+                // What the spec waited for before: idle — and mail waits to wake it, its wake on its way.
+                s.running!!.office.waking("teamlead-1") shouldBe true
+                s.quietNow("teamlead-1") shouldBe false
+                s.agents.die("teamlead-1") shouldBe true
+                // The held wake ends failed — its mail unread — so that the re-seat, on the seat's lane behind it, goes on.
+                released.countDown()
+                s.until("teamlead-1 re-seated") { s.messages().any { it.kind == "re-seated" && it.arg("seat") == "teamlead-1" } && s.fold().machine("seat", "teamlead-1")?.state == "ready" }
+                s.until("teamlead-1's re-seat prompted it") {
+                    s.agents.received("teamlead-1").filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }.any { FakeScripts.RE_SEATED in it }
+                }
+            } finally {
+                released.countDown()
+            }
         }
     }
 
@@ -326,6 +365,13 @@ private fun quiet(hold: kp.daemon.seats.Seated.Hold? = null): Serviced {
 
 /** The fact the daemon reports of a standing seat the log does not hold live (contracts.md §4.4, Amendment 56). */
 private const val MISSING = "pool.standing_missing"
+
+/**
+ * S4.25 T8: [seat] quiet — idle, no unread mail that wakes it, and no wake of a seat in flight: not between two turns, where a
+ * seat is idle while a wake of it is on its way.
+ */
+private fun Serviced.quietNow(seat: String): Boolean =
+    running!!.seated.seats.idle(seat) && !running!!.office.waking(seat) && fold().operations.none { it.op == "seat.wake" }
 
 /** Waits until the office's three standing seats are ready. */
 private fun Serviced.standingReady() = until("the three standing seats ready") { STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" } }

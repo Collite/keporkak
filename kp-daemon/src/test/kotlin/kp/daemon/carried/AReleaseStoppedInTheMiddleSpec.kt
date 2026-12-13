@@ -34,9 +34,11 @@ class AReleaseStoppedInTheMiddleSpec : StringSpec({
             try {
                 r.releaseWorktree.exists() shouldBe true
                 r.s.stop()
-                // The mailroom's journal is the daemon's standard error: what the start wrote there is read.
-                val journal = kp.daemon.printedDuring { r.s.start() }
+                // S4.25 T7: the mailroom's journal at a start is the service's — read where every other line of it is.
+                val before = r.s.said.size
+                r.s.start()
                 r.s.until("the build failed interrupted", seconds = 120) { "release.build failed interrupted" in r.ops() }
+                val journal = r.s.said.drop(before).joinToString("\n")
 
                 val asked = r.s.lines().filterIsInstance<Op>().first { it.op == "release.build" }.cause
                 journal shouldContain "release.build for $asked was interrupted: ${r.releaseWorktree} is a release worktree an interrupted build left: the next build removes it before its own"

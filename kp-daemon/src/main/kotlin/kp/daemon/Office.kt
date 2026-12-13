@@ -198,28 +198,29 @@ class Office private constructor(
          * The office is made once the log is folded and the rules are in force, before the start carries any judgement
          * again (contracts.md §4.4, Amendment 34): Bora's presence is read from the fold then, and [folded] is told the
          * office — the world reads the fold from there — so a fact that reads the log is never unknown only because the
-         * daemon has just started.
+         * daemon has just started. [journal] is the mailroom's journal from its start on — the service's own (S4.25 T7).
+         *
+         * A write that fails while the mailroom folds spends the log's writer, and the start's own `rules` record after the
+         * fold is then refused: the start fails closed (S4.23 T7, Amendment 90), and no office is made to be told of it.
          */
         fun start(
             name: String, project: Path, root: Path, world: FactSource, operations: Operations, deliveries: Deliveries, clock: Clock,
-            disk: Channels = Channels.files, folded: (Office) -> Unit = {},
+            disk: Channels = Channels.files, journal: (String) -> Unit = Journal::say, folded: (Office) -> Unit = {},
         ): Office {
             val files = RuleFiles(root)
             val presence = Presence(clock)
             val facts = FactSource { fact, stage -> presence.observe(fact) ?: world.observe(fact, stage) }
             var office: Office? = null
-            // A write that fails before the office is made — while the mailroom folds — is told to it once it is (#124).
-            var early: Pair<Long, Throwable>? = null
             // A result is judged on its operation's thread (contracts.md §7, Amendment 36): its change is signalled there.
-            Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = Journal::say,
+            Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = journal,
                 resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() },
-                spent = { from, error -> office?.spentNow(from, error) ?: run { early = from to error } }) { mailroom ->
+                spent = { from, error -> office?.spentNow(from, error) }) { mailroom ->
                 val rules = InForceRules.of(files.lastRead).first ?: error("the mailroom started on rules kp-rules refuses")
                 presence.seed(mailroom.state)
                 presence.state = { mailroom.state }
                 office = Office(name, project, mailroom, files, rules, presence, clock).also(folded)
             }
-            return checkNotNull(office) { "the mailroom started without folding its log" }.also { made -> early?.let { (from, error) -> made.spentNow(from, error) } }
+            return checkNotNull(office) { "the mailroom started without folding its log" }
         }
     }
 }

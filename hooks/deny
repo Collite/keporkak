@@ -37,7 +37,7 @@ input=$(cat) || refuse "its input cannot be read"
 # Where each path leads (S4.22, T3): a path is judged as it is written and as the links on its way resolve it, so a write
 # through a link is judged where it lands as well. `realpath -m` reads the links of the names that are there and keeps
 # the names that are not. Without it, or with a path that holds a line break, where a path leads cannot be read: the
-# call is denied.
+# call is denied. So is a call whose path leads through a loop of links, whichever `realpath` the office has (#136).
 written=$(printf '%s' "$input" | jq -c --slurpfile table "$table" '
 	$table[0] as $t
 	| (if (.tool_input | type) == "object" then .tool_input else {} end) as $fields
@@ -53,6 +53,13 @@ if [ "$written" != "[]" ]; then
 	while [ "$at" -lt "$count" ]; do
 		one=$(printf '%s' "$written" | jq -r ".[$at]" 2>/dev/null) || refuse "its input cannot be read"
 		led=$(realpath -m -- "$one" 2>/dev/null) || refuse "where one of its paths leads cannot be read"
+		# A loop of links (#136): one `realpath` fails on it, another keeps the names it could not follow. A name left
+		# on the way that is still a link was not followed: the path leads nowhere that can be judged.
+		on=$led
+		while [ -n "$on" ] && [ "$on" != "/" ] && [ "$on" != "." ]; do
+			[ -L "$on" ] && refuse "one of its paths leads through links that cannot be followed"
+			on=$(dirname -- "$on" 2>/dev/null) || refuse "where one of its paths leads cannot be read"
+		done
 		leads=$(printf '%s' "$leads" | jq -c --arg led "$led" '. + [$led]' 2>/dev/null) || refuse "its input cannot be read"
 		at=$((at + 1))
 	done

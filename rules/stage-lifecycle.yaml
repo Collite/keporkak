@@ -926,7 +926,12 @@ transitions:
   require:
   - op: tag.create
     eq: ok
-  effects: []
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-42
+      failed_guard: "released: if the stage has a live target, ask QA for the deploy (deploy-request) — the pin is the tag, the smoke the list's; else the STATUS entry, then stage-exit"
 - from: merged
   to: merged
   kind: release
@@ -1578,7 +1583,12 @@ transitions:
   require:
   - op: gitops.roll
     eq: ok
-  effects: []
+  effects:
+  - emit: nudge
+    to: qa
+    args:
+      rule: T-71
+      failed_guard: "the roll is made: wait for the rollout, run the smoke, then deploy-done — or roll revert and deploy-failed"
 - id: T-72
   from: released
   to: released
@@ -1606,6 +1616,11 @@ transitions:
     eq: ok
   effects:
   - count: rollbacks_completed
+  - emit: nudge
+    to: qa
+    args:
+      rule: T-73
+      failed_guard: "the revert is made, or there was nothing to revert: see that the previous state serves, then deploy-failed"
 - id: T-101
   from: released
   to: released
@@ -1635,12 +1650,27 @@ transitions:
     to: qa
     args:
       rule: T-102
-      failed_guard: "the revert failed: the live target may stand on the new pin — report nothing yet; revert again on Bora's word"
+      failed_guard: "the revert failed: the live target may stand on the new pin — report nothing yet; revert again when Bora's ruling tells you (T-103)"
   - emit: nudge
     to: teamlead
     args:
       rule: T-102
-      failed_guard: "a revert failed: the live target may stand on a pin nobody verified — ask Bora with what the daemon said"
+      failed_guard: "a revert failed: the live target may stand on a pin nobody verified — ask Bora with what the daemon said, default revert: his ruling revert tells QA to revert again"
+- id: T-103
+  from: released
+  to: released
+  kind: ruling
+  'on': message
+  guard: 'Bora: revert again (after a failed revert, T-102) · QA is told (D-265, D-266)'
+  require:
+  - arg: outcome
+    eq: revert
+  effects:
+  - emit: nudge
+    to: qa
+    args:
+      rule: T-103
+      failed_guard: "Bora rules: revert again — send roll revert"
 - id: T-74
   from: ready_for_review
   to: ready_for_review

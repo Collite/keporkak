@@ -88,8 +88,8 @@ class TheLogAndTheFoldSpec : StringSpec({
                 "coder-1" to listOf("m-panda-000104"),
                 "teamlead" to listOf("m-panda-000102", "m-panda-000105", "m-panda-000106"),
             ),
-            // assign + started; stop + triage; review-request + nudge
-            hops = mapOf("m-panda-000101" to 2, "m-panda-000103" to 2, "m-panda-000105" to 2),
+            // assign + started; stop + triage; review-request — the mailroom's nudge on its thread is no hop (S4.25, Amendment 102)
+            hops = mapOf("m-panda-000101" to 2, "m-panda-000103" to 2, "m-panda-000105" to 1),
             refusals = emptyMap(),
             // every message delivered, as the engine reads it back (S1.2): its kind, parties, stage, thread, args, class and when
             delivered = mapOf(

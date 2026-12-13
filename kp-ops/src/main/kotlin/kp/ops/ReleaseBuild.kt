@@ -42,8 +42,8 @@ class ReleaseBuild(private val git: GitCommand = GitCommand(), private val envir
 
     /** The recipe's run in the worktree: its answer. */
     private fun built(release: StageRelease): Performed {
-        val ran = Recipe(environment).run(release.worktree, listOf(RECIPE), release.tools, release.limit)
-        val tag = ran.lines.lastOrNull { it.startsWith(TAG_LINE) }?.removePrefix(TAG_LINE)?.trim()?.takeIf { it.isNotEmpty() }
+        val ran = Recipe(environment).run(release.worktree, listOf(RECIPE), release.tools, release.limit, remember = TAG_LINE)
+        val tag = ran.remembered?.removePrefix(TAG_LINE)?.trim()?.takeIf { it.isNotEmpty() }
         return when {
             ran.exit == null -> Performed.Failed("just release did not end within ${release.limit} in ${release.worktree}: it and what it started were ended — ${ran.last}")
             ran.exit != 0 -> Performed.Failed("just release exited ${ran.exit} in ${release.worktree} — ${ran.last}")
