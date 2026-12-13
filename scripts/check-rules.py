@@ -1560,6 +1560,24 @@ def relative_folder(value):
     """A folder of the project checkout, written relative to it: not absolute, not from home, never above it."""
     return text(value) and not value.startswith(("/", "~")) and ".." not in value.split("/")
 
+def gitops_problems(office):
+    """What is wrong with an office's `gitops` (Amendment 99), in the loader's words — `just office-check` says the same."""
+    gitops = office.get("gitops")
+    if not isinstance(gitops, dict): return ["gitops must map live targets to {repo, branch}"]
+    targets = office.get("live_targets") if isinstance(office.get("live_targets"), list) else []
+    repos = office.get("repos") if isinstance(office.get("repos"), dict) else {}
+    problems = []
+    for target, entry in gitops.items():
+        if not isinstance(entry, dict):
+            problems.append(f"gitops.{target} must be {{repo, branch}}")
+            continue
+        if target not in targets: problems.append(f"gitops: '{target}' is not one of the office's live_targets")
+        repo = entry.get("repo")
+        if not text(repo) or repo not in repos: problems.append(f"gitops.{target}: repo '{repo if text(repo) else ''}' is not one of the office's repos")
+        if not text(entry.get("branch")): problems.append(f"gitops.{target}: branch must not be empty")
+        for key in sorted(set(entry) - {"repo", "branch"}): problems.append(f"gitops.{target}: unknown field '{key}'")
+    return problems
+
 def check_offices(offices, vendors):
     if offices is None:
         return None
@@ -1634,6 +1652,11 @@ def check_offices(offices, vendors):
                     if entry["role"] not in PERSONA_ROLES: fail(f"{label}: {name}: standing seat '{entry['seat']}' names role '{entry['role']}', which no persona declares")
                     if entry["seat"] in seen: fail(f"{label}: {name}: standing names seat '{entry['seat']}' twice")
                     seen.add(entry["seat"])
+        # Per live target, its GitOps repository and branch (contracts.md §9, §7 "For S4.2", Amendment 99), as the daemon's
+        # loader reads it (ReadPool.kt): the target one of live_targets, the repo one of repos, the branch not empty, nothing
+        # else. An office may leave the key out; none names one before P6.
+        if "gitops" in office:
+            for problem in gitops_problems(office): fail(f"{label}: {name}: {problem}")
     ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders and the standing seats checked")
     return entries
 

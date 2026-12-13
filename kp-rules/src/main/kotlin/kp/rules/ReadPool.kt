@@ -175,9 +175,10 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
             }
         }.orEmpty()
         val standing = read?.get("standing")?.let { doc.standing(name, it, personas) }.orEmpty()
+        val gitops = read?.get("gitops")?.let { doc.gitops(name, it, targets.orEmpty().filterNotNull().toSet(), repos.keys) }.orEmpty()
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig)
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops)
     }.associateBy { it.name }
 }
 
@@ -201,6 +202,26 @@ private fun Doc.standing(office: String, node: Node, personas: Set<String>): Lis
         if (!seen.add(seat)) problem(office, "standing names seat '$seat' twice")
         Standing(seat, role)
     }
+}
+
+/**
+ * An office's `gitops` (contracts.md §9, §7 "For S4.2", Amendment 99): per live target of [targets], its GitOps repository — a
+ * name under [repos] — and a branch not empty; nothing else in an entry. What is not so is a problem of the office [office],
+ * in the words `scripts/check-rules.py` and `just office-check` use; an entry that is not so is left out.
+ */
+private fun Doc.gitops(office: String, node: Node, targets: Set<String>, repos: Set<String>): Map<String, GitOps> {
+    val entries = (node as? Node.Mapping)?.entries ?: return emptyMap<String, GitOps>().also { problem(office, "gitops must map live targets to {repo, branch}") }
+    return entries.mapNotNull { (target, value) ->
+        val fields = (value as? Node.Mapping)?.entries ?: return@mapNotNull null.also { problem(office, "gitops.$target must be {repo, branch}") }
+        var whole = true
+        if (target !in targets) problem(office, "gitops: '$target' is not one of the office's live_targets").also { whole = false }
+        val repo = textOrNull(fields["repo"])
+        if (repo == null || repo !in repos) problem(office, "gitops.$target: repo '${repo ?: ""}' is not one of the office's repos").also { whole = false }
+        val branch = textOrNull(fields["branch"])
+        if (branch == null) problem(office, "gitops.$target: branch must not be empty").also { whole = false }
+        (fields.keys - setOf("repo", "branch")).sorted().forEach { problem(office, "gitops.$target: unknown field '$it'").also { whole = false } }
+        if (whole) target to GitOps(repo!!, branch!!) else null
+    }.toMap()
 }
 
 private val permissionLevels = setOf("read", "write")
