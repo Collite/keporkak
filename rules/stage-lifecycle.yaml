@@ -91,6 +91,8 @@ counters:
     scope: stage
   rollbacks_completed:
     scope: stage
+  roll_attempts:
+    scope: stage
 transitions:
 - from: planned
   to: proposed
@@ -1556,7 +1558,11 @@ transitions:
   require:
   - arg: operation
     eq: forward
+  - counter: roll_attempts
+    lte:
+      cap: tail_retries
   effects:
+  - count: roll_attempts
   - do: gitops.roll
     with:
       stage:
@@ -1600,6 +1606,41 @@ transitions:
     eq: ok
   effects:
   - count: rollbacks_completed
+- id: T-101
+  from: released
+  to: released
+  kind: roll
+  'on': op-result
+  guard: the roll failed (observed) · nothing was rolled; QA is told and rolls once more or reverts (D-260)
+  require:
+  - op: gitops.roll
+    eq: failed
+  effects:
+  - emit: nudge
+    to: qa
+    args:
+      rule: T-101
+      failed_guard: "the roll failed and nothing was rolled: send roll forward once more if one is left, or roll revert — with nothing rolled it answers ok — and then deploy-failed"
+- id: T-102
+  from: released
+  to: released
+  kind: roll
+  'on': op-result
+  guard: the revert failed (observed) · the live target may stand on the new pin; QA and the TeamLead are told, the TeamLead asks Bora (D-260)
+  require:
+  - op: gitops.revert
+    eq: failed
+  effects:
+  - emit: nudge
+    to: qa
+    args:
+      rule: T-102
+      failed_guard: "the revert failed: the live target may stand on the new pin — report nothing yet; revert again on Bora's word"
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-102
+      failed_guard: "a revert failed: the live target may stand on a pin nobody verified — ask Bora with what the daemon said"
 - id: T-74
   from: ready_for_review
   to: ready_for_review

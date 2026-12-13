@@ -9,12 +9,15 @@ import kp.mailroom.Operations
 import kp.ops.App
 import kp.ops.GitCommand
 import kp.ops.GitHubApps
+import kp.ops.GitOps
 import kp.ops.Minted
 import kp.ops.Performed
 import kp.ops.ProjectPush
 import kp.ops.Register
 import kp.ops.ReleaseBuild
 import kp.ops.StageRelease
+import kp.ops.StageRevert
+import kp.ops.StageRoll
 import kp.ops.StageWorktree
 import kp.ops.Worktrees
 import kp.facts.noWorktreeRecord
@@ -37,7 +40,10 @@ import kotlin.io.path.name
  * names them now, and its record names them (Amendment 40); every later operation takes them from that record —
  * `worktree.remove` removes what it names. Its default branch is the profile's. `release.build` (Amendment 97) builds in a
  * release worktree of the repository that record names, at the `sha` of the stage's merge that ended `ok`, read from the log
- * ([lastOk]), with the office's `seat_path` first on the recipe's path, within the `release` kind's `deadline`. `notify.bora` ends `ok` at once: the inbox is the notification. Every other
+ * ([lastOk]), with the office's `seat_path` first on the recipe's path, within the `release` kind's `deadline`. `gitops.roll` and
+ * `gitops.revert` (Amendment 99) work in the GitOps repository the pool's `gitops` names for the stage's live target — its list's
+ * `live:` — a roll running `just pin` there for what its list's `rolls:` names, within the `roll` kind's `deadline`, a revert
+ * reverting the stage's last roll that ended `ok`. `notify.bora` ends `ok` at once: the inbox is the notification. Every other
  * operation without a performer answers `failed`, naming itself. [keporkak] is the checkout whose `scripts/` and
  * `docs/profiles/` it reads; [api] is GitHub's REST root; [say] is the journal.
  */
@@ -62,6 +68,8 @@ class OfficeOperations(
             WORKTREE_CREATE -> worktree(request) { placed -> Worktrees(git).create(placed.worktree).named(placed) }
             WORKTREE_REMOVE -> removed(request)
             RELEASE_BUILD -> built(request)
+            GITOPS_ROLL -> rolled(request)
+            GITOPS_REVERT -> reverted(request)
             REGISTER_REBUILD -> entry()?.let { entry -> synchronized(onProject) { Register(keporkak.resolve(REGISTER_SCRIPT), say = say).rebuild(project, entry.project.efforts.toList()) }.answer() }
                 ?: OperationResult.Failed(noOffice())
             PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
@@ -107,7 +115,15 @@ class OfficeOperations(
      */
     override fun on(request: OperationRequest): String? {
         val stage = stageOf(request)
-        val main = stage?.let { runCatching { if (request.operation == WORKTREE_REMOVE || request.operation == RELEASE_BUILD) recorded(it) else place(it) }.getOrNull()?.worktree?.main }
+        val main = stage?.let {
+            runCatching {
+                when (request.operation) {
+                    GITOPS_ROLL, GITOPS_REVERT -> gitops(it).main
+                    WORKTREE_REMOVE, RELEASE_BUILD -> recorded(it)?.worktree?.main
+                    else -> place(it).worktree.main
+                }
+            }.getOrNull()
+        }
         return checkout(request, stage, main)
     }
 
@@ -127,6 +143,11 @@ class OfficeOperations(
         RELEASE_BUILD -> stageOf(request)?.let { stage ->
             val placed = runCatching { recorded(stage) }.getOrElse { return "${it.message}; nothing touches it" } ?: return "${noWorktreeRecord(stage)}; nothing touches it"
             ReleaseBuild(git).describe(releaseWorktree(placed, stage))
+        }
+        GITOPS_ROLL, GITOPS_REVERT -> stageOf(request)?.let { stage ->
+            val at = runCatching { gitops(stage).worktree(request.operation) }.getOrElse { return "${it.message}; nothing touches it" }
+            if (!Files.exists(at, java.nio.file.LinkOption.NOFOLLOW_LINKS)) "nothing is at $at"
+            else "$at is a GitOps worktree an interrupted ${request.operation} left: the next one removes it before its own"
         }
         else -> null
     }
@@ -150,10 +171,8 @@ class OfficeOperations(
     private fun place(stage: String): Placed {
         val entry = entry() ?: throw Missing(noOffice())
         val name = Seats.worktree(stage) ?: throw Missing("$stage is no stage id")
-        val (effort, phase, number) = STAGE_FORM.matchEntire(stage)!!.destructured
-        val folder = entry.project.efforts[effort]?.let(project::resolve) ?: throw Missing("pool/offices.yaml gives the effort $effort no folder")
-        val lists = folder.takeIf { it.isDirectory() }?.listDirectoryEntries("tasks-p$phase-s$number-*.md").orEmpty().sortedBy { it.name }
-        val list = lists.singleOrNull() ?: throw Missing(if (lists.isEmpty()) "$stage has no list in $folder" else "$stage has ${lists.size} lists: ${lists.joinToString { it.name }}")
+        val (effort, phase, _) = STAGE_FORM.matchEntire(stage)!!.destructured
+        val list = list(stage)
         val first = Files.readAllLines(list).firstOrNull().orEmpty()
         val repo = Regex("^# ${Regex.escape(effort)}-(\\S+)-P$phase(?=\\s|$)").find(first)?.groupValues?.get(1)
             ?: throw Missing("${list.name}:1 names no repository '# $effort-<repo>-P$phase'")
@@ -162,6 +181,15 @@ class OfficeOperations(
         val defaultBranch = defaultBranch(effort) ?: throw Missing("no profile in docs/profiles names the effort $effort and its default_branch")
         val roots = Roots.of(entry.roots)
         return Placed(repo, StageWorktree(main, defaultBranch, branch, roots.worktrees.resolve(name), roots.scratch.resolve(name)))
+    }
+
+    /** The one list of [stage] in its effort's folder of the project, `tasks-p<n>-s<n.m>-*.md`. */
+    private fun list(stage: String): Path {
+        val entry = entry() ?: throw Missing(noOffice())
+        val (effort, phase, number) = STAGE_FORM.matchEntire(stage)?.destructured ?: throw Missing("$stage is no stage id")
+        val folder = entry.project.efforts[effort]?.let(project::resolve) ?: throw Missing("pool/offices.yaml gives the effort $effort no folder")
+        val lists = folder.takeIf { it.isDirectory() }?.listDirectoryEntries("tasks-p$phase-s$number-*.md").orEmpty().sortedBy { it.name }
+        return lists.singleOrNull() ?: throw Missing(if (lists.isEmpty()) "$stage has no list in $folder" else "$stage has ${lists.size} lists: ${lists.joinToString { it.name }}")
     }
 
     /**
@@ -213,6 +241,76 @@ class OfficeOperations(
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
         val release = StageRelease(stage, placed.worktree.main, releaseWorktree(placed, stage), lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, limit)
         return ReleaseBuild(git).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    // ---- the roll and its revert (contracts.md §7 "For S4.2", Amendment 99)
+
+    /**
+     * `gitops.roll` (Amendment 99): `just pin <target> <what rolls> <pin>` in a worktree of the GitOps repository the pool names
+     * for the stage's live target, within the `roll` kind's `deadline`; its failure's reason in the journal.
+     */
+    private fun rolled(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val office = reading ?: return OperationResult.Failed("the daemon has not read its log yet")
+        val pin = (request.with.fields[PIN] as? Datum.Text)?.value ?: return OperationResult.Failed("${request.operation} for $stage names no pin")
+        val place = try {
+            gitops(stage)
+        } catch (missing: Missing) {
+            return OperationResult.Failed("${missing.message} — nothing was run").also { say("${request.operation} for ${request.cause} failed — ${it.reason}") }
+        }
+        val rolls = place.rolls ?: return OperationResult.Failed("the list of $stage rolls nothing: there is no pin to roll — nothing was run")
+        val limit = office.rules.ruleSet.kinds[ROLL]?.deadline?.toJavaDuration()
+            ?: return OperationResult.Failed("the rules in force give the kind $ROLL no deadline: a roll would have no end")
+        val tools = entry()?.seatPath.orEmpty().map(Seats::home)
+        val roll = StageRoll(stage, place.target, rolls, pin, place.repository, place.main, place.branch, place.worktree(GITOPS_ROLL), tools, limit)
+        return GitOps(::mint, git).roll(roll).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    /**
+     * `gitops.revert` (Amendment 99): the commit of the stage's last `gitops.roll` that ended `ok`, read from the log, reverted
+     * in a worktree of the GitOps repository; none — nothing to revert, and nothing is asked of the repository.
+     */
+    private fun reverted(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val office = reading ?: return OperationResult.Failed("the daemon has not read its log yet")
+        val commit = lastOk(office.counted(), stage, GITOPS_ROLL, SHA) ?: return GitOps.nothingToRevert(stage).answer()
+        val place = try {
+            gitops(stage)
+        } catch (missing: Missing) {
+            return OperationResult.Failed("${missing.message} — nothing was run").also { say("${request.operation} for ${request.cause} failed — ${it.reason}") }
+        }
+        val revert = StageRevert(stage, commit, place.repository, place.main, place.branch, place.worktree(GITOPS_REVERT))
+        return GitOps(::mint, git).revert(revert).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    /**
+     * Where [stage]'s roll is made (Amendment 99): its live target — the list's `live:` — and what it rolls — its `rolls:` — as
+     * the list names them now; the GitOps repository and branch the pool's `gitops` names for that target, its main checkout,
+     * and the worktree of an operation, `<roots.worktrees>/<repository>-<the stage's worktree name>-<roll | revert>`.
+     */
+    private fun gitops(stage: String): GitOpsPlace {
+        val entry = entry() ?: throw Missing(noOffice())
+        val target = header(stage, LIVE) ?: throw Missing("the list of $stage is live nowhere: no target to roll on")
+        val named = entry.gitops[target] ?: throw Missing("pool/offices.yaml names no gitops entry for the live target $target of office $office")
+        val main = entry.repos[named.repo]?.let(Seats::home) ?: throw Missing("the office holds no repository '${named.repo}'")
+        val name = Seats.worktree(stage) ?: throw Missing("$stage is no stage id")
+        return GitOpsPlace(target, header(stage, ROLLS), named.repo, main, named.branch, Roots.of(entry.roots).worktrees, name)
+    }
+
+    /** A stage's roll's places (Amendment 99): its target, what it rolls (null: none), and the GitOps repository's. */
+    private class GitOpsPlace(val target: String, val rolls: String?, val repository: String, val main: Path, val branch: String, private val root: Path, private val name: String) {
+        fun worktree(operation: String): Path = root.resolve("$repository-$name-${operation.substringAfter('.')}")
+    }
+
+    /**
+     * The value of [label] on the line of [stage]'s list that begins `rolls:` (contracts.md §2.2, Amendment 32) — `stage.rolls`'
+     * and `stage.live`'s reading, up to the next ` · `; null when it is `none` or empty.
+     */
+    private fun header(stage: String, label: String): String? {
+        val line = Files.readAllLines(list(stage)).singleOrNull { it.startsWith("$ROLLS:") } ?: throw Missing("the list of $stage has not one line that begins '$ROLLS:'")
+        val value = line.split(" · ").map { it.trim() }.firstOrNull { it.startsWith("$label:") }?.removePrefix("$label:")?.trim()
+            ?: throw Missing("the list of $stage names no '$label:'")
+        return value.takeIf { it.isNotEmpty() && it != NONE }
     }
 
     /** The release worktree of [stage] (Amendment 97): `<roots.worktrees>/<repository>-<stage>-release`, the stage as its worktree's name is. */
@@ -278,6 +376,15 @@ class OfficeOperations(
         private const val BOARD_REGENERATE = "board.regenerate"
         private const val RELEASE_BUILD = "release.build"
         private const val RELEASE = "release"
+        private const val GITOPS_ROLL = "gitops.roll"
+        private const val GITOPS_REVERT = "gitops.revert"
+        /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
+        private const val ROLL = "roll"
+        private const val PIN = "pin"
+        /** The list's header (Amendment 32): the line that begins `rolls:`, and its value for no target or nothing rolled. */
+        private const val ROLLS = "rolls"
+        private const val LIVE = "live"
+        private const val NONE = "none"
         private const val GIT_MERGE = "git.merge"
         private const val SHA = "sha"
         private const val STAGE = "stage"
@@ -300,7 +407,7 @@ class OfficeOperations(
          * the project checkout. Null: no checkout another operation works on.
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
-            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
+            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
             PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE -> "the project checkout"
             else -> null
         }

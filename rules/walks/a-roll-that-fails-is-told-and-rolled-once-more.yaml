@@ -1,0 +1,121 @@
+# D-260: no arrow answered a failed gitops.roll — QA learned of it when its roll ran out, thirty minutes later. The
+# stage stays `released`, QA is told (T-101) and rolls forward once more; T-70 counts roll_attempts against
+# tail_retries, so a third forward roll has no arrow, and the revert stays in reach.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-roll-that-fails-is-told-and-rolled-once-more
+stage: S9.9
+initial: released
+final: deployed
+seats:
+  qa-1: qa
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  plan.predecessors_exited: true
+  pool.seat_available: true
+  budget.slot_open: true
+  list.fence_complete: true
+  list.tasks_total: 8
+  list.lines: 90
+  git.branch_exists: true
+  list.stop_conditions:
+  - SC-3
+  list.sections_changed:
+  - Found while doing
+  stage.rolls: automation-image
+  stage.live: bp-dsk
+  list.found_untriaged: 0
+  list.tasks_open: 8
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+    reviewer-1: reviewer-1
+    pool: pool-1
+  roster.rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.model_rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.floor_rank: 2
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: false
+  project.proof_files: 0
+  git.stray_changes: 0
+  pr.evidence_present: true
+  plan.last_stage_exited: false
+  list.task_exists: true
+  list.done_item_exists: true
+  fixture.exists: true
+  live.namespace_absent: true
+  live.rollout_complete: true
+  status.entries: 5
+steps:
+- id: deployment
+  who: teamlead
+  kind: deploy-request
+  args:
+    pin: image-head-1
+    smoke: the stage smoke
+- id: roll-1
+  who: qa
+  kind: roll
+  re: deployment
+  args:
+    operation: forward
+    pin: image-head-1
+  expect:
+    state: released
+    transitions:
+    - T-70
+- operation: gitops.roll
+  request: roll-1
+  result: failed
+  expect:
+    state: released
+    transitions:
+    - T-101
+- id: roll-2
+  who: qa
+  kind: roll
+  re: deployment
+  args:
+    operation: forward
+    pin: image-head-1
+  expect:
+    state: released
+    transitions:
+    - T-70
+- operation: gitops.roll
+  request: roll-2
+  result: ok
+  expect:
+    state: released
+    transitions:
+    - T-71
+- id: roll-3
+  who: qa
+  kind: roll
+  re: deployment
+  args:
+    operation: forward
+    pin: image-head-1
+  expect:
+    refused: true
+    refused_by: T-70
+- who: qa
+  kind: deploy-done
+  re: deployment
+  args:
+    pin: image-head-1
+    smoke: pass
+    fixture: fixtures/h3-smoke
+    command: fake smoke
+    counts:
+      checks: 1
+  expect:
+    state: deployed

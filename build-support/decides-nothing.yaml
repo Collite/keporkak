@@ -388,8 +388,18 @@ exceptions:
     code: '"release"'
     line: private const val RELEASE = "release"
     reason: '`release.build` (S4.24, Amendment 97): the kind whose `deadline` in the rules in force bounds a build — named to read that value from the rules, never to judge a message of it'
+  - shape: timer
+    in: OfficeOperations.rolled
+    code: toJavaDuration()
+    line: 'val limit = office.rules.ruleSet.kinds[ROLL]?.deadline?.toJavaDuration() ?: return OperationResult.Failed("the rules in force give the kind $ROLL no deadline: a roll would have no end")'
+    reason: '`gitops.roll` (S4.2, contracts.md §7, Amendment 99): how long `just pin` may run is the `roll` kind''s `deadline` in the rules in force, read and handed to the runner as it is; the rules set it, the daemon converts it'
+  - shape: kind
+    in: OfficeOperations.Companion.ROLL
+    code: '"roll"'
+    line: private const val ROLL = "roll"
+    reason: '`gitops.roll` (S4.2, Amendment 99): the kind whose `deadline` in the rules in force bounds a roll — named to read that value from the rules, never to judge a message of it'
   - shape: comparison
-    in: OfficeOperations.place
+    in: OfficeOperations.list
     code: 'sortedBy { it.name }'
     line: 'val lists = folder.takeIf { it.isDirectory() }?.listDirectoryEntries("tasks-p$phase-s$number-*.md").orEmpty().sortedBy { it.name }'
     reason: 'a stage''s list files in the order of their names, so that a refusal naming two of them names them the same way each time (contracts.md §7, Amendment 36)'
@@ -1550,16 +1560,17 @@ exceptions:
     line: run("merge", "--abort")
     reason: 'git''s subcommand that gives up a merge with a conflict left, not the message kind `merge`'
   kp-ops/src/main/kotlin/kp/ops/ReleaseBuild.kt:
-  - shape: timer
-    in: ReleaseBuild.recipe
-    code: waitFor(release.limit.toMillis(), TimeUnit.MILLISECONDS)
-    line: val ended = process.waitFor(release.limit.toMillis(), TimeUnit.MILLISECONDS)
-    reason: '`release.build` (S4.24, Amendment 97): the recipe runs at most the limit it is handed — the `release` kind''s `deadline` in the rules in force; past it the run is ended and failed, as the amendment says'
   - shape: kind
     in: ReleaseBuild.Companion.RECIPE
     code: '"release"'
     line: private const val RECIPE = "release"
     reason: '`release.build` (S4.24, Amendment 97): the name of the repository''s recipe, `just release`, which the performer runs — the repository''s word, not a kind the daemon judges'
+  kp-ops/src/main/kotlin/kp/ops/Recipe.kt:
+  - shape: timer
+    in: Recipe.ran
+    code: waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)
+    line: val ended = process.waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)
+    reason: '`release.build`, `gitops.roll`, `gitops.revert` and `live.rollout_complete` (S4.24, S4.2; Amendments 97 to 99): the one runner of a repository''s recipe runs it at most the limit its caller hands it — a kind''s `deadline` in the rules in force, or a live fact''s limit; past it the run is ended and its end is unknown, as the amendments say'
   kp-ops/src/main/kotlin/kp/ops/Register.kt:
   - shape: timer
     in: Register.Companion.LIMIT

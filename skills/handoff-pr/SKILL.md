@@ -8,7 +8,9 @@ description: Write the pull request description that hands a finished stage to i
 Before writing: every task is ticked with `done <sha>`; CI is green on the head (watch it — `gh pr checks --watch` —
 do not poll); the DONE line holds item by item. If one does not, you are not done.
 
-Fill [references/pr-description.md](references/pr-description.md) — six sections, nothing else:
+Fill [references/pr-description.md](references/pr-description.md) — six sections, nothing else. **Each heading stands
+alone on its line and its text on the lines under it**: the daemon reads what is under `## Verified`, never what is
+beside it, and a merge waits for it.
 1. **Stage** — the id and title, and the path of the list in the project repo.
 2. **What landed** — three to six lines, by task id. One small sketch (a call tree, a file tree, a before/after diff of
    a shape) is welcome when it makes the change visible faster than prose.

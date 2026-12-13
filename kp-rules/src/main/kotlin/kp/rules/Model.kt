@@ -284,7 +284,15 @@ data class Office(
      * of the role `qa` and to no other. Null for an office without the key.
      */
     val qaKubeconfig: String? = null,
+    /**
+     * `gitops`: per live target, the GitOps repository — a name under [repos] — and the branch a roll commits to (contracts.md
+     * §9, §7 "For S4.2", Amendment 99). Empty for an office without the key: no office names one before P6.
+     */
+    val gitops: Map<String, GitOps> = emptyMap(),
 )
+
+/** A live target's GitOps repository (Amendment 99): its name under the office's `repos`, and the branch a roll commits to. */
+data class GitOps(val repo: String, val branch: String)
 
 /** A standing seat of an office (contracts.md §9, Amendment 56): its name, and the role a persona declares for it. */
 data class Standing(val seat: String, val role: String)

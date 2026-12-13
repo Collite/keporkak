@@ -565,6 +565,40 @@ def check_live_targets(report, name, office):
         report.ok(item, "the office user's alone; names the context" + ("s " if len(targets) != 1 else " ") + ", ".join(targets))
 
 
+def gitops_problems(office):
+    """What is wrong with an office's `gitops` (contracts.md §9, Amendment 99), in the words of the daemon's loader and of
+    check-rules.py: per live target, a repo under `repos` and a branch not empty, nothing else."""
+    gitops = office.get("gitops")
+    if not isinstance(gitops, dict): return ["gitops must map live targets to {repo, branch}"]
+    targets = office.get("live_targets") if isinstance(office.get("live_targets"), list) else []
+    repos = office.get("repos") if isinstance(office.get("repos"), dict) else {}
+    named = lambda value: isinstance(value, str) and value.strip() != ""
+    problems = []
+    for target, entry in gitops.items():
+        if not isinstance(entry, dict):
+            problems.append(f"gitops.{target} must be {{repo, branch}}")
+            continue
+        if target not in targets: problems.append(f"gitops: '{target}' is not one of the office's live_targets")
+        repo = entry.get("repo")
+        if not named(repo) or repo not in repos: problems.append(f"gitops.{target}: repo '{repo if named(repo) else ''}' is not one of the office's repos")
+        if not named(entry.get("branch")): problems.append(f"gitops.{target}: branch must not be empty")
+        for key in sorted(set(entry) - {"repo", "branch"}): problems.append(f"gitops.{target}: unknown field '{key}'")
+    return problems
+
+
+def check_gitops(report, name, office):
+    """The office's GitOps repositories (Amendment 99): said only of an office that names `gitops` — none does before P6, and
+    one that does not reads as before. Each problem is to do, in the loader's words; a whole entry is ok."""
+    if "gitops" not in office:
+        return
+    problems = gitops_problems(office)
+    for problem in problems:
+        report.todo(f"gitops of {name}", f"{problem}: mend it in pool/offices.yaml (contracts.md §9, Amendment 99)")
+    if not problems:
+        for target, entry in office["gitops"].items():
+            report.ok(f"gitops {target}", f"{entry['repo']} on {entry['branch']}")
+
+
 def check_service(report, office):
     """The daemon's systemd user unit is loaded, and the launcher it starts is there (`just install`)."""
     user = office["user"]
@@ -676,6 +710,7 @@ def main():
     check_qa_writes(report, office)
     check_links(report, office)
     check_live_targets(report, args.office, office)
+    check_gitops(report, args.office, office)
     check_service(report, office)
     check_vendor_configuration(report, office)
     check_netrc(report)

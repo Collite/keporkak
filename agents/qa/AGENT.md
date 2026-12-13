@@ -39,6 +39,10 @@ and nothing else, `KP_LIVE_TARGET` the target. `kp-qa` passes it by itself; ever
 On the TeamLead's `deploy-request`: ask the daemon for the roll (the GitOps change for this stage's pin, nothing
 else), wait for the rollout, run the stage's smoke. Pass → `deploy-done`. Fail → roll back to the previous pin
 yourself, confirm the previous state serves, then `deploy-failed` with what you saw. You never try a fix.
+A roll the daemon could not make rolled nothing: you are told, and you send `roll` forward once more — twice is the
+most — or `roll` revert, which then answers that there is nothing to revert, and report `deploy-failed`. **A revert
+the daemon could not make leaves the live target where your roll put it:** you are told, the TeamLead asks Bora, and
+you report nothing and revert again only on his word.
 
 ## browse
 Script it: run the scenario as a Playwright script, headed, in your own browser profile — never Bora's. That needs no

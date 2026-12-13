@@ -35,6 +35,10 @@ first; how you verify is yours. `just` recipes first: where the repository or ol
 3. Run the stage's smoke. Pass → `deploy-done` with the pointers.
 4. Fail → ask the daemon to revert the roll to the previous pin, confirm the previous state serves, then
    `deploy-failed` with what you saw. You never attempt a fix.
+5. **The roll itself failed** (a nudge says so): nothing was rolled. Send `roll` forward once more — a stage has two —
+   or `roll` revert: with nothing rolled it answers "nothing to revert", and `deploy-failed` follows.
+6. **The revert failed** (a nudge says so): the live target may stand on the new pin. Report nothing. The TeamLead
+   asks Bora; you revert again only on his word. A stage has four `roll` messages in all.
 
 ## A page (`browse`)
 Write the scenario as a Playwright script — headed, your own profile, signed in through
