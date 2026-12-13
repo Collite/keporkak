@@ -1,0 +1,78 @@
+# D-265: T-42 had no effect — a stage that was built and tagged stood `released` and nothing told the TeamLead to
+# ask for the deploy. Its nudge is asserted here; on master's rules the step sends nothing.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-released-stage-tells-the-teamlead
+stage: S9.9
+initial: merged
+final: released
+seats:
+  qa-1: qa
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  plan.predecessors_exited: true
+  pool.seat_available: true
+  budget.slot_open: true
+  list.fence_complete: true
+  list.tasks_total: 8
+  list.lines: 90
+  git.branch_exists: true
+  list.stop_conditions:
+  - SC-3
+  list.sections_changed:
+  - Found while doing
+  stage.rolls: automation-image
+  stage.live: bp-dsk
+  list.found_untriaged: 0
+  list.tasks_open: 8
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+    reviewer-1: reviewer-1
+    pool: pool-1
+  roster.rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.model_rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.floor_rank: 2
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: false
+  project.proof_files: 0
+  git.stray_changes: 0
+  pr.evidence_present: true
+  plan.last_stage_exited: false
+  list.task_exists: true
+  list.done_item_exists: true
+  fixture.exists: true
+  live.namespace_absent: true
+  live.rollout_complete: true
+  status.entries: 5
+steps:
+- id: release
+  who: teamlead
+  kind: release
+  args: {}
+- operation: release.build
+  request: release
+  result: ok
+- operation: tag.create
+  request: release
+  result: ok
+  expect:
+    state: released
+    transitions:
+    - T-42
+- who: mailroom
+  kind: nudge
+  re: release
+  args:
+    rule: T-42
+    failed_guard: "released: if the stage has a live target, ask QA for the deploy (deploy-request) — the pin is the tag, the smoke the list's; else the STATUS entry, then stage-exit"
+  expect:
+    state: released

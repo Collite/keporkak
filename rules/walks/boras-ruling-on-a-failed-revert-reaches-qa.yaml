@@ -1,0 +1,172 @@
+# D-265: after a failed revert (T-102) the TeamLead asks Bora, and his ruling went to the TeamLead alone — QA, who
+# must revert, heard nothing. His ruling `revert` now nudges QA (T-103); another outcome is delivered as before and
+# tells QA nothing.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: boras-ruling-on-a-failed-revert-reaches-qa
+stage: S9.9
+initial: released
+final: tail_failed
+seats:
+  qa-1: qa
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  plan.predecessors_exited: true
+  pool.seat_available: true
+  budget.slot_open: true
+  list.fence_complete: true
+  list.tasks_total: 8
+  list.lines: 90
+  git.branch_exists: true
+  list.stop_conditions:
+  - SC-3
+  list.sections_changed:
+  - Found while doing
+  stage.rolls: automation-image
+  stage.live: bp-dsk
+  list.found_untriaged: 0
+  list.tasks_open: 8
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+    reviewer-1: reviewer-1
+    pool: pool-1
+  roster.rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.model_rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.floor_rank: 2
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: false
+  project.proof_files: 0
+  git.stray_changes: 0
+  pr.evidence_present: true
+  plan.last_stage_exited: false
+  list.task_exists: true
+  list.done_item_exists: true
+  fixture.exists: true
+  live.namespace_absent: true
+  live.rollout_complete: true
+  status.entries: 5
+steps:
+- id: deployment
+  who: teamlead
+  kind: deploy-request
+  args:
+    pin: image-head-1
+    smoke: the stage smoke
+- id: roll-1
+  who: qa
+  kind: roll
+  re: deployment
+  args:
+    operation: forward
+    pin: image-head-1
+- operation: gitops.roll
+  request: roll-1
+  result: ok
+  expect:
+    state: released
+    transitions:
+    - T-71
+- who: mailroom
+  kind: nudge
+  re: roll-1
+  args:
+    rule: T-71
+    failed_guard: "the roll is made: wait for the rollout, run the smoke, then deploy-done — or roll revert and deploy-failed"
+  expect:
+    state: released
+- id: revert-1
+  who: qa
+  kind: roll
+  re: deployment
+  args:
+    operation: revert
+    pin: previous-pin
+- operation: gitops.revert
+  request: revert-1
+  result: failed
+  expect:
+    state: released
+    transitions:
+    - T-102
+- id: ask-1
+  who: teamlead
+  kind: ruling-request
+  args:
+    default: revert
+    citation: T-102
+  expect:
+    state: released
+- id: rule-0
+  who: bora
+  kind: ruling
+  signed: bora
+  re: revert-1
+  args:
+    outcome: proceed
+  expect:
+    state: released
+    transitions:
+    - FLAG_THREAD-01
+- id: rule-1
+  who: bora
+  kind: ruling
+  signed: bora
+  re: ask-1
+  args:
+    outcome: revert
+  expect:
+    state: released
+    transitions:
+    - T-103
+    - FLAG_THREAD-01
+- who: mailroom
+  kind: nudge
+  re: rule-1
+  args:
+    rule: T-103
+    failed_guard: "Bora rules: revert again — send roll revert"
+  expect:
+    state: released
+- id: revert-2
+  who: qa
+  kind: roll
+  re: deployment
+  args:
+    operation: revert
+    pin: previous-pin
+- operation: gitops.revert
+  request: revert-2
+  result: ok
+  expect:
+    state: released
+    transitions:
+    - T-73
+- who: mailroom
+  kind: nudge
+  re: revert-2
+  args:
+    rule: T-73
+    failed_guard: "the revert is made, or there was nothing to revert: see that the previous state serves, then deploy-failed"
+  expect:
+    state: released
+- who: qa
+  kind: deploy-failed
+  re: deployment
+  args:
+    outcome: fail
+    rollback: ok
+    fixture: fixtures/h3-failed
+    command: fake smoke
+    counts:
+      failed: 1
+  expect:
+    state: tail_failed
