@@ -1118,12 +1118,12 @@ kinds:
     cc:
     - bora
     fires: '-'
-    guard: an open deploy-request · the GitOps change for this stage's pin only · or the revert of QA's own failed
-      roll
+    guard: an open deploy-request · the GitOps change for this stage's pin only, forward twice at most · or the revert
+      of QA's own failed roll
     class:
       default: C
       cases: []
-    max_fires: 2
+    max_fires: 4
     deadline: 30m
     on_expiry: deploy-failed
     reply: '-'

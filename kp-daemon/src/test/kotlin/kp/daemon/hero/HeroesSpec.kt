@@ -224,7 +224,7 @@ class HeroesSpec : FreeSpec({
             // S4.18 B1: the QA job before it is answered and its namespace gone: the queue lets the deploy go at its arrival.
             h3.rest() shouldBe listOf(
                 "deploy-request teamlead→qa, bora: delivered, class C",
-                "roll qa→daemon, bora: delivered, class C · S3.2 released→released · asks gitops.roll",
+                "roll qa→daemon, bora: delivered, class C · S3.2 released→released (roll_attempts 1) · asks gitops.roll",
                 "gitops.roll ok · S3.2 released→released",
                 "deploy-done qa→teamlead, bora: delivered, class C · S3.2 released→deployed",
                 "stage-exit teamlead→principal, coder-1, reviewer-1, retro, board: delivered · S3.2 deployed→deployed · asks worktree.remove",
@@ -233,7 +233,7 @@ class HeroesSpec : FreeSpec({
                 "project.commit_push ok · S3.2 deployed→exited · seat coder-1 busy→idle",
                 "nudge mailroom→teamlead, board (effect:T-52): delivered", // what the operation ended, told to the TeamLead (S4.0, Amendment 58)
             )
-            h3.kp("status", h3.stage()).text.lines() shouldContain "stage REHEARSAL/P3/S3.2: exited · proposals 1 · review_requests 1 · merge_attempts 1 · release_attempts 1"
+            h3.kp("status", h3.stage()).text.lines() shouldContain "stage REHEARSAL/P3/S3.2: exited · proposals 1 · review_requests 1 · merge_attempts 1 · release_attempts 1 · roll_attempts 1"
             h3.kp("inbox").text shouldBe "nothing waits for Bora\n"
         }
         "had the smoke failed: QA's word alone is refused; QA rolls back to the previous pin by itself → deploy-failed → tail_failed, Bora's" {
@@ -241,14 +241,14 @@ class HeroesSpec : FreeSpec({
             // S4.18 T5: the deploy is the first job of QA's queue in this walk, and is not held.
             rollback.rest() shouldBe listOf(
                 "deploy-request teamlead→qa, bora: delivered, class C",
-                "roll qa→daemon, bora: delivered, class C · S3.2-rollback released→released · asks gitops.roll",
+                "roll qa→daemon, bora: delivered, class C · S3.2-rollback released→released (roll_attempts 1) · asks gitops.roll",
                 "gitops.roll ok · S3.2-rollback released→released",
                 """deploy-failed qa→teamlead: refused by deploy-failed: {"counter":"rollbacks_completed","gt":0}""",
                 "roll qa→daemon, bora: delivered, class C · S3.2-rollback released→released · asks gitops.revert",
                 "gitops.revert ok · S3.2-rollback released→released (rollbacks_completed 1)",
                 "deploy-failed qa→teamlead, bora: delivered, class C · S3.2-rollback released→tail_failed",
             )
-            rollback.kp("status", rollback.stage()).text.lines() shouldContain "stage REHEARSAL/P3/S3.2: tail_failed · rollbacks_completed 1"
+            rollback.kp("status", rollback.stage()).text.lines() shouldContain "stage REHEARSAL/P3/S3.2: tail_failed · roll_attempts 1 · rollbacks_completed 1"
         }
         "a stage with a live DONE and nothing to roll: after the merge, a stale candidate head is refused, the verified one exits — no release, no deploy (D-42)" {
             val noRoll = autoClose(Hero("no-roll-live"))
@@ -290,9 +290,10 @@ class HeroesSpec : FreeSpec({
             // S4.13: T-86 to T-88, a failed push at an exit's tail, each beside the transition of its exit. S4.14: T-89 to T-92 and
             // PHASE-05, a conflict the push met, each beside the failed push it tells apart from T-86 to T-88 by project.push_conflict.
             // S4.21: T-93 to T-95, a step of an exit's tail that failed before the push, each beside the failed push of its state.
-            "55 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
+            // S4.2: T-101 and T-102, a roll and a revert that failed, each beside the roll or revert that ended ok.
+            "57 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
                 "T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-89#1-2, T-86#1-2, T-93#1, T-63#1, T-64#1, T-90#1-2, T-87#1-2, T-94#1, " +
-                "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, " +
+                "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, " +
                 "PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
             "21 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
                 "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55)",

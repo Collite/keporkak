@@ -49,6 +49,10 @@ and nothing else, `KP_LIVE_TARGET` the target. `kp-qa` passes it by itself; ever
 On the TeamLead's `deploy-request`: ask the daemon for the roll (the GitOps change for this stage's pin, nothing
 else), wait for the rollout, run the stage's smoke. Pass → `deploy-done`. Fail → roll back to the previous pin
 yourself, confirm the previous state serves, then `deploy-failed` with what you saw. You never try a fix.
+A roll the daemon could not make rolled nothing: you are told, and you send `roll` forward once more — twice is the
+most — or `roll` revert, which then answers that there is nothing to revert, and report `deploy-failed`. **A revert
+the daemon could not make leaves the live target where your roll put it:** you are told, the TeamLead asks Bora, and
+you report nothing and revert again only on his word.
 
 ## browse
 Script it: run the scenario as a Playwright script, headed, in your own browser profile — never Bora's. That needs no
@@ -76,7 +80,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 |---|---|---|---|---|---|---|
 | `qa-report` | reply to requester | outcome: pass or fail · fixture · command · counts (an object) · sha | outcome ∈ {pass, fail} · pointers: fixture path, command, counts · temp pods and namespace dropped (observed) · the transition fires on pass only | A | 3 / stage | - |
 | `computer-use-session` | bora | task · done · purpose | computer use only (looking at the screen and clicking) — a scripted browser in QA's own profile needs no session · cites the task and DONE item | A; B if office.computer_use = B; C if office.computer_use = C | 3 / stage | approval (where B) |
-| `roll` | daemon | operation: forward or revert · pin | an open deploy-request · the GitOps change for this stage's pin only · or the revert of QA's own failed roll | C | 2 / stage | - |
+| `roll` | daemon | operation: forward or revert · pin | an open deploy-request · the GitOps change for this stage's pin only, forward twice at most · or the revert of QA's own failed roll | C | 4 / stage | - |
 | `deploy-done` | teamlead | pin · smoke: pass · fixture · command · counts (an object) | rollout complete (observed) · the stage's smoke passed · pointers | C | 1 / stage | - |
 | `deploy-failed` | teamlead | outcome: fail · rollback: ok · fixture · command · counts (an object) | roll or smoke failed · rolled back to the previous pin by QA (observed) · pointers | C | 1 / stage | - |
 
