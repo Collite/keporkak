@@ -642,13 +642,15 @@ object FakeScripts {
      * reason, and on his `ruling` `stage-exit` once more (S4.21). One that [attests] (S4.9) puts `attest` in its proposal, which its render names none for.
      * S4.24: one that [releases] a stage that rolls sends `release` on `T-36`'s nudge in place of the exit — the first at once,
      * each later one when the spec has made the file `release-<n>` under its folder of the markers ([releaseAgain]).
+     * S4.2: one that [deploys], once the stage is released, sends `deploy-request` to QA — the pin its release tagged, the
+     * smoke `smoke`; on `deploy-done` it exits the stage; on `T-102`'s nudge it asks Bora with what the daemon said.
      */
     fun teamlead(
         office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false,
-        exitsWhenTold: Boolean = false, releases: Int = 0,
+        exitsWhenTold: Boolean = false, releases: Int = 0, deploys: Boolean = false,
     ): String = seat(office, markers, "teamlead-1", "teamlead", usage,
         listOfNotNull("no-wait".takeUnless { waits }, "proposes".takeIf { proposes }, "attests".takeIf { attests }, "exits-when-told".takeIf { exitsWhenTold },
-            "releases=$releases".takeIf { releases > 0 }), rateLimit)
+            "releases=$releases".takeIf { releases > 0 }, "deploys".takeIf { deploys }), rateLimit)
 
     /** S4.24: the marker under the TeamLead's folder that has it send its [n]-th `release`. */
     fun releaseAgain(n: Int) = "release-$n"
@@ -681,11 +683,20 @@ object FakeScripts {
      * (`pass` past them), its fixture `job-<n>.txt` beside, the namespace dropped before its one report, whose `sha` is the
      * commit the request's `verify` names; on job [refusing] it first sends the two reports that are refused — one while the
      * namespace stands, one naming a fixture the project does not hold.
+     * S4.2: one that [deploys] works a `deploy-request` as its persona now says (`## verify`, the worked edit): `roll` forward,
+     * and once the daemon's roll ended `ok` the smoke through its tool; a pass — `deploy-done`, sent again once the spec has
+     * made [DEPLOY_AGAIN] when it was refused; a fail — `roll` revert, and on its `ok` `deploy-failed`. Told of a failed roll
+     * (`T-101`) it rolls forward once more, twice in all — one that [triesAThird] first sends a third, which the rules refuse —
+     * then reverts; told of a failed revert (`T-102`) it reports nothing, and reverts again once Bora has ruled.
      */
     fun qa(
         office: FixtureOffice, markers: Path, usage: Long = 500, answers: Boolean = true, missing: Boolean = false, outcomes: List<String>? = null, refusing: Int = 0,
+        deploys: Boolean = false, triesAThird: Boolean = false,
     ): String = seat(office, markers, "qa-1", "qa", usage, listOfNotNull("silent".takeUnless { answers }, "missing-fixture".takeIf { missing },
-        outcomes?.let { "outcomes=" + it.joinToString(",") }, "refusing=$refusing".takeIf { refusing > 0 }))
+        outcomes?.let { "outcomes=" + it.joinToString(",") }, "refusing=$refusing".takeIf { refusing > 0 }, "deploys".takeIf { deploys }, "third-roll".takeIf { triesAThird }))
+
+    /** S4.2: the marker under QA's folder that has it send a refused `deploy-done` again. */
+    const val DEPLOY_AGAIN = "deploy-again"
 
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
     private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null): String {
@@ -869,6 +880,29 @@ object FakeScripts {
                 told("release-" + str(n))
                 send("release", {})
 
+        def log_records():
+            log = project / "mail/TOY/p0-s0.2.jsonl"
+            return [json.loads(line) for line in log.read_text().splitlines() if line.strip()] if log.exists() else []
+
+        def wait_for(what, seconds=300):
+            for _ in range(seconds * 10):
+                if what():
+                    return True
+                time.sleep(0.1)
+            raise SystemExit("waited " + str(seconds) + " s in vain")
+
+        def deploy_request():
+            # S4.2: the deploy is asked once the stage is released (T-42 tells nobody): the pin the release tagged, the smoke.
+            wait_for(lambda: any(r.get("event") == "transition" and r.get("machine") == "stage" and r.get("to") == "released" for r in log_records()))
+            send("deploy-request", {"pin": "v0.2.0", "smoke": "smoke"}, "Deploy v0.2.0 of " + stage + "; its smoke is `just smoke`.")
+
+        def ask_bora_of_the_revert(mail):
+            # S4.2 (T-102): a revert failed — Bora is asked, with what the daemon said; nothing on the office is mended here.
+            failed = [r for r in log_records() if r.get("event") == "op" and r.get("op") == "gitops.revert" and r.get("phase") == "failed"]
+            said = failed[-1].get("reason", "") if failed else "the revert failed"
+            send("ruling-request", {"default": "mend the GitOps branch; QA reverts once more", "citation": "T-102"},
+                 "A revert of " + stage + " failed: the live target may stand on a pin nobody verified. The daemon said: " + said)
+
         def told(name):
             for _ in range(3000):
                 if (marks / name).exists():
@@ -942,6 +976,12 @@ object FakeScripts {
                     once("merge-again-" + mail["id"], lambda: send("merge", {}))
                 elif kind == "nudge" and args.get("rule") == "T-36" and any(option.startswith("releases=") for option in options):
                     once("released", release_)
+                    if "deploys" in options:
+                        once("deploy-requested", deploy_request)
+                elif kind == "deploy-done" and "deploys" in options:
+                    once("exited", exit_)
+                elif kind == "nudge" and args.get("rule") == "T-102":
+                    once("asked-bora-" + mail["id"], lambda mail=mail: ask_bora_of_the_revert(mail))
                 elif kind == "nudge" and args.get("rule") == "T-36":
                     once("exited", exit_)
                 elif kind == "nudge" and args.get("rule") in ("T-93", "T-94", "T-95"):
@@ -1021,10 +1061,98 @@ object FakeScripts {
                 reply(mail["id"], "qa-report", dict(report, fixture="toy/fixtures/s0.2-missing.txt"))
             reply(mail["id"], "qa-report", report)
 
+        def records():
+            log = project / "mail/TOY/p0-s0.2.jsonl"
+            return [json.loads(line) for line in log.read_text().splitlines() if line.strip()] if log.exists() else []
+
+        def ended(op):
+            return [r for r in records() if r.get("event") == "op" and r.get("op") == op and r.get("phase") in ("ok", "failed")]
+
+        def after(op, before):
+            # The daemon's answer to the roll just sent: the phase of the first record past the [before] it had.
+            for _ in range(3000):
+                done = ended(op)
+                if len(done) > before:
+                    return done[before]["phase"]
+                time.sleep(0.1)
+            raise SystemExit(op + " never ended")
+
+        def deploy_args(outcome):
+            fixture = "toy/fixtures/" + stage.lower() + "/smoke.txt"
+            written = project / fixture
+            written.parent.mkdir(parents=True, exist_ok=True)
+            written.write_text("smoke: " + outcome + "\n")
+            return {"fixture": fixture, "command": "kp-qa smoke " + stage + " smoke", "counts": {"smoke": 1, "passed": 1 if outcome == "pass" else 0}}
+
+        def requested():
+            return (marks / "deploy-request").read_text().split("\n")
+
+        def roll(operation):
+            request, pin = requested()
+            op = "gitops.roll" if operation == "forward" else "gitops.revert"
+            before = len(ended(op))
+            answered = send("roll", {"operation": operation, "pin": pin})
+            if answered.get("status") == "refused" or "error" in answered:
+                return "refused"
+            if operation == "forward":
+                with (marks / "forwards").open("a") as forwards:
+                    forwards.write(pin + "\n")
+            return after(op, before)
+
+        def forwards():
+            return len((marks / "forwards").read_text().splitlines()) if (marks / "forwards").exists() else 0
+
+        def revert():
+            request, pin = requested()
+            if roll("revert") == "ok":
+                reply(request, "deploy-failed", dict(deploy_args("fail"), outcome="fail", rollback="ok"), "Rolled back: the revert ended ok.")
+            # failed: T-102 tells; nothing is reported.
+
+        def forward():
+            request, pin = requested()
+            if roll("forward") != "ok":
+                return  # T-101 tells
+            if kp_qa("smoke", stage, "smoke") == 0:
+                done = dict(deploy_args("pass"), pin=pin, smoke="pass")
+                answered = reply(request, "deploy-done", done)
+                if answered.get("status") == "refused" or "error" in answered:
+                    told("$DEPLOY_AGAIN")
+                    reply(request, "deploy-done", done)
+            else:
+                revert()
+
+        def deploy():
+            for mail in mails:
+                kind, args = mail["kind"], mail.get("args") or {}
+                if kind == "deploy-request":
+                    (marks / "deploy-request").write_text(mail["id"] + "\n" + args.get("pin", ""))
+                    once("deployed-" + mail["id"], forward)
+                elif kind == "nudge" and args.get("rule") == "T-101":
+                    def again():
+                        if forwards() < 2:
+                            forward()
+                        else:
+                            if "third-roll" in options:
+                                roll("forward")
+                            revert()
+                    once("told-" + mail["id"], again)
+                elif kind == "nudge" and args.get("rule") == "T-102":
+                    def on_his_word():
+                        rulings = lambda: len([r for r in records() if r.get("kind") == "ruling" and r.get("from") == "bora"])
+                        seen = rulings()
+                        for _ in range(6000):
+                            if rulings() > seen:
+                                break
+                            time.sleep(0.1)
+                        revert()
+                    once("told-" + mail["id"], on_his_word)
+
         def qa():
             # S4.18 (#120): a QA seat that answers nothing, so that the request's deadline passes.
             if "silent" in options:
                 return
+            if "deploys" in options:
+                return deploy()
             outcomes = next((o[len("outcomes="):].split(",") for o in options if o.startswith("outcomes=")), None)
             refusing = next((int(o[len("refusing="):]) for o in options if o.startswith("refusing=")), 0)
             for mail in mails:

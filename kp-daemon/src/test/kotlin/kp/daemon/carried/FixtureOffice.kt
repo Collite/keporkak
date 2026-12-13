@@ -75,10 +75,19 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * [RELEASE_OUTCOMES] say, one line per build — `fail`, `hold`, or the tag it prints — and keeps each build in [RELEASE_BUILDS].
  * A build that holds writes its process's id in [RELEASE_HOLDING] and sleeps ten minutes: a build a stop cuts. The toy
  * holds no `justfile`: the faked `just` is the recipe, found first on the path a seat's tools make.
+ *
+ * S4.2: with [gitops] (and [rolls]), the office's live target `bp-dsk` has a faked GitOps repository — the bare remote
+ * [gitopsRemote], `olymp.git`, whose branch `deploy` pins `toy-image` at `v0.1.0`, and its main checkout [olymp] — named in
+ * `repos` and in `gitops: {bp-dsk: {repo: olymp, branch: deploy}}`; the toy's list says `live: bp-dsk`, with no `[QA]` item;
+ * `qa.kubeconfig` names [kubeconfig]. The faked `just` also answers the GitOps repository's recipes and the toy's smoke:
+ * `pin` writes `clusters/<target>/<what>.yaml` unless the n-th line of [PIN_OUTCOMES] says `fail`; `verify-deploy` is the
+ * faked cluster — exit 1 while [ROLLOUT] says `pending`, else 0 when the worktree's commit pins the pin; `smoke` passes
+ * unless the n-th line of [SMOKE_OUTCOMES] says `fail`, or `move` — it fails, and someone else moves `deploy` first, in the
+ * same file. Each run is kept in [PINS], [VERIFIES] and [SMOKES].
  */
 class FixtureOffice(
     watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING,
-    originEvery: String? = null, private val qa: Boolean = false, private val rolls: String? = null,
+    originEvery: String? = null, private val qa: Boolean = false, private val rolls: String? = null, private val gitops: Boolean = false,
 ) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     /** The folder of the faked cluster tool, its world (`state.json`) and its record (`calls.jsonl`), with [qa]. */
@@ -87,14 +96,30 @@ class FixtureOffice(
     }
     /** A made-up kubeconfig: no test reads or copies the office's own (S4.1, Amendment 85). */
     /** With [rolls], the folder of the toy's faked recipe, which `seat_path` names. */
+    /** S4.2: with [gitops], the GitOps repository's bare remote, its main checkout, and a clone of `deploy` that moves it. */
+    val gitopsRemote: Remote? = if (gitops) Remote("olymp.git", mapOf("README.md" to "# olymp\n")) else null
+    val olymp: Path? = gitopsRemote?.let { remote ->
+        remote.clone("olymp-seed").let { seed ->
+            git(seed, "checkout", "--quiet", "-b", "deploy")
+            kp.ops.write(seed, "clusters/bp-dsk/toy-image.yaml", "image: toy-image:v0.1.0\n")
+            git(seed, "add", "-A")
+            git(seed, "commit", "--quiet", "-m", "toy-image at v0.1.0")
+            git(seed, "push", "--quiet", "origin", "deploy")
+        }
+        remote.clone("olymp")
+    }
+    private val gitopsElsewhere: Path? = gitopsRemote?.clone("olymp-elsewhere")?.also { git(it, "checkout", "--quiet", "deploy") }
     val release: Path = folder.resolve("release").createDirectories().also { release ->
-        if (rolls != null) release.resolve("just").apply { writeText(fakeJust(release)); toFile().setExecutable(true) }
+        if (rolls != null) release.resolve("just").apply { writeText(fakeJust(release, gitopsElsewhere)); toFile().setExecutable(true) }
     }
     val kubeconfig: Path = folder.resolve("kubeconfig.yaml").apply { writeText("# made up for the fixture\ncontexts:\n- name: bp-dsk\n") }
     val secrets: Path = folder.resolve("secrets").createDirectories().also { Files.setPosixFilePermissions(it, PosixFilePermissions.fromString("rwx------")) }
     // S4.24: each request on a thread of its own, so that a held tag keeps no other request waiting.
     private val server = FakeApps.local().apply { executor = java.util.concurrent.Executors.newCachedThreadPool { Thread(it, "fixture-github").apply { isDaemon = true } } }
-    val apps = FakeApps(server, secrets.resolve("apps")).also { apps -> THE_APPS.forEach(apps::add) }
+    // S4.2: with [gitops], kp-merger's installation reaches the GitOps repository too, as it must on an office to push a roll.
+    val apps = FakeApps(server, secrets.resolve("apps")).also { apps ->
+        THE_APPS.forEach { app -> apps.add(if (gitops && app.identity == "kp-merger") app.copy(reaches = app.reaches + "olymp") else app) }
+    }
     val toyRemote = Remote("kp-toy.git", mapOf(
         "README.md" to "# kp-toy\n\nThe toy library of Keporkak's fixture office.\n",
         "settings.gradle.kts" to "rootProject.name = \"kp-toy\"\ninclude(\"lib\")\n",
@@ -147,13 +172,14 @@ class FixtureOffice(
         val folders = listOfNotNull(cluster.takeIf { qa }, release.takeIf { rolls != null }).map { "\"$it\"" }
         val tools = if (folders.isNotEmpty()) folders.joinToString(", ", "[", "]") else seatPath
         val fixture = panda
-            .replace(Regex("(?m)^    qa: \\{vendor: claude\\}$"), if (qa) "    qa: {vendor: claude, kubeconfig: \"$kubeconfig\"}" else "    qa: {vendor: claude}")
+            .replace(Regex("(?m)^    qa: \\{vendor: claude\\}$"), (if (qa || gitops) "    qa: {vendor: claude, kubeconfig: \"$kubeconfig\"}" else "    qa: {vendor: claude}") +
+                (if (gitops) "\n    gitops: {bp-dsk: {repo: olymp, branch: deploy}}" else ""))
             .replace(Regex("(?m)^      worktrees: .*$"), "      worktrees: \"$worktrees\"")
             .replace(Regex("(?m)^      scratch: .*$"), "      scratch: \"$scratch\"")
             .replace(Regex("(?m)^      seats: .*$"), "      seats: \"$seats\"")
             .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"$secrets\"")
             .replace(Regex("(?m)^    project: .*$"), "    project: {checkout: \"$project\", efforts: {KP: \".\", TOY: toy}}")
-            .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"}")
+            .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"" + (olymp?.let { ", olymp: \"$it\"" } ?: "") + "}")
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ports[1]}\"}")
             .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch${originEvery?.let { ", origin_every: $it" }.orEmpty()}}" + (tools?.let { "\n    seat_path: $it" } ?: "") +
                 (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
@@ -172,6 +198,9 @@ class FixtureOffice(
         val files = toy.listDirectoryEntries("*.md").associate { "toy/${it.name}" to it.readText() }.mapValues { (name, text) ->
             if (rolls == null || name != "toy/tasks-p0-s0.2-smoke.md") text
             else text.replace("rolls: none  ·", "rolls: $rolls  ·").also { check(it != text) { "the toy's list says no 'rolls: none' to make it roll" } }
+        }.mapValues { (name, text) ->
+            if (!gitops || name != "toy/tasks-p0-s0.2-smoke.md") text
+            else text.replace("  ·  live: none  ·", "  ·  live: bp-dsk  ·").also { check(it != text) { "the toy's list says no 'live: none' to make it live" } }
         }.mapValues { (name, text) ->
             if (!qa || name != "toy/tasks-p0-s0.2-smoke.md") text
             else text.replace("rolls: none  ·  live: none  ·", "rolls: none  ·  live: bp-dsk  ·").replace(
@@ -203,10 +232,49 @@ const val RELEASE_HOLDING = "holding"
 /** The file of [FixtureOffice.release] where each build is kept: `<n> <commit> <branch or -> <folder> <variables holding a token>`. */
 const val RELEASE_BUILDS = "builds"
 
-/** The toy's faked recipe (S4.24): `just release` as a repository's would end, by [RELEASE_OUTCOMES]; past its lines, `tag: v0.2.0`. */
-private fun fakeJust(release: Path): String = """
+/** S4.2: the file of [FixtureOffice.release] whose n-th line says how the n-th `just pin` ends: `fail`, else it pins. */
+const val PIN_OUTCOMES = "pin-outcomes"
+/** S4.2: the file of [FixtureOffice.release] whose n-th line says how the n-th smoke ends: `fail`, `move`, else it passes. */
+const val SMOKE_OUTCOMES = "smoke-outcomes"
+/** S4.2: the faked cluster's rollout — `pending` while the controller has not brought the pin. */
+const val ROLLOUT = "rollout"
+/** S4.2: where each run of `pin`, `verify-deploy` and `smoke` is kept, one line each. */
+const val PINS = "pins"
+const val VERIFIES = "verifies"
+const val SMOKES = "smokes"
+
+/**
+ * The toy's faked recipes (S4.24): `just release` as a repository's would end, by [RELEASE_OUTCOMES]; past its lines, `tag:
+ * v0.2.0`. S4.2: the GitOps repository's `pin` and `verify-deploy`, and the toy's `smoke` — [elsewhere] the clone of `deploy`
+ * a `move` pushes from.
+ */
+private fun fakeJust(release: Path, elsewhere: Path?): String = """
     #!/bin/sh
-    [ "§1" = release ] || { echo "the toy has no recipe §1"; exit 9; }
+    nth() { n=§(( §(wc -l < "§1" 2>/dev/null || echo 0) + 1 )); }
+    case "§1" in
+    pin)
+      nth '{pins}'
+      echo "§n §(git rev-parse HEAD) §(pwd -P) §2 §3 §4 §(env | cut -d= -f1 | grep -ci token)" >> '{pins}'
+      [ "§(sed -n "§{n}p" '{pin-outcomes}' 2>/dev/null)" = fail ] && { echo "the pin of §3 could not be written"; exit 1; }
+      mkdir -p "clusters/§2" && echo "image: §3:§4" > "clusters/§2/§3.yaml" && echo "pinned §3 to §4 on §2"; exit 0 ;;
+    verify-deploy)
+      echo "§(git rev-parse HEAD) §2 §3 §KP_LIVE_TARGET" >> '{verifies}'
+      [ "§(cat '{rollout}' 2>/dev/null)" = pending ] && { echo "the rollout of §3 is pending on §2"; exit 1; }
+      grep -qs "image: .*:§3§" clusters/§2/*.yaml && { echo "§2 serves §3"; exit 0; }
+      echo "§2 does not serve §3"; exit 1 ;;
+    smoke)
+      nth '{smokes}'
+      echo "§n §(pwd -P) §KP_LIVE_TARGET §*" >> '{smokes}'
+      outcome=§(sed -n "§{n}p" '{smoke-outcomes}' 2>/dev/null)
+      if [ "§outcome" = move ]; then
+        git -C '{elsewhere}' pull --quiet --no-rebase origin deploy && echo "image: toy-image:changed-by-hand" > '{elsewhere}/clusters/bp-dsk/toy-image.yaml' &&
+          git -C '{elsewhere}' -c user.name=Someone -c user.email=someone@example.invalid commit --quiet -am "changed by hand" && git -C '{elsewhere}' push --quiet origin deploy
+      fi
+      [ -n "§outcome" ] && { echo "hello: 0 pods ready, CrashLoopBackOff"; exit 1; }
+      echo "hello: 1 pod ready, 0 restarts"; exit 0 ;;
+    release) ;;
+    *) echo "the toy has no recipe §1"; exit 9 ;;
+    esac
     n=§(( §(wc -l < '{builds}' 2>/dev/null || echo 0) + 1 ))
     tokens=§(env | cut -d= -f1 | grep -ci token)
     echo "§n §(git rev-parse HEAD) §(git branch --show-current || true)- §(pwd -P) §tokens" >> '{builds}'
@@ -216,6 +284,10 @@ private fun fakeJust(release: Path): String = """
     if [ "§outcome" = hold ]; then echo §§ > '{holding}'; exec sleep 600; fi
     echo "tag: §{outcome:-v0.2.0}"
 """.trimIndent().replace('§', '$').replace("{builds}", release.resolve(RELEASE_BUILDS).toString())
+    .replace("{pins}", release.resolve(PINS).toString()).replace("{pin-outcomes}", release.resolve(PIN_OUTCOMES).toString())
+    .replace("{verifies}", release.resolve(VERIFIES).toString()).replace("{rollout}", release.resolve(ROLLOUT).toString())
+    .replace("{smokes}", release.resolve(SMOKES).toString()).replace("{smoke-outcomes}", release.resolve(SMOKE_OUTCOMES).toString())
+    .replace("{elsewhere}", elsewhere?.toString() ?: "/nonexistent")
     .replace("{outcomes}", release.resolve(RELEASE_OUTCOMES).toString()).replace("{holding}", release.resolve(RELEASE_HOLDING).toString()) + "\n"
 
 /**
