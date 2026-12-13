@@ -896,7 +896,9 @@ passes the target as `--context`: the target is `--target <name>`, else `KP_LIVE
 - `kp-qa down <stage>` — drops the namespace and its pods; exits 0 only when it is gone, 1 while it is terminating.
 - `kp-qa janitor` — drops every `qa-*` namespace past its `keporkak.qa/expires`; keeps one within its ttl, and one
   without the label, saying so; touches no namespace that is not `qa-*`. Run it by hand when a job was left behind.
-- `kp-qa smoke` — S4.2's; it says so and exits 1.
+- `kp-qa smoke <stage> <recipe…>` (S4.2) — `just <recipe…>` in the main checkout of the stage's repository, the target in
+  `KP_LIVE_TARGET`; prints the recipe's last lines and `smoke: pass` or `smoke: fail (exit n)`, and exits 0 only on a pass.
+  It finds the repository by the stage's `worktree.create` record in the project's log; see §12.
 
 **What the seat reads (S4.18).** `agents/qa/AGENT.md` and its skill `skills/qa-verify` say what `kp-qa` does as built
 (D-236). `kp-qa up` takes `--ttl` (two hours by default, the request's deadline) and names the pod `candidate`; **`up`
@@ -905,7 +907,7 @@ the one that held on bp-dsk on 2026-12-10. Where `up` says the namespace stands 
 `kp-qa down` **before** its `qa-report`, and again while `down` exits 1: a report sent while the namespace stands is
 refused, and a third refusal in a day pauses the seat (`POOL-4`). `KUBECONFIG` and `KP_LIVE_TARGET` are given to it;
 `kp-qa` passes the target by itself, every `kubectl` of its own names `--context "$KP_LIVE_TARGET"`, and the file is
-never read, printed or copied. A request that needs a helper not yet built — `kp-qa smoke`, the deploy of a pin, `kp-cred`, `just as` — is
+never read, printed or copied. A request that needs a helper not yet built — `kp-cred`, `just as` — is
 answered `qa-report fail` saying so. The persona's tools no longer name `kustomize` or `helm`.
 
 **What waits on it.** A `qa-report` is delivered only when its fixture is in the project checkout and its namespace is
@@ -1032,3 +1034,67 @@ what still runs there (`pgrep -s <its session id>`, then `pkill -s <id>`), then 
 **Not shown here.** `kp-merger`'s App has never made a tag on the real GitHub: its specs make tags on a fake. That its
 `contents: write` is enough, and that no ruleset of the repository refuses it a tag, is yours to see on the first real
 release. Neither Keporkak nor the toy has a `just release` yet (`docs/profiles/`, "Releases").
+
+## 12. A deploy — rolled, verified, smoked (S4.2)
+
+**What a deploy asks of you.** A released stage that is live somewhere (`live: <target>`) is deployed before it exits.
+Three messages carry it, and each is class C: you are copied, and **you must be present** for each to go through.
+
+1. `release` — §11: the image is built and tagged.
+2. `deploy-request`, TeamLead → QA: the pin (the tag) and the smoke's recipe. QA has two hours (`T-79`: past them the stage
+   is `tail_failed`).
+3. `roll`, QA → the daemon, `operation: forward` or `revert`. A stage has four: two forward at most (`T-70` counts them),
+   and two reverts.
+
+**What the daemon does with a roll** (contracts.md §7, Amendment 99). Keporkak applies nothing to a cluster: it commits the
+pin to the live target's GitOps repository, and what follows that repository — ArgoCD for olymp — brings it to the cluster.
+The repository is the one `pool/offices.yaml` names for the target: `gitops: {<live target>: {repo: <a name under repos>,
+branch: <branch>}}`. No office names one before P6; `just office-check` says `to do` for an entry that names a target the
+office does not have, a repository it does not hold, or no branch.
+
+- `gitops.roll`: the GitOps repository's main checkout fetches its branch — no file of it changes, and it is never checked
+  out or reset — and a detached worktree `<roots.worktrees>/<repository>-<stage>-roll` is made at the branch's head. There
+  `just pin <target> <what rolls> <pin>` runs, with the `roll` kind's deadline (thirty minutes). What it changed is one
+  commit by `kp-merger`, `gitops: <stage> rolls <what> to <pin> on <target>`, pushed to the branch. Nothing is merged in:
+  if the branch moved meanwhile, the push is refused and the roll is `failed`.
+- `gitops.revert`: `git revert` of the stage's last roll that ended `ok`, pushed the same way (`-revert`). With no such roll
+  it answers `ok`, "nothing to revert", and pushes nothing — so that QA can report a roll that never landed.
+- `live.rollout_complete(target, pin)` — what `deploy-done` needs: the last roll of that pin that ended `ok`; none, and
+  it is false without asking anything. Else `just verify-deploy <target> <pin>` runs in a worktree at that roll's commit
+  (`-rollout`), with `KUBECONFIG` the office's `qa.kubeconfig` and `KP_LIVE_TARGET` the target, within thirty seconds: exit 0
+  is true, 1 false, anything else — or a longer run — unknown, and the message waits.
+- The smoke is QA's: `kp-qa smoke <stage> <recipe…>` runs `just <recipe…>` in the main checkout of the stage's repository.
+
+Each worktree is removed whatever the end; one an interrupted run left is removed by the next.
+
+**What a GitOps repository's two recipes must do.** Keporkak names them; the repository writes them.
+
+- `just pin <target> <what> <pin>` changes the files that pin `<what>` on `<target>` to `<pin>`, in the worktree it is run
+  in, and exits 0. It commits nothing and pushes nothing: the daemon does. Changing nothing is a failure.
+- `just verify-deploy <target> <pin>` exits 0 when the target serves the pin, 1 when it does not yet, anything else when it
+  cannot say. It must end within thirty seconds; it only looks. What it prints is kept in the fact's evidence.
+
+**When a roll fails** (`T-101`). Nothing was rolled. The stage stays `released`, and QA is told: it sends `roll` forward
+once more — the second and last — or `roll` revert, which answers "nothing to revert", and then `deploy-failed`. A third
+forward roll is refused. Nothing reaches you but the copies of each `roll`.
+
+**When a revert fails** (`T-102`) — **the night call.** The live target may stand on the new pin, which nobody verified.
+The stage stays `released`; QA and the TeamLead are told. QA reports nothing. The TeamLead sends you a `ruling-request`
+with what the daemon said — typically `the revert of <sha> conflicts on <branch> of <repository>: <files>`: someone changed
+the same lines after the roll. Mend the branch (or the cluster) yourself, then rule (`kp rule <ticket> …`): on your word QA
+sends its second revert. If that one fails too, there is no third: the stage waits for the `deploy-request` to run out.
+
+**Where it says why.** The stage's log holds each `gitops.roll` and `gitops.revert` record; a failure's `reason` names the
+recipe's exit and its last lines, or the push's refusal, or the conflicting files. The journal (`just logs`) has the same
+line, `gitops.roll for <message id> failed — …`. No token is in either: the push's token reaches `git` through its
+environment only, and the recipes run without it.
+
+**What a recipe can read** (D-262). A recipe the daemon runs — `just release`, `just pin`, `just verify-deploy` — runs as
+the office user, and **can read what that user can, the office's secrets among them.** The clean environment keeps a token
+from it, and nothing more. The office trusts a repository whose recipes it runs, as it trusts the code a seat's `just
+check` runs. This stage does not fence them; a later one runs them where the secrets and the seats' homes cannot be seen.
+
+**Not shown here.** All of it runs on fakes: a faked GitOps repository and a faked cluster. No repository of ours has `just
+pin` yet, and olymp's `just verify-deploy` is known by the QA skill's word only. A push to a GitOps branch as `kp-merger`
+needs the App installed on that repository with `contents: write`, and no rule on the branch that refuses it — yours to
+see before P6's first real roll.
