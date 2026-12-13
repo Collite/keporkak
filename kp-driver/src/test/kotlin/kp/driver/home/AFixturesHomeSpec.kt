@@ -126,7 +126,7 @@ class AFixturesHomeSpec : StringSpec({
             )
             for ((which, path) in listOf("fails" to realpaths.failing, "keeps" to realpaths.keeping)) {
                 withClue("the realpath that $which on a loop") {
-                    paths.map { written -> "$written: hook ${Hooks.deny(home, write(written), path)}, answerer ${sources.answer(home.fileName.toString(), write(written))}" } shouldBe listOf(
+                    paths.map { written -> "$written: hook ${Hooks.deny(home, write(written), path)}, answerer ${promptly { sources.answer(home.fileName.toString(), write(written)) }}" } shouldBe listOf(
                         "$fixtures/loop-a/hello.txt: hook ${if (which == "fails") unread else loop}, answerer $loop",
                         "$project/fixtures/into-the-loop/hello.txt: hook ${if (which == "fails") unread else loop}, answerer $loop",
                         "$fixtures/loop-b: hook ${if (which == "fails") unread else loop}, answerer $loop",
@@ -144,10 +144,8 @@ class AFixturesHomeSpec : StringSpec({
             Files.createSymbolicLink(fixtures.resolve("grow"), Path.of("grow/x"))
             Files.createSymbolicLink(fixtures.resolve("g1"), Path.of("g2/x"))
             Files.createSymbolicLink(fixtures.resolve("g2"), Path.of("g1"))
-            kotlinx.coroutines.withTimeout(10_000) {
-                listOf("$fixtures/grow/hello.txt", "$fixtures/g1/hello.txt", "$fixtures/g2").map { written ->
-                    "$written: answerer ${sources.answer(home.fileName.toString(), write(written))}"
-                }
+            listOf("$fixtures/grow/hello.txt", "$fixtures/g1/hello.txt", "$fixtures/g2").map { written ->
+                "$written: answerer ${promptly { sources.answer(home.fileName.toString(), write(written)) }}"
             } shouldBe listOf("$fixtures/grow/hello.txt: answerer $loop", "$fixtures/g1/hello.txt: answerer $loop", "$fixtures/g2: answerer $loop")
         }
     }
@@ -201,6 +199,20 @@ class AFixturesHomeSpec : StringSpec({
 
         /** The PATH the hooks run with ([Hooks.run]). */
         const val SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin"
+
+        /**
+         * What [answer] says, asked on a thread of its own and waited for ten seconds at most (review-063 B1): a walk of a path
+         * that never ends is a failure of the case, not a run that hangs — the thread, a daemon's, is left to the JVM's end.
+         */
+        fun promptly(answer: suspend () -> String): String {
+            val answered = java.util.concurrent.CompletableFuture<String>()
+            Thread({ answered.complete(runCatching { kotlinx.coroutines.runBlocking { answer() } }.getOrElse { "threw $it" }) }, "the answerer, promptly").apply { isDaemon = true }.start()
+            return try {
+                answered.get(10, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (_: java.util.concurrent.TimeoutException) {
+                "no answer in ten seconds"
+            }
+        }
 
         /** [path] as the packaging writes a literal into a pattern. */
         fun quoted(path: Path): String = globs(listOf(path.toString())).removePrefix("^(").removeSuffix(")$")
