@@ -37,6 +37,21 @@ class ReleaseBuildSpec : FreeSpec({
         }
     }
 
+    // B1 (review-061): a token is kept from the recipe by its value too, and git's and ssh's askers are not passed on.
+    "a GitHub token under a name that says nothing of a token, and GIT_ASKPASS and SSH_ASKPASS, are not in the recipe's environment; what else it is given is" {
+        Built("echo 'tag: v0.1.0'\n").use { built ->
+            built.merged()
+            val given = mapOf(
+                "KP_PUBLISH" to "ghp_notarealtoken0123456789", "DEPLOY_KEY" to "github_pat_notarealtoken0123456789", "MERGER" to "ghs_notarealtoken0123456789",
+                "GIT_ASKPASS" to "/usr/lib/git-core/git-gui--askpass", "SSH_ASKPASS" to "/usr/bin/ssh-askpass", "KP_KEPT" to "a value that is no token",
+            )
+            built.perform(given) shouldBe Performed.Ok(mapOf("tag" to "v0.1.0"))
+            built.seen("secrets") shouldBe ""
+            built.seen("kept") shouldBe "KP_KEPT=a value that is no token"
+            built.left().shouldBeEmpty()
+        }
+    }
+
     "an exit that is not 0, and an output with no 'tag: ' line, are failed with the output's last lines; the worktree is removed" {
         Built("echo one\necho two\necho 'the image did not build'\nexit 3\n").use { built ->
             built.merged()
@@ -108,7 +123,9 @@ private class Built(recipe: String, private val limit: Duration = Duration.ofMin
             writeText(
                 "#!/bin/sh\n[ \"\$1\" = release ] || { echo \"no recipe \$1\"; exit 9; }\n" +
                     "git rev-parse HEAD > '$seen/commit'\ngit branch --show-current > '$seen/branch'\npwd -P > '$seen/where'\necho \"\$PATH\" > '$seen/path'\n" +
-                    "env | cut -d= -f1 | grep -i token > '$seen/tokens'\n" + recipe.replace("{seen}", seen.toString()),
+                    "env | cut -d= -f1 | grep -i token > '$seen/tokens'\n" +
+                    "env | grep -E '^(GIT_ASKPASS|SSH_ASKPASS)=|=(gh[pousr]_|github_pat_)' | cut -d= -f1 > '$seen/secrets'\n" +
+                    "env | grep '^KP_KEPT=' > '$seen/kept'\n" + recipe.replace("{seen}", seen.toString()),
             )
             toFile().setExecutable(true)
         }
@@ -122,7 +139,8 @@ private class Built(recipe: String, private val limit: Duration = Duration.ofMin
 
     fun release(commit: String? = remote.head()) = StageRelease("TOY/P0/S0.2", main, worktree, commit, listOf(tools), limit)
 
-    fun perform(): Performed = ReleaseBuild(environment = System.getenv() + mapOf("GH_TOKEN" to "ghs_notarealtoken0123456789", "GITHUB_TOKEN" to "ghp_notarealtoken0123456789")).perform(release())
+    fun perform(more: Map<String, String> = emptyMap()): Performed =
+        ReleaseBuild(environment = System.getenv() + mapOf("GH_TOKEN" to "ghs_notarealtoken0123456789", "GITHUB_TOKEN" to "ghp_notarealtoken0123456789") + more).perform(release())
 
     fun seen(name: String): String = seen.resolve(name).readText().trim()
 
