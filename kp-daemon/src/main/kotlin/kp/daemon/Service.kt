@@ -60,7 +60,8 @@ object Service {
         val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
         var driving: Seats? = null
         val seated = Seated.start(office, project, root, world, operations, clock, listen,
-            folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold) { starting ->
+            folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold,
+            journal = say) { starting ->
             Seats(root, office, project, roots, agent, clock, panes, say, starting, github = api, opened = { seat, office -> hold?.opened(seat, office) },
                 reseated = { seat, office -> hold?.reseated(seat, office) }) { listener, time ->
                 ClaudeAdapter.driver(roots.secrets.resolve("claude-token"), roots.seats, time, CompiledAnswerer(roots.seats), listener)
