@@ -1373,6 +1373,11 @@ exceptions:
       one line (office/README.md)")
     reason: the token file's lines — an input, not an observation
   kp-driver/src/main/kotlin/kp/driver/home/CompiledAnswerer.kt:
+  - shape: comparison
+    in: PermissionTable.leads
+    code: ++followed > FOLLOWS
+    line: ++followed > FOLLOWS -> return Led.Loop
+    reason: 'where a path leads, as hooks/deny reads it with `realpath -m` (S4.25, #136, review-063 B1): the links one path follows are counted against Linux''s own bound, MAXSYMLINKS, past which the system answers ELOOP — the system''s word for a loop of links, not a judgement of the seat; it bounds the walk, so a link that grows the path ends it at once'
   - shape: answerer
     in: PermissionTable.Companion.of
     code: '"path"'

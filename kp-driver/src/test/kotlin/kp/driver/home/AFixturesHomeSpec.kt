@@ -137,6 +137,18 @@ class AFixturesHomeSpec : StringSpec({
                     )
                 }
             }
+
+            // review-063 B1: a loop that grows the path with each turn — one link into itself, and two links — is denied by the
+            // answerer in the loop's words, at once: its walk is bounded as the system's is (ELOOP), and ends long before the
+            // heap would. The hook is not asked here: its `realpath -m` has no bound of its own (review-063's follow-up).
+            Files.createSymbolicLink(fixtures.resolve("grow"), Path.of("grow/x"))
+            Files.createSymbolicLink(fixtures.resolve("g1"), Path.of("g2/x"))
+            Files.createSymbolicLink(fixtures.resolve("g2"), Path.of("g1"))
+            kotlinx.coroutines.withTimeout(10_000) {
+                listOf("$fixtures/grow/hello.txt", "$fixtures/g1/hello.txt", "$fixtures/g2").map { written ->
+                    "$written: answerer ${sources.answer(home.fileName.toString(), write(written))}"
+                }
+            } shouldBe listOf("$fixtures/grow/hello.txt: answerer $loop", "$fixtures/g1/hello.txt: answerer $loop", "$fixtures/g2: answerer $loop")
         }
     }
 }) {

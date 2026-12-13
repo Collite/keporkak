@@ -92,13 +92,14 @@ internal class PermissionTable private constructor(
      * Where [path] leads, as hooks/deny reads it with `realpath -m`: made absolute against the working directory, then each
      * name in turn — `..` taken from the place reached so far, a name that is not there kept, and a link that is there
      * followed: where it resolves, as the system resolves it; where it does not — its end missing — by its target's names.
-     * A loop (#136) when such a link is met again with the same names still to walk: following it can never end. A dangling
-     * link met twice with other names after it — `d/l/../l/x` — is followed twice, as `realpath -m` follows it.
+     * A loop (#136) when more than [FOLLOWS] links are followed on one path — the system's own bound, `ELOOP`: a loop of links
+     * that keeps the names, and one that grows the path with each turn (`grow -> grow/x`), are both met, and the walk ends at
+     * once. A dangling link met twice with other names after it — `d/l/../l/x` — is followed twice, as `realpath -m` follows it.
      */
     private fun leads(path: String): Led = runCatching {
         val names = ArrayDeque((if (path.startsWith("/")) path else "$workingDirectory/$path").split('/'))
         var at = Path.of("/")
-        val followed = HashSet<Pair<Path, List<String>>>()
+        var followed = 0
         while (names.isNotEmpty()) {
             val name = names.removeFirst()
             when (name) {
@@ -109,7 +110,7 @@ internal class PermissionTable private constructor(
                     at = when {
                         !Files.isSymbolicLink(next) -> next
                         Files.exists(next) -> next.toRealPath()
-                        !followed.add(next to names.toList()) -> return Led.Loop
+                        ++followed > FOLLOWS -> return Led.Loop
                         else -> {
                             val target = Files.readSymbolicLink(next).toString()
                             target.split('/').asReversed().forEach(names::addFirst)
@@ -140,6 +141,9 @@ internal class PermissionTable private constructor(
         private val READ = PermissionDefaults.READ
         private val WRITE_INSIDE = PermissionDefaults.WRITE_INSIDE
         private val WRITE_OUTSIDE = PermissionDefaults.WRITE_OUTSIDE
+
+        /** How many links one path may follow before it is a loop: Linux's own bound, `MAXSYMLINKS`, past which it answers `ELOOP` (#136). */
+        const val FOLLOWS = 40
 
         /** What a path through a loop of links is denied with — hooks/deny's words (#136). */
         const val LOOP = "one of its paths leads through links that cannot be followed"
