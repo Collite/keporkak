@@ -41,8 +41,37 @@ const val OFFICE_WORKTREE = "kp-p3-s3.3"
  * is traced: each command the spec saw start, with its arguments — git's own children among them, as `GIT_TRACE`
  * writes them — is in [started].
  */
-class OfficeOnDisk(states: Map<String, String> = emptyMap(), worktree: Boolean = false, performs: Boolean = true) : AutoCloseable {
+class OfficeOnDisk(
+    states: Map<String, String> = emptyMap(), worktree: Boolean = false, performs: Boolean = true, private val gitops: Boolean = false,
+    seeded: OfficeOnDisk.(Path) -> Unit = {}, edit: (Path) -> Unit = {},
+) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "office-")
+    /**
+     * S4.25 T5: with [gitops], the live target `bp-dsk` has a GitOps repository — the bare remote `olymp.git`, whose branch
+     * `deploy` pins `toy-image` and `other-image`, and its main checkout [olymp] — named in `repos` and `gitops`; the stage's list
+     * rolls `toy-image` on `bp-dsk`; and the office's `seat_path` names [tools], whose faked `just pin` writes the pin — or,
+     * while the file `hold` is beside it, sleeps a minute first.
+     */
+    val gitopsRemote: Remote? = if (gitops) Remote("olymp.git", mapOf("README.md" to "# olymp\n")) else null
+    val olymp: Path? = gitopsRemote?.let { remote ->
+        remote.clone("olymp-seed").let { seed ->
+            git(seed, "checkout", "--quiet", "-b", "deploy")
+            kp.ops.write(seed, "clusters/bp-dsk/toy-image.yaml", "image: toy-image:v0.1.0\n")
+            kp.ops.write(seed, "clusters/bp-dsk/other-image.yaml", "image: other-image:v1.0.0\n")
+            git(seed, "add", "-A")
+            git(seed, "commit", "--quiet", "-m", "the pins at the start")
+            git(seed, "push", "--quiet", "origin", "deploy")
+        }
+        remote.clone("olymp")
+    }
+    val tools: Path = folder.resolve("tools").createDirectories().also { tools ->
+        if (gitops) tools.resolve("just").apply {
+            writeText("#!/bin/sh\n[ \"\$1\" = pin ] || { echo \"no recipe \$1\"; exit 9; }\n" +
+                "[ -e '${tools.resolve("hold")}' ] && sleep 60\n" +
+                "mkdir -p \"clusters/\$2\" && echo \"image: \$3:\$4\" > \"clusters/\$2/\$3.yaml\"\n")
+            toFile().setExecutable(true)
+        }
+    }
     val projectRemote = Remote("project.git", mapOf(
         ".gitignore" to "mail/.writer.lock\n*.log\n",
         "plan.md" to PLAN,
@@ -53,6 +82,10 @@ class OfficeOnDisk(states: Map<String, String> = emptyMap(), worktree: Boolean =
     ))
     val project: Path = projectRemote.clone("project").also { project ->
         seed(project, states)
+        if (gitops) project.resolve("tasks-p3-s3.3-operations-on-the-office.md").let { list ->
+            list.writeText(list.readText().replace("rolls: none  ·  live: none", "rolls: toy-image  ·  live: bp-dsk"))
+        }
+        seeded(project)
         // A worktree made is one its worktree.create recorded: what worktree.remove reads (S3.11, Amendment 40).
         if (worktree) placed(project, OFFICE_STAGE, "keporkak", OFFICE_BRANCH, folder.resolve("worktrees").resolve(OFFICE_WORKTREE).toString())
     }
@@ -62,8 +95,11 @@ class OfficeOnDisk(states: Map<String, String> = emptyMap(), worktree: Boolean =
     val scratch: Path = folder.resolve("scratch").createDirectories()
     val secrets: Path = folder.resolve("secrets").createDirectories()
     val seats: Path = folder.resolve("seats").createDirectories()
-    val apps = FakeApps.start(secrets.resolve("apps")).also { apps -> THE_APPS.forEach(apps::add) }
-    val root: Path = rulesFor(this)
+    // S4.25: with [gitops], kp-merger's installation reaches the GitOps repository too, as it must on an office to push a roll.
+    val apps = FakeApps.start(secrets.resolve("apps")).also { apps ->
+        THE_APPS.forEach { app -> apps.add(if (gitops && app.identity == "kp-merger") app.copy(reaches = app.reaches + "olymp") else app) }
+    }
+    val root: Path = rulesFor(this).also(edit)
     private val traced = folder.resolve("git.trace")
     private val argv = folder.resolve("git.argv")
     private val git = GitCommand(tracer(folder, argv).toString(), mapOf("GIT_TRACE" to traced.toString()))
@@ -126,7 +162,10 @@ class OfficeOnDisk(states: Map<String, String> = emptyMap(), worktree: Boolean =
                 .replace(Regex("(?m)^      seats: .*$"), "      seats: \"${office.seats}\"")
                 .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"${office.secrets}\"")
                 .replace(Regex("(?m)^    project: .*$"), "    project: {checkout: \"${office.project}\", efforts: {TOY: toy, KP: \".\"}}")
-                .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"${office.keporkak}\"}"))
+                .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"${office.keporkak}\"" + (office.olymp?.let { ", olymp: \"$it\"" } ?: "") + "}")
+                // S4.25: panda's entry, the first, gains the GitOps repository of its live target and the tools' folder.
+                .let { text -> if (!office.gitops) text else text.replaceFirst("\n    live_targets: [bp-dsk]\n",
+                    "\n    live_targets: [bp-dsk]\n    gitops: {bp-dsk: {repo: olymp, branch: deploy}}\n    seat_path: [\"${office.tools}\"]\n") })
             checkout.resolve("docs/profiles").listDirectoryEntries("*.md").forEach { it.copyTo(root.resolve("docs/profiles").createDirectories().resolve(it.name)) }
             checkout.resolve("scripts/build-register.py").takeIf { it.isRegularFile() }?.copyTo(root.resolve("scripts").createDirectories().resolve("build-register.py"))
         }

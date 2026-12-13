@@ -95,6 +95,19 @@ class LiveWorldSpec : StringSpec({
         }
     }
 
+    // KP/P4/S4.25 T5 (#145; Amendment 99): the roll the fact reads is the last of the pin on the target in the target's GitOps
+    // repository — a roll of the same pin on the same target in another repository is not it. The mutant drops the repository's
+    // match from lastRoll.
+    "live.rollout_complete: a roll of the pin on the target in another repository is not the target's roll — alone, false and nothing run; after the target's, the target's is read (#145)" {
+        Rollouts().use { r ->
+            r.observe(log = listOf(r.op("gitops.roll", "ok", sha = r.rolled, repository = "elsewhere"))) shouldBe Datum.Bool(false)
+            r.seen().shouldBeEmpty()
+            r.observe(log = listOf(r.op("gitops.roll", "ok", sha = r.rolled), r.op("gitops.roll", "ok", sha = r.first, repository = "elsewhere"))) shouldBe Datum.Bool(true)
+            r.seen().map { it.substringBefore(" in ") } shouldBe listOf("verify-deploy bp-dsk v0.2.0 at ${r.rolled}")
+            r.left().shouldBeEmpty()
+        }
+    }
+
     "live.rollout_complete: a worktree an interrupted reading left is removed by the next; a target with no gitops entry is unknown" {
         Rollouts().use { r ->
             val left = r.worktrees.resolve("olymp-kp-p4-s4.2-rollout")
@@ -151,12 +164,12 @@ private class Rollouts : AutoCloseable {
     private var seq = 0
 
     /** A record of the log: [op] ended [phase], its result naming the target, the pin, the repository and the commit. */
-    fun op(op: String, phase: String, target: String = "bp-dsk", pin: String = "v0.2.0", sha: String = "0".repeat(40)): kp.model.Envelope =
+    fun op(op: String, phase: String, target: String = "bp-dsk", pin: String = "v0.2.0", sha: String = "0".repeat(40), repository: String = "olymp"): kp.model.Envelope =
         kp.model.Record.read(kotlinx.serialization.json.buildJsonObject {
             put("v", kotlinx.serialization.json.JsonPrimitive(1)); put("seq", kotlinx.serialization.json.JsonPrimitive(++seq))
             put("at", kotlinx.serialization.json.JsonPrimitive("2026-12-13T12:00:00Z")); put("event", kotlinx.serialization.json.JsonPrimitive("op"))
             put("op", kotlinx.serialization.json.JsonPrimitive(op)); put("phase", kotlinx.serialization.json.JsonPrimitive(phase)); put("cause", kotlinx.serialization.json.JsonPrimitive("m-dsk-000001"))
-            if (phase == "ok") put("result", kotlinx.serialization.json.JsonObject(mapOf("sha" to sha, "target" to target, "pin" to pin, "repository" to "olymp", "branch" to "deploy")
+            if (phase == "ok") put("result", kotlinx.serialization.json.JsonObject(mapOf("sha" to sha, "target" to target, "pin" to pin, "repository" to repository, "branch" to "deploy")
                 .mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
             if (phase == "failed") put("reason", kotlinx.serialization.json.JsonPrimitive("the push was refused"))
         })
