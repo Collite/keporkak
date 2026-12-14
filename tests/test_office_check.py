@@ -130,6 +130,12 @@ class OfficeCheckTests(unittest.TestCase):
         (self.machine.bin / "jq").unlink()
         self.assertIn("to do  jq: sudo apt install jq", self.lines())
 
+    def test_an_office_without_timeout_is_to_do(self):
+        # S4.26 T7 (#147): without `timeout` the seats' hook denies every write — the office check says so, and what to type.
+        # (A seat's side ends in the system's folders, where the machine's own is found: only the office's side is faked here.)
+        (self.machine.bin / "timeout").unlink()
+        self.assertIn("to do  timeout: sudo apt install coreutils", self.lines())
+
     def test_a_seat_home_whose_claude_json_names_an_mcp_server_is_to_do(self):
         seat = self.machine.home / ".local/share/keporkak/seats/coder-1"
         seat.mkdir(parents=True)

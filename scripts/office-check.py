@@ -40,6 +40,8 @@ TOOLS = (  # name, version command, Bora's command when it is missing (apt for s
     ("jq", ["jq", "--version"], "sudo apt install jq"),
     ("tmux", ["tmux", "-V"], "sudo apt install tmux"),
     ("Python 3", ["python3", "--version"], "mise use -g python@3.13"),
+    # S4.26 (#147; contracts.md §11, Amendment 104): the bound of the seats' hook — without it `hooks/deny` denies every write.
+    ("timeout", ["timeout", "--version"], "sudo apt install coreutils"),
 )
 
 
