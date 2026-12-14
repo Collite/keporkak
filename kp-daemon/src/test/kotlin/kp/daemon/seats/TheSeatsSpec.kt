@@ -124,12 +124,14 @@ class TheSeatsSpec : StringSpec({
                 office.until("the death of coder-1 judged") { office.lines().any { it.seq.toLong() > before && it is Fact && it.fact in ENDS } }
                 if (death <= 3) {
                     office.until("coder-1 re-seated") { office.lines().any { it.seq.toLong() > before && it is Message && it.kind == "re-seated" } }
-                    // The re-seat's one prompt replayed every one of them and marked them read; what is unread now came after it.
+                    // The re-seat's one prompt is sent once its result is judged (S4.27 T4), so after re-seated is written; the fake
+                    // agent records it once it has read it (S3.11 T2).
+                    office.prompted("coder-1", "the replay after death $death") { prompt -> unread.all { it in prompt } }
+                    val replay = office.prompts("coder-1").last().also { prompt -> unread.forEach { prompt shouldContain it } }
+                    // It replayed every one of them and marked them read as it was sent; what is unread now came after it.
                     office.office.state.unread("coder-1").filter { it in unread } shouldBe emptyList()
                     office.unread("coder-1").map { it.substringBefore(' ') } shouldBe listOf("re-seated")
-                    // The re-seat is `ok` once its prompt is on the wire; the fake agent records it once it has read it (S3.11 T2).
-                    office.prompted("coder-1", "the replay after death $death") { prompt -> unread.all { it in prompt } }
-                    office.prompts("coder-1").last().also { prompt -> unread.forEach { prompt shouldContain it } }
+                    replay
                 } else {
                     office.until("Bora asked at the cap") { office.lines().any { it.seq.toLong() > before && it is Message && it.kind == "ruling-request" } }
                     null
