@@ -1123,3 +1123,66 @@ check` runs. This stage does not fence them; a later one runs them where the sec
 pin` yet, and olymp's `just verify-deploy` is known by the QA skill's word only. A push to a GitOps branch as `kp-merger`
 needs the App installed on that repository with `contents: write`, and no rule on the branch that refuses it — yours to
 see before P6's first real roll.
+
+## 13. The office's own chores — after an exit (S4.26)
+
+**What the office does by itself** (contracts.md §7, Amendment 104). When a stage exits, two chores are asked of the office,
+side by side, and nothing is asked of you for either:
+
+- **`run.keep`** — on an office whose `pool/offices.yaml` entry says `keep_runs: true` (dsk does). The daemon runs `just
+  grab <stage> --keep` in its own checkout: the run's folder `rehearsals/<s n.m>-run/` in the project, every file `.txt`.
+  Then it commits and pushes the project, whatever the grab's end — the push also carries the log's last lines. A failure
+  holds nothing: the TeamLead is told (`T-105`). The transcripts of seats being retired may lack their last lines.
+- **`office.build`** — for a stage whose repository is the checkout the daemon runs from (`stage.builds_the_office`). In a
+  detached worktree at the stage's merge commit, `just launcher` builds the new daemon; it is kept under `<data
+  home>/keporkak/next/<sha>/`, an older one removed, the worktree removed whatever the result. Nothing in force changes. A
+  failure: the TeamLead is told and asks you (`T-107`); the office runs on and proposes again.
+- **`office.swap`** — once the build is `ok` (`T-106`). It waits, up to an hour, until no other operation is in flight and
+  no stage is in an active state or `paused`; past the hour it fails, saying what held it, and the TeamLead asks you
+  (`T-109`), default wait. Then it leaves `<data home>/keporkak/swap/request.json`, starts the second unit,
+  **keporkak-swap.service**, and the daemon ends clean. The helper (`scripts/office-swap.py`), with the daemon gone:
+  fast-forwards the checkout to the commit — a checkout with changes of its own, or one that is not an ancestor, is refused
+  and nothing is changed — installs the kept launcher with `scripts/install.py --dist`, the daemon before kept as
+  `<data home>/keporkak/previous/`; runs `just office-check`; writes `<data home>/keporkak/swap/last.json`; and **starts
+  `keporkak.service` whatever came before** — the new daemon, or the old one. The daemon's start reads `last.json`, writes
+  the swap's result to the log — the one result a start writes for an operation it did not perform — and pushes the project.
+
+While an install is owed (`office.install_owed`: a carried stage merged into the daemon's own repository, and the office
+does not run that commit yet), the TeamLead is not woken to propose: a stage proposed then would start on the old daemon.
+It is woken again when the install is no longer owed — swapped, or the build or the swap failed.
+
+**What you still do.**
+- `just install` once after this stage merges, by hand: it writes both units — `keporkak.service` and
+  `keporkak-swap.service` — and the commit the office runs (`<data home>/keporkak/daemon/commit`). `just office-check` has a
+  line for each unit, and one for `timeout`, which the seats' hook now needs (#147): without it every write is denied.
+- Your answer to a `ruling-request` about a swap: `sudo kp rule <ticket> swap` asks it again (`T-110`); anything else waits.
+- `scripts/kp` is root's: a merge that changes it leaves the older `kp` until you run the `sudo install` line `just install`
+  prints.
+
+**Going back to the daemon kept as previous.** A new daemon that starts and then fails is started again by systemd
+(`Restart=on-failure`), and fails again. The office never goes back by itself. To go back, on dsk:
+
+```sh
+just stop
+git -C ~/Dev/keporkak/keporkak reset --keep "$(cat ~/.local/share/keporkak/previous/commit)"
+rm -rf ~/.local/share/keporkak/daemon && cp -a ~/.local/share/keporkak/previous ~/.local/share/keporkak/daemon
+just run
+```
+
+The checkout goes back with the daemon: the rules in force are the checkout's, and a daemon runs the rules of its own
+commit.
+
+**If the helper is killed.** The swap is the one moment the office is down by its own doing. A helper that dies between
+the daemon's end and its last step leaves the office down, and nothing says so but `kp-notify`'s silence. Look at
+`~/.local/share/keporkak/swap/` — `request.json` still there means it never finished — and `journalctl --user -u
+keporkak-swap.service`. Then type `just run` (`systemctl --user start keporkak.service`): the daemon that starts is
+whichever `~/.local/share/keporkak/daemon/` holds, and its start records the swap `interrupted` when the helper wrote no
+result. If the checkout moved and the install did not, go back as above.
+
+**What the build trusts.** `office.build` runs the repository's own build as the office user, who can read the office's
+secrets — the same trust as `just install` by your hand, and as a recipe has (§12). It builds only what a carried stage
+merged, after a review, a green check and your approval; a commit put on master by another hand is not built. A fence
+between the build and the secrets is the next stage's.
+
+**Not shown here.** All of it runs on fakes: a faked `systemctl`, the real helper on temporary folders, a stand-in
+`install.py`. The first real swap is dsk's, after this stage's own install by hand.

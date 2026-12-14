@@ -249,7 +249,16 @@ class TheChecksP2sRetroAskedFor(unittest.TestCase):
 
     def test_just_build_goes_on_past_the_first_module_whose_specs_fail_and_with_two_failing_names_both(self):
         copy = shared_copy()
-        for module, package in (("kp-model", "kp.model"), ("kp-log", "kp.log")):
+        # S4.26 T8 (a): the copy's build holds the two modules the specs are planted in, and nothing else. With every module, a
+        # whole check whose build step failed ran here again every spec of the module that failed — its test task neither up
+        # to date nor in the build cache — and the Python suite took 1600 to 1700 s, not 480 to 620 s.
+        settings = copy / "settings.gradle.kts"
+        keep(self, copy, settings.relative_to(copy))
+        text = settings.read_text()
+        listed = re.search(r'^include\(.*\)$', text, re.MULTILINE)
+        self.assertIsNotNone(listed, "settings.gradle.kts includes no module on one line")
+        settings.write_text(text.replace(listed.group(0), 'include("kp-model", "kp-rules")'))
+        for module, package in (("kp-model", "kp.model"), ("kp-rules", "kp.rules")):
             spec = copy / module / "src/test/kotlin" / package.replace(".", "/") / "PlantedFailingSpec.kt"
             keep(self, copy, spec.relative_to(copy))
             spec.write_text(
@@ -260,7 +269,9 @@ class TheChecksP2sRetroAskedFor(unittest.TestCase):
 
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("> Task :kp-model:test FAILED", run.stdout, run.stdout[-4000:])
-        self.assertIn("> Task :kp-log:test FAILED", run.stdout, run.stdout[-4000:])
+        self.assertIn("> Task :kp-rules:test FAILED", run.stdout, run.stdout[-4000:])
+        # The cause of T8 (a), forced: no other module's specs are asked here, whatever the build cache holds.
+        self.assertEqual(set(re.findall(r"^> Task :(kp-[\w-]+):test\b", run.stdout, re.MULTILINE)), {"kp-model", "kp-rules"}, run.stdout[-4000:])
 
     def test_just_mutant_killed_while_a_spec_of_its_run_is_running_leaves_nothing_under_build_mutant(self):
         copy = shared_copy()
