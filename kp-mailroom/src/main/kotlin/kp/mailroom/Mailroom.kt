@@ -762,15 +762,15 @@ class Mailroom private constructor(
      * Outside the lock (contracts.md §7, Amendment 36): the operation begins once the judgement that requested it is on
      * disk — this runs only then — and the lock is free, on a lane of its own: its seat's, when it names one, else the
      * checkout the performer says it works on. The next operation of that lane begins once its result is judged. A
-     * performer that throws has failed. A seat has two lanes (S4.27 T4, Amendment 106): what prompts its session — its wakes
-     * and its compaction, in the order requested — and what makes, ends or replaces it — its start, re-seat, cancel, kill and
-     * retire. A wake held — a prompt that waits to be sent — does not make the seat's re-seat wait: the re-seat goes first.
+     * performer that throws has failed. A seat's re-seat has a lane of its own beside the seat's (S4.27 T4, Amendment 106): a
+     * wake held — a prompt that waits to be sent — does not make it wait; the re-seat goes first. Every other operation of a
+     * seat — its start, wakes, compaction, cancel, kill, retire — is on the seat's lane, in the order requested.
      */
     private fun perform(request: OperationRequest) {
         val seat = (request.with.fields[SEAT] as? Datum.Text)?.value
         val woken = seat?.takeIf { request.operation == SEAT_WAKE }
         val message = request.cause.let(messages::get)
-        val lane = seat?.let { if (request.operation in PROMPTING) "$PROMPTS_LANE $it" else "$SEAT $it" } ?: runCatching { operations.on(request) }.getOrNull()?.let { "$CHECKOUT $it" }
+        val lane = seat?.let { if (request.operation == SEAT_RESEAT) "$RESEAT_LANE $it" else "$SEAT $it" } ?: runCatching { operations.on(request) }.getOrNull()?.let { "$CHECKOUT $it" }
         lanes.hand(lane) { ended ->
             val answered = AtomicBoolean(false)
             val answer: (OperationResult) -> Unit = { result ->
@@ -1186,10 +1186,9 @@ private const val CHECKOUT = "checkout"
 private val FROM_A_STAGE = setOf("stage", "phase", "effort")
 /** A parameter's name as the vocabulary declares it. */
 private val PARAMETER = Regex("^[a-z_]+$")
-/** The lane of what prompts a seat's session, beside the seat's own (S4.27 T4): a wake held does not hold the seat's re-seat. */
-private const val PROMPTS_LANE = "prompts"
-/** The operations of a seat that prompt its session — its wakes, its compaction: one lane, apart from its start and re-seat. */
-private val PROMPTING = setOf(SEAT_WAKE, "seat.compact")
+/** The lane of a seat's re-seat, beside the seat's own (S4.27 T4): a wake held on the seat's lane does not hold it. */
+private const val RESEAT_LANE = "reseat"
+private const val SEAT_RESEAT = "seat.reseat"
 /** The kind that tells a sender of a refusal, and the guard it names (`message-kinds.yaml`: `nudge`). */
 private const val NUDGE = "nudge"
 private const val FAILED_GUARD = "failed_guard"

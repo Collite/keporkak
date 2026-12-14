@@ -23,8 +23,8 @@ fun interface Operations {
      * What [request] works on (contracts.md §7, Amendment 36): a checkout — a stage's worktree, a main checkout, the
      * project checkout — named as the performer names it. Operations on one checkout are performed one after another,
      * in the order requested; on two, side by side. Null: on no checkout another operation works on. A seat's
-     * operation — its wake among them — works on its seat, whatever this says: its wakes and its compaction on one lane, its
-     * start, re-seat, cancel, kill and retire on another, so that a wake held does not make its re-seat wait (S4.27).
+     * operation — its wake among them — works on its seat, whatever this says — its re-seat on a lane of its own, so that a
+     * wake held does not make it wait (S4.27), every other on the seat's lane.
      */
     fun on(request: OperationRequest): String? = null
 

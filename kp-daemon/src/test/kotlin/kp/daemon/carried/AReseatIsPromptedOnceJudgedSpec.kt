@@ -5,7 +5,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kp.model.Message
 import kp.model.Op
-import kp.model.Refused
+import kp.model.Delivered
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
 import kotlin.io.path.exists
@@ -30,13 +30,14 @@ class AReseatIsPromptedOnceJudgedSpec : StringSpec({
             carried.play() shouldBe true
 
             hold.resultHeld shouldBe true
-            val refused = carried.lines().filterIsInstance<Refused>().map { it.id }.toSet()
-            carried.lines().filterIsInstance<Message>().filter { it.from.value == "coder-1" && it.id.value in refused }.map { it.kind }.shouldBeEmpty()
+            // Each message of the coder's is delivered: none waited on the log, or was refused while the stage was paused.
+            val delivered = carried.lines().filterIsInstance<Delivered>().map { it.id }.toSet()
+            carried.lines().filterIsInstance<Message>().filter { it.from.value == "coder-1" && it.id.value !in delivered }.map { it.kind }.shouldBeEmpty()
             carried.end() shouldBe UNCUT_END
         }
     }
 
-    // [Mailroom.perform · a wake of a seat on a lane of its own · the coder's wake held (Holding.wakes), its process ended: its re-seat goes first]
+    // [Mailroom.perform · a seat's re-seat on a lane of its own · the coder's wake held (Holding.wakes), its process ended: its re-seat goes first]
     "a wake of the coder held on its way, the coder's process ends: its re-seat is performed and judged while the wake is still held".config(timeout = 10.minutes) {
         val office = FixtureOffice()
         // As ASeatCanBuildSpec's held wake: the `re-seated` copy wakes the coder (Amendment 61 aside), and its wake is held.

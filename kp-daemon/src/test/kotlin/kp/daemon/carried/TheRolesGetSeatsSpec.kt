@@ -301,7 +301,7 @@ class TheRolesGetSeatsSpec : StringSpec({
                 s.quietNow("teamlead-1") shouldBe false
                 s.agents.die("teamlead-1") shouldBe true
                 // The held wake ends failed — its mail unread. S4.27 T4: the re-seat no longer waits behind it on the seat's lane — a
-                // wake has a lane of its own (AReseatIsPromptedOnceJudgedSpec); it replays the mail either way.
+                // re-seat has a lane of its own (AReseatIsPromptedOnceJudgedSpec); it replays the mail either way.
                 released.countDown()
                 s.until("teamlead-1 re-seated") { s.messages().any { it.kind == "re-seated" && it.arg("seat") == "teamlead-1" } && s.fold().machine("seat", "teamlead-1")?.state == "ready" }
                 s.until("teamlead-1's re-seat prompted it") {
