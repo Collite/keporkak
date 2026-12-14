@@ -1,6 +1,7 @@
 package kp.mailroom
 
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
@@ -157,6 +158,29 @@ class TheMailroomSpec : FreeSpec({
             office.operations.requested shouldBe performed
             office.readBack().ops(approval.id).withoutWakes() shouldBe listOf("worktree.create requested", "worktree.create failed interrupted")
             office.stage() shouldBe "assigned"
+        }
+
+        "a start records the result the performer tells of an operation it did not perform — ok or failed, as written — and `interrupted` when it tells none; the journal says what was left all the same (S4.26, Amendment 104)" {
+            val ways = listOf(
+                null to "worktree.create failed interrupted",
+                OperationResult.Ok() to "worktree.create ok",
+                OperationResult.Failed("the helper could not fast-forward the checkout") to "worktree.create failed the helper could not fast-forward the checkout",
+            )
+            ways.forEach { (ended, recorded) ->
+                val office = Office(seed = "proposed")
+                office.operations.holding = true
+                office.operations.leaving = "a worktree half made"
+                val approval = office.bora("""{"kind": "approval", "stage": "$STAGE", "subject": "approved"}""")
+                val performed = office.operations.requested.toList()
+                ended?.let { office.operations.ends["worktree.create"] = it }
+
+                office.restart()
+
+                office.operations.requested shouldBe performed
+                office.readBack().ops(approval.id).withoutWakes() shouldBe listOf("worktree.create requested", recorded)
+                office.journal shouldContain "worktree.create for ${approval.id} was interrupted: a worktree half made"
+                office.stage() shouldBe "assigned"
+            }
         }
     }
 

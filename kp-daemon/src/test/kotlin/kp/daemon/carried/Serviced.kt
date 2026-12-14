@@ -17,6 +17,7 @@ import kp.driver.home.CompiledAnswerer
 import kp.daemon.seats.FakeAgents
 import kp.daemon.seats.Panes
 import kp.engine.State
+import kp.facts.OwnInstall
 import kp.model.Envelope
 import kp.model.Message
 import kp.model.SeatId
@@ -40,6 +41,14 @@ class Serviced(
     val office: FixtureOffice = FixtureOffice(standing = true),
     given: Map<String, String> = emptyMap(),
     private val hold: kp.daemon.seats.Seated.Hold? = null,
+    /**
+     * S4.26: the office's own install — by default the fixture's rules folder and a data home under the fixture's folder: no
+     * spec reads or writes the machine's `~/.local/share/keporkak` — the environment the office's chores run in, and how long
+     * a swap waits.
+     */
+    val own: OwnInstall = OwnInstall(office.root, office.folder.resolve("data")),
+    private val environment: Map<String, String> = System.getenv(),
+    private val swapWait: java.time.Duration = kp.ops.OfficeSwap.WAIT,
 ) : AutoCloseable {
     val clock = MovingClock()
     val peers = SimulatedPeers()
@@ -75,8 +84,13 @@ class Serviced(
         return Service.start(office.root, FIXTURE_OFFICE, office.project, office.socket, agent = agents, api = office.apps.api, clock = clock,
             panes = Panes(office.tmux.toString(), "kp-serviced") { said += it }, peers = peers, say = { said += it }, hold = hold,
             // S4.18 T4: a service whose log's writer is spent ends its process; the fixture's ends, never the JVM that runs it.
-            end = { code -> said += "the service ended, exit $code" })
+            end = { code -> said += "the service ended, exit $code" }, own = own, environment = environment, swapWait = swapWait)
             .also { running = it; bora(it) }
+    }
+
+    /** S4.26: the service ended by itself — `office.swap` started the helper's unit: it is not running, and nothing more is closed. */
+    fun ended() {
+        running = null
     }
 
     /** `just stop`: the service stopped cleanly; its seats die with it. */

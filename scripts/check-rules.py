@@ -1657,7 +1657,11 @@ def check_offices(offices, vendors):
         # else. An office may leave the key out; none names one before P6.
         if "gitops" in office:
             for problem in gitops_problems(office): fail(f"{label}: {name}: {problem}")
-    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders and the standing seats checked")
+        # Whether the office keeps a stage's run at its exit (contracts.md §9, Amendment 104), as the daemon's loader reads it
+        # (ReadPool.kt): true or false. An office may leave the key out, and then keeps none.
+        if "keep_runs" in office and not isinstance(office.get("keep_runs"), bool):
+            fail(f"{label}: {name}: keep_runs must be true or false")
+    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders, the standing seats and keep_runs checked")
     return entries
 
 # The block `github:` (contracts.md §9, Amendment 33; S3.2): the organization, each App's id and its installation's id, and

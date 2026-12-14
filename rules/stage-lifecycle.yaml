@@ -989,6 +989,18 @@ transitions:
   - op: project.commit_push
     eq: ok
   effects:
+  - do: run.keep
+    with:
+      stage:
+        msg: stage
+    if:
+      fact: office.keeps_runs
+  - do: office.build
+    with:
+      stage:
+        msg: stage
+    if:
+      fact: stage.builds_the_office
   - emit: nudge
     to: teamlead
     args:
@@ -1065,6 +1077,18 @@ transitions:
   - op: project.commit_push
     eq: ok
   effects:
+  - do: run.keep
+    with:
+      stage:
+        msg: stage
+    if:
+      fact: office.keeps_runs
+  - do: office.build
+    with:
+      stage:
+        msg: stage
+    if:
+      fact: stage.builds_the_office
   - emit: nudge
     to: teamlead
     args:
@@ -1121,6 +1145,18 @@ transitions:
   - op: project.commit_push
     eq: ok
   effects:
+  - do: run.keep
+    with:
+      stage:
+        msg: stage
+    if:
+      fact: office.keeps_runs
+  - do: office.build
+    with:
+      stage:
+        msg: stage
+    if:
+      fact: stage.builds_the_office
   - emit: nudge
     to: teamlead
     args:
@@ -1671,6 +1707,124 @@ transitions:
     args:
       rule: T-103
       failed_guard: "Bora rules: revert again — send roll revert"
+- id: T-104
+  from: exited
+  to: exited
+  kind: stage-exit
+  guard: 'the run of the exited stage is kept and pushed (observed) · nothing more: origin has the run and the log (D-268, D-272)'
+  'on': op-result
+  require:
+  - op: run.keep
+    eq: ok
+  effects: []
+- id: T-105
+  from: exited
+  to: exited
+  kind: stage-exit
+  guard: 'the run was not kept or not pushed (observed) · the exit stands; the TeamLead is told'
+  'on': op-result
+  require:
+  - op: run.keep
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-105
+      failed_guard: "the run of the exited stage was not kept or not pushed — the operation's record says which; the exit stands and nothing is asked of you but to tell Bora if it happens at the next exit too"
+- id: T-106
+  from: exited
+  to: exited
+  kind: stage-exit
+  guard: 'the office''s new daemon is built (observed) · the swap is asked; it waits for an office with nothing else in flight'
+  'on': op-result
+  require:
+  - op: office.build
+    eq: ok
+  effects:
+  - do: office.swap
+    with:
+      stage:
+        msg: stage
+- id: T-107
+  from: exited
+  to: exited
+  kind: stage-exit
+  guard: 'the office''s new daemon could not be built (observed) · the office runs on as it was; the TeamLead is told and asks Bora'
+  'on': op-result
+  require:
+  - op: office.build
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-107
+      failed_guard: "the office's new daemon was not built — the office runs on as it was and proposes again: ask Bora with what the operation's record says; the install is his hand's or a mending stage's"
+- id: T-108
+  from: exited
+  to: exited
+  kind: stage-exit
+  guard: 'the office runs its new daemon (observed at the start after the swap, which pushes the project) · nothing more'
+  'on': op-result
+  require:
+  - op: office.swap
+    eq: ok
+  effects: []
+- id: T-109
+  from: exited
+  to: exited
+  kind: stage-exit
+  guard: 'the swap did not happen (observed) · the old daemon runs; the TeamLead is told and asks Bora'
+  'on': op-result
+  require:
+  - op: office.swap
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-109
+      failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+- id: T-110
+  from: exited
+  to: exited
+  kind: ruling
+  guard: 'Bora: swap again (after a swap that did not happen, T-109) · the kept daemon is swapped to (D-268, D-272)'
+  'on': message
+  require:
+  - arg: outcome
+    eq: swap
+  effects:
+  - do: office.swap
+    with:
+      stage:
+        msg: stage
+- id: T-111
+  from: exited
+  to: exited
+  kind: ruling
+  guard: 'the office runs its new daemon, after Bora''s ruling swap (observed at the start after the swap) · nothing more'
+  'on': op-result
+  require:
+  - op: office.swap
+    eq: ok
+  effects: []
+- id: T-112
+  from: exited
+  to: exited
+  kind: ruling
+  guard: 'the swap Bora ruled did not happen either (observed) · the TeamLead is told and asks Bora again'
+  'on': op-result
+  require:
+  - op: office.swap
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-112
+      failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
 - id: T-74
   from: ready_for_review
   to: ready_for_review

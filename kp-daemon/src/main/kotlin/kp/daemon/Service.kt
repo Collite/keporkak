@@ -46,10 +46,23 @@ object Service {
         agent: Agent = ClaudeAgent(root.resolve("office/adapter")), api: URI = GitHubApps.GITHUB, clock: Clock = serviceClock,
         panes: Panes = Panes(say = Journal::say), peers: PeerReader = SoPeerCred, say: (String) -> Unit = Journal::say, hold: Seated.Hold? = null,
         end: (Int) -> Unit = { Runtime.getRuntime().halt(it) },
+        /**
+         * S4.26 (Amendment 104): the office's own install — the checkout the daemon reads its rules from and the data home
+         * `scripts/install.py` installs it under — the one reading the facts and performers of the office's chores take.
+         */
+        own: kp.facts.OwnInstall = kp.facts.OwnInstall.of(root),
+        /** S4.26: the environment the office's chores run in — the grab, the build, the swap's `systemctl` — the process's own. */
+        environment: Map<String, String> = System.getenv(),
+        /** S4.26: how long `office.swap` waits for nothing in flight — an hour; a fixture's shorter. */
+        swapWait: java.time.Duration = kp.ops.OfficeSwap.WAIT,
     ): Running {
-        val performers = OfficeOperations(root, office, project, api = api, say = say)
+        val performers = OfficeOperations(root, office, project, api = api, say = say, own = own, socket = socket, environment = environment, swapWait = swapWait)
         val github = GitHubOperations.of(office, performers, api)
-        val operations: Operations = github
+        // S4.26 (Amendment 104): the one result a start writes for an operation it did not perform, `office.swap`'s, is the
+        // office's performers' to tell; GitHub's operations tell none.
+        val operations: Operations = object : Operations by github {
+            override fun ended(request: kp.mailroom.OperationRequest): kp.mailroom.OperationResult? = performers.ended(request)
+        }
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
         val entry = rules?.ruleSet?.pool?.offices?.get(office)
             ?: throw Refused(if (rules == null) "the rules are not valid:\n" + loaded.problems.joinToString("\n") else "pool/offices.yaml names no office '$office'")
@@ -57,7 +70,7 @@ object Service {
         val listen = listening ?: entry.listen["mcp"] ?: throw Refused("pool/offices.yaml gives office '$office' no listen.mcp")
         val pool = PoolFacts(office, say)
         // S4.1: the live target's facts, read with the office's qa.kubeconfig and its live target's context (Amendment 85).
-        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
+        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project, own = own), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
         var driving: Seats? = null
         val seated = Seated.start(office, project, root, world, operations, clock, listen,
             folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold,
@@ -68,6 +81,8 @@ object Service {
             }.also { driving = it }
         }
         say(world.project.reads)
+        // S4.26 (Amendment 104): a start that recorded a swap's result pushes the project once, beside the start.
+        Thread({ performers.pushRecorded() }, "kp-swap-push").apply { isDaemon = true }.start()
         try {
             // The four facts reported when they change (Amendment 45): once each as they read at the start, then as they change.
             val reports = Reports(seated.office, world.project, pool, journal = say, quiet = { stage -> driving?.quiet(stage) }).also { seated.office.reports = it }
@@ -82,7 +97,11 @@ object Service {
             throw error
         }
         say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
-        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end), seated)
+        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end), seated).also { running ->
+            // S4.26 (Amendment 104): once office.swap has started the helper's unit, the daemon ends clean — on a thread of its
+            // own, for the swap's performer is one of the operations a close waits for.
+            performers.ending = { Thread({ running.close(); end(0) }, "kp-swap-end").start() }
+        }
     }
 
     /** What keeps the service from starting on the office as it is: the rules, or the office's entry in them. */

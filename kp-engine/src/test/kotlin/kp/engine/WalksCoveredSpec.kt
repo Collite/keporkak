@@ -18,11 +18,15 @@ class WalksCoveredSpec : StringSpec({
         // S4.23: three — a failing qa-report, a second [QA] item, a live stage with a fix round verified again.
         // S4.2: three — a roll that fails is told and rolled once more, one that fails twice is reverted with nothing rolled, a
         // revert that fails reaches the TeamLead. S4.25: three — a released stage tells the TeamLead, a roll and a revert tell QA,
-        // Bora's ruling on a failed revert reaches QA (T-103).
+        // Bora's ruling on a failed revert reaches QA (T-103). S4.26: four — an exited stage keeps its run (T-104), a run not
+        // kept and a daemon not built are told (T-105, T-107), the office swaps to its new daemon (T-106, T-108), a swap that
+        // did not happen reaches Bora (T-109 to T-112); the fifth, an install no longer owed, needs TL-2, a robot's rule.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-failing-qa-report-is-taken-and-the-candidate-is-asked-again", "a-second-qa-item-is-reported", "a-live-stage-with-a-fix-round-is-verified-again",
             "a-roll-that-fails-is-told-and-rolled-once-more", "a-roll-that-fails-twice-is-reverted-with-nothing-rolled", "a-revert-that-fails-reaches-the-teamlead",
             "a-released-stage-tells-the-teamlead", "a-roll-and-a-revert-tell-qa", "boras-ruling-on-a-failed-revert-reaches-qa",
+            "an-exited-stage-keeps-its-run", "a-run-that-is-not-kept-and-a-daemon-that-is-not-built-are-told", "the-office-swaps-to-its-new-daemon",
+            "a-swap-that-did-not-happen-reaches-bora",
             "a-retro-note-does-not-block-a-triage",
             "a-push-fails-at-the-exit-and-the-exit-is-sent-again", "an-exits-tail-fails-before-the-push-and-the-teamlead-is-told", "a-re-seated-seat-in-its-stage-is-not-retired",
             "a-retired-seats-name-is-not-asked-for-again", "a-retired-seat-is-not-reported-gone",

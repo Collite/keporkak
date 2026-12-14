@@ -56,7 +56,16 @@ interface WhatTheLogKnows {
 
     /** The `list.sections` record the delivery of [message] wrote (S4.10, Amendment 62); null when the log holds none. */
     fun sections(message: String): RecordedSections?
+
+    /**
+     * Each end of [stage]'s [operation] — `ok` or `failed`, with what an `ok` gave back — in the log's order (S4.26,
+     * Amendment 104): the stage being the one its request named (`with.stage`), else its cause's. None by default.
+     */
+    fun ended(stage: String, operation: String): List<Ended> = emptyList()
 }
+
+/** An operation's end as the log records it (S4.26): [ok] or not, what an `ok` gave back, its `seq`, and the record as evidence cites it. */
+data class Ended(val ok: Boolean, val result: Map<String, String>, val seq: Long, val record: String)
 
 /**
  * A list's sections as the log recorded them with a delivery (contracts.md §2.2, Amendment 62): the [stage] whose list it
@@ -87,7 +96,13 @@ fun WhatTheLogKnows.active(): Set<String> = activeStates().let { active -> stage
  * Where the facts are read (contracts.md §9): the office [office]'s project checkout, each effort's folder relative to it,
  * and its main checkouts by repository. The project checkout is not a main checkout: the daemon and the seats write there.
  */
-data class Checkouts(val office: String, val project: Path, val efforts: Map<String, String>, val repos: Map<String, Path>)
+data class Checkouts(
+    val office: String, val project: Path, val efforts: Map<String, String>, val repos: Map<String, Path>,
+    /** The office's `keep_runs` in the pool (contracts.md §9, Amendment 104): false when it leaves the key out. */
+    val keepsRuns: Boolean = false,
+    /** The office's own install (S4.26): its repository's checkout, the commit it runs, its data home; null — none is known. */
+    val own: OwnInstall? = null,
+)
 
 /** A fact `kp-facts` answers: its name, its parameters as the rules name them, and whether it reads the log as well. */
 data class Fact(val name: String, val params: List<String>, val readsTheLog: Boolean = false)
@@ -153,6 +168,10 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("git.stray_changes", listOf("office")),
             // S4.1 (Amendment 85): a qa-report's fixture.
             Fact("fixture.exists", listOf("pointer")),
+            // S4.26 (Amendment 104): the office's own chores.
+            Fact("office.keeps_runs", emptyList()),
+            Fact("office.install_owed", emptyList(), readsTheLog = true),
+            Fact("stage.builds_the_office", listOf("stage"), readsTheLog = true),
         ).associateBy { it.name }
 
         /** The facts Amendment 32 leaves unknown for now, each with its reason; `list.sections_changed` is read since S4.10 (Amendment 62). */
@@ -191,6 +210,9 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "git.branch_exists" to Reading::branchExists,
             "git.stray_changes" to Reading::strayChanges,
             "fixture.exists" to Reading::fixtureExists,
+            "office.keeps_runs" to Reading::keepsRuns,
+            "office.install_owed" to Reading::installOwed,
+            "stage.builds_the_office" to Reading::buildsTheOffice,
         )
     }
 }

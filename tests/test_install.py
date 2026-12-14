@@ -57,6 +57,19 @@ class JustInstall(unittest.TestCase):
         self.assertTrue(launcher.is_file())
         self.assertEqual((office.home / "systemctl-calls").read_text(), "--user daemon-reload\n")
 
+    def test_the_swaps_unit_is_installed_beside_the_daemons_with_the_checkout_made_real(self):
+        # S4.26 T5 (Amendment 104): office.swap starts keporkak-swap.service, a oneshot running this checkout's helper.
+        office = FakeOffice(self)
+        result = office.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unit = (office.home / ".config/systemd/user/keporkak-swap.service").read_text()
+        self.assertNotIn("@", unit)
+        self.assertIn("Type=oneshot\n", unit)
+        self.assertIn(f"ExecStart=/usr/bin/env python3 {ROOT}/scripts/office-swap.py\n", unit)
+        self.assertIn(f"WorkingDirectory={ROOT}\n", unit)
+        self.assertNotIn("[Install]", unit)
+        self.assertIn("ok     the swap's unit:", result.stdout)
+
     def test_a_second_install_replaces_the_daemon_it_installed_before(self):
         office = FakeOffice(self)
         office.install()
@@ -64,6 +77,15 @@ class JustInstall(unittest.TestCase):
         (office.dist / "lib/kp-daemon-2.jar").write_text("another jar")
         office.install()
         self.assertEqual(sorted(p.name for p in (office.home / ".local/share/keporkak/daemon/lib").iterdir()), ["kp-daemon-2.jar"])
+
+    def test_the_commit_installed_from_is_written_beside_the_daemon_where_the_daemon_reads_it(self):
+        # S4.26 T2 (Amendment 104): office.install_owed reads the commit the office runs from <data home>/keporkak/daemon/commit.
+        office = FakeOffice(self)
+        result = office.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual((office.home / ".local/share/keporkak/daemon/commit").read_text(), head + "\n")
+        self.assertIn(f"ok     the commit it was installed from: {head}", result.stdout)
 
     def test_a_unit_path_without_a_jdk_21_installs_nothing_and_says_what_to_do(self):
         office = FakeOffice(self, java_version='openjdk version "17.0.9" 2023-10-17')

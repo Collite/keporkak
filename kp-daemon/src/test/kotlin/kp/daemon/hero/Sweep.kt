@@ -202,13 +202,31 @@ private class Sweeper(private val root: Path) {
                     .mapNotNull { message -> control(kind!!, message) }
                     // A result that moves another machine than the stage's finds its subject where it starts from.
                     .map { world -> if (rules.lifecycle.stage.transitions.contains(transition)) world else placed(world, transition) }
-                    .flatMap { world -> listOf(world, satisfied(rest, world)) + shortOf(rest, world) }.distinct()
+                    .flatMap { world -> listOf(world, satisfied(rest, world)) + shortOf(rest, world) + listOf(satisfied(rest + gates(asked.operation), world)) }.distinct()
                     .map { Sweep.Control(transition.id, it, World.Trigger.Sent, results) }
             }
             Event.EXPIRY -> listOfNotNull(expiring(kind!!, transition))
             Event.FACT -> listOfNotNull(reported(transition))
         }
         return found.firstOrNull { it.fires(root) }
+    }
+
+    /**
+     * The `if`s on the `do`s that ask [operation] — and on those that ask an operation whose result asks it, and so on back
+     * (S4.26: `T-45` asks `run.keep` and `office.build` each under an `if` on a fact of the office, and `office.build`'s `ok`
+     * asks `office.swap`, `T-106`). A world where they hold is tried last: the result of such an operation is judged only there.
+     */
+    private fun gates(operation: String): List<Requirement> {
+        val transitions = rules.lifecycle.machines.values.flatMap { it.transitions }
+        fun asks(transition: Transition, operations: Set<String>) = transition.effects.filterIsInstance<kp.rules.Effect.Do>().filter { it.operation in operations }
+        var operations = setOf(operation)
+        while (true) {
+            val before = transitions.filter { it.on == Event.OP_RESULT && asks(it, operations).isNotEmpty() }
+                .flatMap { it.require.filterIsInstance<Requirement.Operation>().map { asked -> asked.operation } }.toSet()
+            if (operations.containsAll(before)) break
+            operations = operations + before
+        }
+        return transitions.flatMap { asks(it, operations) }.mapNotNull { it.condition }.distinct()
     }
 
     /** [world] with each counter [requirements] read seeded one below a value that makes it hold. */

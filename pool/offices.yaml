@@ -50,6 +50,9 @@ offices:
     listen: {mcp: "127.0.0.1:7711", board: "127.0.0.1:7712"}
     # How often the daemon reports the facts of its seats with a turn in flight (contracts.md §9, Amendment 22).
     watch: {every: 30s, origin_every: 2m}
+    # `keep_runs` (Amendment 104; D-272): at a stage's exit the office writes the run's folder under `rehearsals/` and
+    # pushes the project once more. Absent or false: it does not.
+    keep_runs: true
     # The folders of the office's build tools, put on a seat's PATH after its own programs and before the system's
     # (contracts.md §9, Amendment 54; D-135). On dsk the JDK, just and node are mise's: its shims.
     seat_path: ["~/.local/share/mise/shims"]

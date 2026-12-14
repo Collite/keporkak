@@ -1,0 +1,75 @@
+# D-272: a failure after the exit is told to the TeamLead and holds nothing: the run not kept (T-105), the office's
+# new daemon not built (T-107). The two are asked side by side at the exit; neither waits for the other.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-run-that-is-not-kept-and-a-daemon-that-is-not-built-are-told
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: true
+  stage.builds_the_office: true
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
+- operation: run.keep
+  request: exit
+  result: failed
+  expect:
+    state: exited
+    transitions:
+    - T-105
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-105
+    failed_guard: "the run of the exited stage was not kept or not pushed — the operation's record says which; the exit stands and nothing is asked of you but to tell Bora if it happens at the next exit too"
+  expect:
+    state: exited
+- operation: office.build
+  request: exit
+  result: failed
+  expect:
+    state: exited
+    transitions:
+    - T-107
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-107
+    failed_guard: "the office's new daemon was not built — the office runs on as it was and proposes again: ask Bora with what the operation's record says; the install is his hand's or a mending stage's"
+  expect:
+    state: exited

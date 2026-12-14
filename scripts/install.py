@@ -2,9 +2,12 @@
 """`just install` (architecture.md §7; S1.5 T7): the office daemon as a systemd user service of the office user.
 
 1. builds the daemon's launcher: ./gradlew :kp-daemon:installDist (or takes one built already, --dist);
-2. copies it to <data home>/keporkak/daemon, replacing what is there (the data home is $XDG_DATA_HOME or ~/.local/share);
+2. copies it to <data home>/keporkak/daemon, replacing what is there (the data home is $XDG_DATA_HOME or ~/.local/share),
+   and writes there, in `commit`, the commit of this checkout it installed — the one the daemon reads as the commit the office
+   runs (S4.26, Amendment 104: `office.install_owed`);
 3. checks that the unit's PATH — office/systemd/keporkak.service, mise's shims first — finds a JDK 21;
-4. writes the unit, its launcher and working folder made real, to <config home>/systemd/user/keporkak.service;
+4. writes the unit, its launcher and working folder made real, to <config home>/systemd/user/keporkak.service, and beside it
+   the swap's helper, keporkak-swap.service (S4.26, Amendment 104: what `office.swap` starts, never enabled);
 5. systemctl --user daemon-reload — `just run`, `just stop` and `just logs` drive it from then on;
 6. prints the one step that is Bora's, with sudo: kp, root-owned, where the sudo rule of office/sudoers.d names it.
 
@@ -22,6 +25,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "office/systemd/keporkak.service"
+SWAP_TEMPLATE = ROOT / "office/systemd/keporkak-swap.service"
 KP_TARGET = "/usr/local/bin/kp"
 
 
@@ -56,6 +60,16 @@ def unit_path_finds_jdk21(template):
     return None
 
 
+def installed_commit():
+    """The commit this checkout is at — what the daemon installed from it runs (S4.26); None when git cannot say."""
+    try:
+        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    commit = head.stdout.strip()
+    return commit if head.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", commit) else None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dist", type=Path, help="a daemon distribution built already (bin/kp-daemon, lib/)")
@@ -84,12 +98,20 @@ def main():
     shutil.copytree(dist, target)
     launcher = target / "bin/kp-daemon"
     print(f"ok     the daemon: {launcher}")
+    commit = installed_commit()
+    if commit:
+        (target / "commit").write_text(commit + "\n")
+        print(f"ok     the commit it was installed from: {commit} ({target / 'commit'})")
+    else:
+        print(f"install: the commit of {ROOT} cannot be read — the daemon cannot tell the commit the office runs, and office.install_owed is unknown", file=sys.stderr)
 
     unit = template.replace("@DAEMON_LAUNCHER@", f"{launcher} run --root {ROOT}").replace("@DAEMON_WORKING_DIRECTORY@", str(ROOT))
     units = config_home() / "systemd/user"
     units.mkdir(parents=True, exist_ok=True)
     (units / "keporkak.service").write_text(unit)
     print(f"ok     the unit: {units / 'keporkak.service'} (the daemon reads the rules of {ROOT})")
+    (units / "keporkak-swap.service").write_text(SWAP_TEMPLATE.read_text().replace("@DAEMON_WORKING_DIRECTORY@", str(ROOT)))
+    print(f"ok     the swap's unit: {units / 'keporkak-swap.service'} (office.swap starts it; scripts/office-swap.py of {ROOT})")
 
     reloaded = subprocess.run(["systemctl", "--user", "daemon-reload"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if reloaded.returncode != 0:

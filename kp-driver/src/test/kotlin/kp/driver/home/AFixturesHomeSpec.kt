@@ -149,6 +149,45 @@ class AFixturesHomeSpec : StringSpec({
             } shouldBe listOf("$fixtures/grow/hello.txt: answerer $loop", "$fixtures/g1/hello.txt: answerer $loop", "$fixtures/g2: answerer $loop")
         }
     }
+
+    // S4.26 T7 (#147; contracts.md §11, Amendment 104): the hook's bound. On a link that grows its own path one `realpath -m`
+    // never ends — dsk's ran to 15 GB — and the hook hung instead of failing closed. `realpath` now runs under `timeout 5` and a
+    // gigabyte of address space: the hook denies within its bound, with the machine's own `realpath` and with one that never
+    // ends on a path, a fake first on its path. With no `timeout` on its path it denies every write, saying why.
+    "the hook denies a write through a link that grows its path within its bound, with the machine's realpath and with one that never ends; with no timeout on its path it denies every write and says why" {
+        Sources().use { sources ->
+            val places = qa(sources)
+            val project = places.project
+            val fixtures = project.resolve("fixtures/s4.26").createDirectories()
+            Files.createSymbolicLink(fixtures.resolve("grow"), Path.of("grow/x"))
+            val home = sources.qaHome(places)
+            val loop = "deny: ${PermissionTable.LOOP}"
+            val unread = "deny: where one of its paths leads cannot be read"
+            Hooks.deny(home, write("$fixtures/hello.txt"), SYSTEM_PATH) shouldBe "allow"
+
+            // The machine's realpath: it fails on the link, keeps its names, or is ended at the bound — denied, every way.
+            val (machine, tookMachine) = timed { Hooks.deny(home, write("$fixtures/grow/hello.txt"), SYSTEM_PATH) }
+            withClue("the machine's realpath on a link that grows its path: $machine in $tookMachine ms") {
+                (machine in listOf(unread, loop) && tookMachine < BOUND_MILLIS) shouldBe true
+            }
+            // A realpath that answers `realpath -m /` as any does and never ends on a path.
+            val never = sources.root.resolve("never").createDirectories()
+            never.resolve("realpath").apply {
+                writeText("#!/bin/sh\n# a realpath that never ends on a path, for a spec (S4.26 T7, #147)\n[ \"$2\" = / ] && { echo /; exit 0; }\nexec sleep 600\n")
+                toFile().setExecutable(true)
+            }
+            val (endless, tookEndless) = timed { Hooks.deny(home, write("$fixtures/hello.txt"), "$never:$SYSTEM_PATH") }
+            withClue("a realpath that never ends: $endless in $tookEndless ms") { (endless == unread && tookEndless in 4_000 until BOUND_MILLIS) shouldBe true }
+
+            // Every tool of the system's folders but `timeout`: each write is denied, in one sentence.
+            val without = sources.root.resolve("no-timeout").createDirectories()
+            SYSTEM_PATH.split(":").map(Path::of).filter(Files::isDirectory).flatMap { folder -> Files.list(folder).use { it.toList() } }
+                .filter { it.fileName.toString() != "timeout" }.distinctBy { it.fileName.toString() }
+                .forEach { Files.createSymbolicLink(without.resolve(it.fileName.toString()), it) }
+            listOf("$fixtures/hello.txt", "$fixtures/grow/hello.txt").map { Hooks.deny(home, write(it), without.toString()) } shouldBe
+                List(2) { "deny: timeout is missing, so reading where a path leads has no bound" }
+        }
+    }
 }) {
     private companion object {
         /** The places the daemon gives a seat of the role `qa` on an office whose efforts' folders are `.` and `toy`. */
@@ -199,6 +238,16 @@ class AFixturesHomeSpec : StringSpec({
 
         /** The PATH the hooks run with ([Hooks.run]). */
         const val SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin"
+
+        /** S4.26 (#147): how long a call the hook bounds may take at most — its `timeout 5`, and the hook's own start around it. */
+        const val BOUND_MILLIS = 15_000L
+
+        /** What [act] gives, and how long it took in milliseconds. */
+        fun <T> timed(act: () -> T): Pair<T, Long> {
+            val start = System.nanoTime()
+            val value = act()
+            return value to (System.nanoTime() - start) / 1_000_000
+        }
 
         /**
          * What [answer] says, asked on a thread of its own and waited for ten seconds at most (review-063 B1): a walk of a path

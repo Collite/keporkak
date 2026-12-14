@@ -47,12 +47,18 @@ leads='[]'
 if [ "$written" != "[]" ]; then
 	command -v realpath >/dev/null 2>&1 && realpath -m / >/dev/null 2>&1 \
 		|| refuse "realpath -m is missing, so where a path leads cannot be read"
+	# A bound on the tool (#147): on a link that grows its own path one `realpath` never ends and takes the machine's
+	# memory with it. Without `timeout` there is no bound, and the call is denied.
+	command -v timeout >/dev/null 2>&1 && timeout 5 true >/dev/null 2>&1 \
+		|| refuse "timeout is missing, so reading where a path leads has no bound"
 	printf '%s' "$written" | jq -e 'all(.[]; test("\n") | not)' >/dev/null 2>&1 || refuse "one of its paths holds a line break"
 	count=$(printf '%s' "$written" | jq 'length' 2>/dev/null) || refuse "its input cannot be read"
 	at=0
 	while [ "$at" -lt "$count" ]; do
 		one=$(printf '%s' "$written" | jq -r ".[$at]" 2>/dev/null) || refuse "its input cannot be read"
-		led=$(realpath -m -- "$one" 2>/dev/null) || refuse "where one of its paths leads cannot be read"
+		# Five seconds and a gigabyte of address space: a `realpath` that needs more is following nothing that ends.
+		led=$( (ulimit -v 1048576 2>/dev/null; exec timeout 5 realpath -m -- "$one") 2>/dev/null) \
+			|| refuse "where one of its paths leads cannot be read"
 		# A loop of links (#136): one `realpath` fails on it, another keeps the names it could not follow. A name left
 		# on the way that is still a link was not followed: the path leads nowhere that can be judged.
 		on=$led

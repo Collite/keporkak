@@ -33,6 +33,14 @@ fun interface Operations {
      * say.
      */
     fun left(request: OperationRequest): String? = null
+
+    /**
+     * The result of [request] — requested, with no result when the mailroom starts — that the performer can tell from what
+     * the operation left, though it did not perform it here: the one exception to Amendment 36, `office.swap`'s, whose helper
+     * wrote its result while the daemon was gone (Amendment 104). Null — every other operation, and the default: it is
+     * recorded `failed`, `interrupted`, as before.
+     */
+    fun ended(request: OperationRequest): OperationResult? = null
 }
 
 /** One operation, for the message whose judgement requested it ([cause]), with its resolved `with:`. */

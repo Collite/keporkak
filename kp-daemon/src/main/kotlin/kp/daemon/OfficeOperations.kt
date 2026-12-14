@@ -20,7 +20,15 @@ import kp.ops.StageRevert
 import kp.ops.StageRoll
 import kp.ops.StageWorktree
 import kp.ops.Worktrees
+import kp.facts.OwnInstall
 import kp.facts.noWorktreeRecord
+import kp.ops.OfficeBuild
+import kp.ops.OfficeLauncher
+import kp.ops.OfficeSwap
+import kp.ops.Swap
+import kp.ops.Swapped
+import kp.ops.RunKeep
+import kp.ops.StageRun
 import kp.rules.Office as OfficeEntry
 import java.net.URI
 import java.nio.file.FileSystems
@@ -53,9 +61,24 @@ class OfficeOperations(
     private val project: Path,
     private val git: GitCommand = GitCommand(),
     private val api: URI = GitHubApps.GITHUB,
+    /** S4.26 (Amendment 104): the office's own install — its repository's checkout, the commit it runs, its data home. */
+    private val own: OwnInstall = OwnInstall.of(keporkak),
+    /** S4.26: the daemon's control socket, which `run.keep`'s grab asks for `kp status` and `kp inbox`; null — the default. */
+    private val socket: Path? = null,
+    /** S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. */
+    private val environment: Map<String, String> = System.getenv(),
+    /** S4.26: how long `office.swap` waits for nothing else in flight and no stage in an active state or `paused` — an hour. */
+    private val swapWait: java.time.Duration = OfficeSwap.WAIT,
     private val say: (String) -> Unit = Journal::say,
 ) : Operations {
     @Volatile private var reading: Office? = null
+
+    /**
+     * How the daemon ends once `office.swap` has started the helper's unit (Amendment 104): clean, so that its unit's
+     * `Restart=on-failure` does not start it under the helper's hands. The service's; null — the swap's result is left to the
+     * helper, which stops a daemon still running when its time is up.
+     */
+    @Volatile var ending: (() -> Unit)? = null
 
     /** Reads [office]'s rules in force and its fold from now on: what a request's stage and checkouts are read from. */
     fun reading(office: Office) {
@@ -63,6 +86,7 @@ class OfficeOperations(
     }
 
     override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) {
+        if (request.operation == OFFICE_SWAP) return swapped(request, done)
         done(when (request.operation) {
             NOTIFY_BORA -> OperationResult.Ok()
             WORKTREE_CREATE -> worktree(request) { placed -> Worktrees(git).create(placed.worktree).named(placed) }
@@ -73,6 +97,8 @@ class OfficeOperations(
             REGISTER_REBUILD -> entry()?.let { entry -> synchronized(onProject) { Register(keporkak.resolve(REGISTER_SCRIPT), say = say).rebuild(project, entry.project.efforts.toList()) }.answer() }
                 ?: OperationResult.Failed(noOffice())
             PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
+            RUN_KEEP -> kept(request)
+            OFFICE_BUILD -> launched(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
     }
@@ -120,6 +146,7 @@ class OfficeOperations(
                 when (request.operation) {
                     GITOPS_ROLL, GITOPS_REVERT -> gitops(it).main
                     WORKTREE_REMOVE, RELEASE_BUILD -> recorded(it)?.worktree?.main
+                    OFFICE_BUILD, OFFICE_SWAP -> own.checkout
                     else -> place(it).worktree.main
                 }
             }.getOrNull()
@@ -139,10 +166,14 @@ class OfficeOperations(
             }.getOrElse { return "${it.message}; nothing touches it" }
             "${Worktrees(git).describe(worktree)}; nothing touches it"
         }
-        PROJECT_COMMIT_PUSH -> "${ProjectPush(project, ::mint, git).describe()}; nothing touches it"
+        PROJECT_COMMIT_PUSH, RUN_KEEP -> "${ProjectPush(project, ::mint, git).describe()}; nothing touches it"
         RELEASE_BUILD -> stageOf(request)?.let { stage ->
             val placed = runCatching { recorded(stage) }.getOrElse { return "${it.message}; nothing touches it" } ?: return "${noWorktreeRecord(stage)}; nothing touches it"
             ReleaseBuild(git).describe(releaseWorktree(placed, stage))
+        }
+        OFFICE_BUILD -> stageOf(request)?.let { stage ->
+            val at = runCatching { officeWorktree(stage) }.getOrElse { return "${it.message}; nothing touches it" }
+            OfficeBuild(git).describe(at)
         }
         GITOPS_ROLL, GITOPS_REVERT -> stageOf(request)?.let { stage ->
             val at = runCatching { gitops(stage).worktree(request.operation) }.getOrElse { return "${it.message}; nothing touches it" }
@@ -150,6 +181,45 @@ class OfficeOperations(
             else "$at is a GitOps worktree an interrupted ${request.operation} left: the next one removes it before its own"
         }
         else -> null
+    }
+
+    /**
+     * The one result a start writes for an operation it did not perform (Amendment 104): `office.swap`'s, from the helper's
+     * `<data home>/keporkak/swap/last.json` — only when that file names the request's commit, the one the stage's
+     * `office.build` that ended `ok` built, and the message that asked it. `ok(sha, rules)`: the commit, and the hash of the
+     * rules now in force; `failed`: what the helper says failed. Null — every other operation, and a file that is not there or
+     * names another swap: the start records it `interrupted`, as before. A result told here is pushed once the start is done
+     * ([pushRecorded]).
+     */
+    override fun ended(request: OperationRequest): OperationResult? {
+        if (request.operation != OFFICE_SWAP) return null
+        val stage = stageOf(request) ?: return null
+        val office = reading ?: return null
+        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA) ?: return null
+        val swapped = Swapped.read(own.swap.resolve(Swap.LAST)) ?: return null
+        if (swapped.to != to || swapped.cause != request.cause) return null
+        recorded = request.cause
+        val check = swapped.check?.let { "; the office check: $it" }.orEmpty()
+        say("${request.operation} for ${request.cause}: the helper's result, ${own.swap.resolve(Swap.LAST)}, is recorded$check")
+        return if (swapped.ok) OperationResult.Ok(Datum.Fields(mapOf(SHA to Datum.Text(to), RULES to Datum.Text(office.rules.hash))))
+        else OperationResult.Failed(swapped.failed ?: "the swap's helper wrote no reason")
+    }
+
+    /** The message whose `office.swap` result the start recorded from the helper's file; null — none. */
+    @Volatile private var recorded: String? = null
+
+    /**
+     * After a start that recorded a swap's result ([ended]): the project committed and pushed once, so that origin holds it
+     * (Amendment 104). Nothing when it recorded none. What the push did, in the journal.
+     */
+    fun pushRecorded() {
+        val cause = recorded ?: return
+        recorded = null
+        val pushed = if (entry() == null) Performed.Failed(noOffice()) else synchronized(onProject) { push().commitPush(cause) }
+        say(when (pushed) {
+            is Performed.Ok -> "office.swap for $cause: its result is pushed with the project (${pushed.result[SHA] ?: "nothing new"})"
+            is Performed.Failed -> "office.swap for $cause: its result is recorded, and the project's push failed — ${pushed.reason}"
+        })
     }
 
     // ---- a stage's places (contracts.md §7, Amendment 36; §4.4, Amendment 32)
@@ -241,6 +311,87 @@ class OfficeOperations(
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
         val release = StageRelease(stage, placed.worktree.main, releaseWorktree(placed, stage), lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, limit)
         return ReleaseBuild(git).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    // ---- the office's own chores (KP/P4/S4.26; contracts.md §7, Amendment 104)
+
+    /**
+     * `run.keep`: `just grab <stage> --keep` in the office's own checkout ([own]), given the project, the seats' transcripts,
+     * the office and the daemon's socket, with the office's `seat_path` first on its path; then the project's push, as
+     * `project.commit_push` makes it, tried whatever the grab's end. Its failure's reason in the journal.
+     */
+    private fun kept(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val entry = entry() ?: return OperationResult.Failed(noOffice())
+        val given = buildMap {
+            put("KP_PROJECT", project.toString())
+            put("KP_TRANSCRIPTS", Roots.of(entry.roots).seats.resolve("_transcripts").toString())
+            put("KP_OFFICE", office)
+            socket?.let { put("KP_SOCKET", it.toString()) }
+        }
+        val run = StageRun(stage, own.checkout, project, entry.seatPath.map(Seats::home), given)
+        return RunKeep(environment).perform(run) { synchronized(onProject) { push().commitPush(cause(request)) } }
+            .also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    /**
+     * `office.build`: the office's own repository ([own]) built at the commit of the stage's merge that ended `ok`, read from
+     * the log, in a detached worktree `<roots.worktrees>/<repository>-<the stage's worktree name>-office`, with the office's
+     * `seat_path` first on the recipe's path; the launcher kept under `<data home>/keporkak/next/`. Its failure's reason, the
+     * build's last lines, in the journal.
+     */
+    private fun launched(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val office = reading ?: return OperationResult.Failed("the daemon has not read its log yet")
+        val worktree = try {
+            officeWorktree(stage)
+        } catch (missing: Missing) {
+            return OperationResult.Failed("${missing.message} — nothing was run")
+        }
+        val tools = entry()?.seatPath.orEmpty().map(Seats::home)
+        val build = OfficeLauncher(stage, own.checkout, worktree, lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, own.next)
+        return OfficeBuild(git, environment).perform(build).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    /**
+     * `office.swap`: to the launcher the stage's `office.build` that ended `ok` kept, of the commit its result names, read from
+     * the log. It waits, up to [swapWait], while another operation is in flight — a swap queued behind it apart — or a stage is
+     * in an active state or `paused` ([holding]); then it leaves the helper its request and starts `keporkak-swap.service`, and
+     * the daemon ends ([ending]): **no result is given** — the start after the swap records it. A failure is answered, and
+     * said in the journal.
+     */
+    private fun swapped(request: OperationRequest, done: (OperationResult) -> Unit) {
+        val stage = stageOf(request) ?: return done(OperationResult.Failed("${request.operation} names no stage"))
+        val office = reading ?: return done(OperationResult.Failed("the daemon has not read its log yet"))
+        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA)
+            ?: return done(OperationResult.Failed("no office.build of $stage ended ok: there is no launcher to swap to — nothing was swapped"))
+        val swap = Swap(stage, request.cause, own.checkout, to, own.next.resolve(to), own.runs(), own.swap, swapWait)
+        when (val performed = OfficeSwap(environment).perform(swap) { holding(request) }) {
+            is Performed.Failed -> {
+                say("${request.operation} for ${request.cause} failed — ${performed.reason}")
+                done(OperationResult.Failed(performed.reason))
+            }
+            is Performed.Ok -> {
+                say("${request.operation} for ${request.cause}: ${OfficeSwap.UNIT} is started to swap ${own.checkout} to $to; the daemon ends, and its next start records the swap's result")
+                ending?.invoke() ?: say("${request.operation} for ${request.cause}: the daemon has no way to end itself here — the helper stops it")
+            }
+        }
+    }
+
+    /** What holds a swap back now: another operation in flight — another swap apart — or a stage in an active state or `paused`; null: nothing. */
+    private fun holding(request: OperationRequest): String? {
+        val office = reading ?: return "the daemon has not read its log yet"
+        val state = office.state
+        state.operations.firstOrNull { it.op != OFFICE_SWAP && !(it.op == request.operation && it.cause == request.cause) }?.let { return "${it.op} for ${it.cause}, in flight since ${it.since}" }
+        val holding = office.rules.ruleSet.lifecycle.activeStates.toSet() + PAUSED
+        return state.machines[STAGE].orEmpty().entries.firstOrNull { it.value.state in holding }?.let { "${it.key}, ${it.value.state}" }
+    }
+
+    /** Where [stage]'s `office.build` builds: `<roots.worktrees>/<the own checkout's folder name>-<the stage's worktree name>-office`. */
+    private fun officeWorktree(stage: String): Path {
+        val entry = entry() ?: throw Missing(noOffice())
+        val name = Seats.worktree(stage) ?: throw Missing("$stage is no stage id")
+        return Roots.of(entry.roots).worktrees.resolve("${own.checkout.fileName}-$name-office")
     }
 
     // ---- the roll and its revert (contracts.md §7 "For S4.2", Amendment 99)
@@ -378,6 +529,11 @@ class OfficeOperations(
         private const val RELEASE = "release"
         private const val GITOPS_ROLL = "gitops.roll"
         private const val GITOPS_REVERT = "gitops.revert"
+        private const val RUN_KEEP = "run.keep"
+        private const val OFFICE_BUILD = "office.build"
+        private const val OFFICE_SWAP = "office.swap"
+        private const val RULES = "rules"
+        private const val PAUSED = "paused"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
         private const val ROLL = "roll"
         private const val PIN = "pin"
@@ -407,8 +563,8 @@ class OfficeOperations(
          * the project checkout. Null: no checkout another operation works on.
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
-            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
-            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE -> "the project checkout"
+            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
+            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP -> "the project checkout"
             else -> null
         }
     }

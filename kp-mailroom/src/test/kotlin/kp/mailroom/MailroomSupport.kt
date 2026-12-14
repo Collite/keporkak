@@ -128,6 +128,12 @@ class FakeOperations : Operations {
     @Volatile var holding = false
     @Volatile var keeping = false
     val failing: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+    /** S4.26: what an operation left, as the journal says it at a start, and the result a start is told it ended with (Amendment 104). */
+    @Volatile var leaving: String? = null
+    val ends: MutableMap<String, OperationResult> = java.util.concurrent.ConcurrentHashMap()
+
+    override fun left(request: OperationRequest): String? = leaving
+    override fun ended(request: OperationRequest): OperationResult? = ends[request.operation]
     private val kept: MutableList<Pair<OperationRequest, (OperationResult) -> Unit>> = java.util.Collections.synchronizedList(ArrayList())
 
     override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) {

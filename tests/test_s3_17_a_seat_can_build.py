@@ -24,6 +24,7 @@ SAYS = {
     "just": "echo just 1.59.0",
     "jq": "echo jq-1.7",
     "python3": "echo Python 3.13.16",
+    "timeout": "echo 'timeout (GNU coreutils) 9.4'",
 }
 
 
@@ -33,10 +34,11 @@ class FromASeatsSide(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
         self.home = self.base / "home"
-        # As on dsk: node alone in its folder, the JDK and just in mise's shims, git, gh, jq and Python in the system's.
+        # As on dsk: node alone in its folder, the JDK and just in mise's shims, git, gh, jq, Python and — the seats' hook's
+        # bound since S4.26 (#147) — timeout in the system's.
         self.node = self.folder("node", ["node"])
         self.shims = self.folder("home/.local/share/mise/shims", ["java", "just"])
-        self.system = self.folder("usr-bin", ["git", "gh", "jq", "python3"])
+        self.system = self.folder("usr-bin", ["git", "gh", "jq", "python3", "timeout"])
         # The office user's own PATH: every tool is theirs.
         self.own = os.pathsep.join([str(self.node), str(self.shims), str(self.system)])
 
@@ -63,6 +65,7 @@ class FromASeatsSide(unittest.TestCase):
             "ok     just from a seat's side: just 1.59.0",
             "ok     jq from a seat's side: jq-1.7",
             "ok     Python 3 from a seat's side: Python 3.13.16",
+            "ok     timeout from a seat's side: timeout (GNU coreutils) 9.4",
         ])
 
     def test_with_an_empty_seat_path_the_jdk_and_just_are_to_do_naming_the_seats_path(self):

@@ -322,6 +322,9 @@ class Seats(
         override fun on(request: OperationRequest): String? = other.on(request)
 
         override fun left(request: OperationRequest): String? = other.left(request)
+
+        // S4.26 (Amendment 104): the result a start records for `office.swap`, which the daemon did not perform — [other]'s to tell.
+        override fun ended(request: OperationRequest): OperationResult? = other.ended(request)
     }
 
     private fun perform(request: OperationRequest, done: (OperationResult) -> Unit, other: Operations) {

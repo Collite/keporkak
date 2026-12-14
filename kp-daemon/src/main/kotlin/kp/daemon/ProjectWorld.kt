@@ -39,6 +39,7 @@ class ProjectWorld private constructor(
         override fun worktree(stage: String): MadeWorktree? = folded().worktree(stage)
         override fun lastDeliveredId(stage: String, kind: String): String? = folded().lastDeliveredId(stage, kind)
         override fun sections(message: String): kp.facts.RecordedSections? = folded().sections(message)
+        override fun ended(stage: String, operation: String): List<kp.facts.Ended> = folded().ended(stage, operation)
     }
     private val project = facts(log)
 
@@ -99,10 +100,15 @@ class ProjectWorld private constructor(
          * The world of [office] — its entry in [rules]' `pool/offices.yaml` — on the project checkout [project] the daemon
          * runs on, with `git` looked up on [path]; [say] is the journal.
          */
-        fun of(rules: InForceRules, office: String, project: Path, path: String? = System.getenv("PATH"), say: (String) -> Unit = Journal::say): ProjectWorld {
+        fun of(
+            rules: InForceRules, office: String, project: Path, path: String? = System.getenv("PATH"),
+            /** The office's own install (S4.26): what the three facts of its chores read; none — they are unknown. */
+            own: kp.facts.OwnInstall? = null,
+            say: (String) -> Unit = Journal::say,
+        ): ProjectWorld {
             val entry = requireNotNull(rules.ruleSet.pool.offices[office]) { "pool/offices.yaml names no office '$office'" }
             val repos = entry.repos.toSortedMap().mapValues { (_, checkout) -> home(checkout) }
-            val checkouts = Checkouts(office, project, entry.project.efforts, repos)
+            val checkouts = Checkouts(office, project, entry.project.efforts, repos, entry.keepRuns, own)
             val reads = "facts: the project checkout $project (efforts ${entry.project.efforts.entries.joinToString(", ") { "${it.key}: ${it.value}" }}); " +
                 "main checkouts ${repos.entries.joinToString(", ") { "${it.key} ${it.value}" }.ifEmpty { "none" }}"
             return ProjectWorld(office, { log -> ProjectFacts(checkouts, log, Git(path)) }, say, reads)
