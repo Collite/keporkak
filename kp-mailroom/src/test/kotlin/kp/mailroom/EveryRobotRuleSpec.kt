@@ -2,6 +2,7 @@ package kp.mailroom
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import kp.model.Held
 import kp.model.Op
@@ -205,6 +206,21 @@ class EveryRobotRuleSpec : StringSpec() {
 
         rule("TL-1", "the plan holds a stage that can be proposed: the TeamLead's seat woken in propose") {
             night(seed = null).apply { changed("plan.proposable", 1, params = mapOf("effort" to "KP")) }
+        }
+        // S4.26 (D-272, Amendment 104): a stage proposed while the office is to be swapped would start on the old daemon.
+        "TL-1 is silent while an install of the office is owed: the plan holds a stage to propose, and nobody is woken" {
+            val office = night(seed = null).apply {
+                facts.set("office.install_owed", true)
+                changed("plan.proposable", 1, params = mapOf("effort" to "KP"))
+            }
+            office.fired() shouldNotContain "TL-1"
+            office.fired() shouldNotContain "TL-2"
+        }
+        rule("TL-2", "an install of the office is no longer owed, and the plan holds a stage to propose: the TeamLead's seat woken in propose") {
+            night(seed = null).apply {
+                facts.set("plan.proposable", 1)
+                changed("office.install_owed", false)
+            }
         }
 
         // ---- the Retro (robots/retro.yaml): always active, wakes its own seat only

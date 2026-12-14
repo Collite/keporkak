@@ -58,13 +58,13 @@ class OfficeOperations(
     private val project: Path,
     private val git: GitCommand = GitCommand(),
     private val api: URI = GitHubApps.GITHUB,
-    private val say: (String) -> Unit = Journal::say,
     /** S4.26 (Amendment 104): the office's own install — its repository's checkout, the commit it runs, its data home. */
     private val own: OwnInstall = OwnInstall.of(keporkak),
     /** S4.26: the daemon's control socket, which `run.keep`'s grab asks for `kp status` and `kp inbox`; null — the default. */
     private val socket: Path? = null,
     /** S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. */
     private val environment: Map<String, String> = System.getenv(),
+    private val say: (String) -> Unit = Journal::say,
 ) : Operations {
     @Volatile private var reading: Office? = null
 
