@@ -1,0 +1,156 @@
+# D-272: a swap held back by work in flight, or failed with the old daemon running, is told to the TeamLead (T-109),
+# who asks Bora; his ruling `swap` asks it again (T-110). A ruling with another outcome asks nothing. A swap he ruled
+# that fails again is told again (T-112); one that holds is the new daemon's record (T-111).
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-swap-that-did-not-happen-reaches-bora
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: true
+  stage.builds_the_office: true
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
+- operation: run.keep
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-104
+- operation: office.build
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-106
+- operation: office.swap
+  request: exit
+  result: failed
+  expect:
+    state: exited
+    transitions:
+    - T-109
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-109
+    failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+  expect:
+    state: exited
+- id: ask-1
+  who: teamlead
+  kind: ruling-request
+  args:
+    default: wait
+    citation: T-109
+  expect:
+    state: exited
+- id: rule-0
+  who: bora
+  kind: ruling
+  signed: bora
+  re: ask-1
+  args:
+    outcome: wait
+  expect:
+    state: exited
+    transitions:
+    - FLAG_THREAD-01
+- id: ask-2
+  who: teamlead
+  kind: ruling-request
+  args:
+    default: swap
+    citation: T-109
+  expect:
+    state: exited
+- id: rule-1
+  who: bora
+  kind: ruling
+  signed: bora
+  re: ask-2
+  args:
+    outcome: swap
+  expect:
+    state: exited
+    transitions:
+    - T-110
+    - FLAG_THREAD-01
+- operation: office.swap
+  request: rule-1
+  result: failed
+  expect:
+    state: exited
+    transitions:
+    - T-112
+- who: mailroom
+  kind: nudge
+  re: rule-1
+  args:
+    rule: T-112
+    failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+  expect:
+    state: exited
+- id: ask-3
+  who: teamlead
+  kind: ruling-request
+  args:
+    default: swap
+    citation: T-112
+  expect:
+    state: exited
+- id: rule-2
+  who: bora
+  kind: ruling
+  signed: bora
+  re: ask-3
+  args:
+    outcome: swap
+  expect:
+    state: exited
+    transitions:
+    - T-110
+    - FLAG_THREAD-01
+- operation: office.swap
+  request: rule-2
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-111

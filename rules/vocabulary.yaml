@@ -332,6 +332,20 @@ facts:
     returns: int — stages in `planned` whose list is cut and whose predecessors have exited; reported when it changes
       and at the daemon's start
     source: P+L
+  office.keeps_runs:
+    params: —
+    returns: bool — this office writes a run's folder when a stage exits (`keep_runs` of the office in the pool)
+    source: C
+  office.install_owed:
+    params: —
+    returns: bool — a carried stage merged into the repository this office's daemon is installed from, the office
+      does not run that commit, and no `office.build` or `office.swap` for it ended `failed`; reported when it
+      changes and at the daemon's start
+    source: L+O
+  stage.builds_the_office:
+    params: stage
+    returns: bool — the stage's repository is the one this office's daemon is installed from
+    source: C+L
   stage.quiet_for:
     params: stage
     returns: duration — since the later of the last record about a stage in an active state and the last line any of its
@@ -420,6 +434,18 @@ operations:
     requested_by: '`close`'
     identity: '`kp-merger`'
     results: ok · failed
+  run.keep:
+    requested_by: effect of `stage-exit`, once the stage is `exited`, on an office that keeps runs
+    identity: office user · the push as `kp-merger`
+    results: ok(sha) · failed
+  office.build:
+    requested_by: effect of `stage-exit`, once the stage is `exited`, for a stage that builds the office
+    identity: office user
+    results: ok(sha) · failed
+  office.swap:
+    requested_by: effect of `stage-exit`, once the office's new daemon is built · of Bora's `ruling`
+    identity: office user
+    results: ok(sha, rules) · failed
   project.commit_push:
     requested_by: effect of `stage-exit` · of phase exit
     identity: '`kp-merger`'

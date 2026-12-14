@@ -1,0 +1,60 @@
+# D-268, D-272: after a merge of its own repository the office was pulled, installed and started by Bora's hand. The
+# exit of a stage that builds the office asks the build (T-45); its result asks the swap (T-106); the swap's result
+# is the new daemon's own record at its start (T-108). This office keeps no runs: the build does not hang on a keep.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: the-office-swaps-to-its-new-daemon
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: false
+  stage.builds_the_office: true
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
+- operation: office.build
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-106
+- operation: office.swap
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-108

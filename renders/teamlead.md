@@ -110,7 +110,8 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 ## Your robot half (generated from robots/teamlead.yaml)
 Executable rules run under your name. Rules marked persona are your instructions.
 
-- **TL-1** on plan.proposable changes: when the plan holds a stage that can be proposed, where it held none or fewer; if plan.proposable > 0 → wake your propose mode
+- **TL-1** on plan.proposable changes: when the plan holds a stage that can be proposed, where it held none or fewer, and no install of the office is owed; if plan.proposable > 0 and not (office.install_owed) → wake your propose mode
+- **TL-2** on office.install_owed changes: when an install of the office is no longer owed, and the plan holds a stage that can be proposed; if plan.proposable > 0 and not (office.install_owed) → wake your propose mode
 
 ## Messages that reach you
 `queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
