@@ -53,6 +53,39 @@ class TheLanesSpec : FreeSpec({
             )
         }
     }
+
+    // S4.27 T6 (#151): each wrapper of the office's performers hands every member of Operations it does not answer itself to the
+    // chain behind it — one with a default among them, `ended` (S4.26) the newest — by delegation; a wrapper that lists the
+    // members it hands on drops a new one silently, and this case names it.
+    "every member of Operations with a default reaches the chain behind the seats' wrapper and GitHub's" {
+        SeatsOffice().use { office ->
+            val heard = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val behind = java.lang.reflect.Proxy.newProxyInstance(Operations::class.java.classLoader, arrayOf(Operations::class.java)) { _, method, args ->
+                heard += method.name
+                when (method.name) {
+                    "perform" -> (args[1] as (OperationResult) -> Unit)(OperationResult.Ok())
+                    "hashCode" -> 0
+                    "equals" -> false
+                    "toString" -> "the chain behind"
+                }
+                null
+            } as Operations
+            val members = Operations::class.java.declaredMethods
+                .filter { it.name != "perform" && !it.isSynthetic && !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                .onEach { check(it.parameterTypes.toList() == listOf(OperationRequest::class.java)) { "Operations.${it.name} takes what this case cannot give it" } }
+            val wrappers = mapOf("the seats'" to office.seats.operations(behind), "GitHub's" to GitHubOperations.of("panda", behind))
+
+            val dropped = wrappers.flatMap { (wrapper, operations) ->
+                members.mapNotNull { member ->
+                    heard.clear()
+                    member.invoke(operations, request("worktree.remove"))
+                    "$wrapper drops ${member.name}".takeIf { member.name !in heard }
+                }
+            }
+            members.map { it.name }.toSet() shouldBe setOf("on", "left", "ended")
+            dropped shouldBe emptyList()
+        }
+    }
 })
 
 /** [operation] for S3.3's stage, as a rule requests it — and for coder-1 where it is a seat's. */

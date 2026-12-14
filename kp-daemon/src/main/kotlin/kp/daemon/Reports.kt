@@ -53,9 +53,9 @@ class Reports(
     /** Under [last]'s lock: the reports decided and not yet written, in the order decided; whether a caller is writing them. */
     private val unwritten = ArrayDeque<Reading>()
     private var writing = false
-    /** Under [last]'s lock: the operations in flight that a [Moment.RESULT] waits for, as last seen, and the `seq` they were seen at. */
-    private val awaited = HashSet<Pair<String, String>>()
-    private var awaitedAt = -1L
+    /** Under [last]'s lock: the operations in flight whose result is a [Moment.RESULT], as last seen, and the `seq` they were seen at. */
+    private val inFlight = HashSet<Pair<String, String>>()
+    private var seenAt = -1L
 
     /**
      * A start (Amendment 45): each of the four once, as it reads now; one that is unknown is left out. Then the office's
@@ -105,11 +105,11 @@ class Reports(
      */
     private fun results(): Set<String> {
         val state = office.state
-        val now = state.operations.filter { it.op in AWAITED }.map { it.op to it.cause }.toSet()
+        val now = state.operations.filter { it.op in RESULTS_READ }.map { it.op to it.cause }.toSet()
         return synchronized(last) {
-            if (state.seq < awaitedAt) return emptySet()
-            awaitedAt = state.seq
-            (awaited - now).map { it.first }.toSet().also { awaited.clear(); awaited += now }
+            if (state.seq < seenAt) return emptySet()
+            seenAt = state.seq
+            (inFlight - now).map { it.first }.toSet().also { inFlight.clear(); inFlight += now }
         }
     }
 
@@ -351,8 +351,8 @@ class Reports(
         )
         /** The facts reported at [Moment.SEATED] whatever they read. */
         val ALWAYS_SEATED = setOf(INSTALL_OWED)
-        /** The operations a [Moment.RESULT] waits for. */
-        val AWAITED: Set<String> = WHEN.values.flatMap { it.after }.toSet()
+        /** The operations whose result is a [Moment.RESULT]. */
+        val RESULTS_READ: Set<String> = WHEN.values.flatMap { it.after }.toSet()
         const val SEAT = "seat"
         const val ROLE = "role"
         const val STAGE = "stage"

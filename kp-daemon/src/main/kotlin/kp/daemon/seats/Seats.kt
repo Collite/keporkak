@@ -316,15 +316,10 @@ class Seats(
      * The seat operations performed here; any other — a robot's own seat woken in a mode among them — by [other], which
      * also says what each works on and what one interrupted left (contracts.md §7, Amendment 36).
      */
-    fun operations(other: Operations): Operations = object : Operations {
+    fun operations(other: Operations): Operations = object : Operations by other {
+        // S4.27 (#151): every other member — the lane, what an interrupted one left, the result a start records for
+        // `office.swap` (Amendment 104), and a new one with a default — is [other]'s, by delegation.
         override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) = perform(request, done, other)
-
-        override fun on(request: OperationRequest): String? = other.on(request)
-
-        override fun left(request: OperationRequest): String? = other.left(request)
-
-        // S4.26 (Amendment 104): the result a start records for `office.swap`, which the daemon did not perform — [other]'s to tell.
-        override fun ended(request: OperationRequest): OperationResult? = other.ended(request)
     }
 
     private fun perform(request: OperationRequest, done: (OperationResult) -> Unit, other: Operations) {
@@ -337,10 +332,15 @@ class Seats(
             closing -> done(OperationResult.Failed("the daemon is stopping"))
             request.operation == TOKEN_MINT -> work.execute { done(mint(seat)) }
             else -> work.execute {
+                // S4.27 (Amendment 106): what a re-seat does once its result is judged — its one prompt.
+                var then: (() -> Unit)? = null
                 val result = try {
                     when (request.operation) {
                         START -> opening(seat) { start(seat, request) }.also { if (it is OperationResult.Ok) idleAfter(seat) else failKept(seat, "the start of $seat failed") }
-                        RESEAT -> opening(seat) { reseat(seat) }
+                        RESEAT -> kp.daemon.Journal.mark().let { from ->
+                            // S4.27 T3: each re-seat's own journal line, with its seconds — at a start, the start's seats one by one.
+                            opening(seat) { reseat(seat) { then = it } }.also { say("seats: $seat re-seated in ${kp.daemon.Journal.took(from)} s — ${if (it is OperationResult.Ok) "ok" else "failed"}") }
+                        }
                         CANCEL -> cancel(seat)
                         KILL -> kill(seat)
                         RETIRE -> retire(seat)
@@ -349,7 +349,10 @@ class Seats(
                 } catch (error: Exception) {
                     OperationResult.Failed("${request.operation} of $seat failed: ${error.message ?: error.javaClass.simpleName}")
                 }
+                // The mailroom judges a result in [done] before it returns (contracts.md §7, Amendment 36): a re-seat's prompt
+                // is sent only then, when the stage it may have moved — `paused` → `building` — is moved.
                 result?.let(done)
+                then?.let { prompt -> runCatching(prompt).onFailure { say("seats: the re-seat's prompt of $seat: ${it.message ?: it.javaClass.simpleName}") } }
             }
         }
     }
@@ -548,8 +551,13 @@ class Seats(
      * holds unread mail that is not a quiet copy (Amendment 70), one prompt: pointers to the seat's list and to STATUS, and
      * every unread message, which that prompt marks read. Otherwise nothing is sent, and a robot's wake kept for the seat
      * is performed (Amendment 71). Its `ok` names the seat and its session.
+     *
+     * S4.27 (Amendment 106): the prompt is handed to [then], to be sent once the re-seat's result has been judged — until
+     * then the stage may still be `paused`, and a message of the seat's turn would be refused and counted against it. The
+     * seat is held busy from the moment its session is up, so nothing else prompts it between; the mail it replays is the
+     * mail it held unread when its session came up.
      */
-    private fun reseat(seat: String): OperationResult {
+    private fun reseat(seat: String, then: (() -> Unit) -> Unit): OperationResult {
         val log = office?.let { SeatLog(it.counted()) }
         val known = log?.known?.get(seat)
         val before = held[seat]
@@ -572,11 +580,16 @@ class Seats(
         if (!prompts) return opened.also { idleAfter(seat, reseated = true); office?.let { this.reseated(seat, it) } }
         val session = held.getValue(seat).also { it.busy = true }
         val unread = office?.unread(seat).orEmpty()
-        // The replayed mail is marked read once the prompt is sent, before its turn's end can wake the seat with any of it.
-        val read = CompletableFuture<Unit>()
-        val replayed = turn(seat, session, replay(binding, unread), onSent = { runCatching { office?.read(seat, unread.map { it.id.value }) }; read.complete(Unit) })
-        if (replayed is OperationResult.Failed) return replayed
-        read.get(SEND_WAIT_SECONDS, TimeUnit.SECONDS)
+        then {
+            // The replayed mail is marked read once the prompt is sent, before its turn's end can wake the seat with any of it.
+            val read = CompletableFuture<Unit>()
+            val replayed = turn(seat, session, replay(binding, unread), onSent = { runCatching { office?.read(seat, unread.map { it.id.value }) }; read.complete(Unit) })
+            if (replayed is OperationResult.Failed) {
+                // Not sent: the seat is idle again, its mail unread — the mailroom wakes it with that mail, as a live seat's.
+                say("seats: the re-seat's prompt of $seat was not sent: ${replayed.reason}")
+                idleAfter(seat, reseated = true)
+            } else read.get(SEND_WAIT_SECONDS, TimeUnit.SECONDS)
+        }
         return opened
     }
 

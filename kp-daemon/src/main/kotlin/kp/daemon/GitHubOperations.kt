@@ -35,14 +35,15 @@ import java.util.concurrent.Executors
  * the log ([observedHead]) and never from GitHub; a tag's commit is the `sha` of the stage's merge that ended `ok`, its name
  * the `tag` of the stage's last build that ended `ok`, both read from the log the same way ([lastOk]). A request with no result at a start is the mailroom's to end
  * `failed: interrupted`: nothing here is performed again. Every other operation is [other]'s. [say] is the journal: it
- * hears each failure's reason, never a token — no token reaches this class.
+ * hears each failure's reason, never a token — no token reaches this class. S4.27 (#151): every member of [Operations] it does
+ * not answer itself is [other]'s by delegation — a new member with a default reaches the performers behind it.
  */
 class GitHubOperations private constructor(
     private val office: String,
     private val api: URI,
     private val other: Operations,
     private val say: (String) -> Unit,
-) : Operations {
+) : Operations by other {
     @Volatile private var reading: Office? = null
     private val work = Executors.newCachedThreadPool { Thread(it, "kp-github-operations").apply { isDaemon = true } }
 

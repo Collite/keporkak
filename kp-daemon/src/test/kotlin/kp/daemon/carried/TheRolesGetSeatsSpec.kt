@@ -300,7 +300,8 @@ class TheRolesGetSeatsSpec : StringSpec({
                 s.running!!.office.waking("teamlead-1") shouldBe true
                 s.quietNow("teamlead-1") shouldBe false
                 s.agents.die("teamlead-1") shouldBe true
-                // The held wake ends failed — its mail unread — so that the re-seat, on the seat's lane behind it, goes on.
+                // The held wake ends failed — its mail unread. S4.27 T4: the re-seat no longer waits behind it on the seat's lane — a
+                // wake has a lane of its own (AReseatIsPromptedOnceJudgedSpec); it replays the mail either way.
                 released.countDown()
                 s.until("teamlead-1 re-seated") { s.messages().any { it.kind == "re-seated" && it.arg("seat") == "teamlead-1" } && s.fold().machine("seat", "teamlead-1")?.state == "ready" }
                 s.until("teamlead-1's re-seat prompted it") {
@@ -373,8 +374,33 @@ private const val MISSING = "pool.standing_missing"
 private fun Serviced.quietNow(seat: String): Boolean =
     running!!.seated.seats.idle(seat) && !running!!.office.waking(seat) && fold().operations.none { it.op == "seat.wake" }
 
-/** Waits until the office's three standing seats are ready. */
-private fun Serviced.standingReady() = until("the three standing seats ready") { STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" } }
+/**
+ * Waits until the office's three standing seats are ready. S4.27 T7: the wait is given to what it waits for — the starts and
+ * re-seats of the standing seats, each bounded by the daemon's own wait on its agent. While one of them is in flight the spec
+ * waits as the daemon does; the 120 s it waited in all before count only while none is — a start that never came, or a seat
+ * left not ready after its operation ended. Under a whole check's load three agents' starts took longer than 120 s together.
+ */
+private fun Serviced.standingReady() {
+    var idleSince = System.nanoTime()
+    until("the three standing seats ready", seconds = STANDING_WAIT_SECONDS) {
+        val log = fold()
+        val ready = STANDING.all { (seat, _) -> log.machine("seat", seat)?.state == "ready" }
+        val seating = log.operations.any { it.op in SEATING && (it.with.fields["seat"] as? kp.engine.Datum.Text)?.value in STANDING.map { (seat, _) -> seat } }
+        if (seating) idleSince = System.nanoTime()
+        check(ready || System.nanoTime() - idleSince < IDLE_WAIT_NANOS) {
+            "the three standing seats ready did not happen: none of their starts or re-seats was in flight for 120 s — the log's seats: " +
+                STANDING.joinToString { (seat, _) -> "$seat ${log.machine("seat", seat)?.state}" }
+        }
+        ready
+    }
+}
+
+/** The operations that seat a standing seat: what [standingReady] waits for. */
+private val SEATING = setOf("seat.start", "seat.reseat")
+/** How long [standingReady] waits with none of them in flight, as it waited in all before S4.27. */
+private const val IDLE_WAIT_NANOS = 120_000_000_000L
+/** The whole wait's bound: the case's own timeout ends it before, saying where it was. */
+private const val STANDING_WAIT_SECONDS = 900L
 
 /** Each report of [MISSING] on the log, as `<seat> <role>`. */
 private fun Serviced.missing(): List<String> = lines().filterIsInstance<Fact>().filter { it.fact == MISSING }.map { fact ->

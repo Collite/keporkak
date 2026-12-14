@@ -1,0 +1,124 @@
+package kp.daemon.carried
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kp.mailroom.Sender
+import kp.model.Delivered
+import kp.ops.git
+import java.time.Duration
+import kotlin.io.path.createDirectories
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * KP/P4/S4.27 T5 — the push when Bora is asked (contracts.md §7 "For S4.27", §10, Amendment 106; Bora's choice (a), D-278). The
+ * seam: S3.5's fixture office started as the service starts ([Serviced]), following its project's origin every 2m on the
+ * service's moving clock; its project's origin a bare remote on disk, and the real `git`. The TeamLead's seat asks Bora — a
+ * `ruling-request`, which opens a ticket — through the mailroom's one way in, as its seat API's `send` hands it on.
+ *
+ * On an office with `keep_runs`, the watch that follows origin also pushes the project when a message that opens a ticket was
+ * delivered and origin's log does not hold it: one journal line a push, no message sent, and nothing pushed again for it.
+ */
+class ThePushWhenBoraIsAskedSpec : StringSpec({
+    // [OfficeOperations.pushAsked · a ruling-request about a stage · the watch's push · one line · no second push]
+    "a ruling-request about a stage is delivered: within origin_every origin's log holds it, the journal says so once, and no message is sent".config(timeout = 10.minutes) {
+        asking(keepsRuns = true).use { s ->
+            s.start()
+            s.quiet()
+            val id = s.asks(stage = CARRIED)
+            val messages = s.messages().size
+            s.office.originHolds(id) shouldBe false
+
+            s.clock.pass(Duration.ofMinutes(2))
+            s.until("origin's log holds the ruling-request") { s.office.originHolds(id) }
+            s.until("the journal's line of the push") { s.pushed().isNotEmpty() }
+
+            s.clock.pass(Duration.ofMinutes(2))
+            Thread.sleep(SETTLE)
+            val ticket = s.fold().tickets.entries.single { it.value.item == id }.key
+            s.pushed() shouldBe listOf("the project is pushed: Bora is asked, ticket $ticket")
+            s.messages().size shouldBe messages
+        }
+    }
+
+    // [OfficeOperations.pushAsked · a ruling-request about no stage — its log is the office's own]
+    "a ruling-request about no stage is delivered: within origin_every origin's log holds it".config(timeout = 10.minutes) {
+        asking(keepsRuns = true).use { s ->
+            s.start()
+            s.quiet()
+            val id = s.asks(stage = null)
+
+            s.clock.pass(Duration.ofMinutes(2))
+            s.until("origin's log holds the ruling-request") { s.office.originHolds(id) }
+            s.until("the journal's line of the push") { s.pushed().size == 1 }
+        }
+    }
+
+    // [OfficeOperations.pushAsked · no ticket: nothing to push]
+    "with no message that opens a ticket, the watch pushes nothing: origin stays where it was".config(timeout = 10.minutes) {
+        asking(keepsRuns = true).use { s ->
+            s.start()
+            s.quiet()
+            val origin = s.office.projectRemote.head()
+
+            repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+            s.pushed().shouldBeEmpty()
+            s.office.projectRemote.head() shouldBe origin
+        }
+    }
+
+    // [OfficeOperations.pushAsked · an office without keep_runs: no push]
+    "on an office without keep_runs, a ruling-request delivered is not pushed by the watch".config(timeout = 10.minutes) {
+        asking(keepsRuns = false).use { s ->
+            s.start()
+            s.quiet()
+            val id = s.asks(stage = CARRIED)
+
+            repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+            s.pushed().shouldBeEmpty()
+            s.office.originHolds(id) shouldBe false
+        }
+    }
+}) {
+    companion object {
+        const val SETTLE = 3000L
+    }
+}
+
+/** The fixture office's service, following its project's origin every 2m, keeping runs when [keepsRuns]; its TeamLead proposes nothing. */
+private fun asking(keepsRuns: Boolean): Serviced {
+    val office = FixtureOffice(standing = true, originEvery = "2m", keepsRuns = keepsRuns)
+    val markers = office.folder.resolve("markers").createDirectories()
+    return Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false)))
+}
+
+/** The TeamLead's seat asks Bora — a `ruling-request` about [stage], or none — and the mailroom delivers it: its id. */
+private fun Serviced.asks(stage: String?): String {
+    val input = """{"kind": "ruling-request", "to": "bora", ${stage?.let { "\"stage\": \"$it\", " }.orEmpty()}"subject": "a question for Bora", """ +
+        """"body": "the spec asks", "args": {"default": "wait", "citation": "contracts.md §7"}}"""
+    running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(input) as JsonObject)
+    val asked = messages().last { it.kind == "ruling-request" }.id.value
+    until("the ruling-request delivered") { lines().any { it is Delivered && it.id == asked } }
+    return asked
+}
+
+/** The journal's lines of the watch's push. */
+private fun Serviced.pushed(): List<String> = said.filter { it.startsWith("the project is pushed: Bora is asked") }.map { it.substringBefore(" (") }
+
+/** Whether the files of `mail/` at origin's `master` hold [id], as a whole word. */
+private fun FixtureOffice.originHolds(id: String): Boolean =
+    runCatching { git(projectRemote.dir, "grep", "-q", "-w", "-F", id, "master", "--", "mail/") }.isSuccess
+
+/** The standing seats ready and idle, and the log still for a while: what the start sends is sent. */
+private fun Serviced.quiet() {
+    until("the three standing seats ready and idle") {
+        STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" && running!!.seated.seats.session(seat) != null && !running!!.seated.seats.busy(seat) }
+    }
+    var lines = -1
+    until("the log still for three seconds") {
+        val now = lines().size
+        (now == lines).also { lines = now; if (!it) Thread.sleep(ThePushWhenBoraIsAskedSpec.SETTLE) }
+    }
+}

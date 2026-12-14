@@ -208,6 +208,18 @@ exceptions:
     code: truncatedTo(ChronoUnit.SECONDS)
     line: 'fun say(text: String) = System.err.println("${Instant.now().truncatedTo(ChronoUnit.SECONDS)} kp-daemon: $text")'
     reason: 'a time written to the second: no wait'
+  - shape: timer
+    in: Journal.mark
+    code: nanoTime()
+    line: 'fun mark(): Long = System.nanoTime()'
+    reason: 'a start''s journal (S4.27 T3, Amendment 106): the monotonic clock read where a phase begins, so that its line says
+      how long it took — for the people who read the journal; no fact holds it, no rule reads it, nothing waits on it'
+  - shape: timer
+    in: Journal.took
+    code: nanoTime()
+    line: 'fun took(mark: Long): String = "%.1f".format(java.util.Locale.ROOT, (System.nanoTime() - mark) / 1e9)'
+    reason: 'a start''s journal (S4.27 T3, Amendment 106): the seconds a phase or a re-seat took, written in its line — read by
+      Bora and the Planner, never compared with anything and never waited on'
   kp-daemon/src/main/kotlin/kp/daemon/KpCommands.kt:
   - shape: comparison
     in: KpCommands.status
@@ -635,6 +647,14 @@ exceptions:
     code: private const val CUT_MILLIS = 60_000L
     line: private const val CUT_MILLIS = 60_000L
     reason: 'a rehearsal on the office (S3.5 T4): the bound on its own wait for what its start or cut set going — a minute; no deadline of the rules'
+  kp-daemon/src/main/kotlin/kp/daemon/Reports.kt:
+  - shape: comparison
+    in: Reports.results
+    code: state.seq < seenAt
+    line: if (state.seq < seenAt) return emptySet()
+    reason: 'when office.install_owed is read (S4.27 T2, Amendment 106): a fold older than the one last compared — read on the
+      watch''s thread while a judgement told another — is not compared again, so that an operation seen in flight is not lost;
+      the order of two readings of the log, no value of the rules'''
   kp-daemon/src/main/kotlin/kp/daemon/RuleFiles.kt:
   - shape: comparison
     in: RuleFiles.children
@@ -1103,7 +1123,11 @@ exceptions:
     reason: 'the follow of origin (S4.14 T3, Amendment 73): its own thread, which looks at the injected clock every LOOK_MILLIS and
       follows at `watch.origin_every`, so that a fetch never holds the watch. A fast-forward of a checkout strictly behind decides
       nothing: it has one outcome and changes no line of the office''s — it is how the daemon reads the project, as a fetch
-      reads a remote (design/22-the-push-mends-itself.md §1)'
+      reads a remote (design/22-the-push-mends-itself.md §1). S4.27 (Amendment 106, Bora''s choice (a), D-278): after the
+      follow, on the same thread, an office that keeps runs pushes the project when origin''s log lacks a message that opened
+      a ticket (OfficeOperations.pushAsked) — no rule asks it, as none asks the follow: it sends nothing, writes no record the
+      mailroom judges and moves no machine; it puts in origin what the office already wrote, so that Bora reads his question
+      there, and it gives way to an exit''s push and a run''s keep'
   - shape: timer
     in: Seats.turn
     code: get(SEND_WAIT_SECONDS, TimeUnit.SECONDS)
@@ -1125,7 +1149,7 @@ exceptions:
   - shape: timer
     in: Seats.reseat
     code: get(SEND_WAIT_SECONDS, TimeUnit.SECONDS)
-    line: read.get(SEND_WAIT_SECONDS, TimeUnit.SECONDS)
+    line: '} else read.get(SEND_WAIT_SECONDS, TimeUnit.SECONDS)'
     reason: 'how long a prompt may take to be sent before a wake or a re-seat answers `failed` — issue #42 (4, 5), Known gaps
       for P2''s retro; no report of a seat''s end waits on it'
   - shape: timer
