@@ -599,6 +599,13 @@ def check_gitops(report, name, office):
             report.ok(f"gitops {target}", f"{entry['repo']} on {entry['branch']}")
 
 
+def check_keep_runs(report, name, office):
+    """Whether the office keeps a stage's run at its exit (contracts.md §9, Amendment 104): said only of an office whose
+    `keep_runs` is not true or false, in the words of the daemon's loader and of check-rules.py."""
+    if "keep_runs" in office and not isinstance(office.get("keep_runs"), bool):
+        report.todo(f"keep_runs of {name}", "keep_runs must be true or false: mend it in pool/offices.yaml (contracts.md §9, Amendment 104)")
+
+
 def check_service(report, office):
     """The daemon's systemd user unit is loaded, and the launcher it starts is there (`just install`)."""
     user = office["user"]
@@ -711,6 +718,7 @@ def main():
     check_links(report, office)
     check_live_targets(report, args.office, office)
     check_gitops(report, args.office, office)
+    check_keep_runs(report, args.office, office)
     check_service(report, office)
     check_vendor_configuration(report, office)
     check_netrc(report)

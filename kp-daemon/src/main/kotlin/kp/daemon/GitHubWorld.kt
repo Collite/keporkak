@@ -187,6 +187,8 @@ class OfficeLog : WhatTheLogKnows {
 
     override fun sections(message: String): RecordedSections? = sectionsOf(folded().counted(), message)
 
+    override fun ended(stage: String, operation: String): List<kp.facts.Ended> = endsOf(folded().counted(), stage, operation)
+
     private companion object {
         const val STAGE = "stage"
     }
@@ -213,6 +215,26 @@ internal fun worktreeOf(counted: List<Envelope>, stage: String): MadeWorktree? {
             "the log's worktree.create of $stage, ok at ${op.at.value} (asked by ${op.cause}): $repository, $branch")
     }
     return made
+}
+
+/**
+ * Each end of [stage]'s [operation], in the log's order, from the log's lines as they count, [counted] (S4.26, Amendment
+ * 104): `ok` with the texts it gave back, or `failed` — the stage being the one its request named (`with.stage`), else its
+ * cause's. The fold keeps no result: the log is read back, as for [worktreeOf].
+ */
+internal fun endsOf(counted: List<Envelope>, stage: String, operation: String): List<kp.facts.Ended> {
+    val about = HashMap<String, String>()
+    counted.filterIsInstance<Message>().forEach { message -> message.stage?.let { about[message.id.value] = it.value } }
+    val ends = ArrayList<kp.facts.Ended>()
+    for (op in counted.filterIsInstance<Op>()) {
+        if (op.op != operation) continue
+        if (op.phase == REQUESTED) (op.with?.get(STAGE_FIELD) as? JsonPrimitive)?.takeIf { it.isString }?.let { about[op.cause] = it.content }
+        if (op.phase == REQUESTED || about[op.cause] != stage) continue
+        val result = op.result.orEmpty().mapNotNull { (name, value) -> (value as? JsonPrimitive)?.takeIf { it.isString }?.let { name to it.content } }.toMap()
+        ends += kp.facts.Ended(op.phase == OK, result, op.seq.toLong(),
+            "the log's $operation of $stage, ${op.phase} at ${op.at.value} (seq ${op.seq}, asked by ${op.cause})" + (op.reason?.let { ": $it" } ?: ""))
+    }
+    return ends
 }
 
 private const val WORKTREE_CREATE = "worktree.create"

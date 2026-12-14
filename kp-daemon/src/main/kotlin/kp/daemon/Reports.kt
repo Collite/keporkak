@@ -61,20 +61,25 @@ class Reports(
      * re-seat of the seat a robot's rule wakes on it is in flight, and the wake is kept for it (Amendment 71). Once: a
      * judgement of the start that moved a seat may have reported it already, and nothing was reported before the start.
      */
-    fun seated() = report(proposable())
+    fun seated() {
+        report(proposable())
+        // S4.26 (Amendment 104): `office.install_owed`, at a start whatever it reads — after the seats are up, as
+        // `plan.proposable` is, so that TL-2's wake of the TeamLead is kept for its session.
+        report(owed(), always = true)
+    }
 
     /** The watch, every `watch.every` (§9): `git.stray_changes` for each stage in an active state, when it changed for it. */
     fun watched() {
         val active = activeStages()
         synchronized(last) { last.keys.removeAll { (fact, stage) -> fact.name in BY_STAGE && stage !in active } }
-        report(strays(active) + proposable() + quiets(active))
+        report(strays(active) + proposable() + quiets(active) + owed())
     }
 
     /**
      * A judgement moved a seat or a stage: `budget.slots_over` for each dimension, and `plan.proposable` for each effort
      * (Amendment 70) — each when it changed.
      */
-    fun moved() = report(slots() + proposable())
+    fun moved() = report(slots() + proposable() + owed())
 
     /** The pool was reloaded: `budget.slots_over` for each dimension, when it changed; then the standing seats the log does not hold live. */
     fun reloaded() {
@@ -197,6 +202,17 @@ class Reports(
     }
 
     /**
+     * `office.install_owed` (S4.26, Amendment 104), as the project reads it now: reported when it changes — a merge makes it
+     * true, the start on the commit merged or a failed build or swap makes it false — and at a start ([seated]). Unknown is
+     * left out.
+     */
+    private fun owed(): List<Reading> {
+        val world = project ?: return emptyList()
+        val (asked, read) = world.observation(FactRef(INSTALL_OWED), null) ?: return emptyList()
+        return listOfNotNull((read as? Observation.Value)?.let { Reading(asked, null, it, null, ::equal) })
+    }
+
+    /**
      * `stage.quiet_for` of each stage of [stages] (Amendment 70), reported when it enters another ten minutes — a stage that
      * becomes active is reported once it is quiet ten — and compared with no threshold: POOL-18 does that.
      */
@@ -237,6 +253,7 @@ class Reports(
         const val VS_DAILY_MEDIAN = "budget.vs_daily_median"
         const val MISSING = "pool.standing_missing"
         const val PROPOSABLE = "plan.proposable"
+        const val INSTALL_OWED = "office.install_owed"
         const val QUIET_FOR = "stage.quiet_for"
         const val COST = "seat.cost"
         const val EFFORT = "effort"

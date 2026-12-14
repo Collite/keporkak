@@ -46,6 +46,11 @@ object Service {
         agent: Agent = ClaudeAgent(root.resolve("office/adapter")), api: URI = GitHubApps.GITHUB, clock: Clock = serviceClock,
         panes: Panes = Panes(say = Journal::say), peers: PeerReader = SoPeerCred, say: (String) -> Unit = Journal::say, hold: Seated.Hold? = null,
         end: (Int) -> Unit = { Runtime.getRuntime().halt(it) },
+        /**
+         * S4.26 (Amendment 104): the office's own install — the checkout the daemon reads its rules from and the data home
+         * `scripts/install.py` installs it under — the one reading the facts and performers of the office's chores take.
+         */
+        own: kp.facts.OwnInstall = kp.facts.OwnInstall.of(root),
     ): Running {
         val performers = OfficeOperations(root, office, project, api = api, say = say)
         val github = GitHubOperations.of(office, performers, api)
@@ -57,7 +62,7 @@ object Service {
         val listen = listening ?: entry.listen["mcp"] ?: throw Refused("pool/offices.yaml gives office '$office' no listen.mcp")
         val pool = PoolFacts(office, say)
         // S4.1: the live target's facts, read with the office's qa.kubeconfig and its live target's context (Amendment 85).
-        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
+        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project, own = own), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
         var driving: Seats? = null
         val seated = Seated.start(office, project, root, world, operations, clock, listen,
             folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold,
