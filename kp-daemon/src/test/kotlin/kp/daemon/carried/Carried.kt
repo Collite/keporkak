@@ -154,8 +154,8 @@ class Carried(
  * A spec's hand on what the fixture office performs (S3.17, review-042; [Seated.Hold]): the first operation [operations]
  * picks, or the first wake of a seat [wakes] picks, while [armed], is held on its lane until [release] — a re-seat or a
  * wake on its way, as a real adapter's start takes seconds — or, with [fails], ends `failed` with that reason. Everything
- * else begins at once. S4.27 T4: the result of the first operation [results] picks, while [armed], is held [resultFor]
- * before the mailroom judges it — a judgement that takes its time ([resultHeld] once it was).
+ * else begins at once. S4.27 T4: the result of each operation [results] picks, while [armed], is held [resultFor]
+ * before the mailroom judges it — a judgement that takes its time ([resultsHeld] counts them).
  */
 class Holding(
     private val fails: String? = null,
@@ -173,13 +173,13 @@ class Holding(
 
     override fun wake(seat: String, message: Message): String? = if (wakes(seat, message)) held() else null
 
-    private val resultTaken = AtomicBoolean(false)
+    private val held = java.util.concurrent.atomic.AtomicInteger()
 
-    /** Whether the result [results] picks came, and was held. */
-    val resultHeld: Boolean get() = resultTaken.get()
+    /** How many results [results] picked, each held. */
+    val resultsHeld: Int get() = held.get()
 
     override fun result(request: OperationRequest) {
-        if (armed && results(request) && resultTaken.compareAndSet(false, true)) Thread.sleep(resultFor.toMillis())
+        if (armed && results(request)) held.incrementAndGet().also { Thread.sleep(resultFor.toMillis()) }
     }
 
     /** The one picked, held until released, or failed. */

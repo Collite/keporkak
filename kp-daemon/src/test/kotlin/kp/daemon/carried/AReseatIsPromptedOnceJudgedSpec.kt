@@ -17,19 +17,19 @@ import kotlin.time.Duration.Companion.minutes
  *
  * A re-seated seat's session is prompted only after its re-seat's result has been judged: until then the stage may still be
  * `paused`, and a message of the seat's would be refused and counted against it. The cause of `GoingOnAfterAStopSpec`'s
- * failure by chance in five stages (S4.26, Found line 8) is forced here: its cut after step 9, the coder's re-seat's result
- * held before the mailroom judges it. And a wake held for a seat does not make its re-seat wait (S4.25, Found line 6).
+ * failure by chance in five stages (S4.26, Found line 8) is forced here: its cut after step 13, the coder in its turn, and the
+ * results of both re-seats held before the mailroom judges them — the stage stays `paused` until one of them is judged. And a wake held for a seat does not make its re-seat wait (S4.25, Found line 6).
  */
 class AReseatIsPromptedOnceJudgedSpec : StringSpec({
-    // [Seats.reseat · its one prompt after its result is judged · the cut after step 9, the re-seat's result held (Holding.results)]
-    "cut after step 9 and started again, the coder's re-seat result held before it is judged: its prompt waits for the judgement, and nothing of the coder's is refused".config(timeout = 10.minutes) {
-        val hold = Holding(results = { Holding.of(it, "seat.reseat", "coder-1") }).apply { armed = false }
+    // [Seats.reseat · its one prompt after its result is judged · the cut after step 13, the re-seats' results held (Holding.results)]
+    "cut after step 13 — the coder in its turn — and started again, both seats' re-seat results held before they are judged: its prompt waits for the judgement, and nothing of the coder's is refused".config(timeout = 10.minutes) {
+        val hold = Holding(results = { it.operation == "seat.reseat" }, resultFor = java.time.Duration.ofSeconds(30)).apply { armed = false }
         Carried(hold = hold).use { carried ->
-            carried.play(cutAfter = 9) shouldBe null
+            carried.play(cutAfter = 13) shouldBe null
             hold.armed = true
             carried.play() shouldBe true
 
-            hold.resultHeld shouldBe true
+            hold.resultsHeld shouldBe 2
             // Each message of the coder's is delivered: none waited on the log, or was refused while the stage was paused.
             val delivered = carried.lines().filterIsInstance<Delivered>().map { it.id }.toSet()
             carried.lines().filterIsInstance<Message>().filter { it.from.value == "coder-1" && it.id.value !in delivered }.map { it.kind }.shouldBeEmpty()
