@@ -289,6 +289,11 @@ data class Office(
      * §9, §7 "For S4.2", Amendment 99). Empty for an office without the key: no office names one before P6.
      */
     val gitops: Map<String, GitOps> = emptyMap(),
+    /**
+     * `keep_runs`: at a stage's exit the office writes the run's folder and pushes the project once more (contracts.md §9,
+     * Amendment 104; D-272). False for an office without the key.
+     */
+    val keepRuns: Boolean = false,
 )
 
 /** A live target's GitOps repository (Amendment 99): its name under the office's `repos`, and the branch a roll commits to. */

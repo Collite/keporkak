@@ -13,6 +13,8 @@ private val computerUse = listOf("A", "B", "C", "off")
 private val listener = Regex("127\\.0\\.0\\.1:([1-9][0-9]{0,4})")
 private val officeName = Regex("[a-z][a-z0-9]*")
 private val effortId = Regex("[A-Z][A-Z0-9-]*")
+/** What an office's `keep_runs` that is not true or false is told (Amendment 104): check-rules.py and the office check say it too. */
+private const val KEEP_RUNS = "keep_runs must be true or false"
 
 /** A folder of the project checkout, written relative to it: not absolute, not from home, never above it. */
 private fun insideCheckout(folder: String) = folder.isNotEmpty() && !folder.startsWith("/") && !folder.startsWith("~") && ".." !in folder.split("/")
@@ -176,9 +178,13 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         }.orEmpty()
         val standing = read?.get("standing")?.let { doc.standing(name, it, personas) }.orEmpty()
         val gitops = read?.get("gitops")?.let { doc.gitops(name, it, targets.orEmpty().filterNotNull().toSet(), repos.keys) }.orEmpty()
+        // Whether the office keeps a stage's run at its exit (contracts.md §9, Amendment 104): true or false, or left out — false.
+        val keepRuns = read?.get("keep_runs")?.let { node ->
+            ((node as? Node.Scalar)?.literal as? Literal.Bool)?.value ?: false.also { doc.problem(name, KEEP_RUNS) }
+        } ?: false
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops)
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops, keepRuns)
     }.associateBy { it.name }
 }
 
