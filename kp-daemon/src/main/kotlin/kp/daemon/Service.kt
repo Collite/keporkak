@@ -52,7 +52,7 @@ object Service {
          */
         own: kp.facts.OwnInstall = kp.facts.OwnInstall.of(root),
     ): Running {
-        val performers = OfficeOperations(root, office, project, api = api, say = say)
+        val performers = OfficeOperations(root, office, project, api = api, say = say, own = own, socket = socket)
         val github = GitHubOperations.of(office, performers, api)
         val operations: Operations = github
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())

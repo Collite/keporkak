@@ -1582,6 +1582,12 @@ exceptions:
     code: 'Duration.ofMinutes(1)'
     line: 'val LIMIT: Duration = Duration.ofMinutes(1)'
     reason: 'how long the register''s script may take before it is ended and register.rebuild fails; it reads a few STATUS files, and no rule reads the limit'
+  kp-ops/src/main/kotlin/kp/ops/RunKeep.kt:
+  - shape: timer
+    in: RunKeep.Companion.LIMIT
+    code: 'Duration.ofMinutes(10)'
+    line: 'val LIMIT: Duration = Duration.ofMinutes(10)'
+    reason: '`run.keep` (S4.26, Amendment 104): how long the grab may take before it and what it started are ended and the keep fails, the push made all the same; it reads the log and the transcripts and asks the daemon twice — no rule reads the limit, and no message waits on it'
   kp-seat-api/src/main/kotlin/kp/seatapi/StopGate.kt:
   - shape: number
     in: StopGate.route

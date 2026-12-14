@@ -20,7 +20,10 @@ import kp.ops.StageRevert
 import kp.ops.StageRoll
 import kp.ops.StageWorktree
 import kp.ops.Worktrees
+import kp.facts.OwnInstall
 import kp.facts.noWorktreeRecord
+import kp.ops.RunKeep
+import kp.ops.StageRun
 import kp.rules.Office as OfficeEntry
 import java.net.URI
 import java.nio.file.FileSystems
@@ -54,6 +57,12 @@ class OfficeOperations(
     private val git: GitCommand = GitCommand(),
     private val api: URI = GitHubApps.GITHUB,
     private val say: (String) -> Unit = Journal::say,
+    /** S4.26 (Amendment 104): the office's own install — its repository's checkout, the commit it runs, its data home. */
+    private val own: OwnInstall = OwnInstall.of(keporkak),
+    /** S4.26: the daemon's control socket, which `run.keep`'s grab asks for `kp status` and `kp inbox`; null — the default. */
+    private val socket: Path? = null,
+    /** S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. */
+    private val environment: Map<String, String> = System.getenv(),
 ) : Operations {
     @Volatile private var reading: Office? = null
 
@@ -73,6 +82,7 @@ class OfficeOperations(
             REGISTER_REBUILD -> entry()?.let { entry -> synchronized(onProject) { Register(keporkak.resolve(REGISTER_SCRIPT), say = say).rebuild(project, entry.project.efforts.toList()) }.answer() }
                 ?: OperationResult.Failed(noOffice())
             PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
+            RUN_KEEP -> kept(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
     }
@@ -139,7 +149,7 @@ class OfficeOperations(
             }.getOrElse { return "${it.message}; nothing touches it" }
             "${Worktrees(git).describe(worktree)}; nothing touches it"
         }
-        PROJECT_COMMIT_PUSH -> "${ProjectPush(project, ::mint, git).describe()}; nothing touches it"
+        PROJECT_COMMIT_PUSH, RUN_KEEP -> "${ProjectPush(project, ::mint, git).describe()}; nothing touches it"
         RELEASE_BUILD -> stageOf(request)?.let { stage ->
             val placed = runCatching { recorded(stage) }.getOrElse { return "${it.message}; nothing touches it" } ?: return "${noWorktreeRecord(stage)}; nothing touches it"
             ReleaseBuild(git).describe(releaseWorktree(placed, stage))
@@ -241,6 +251,27 @@ class OfficeOperations(
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
         val release = StageRelease(stage, placed.worktree.main, releaseWorktree(placed, stage), lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, limit)
         return ReleaseBuild(git).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    // ---- the office's own chores (KP/P4/S4.26; contracts.md §7, Amendment 104)
+
+    /**
+     * `run.keep`: `just grab <stage> --keep` in the office's own checkout ([own]), given the project, the seats' transcripts,
+     * the office and the daemon's socket, with the office's `seat_path` first on its path; then the project's push, as
+     * `project.commit_push` makes it, tried whatever the grab's end. Its failure's reason in the journal.
+     */
+    private fun kept(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val entry = entry() ?: return OperationResult.Failed(noOffice())
+        val given = buildMap {
+            put("KP_PROJECT", project.toString())
+            put("KP_TRANSCRIPTS", Roots.of(entry.roots).seats.resolve("_transcripts").toString())
+            put("KP_OFFICE", office)
+            socket?.let { put("KP_SOCKET", it.toString()) }
+        }
+        val run = StageRun(stage, own.checkout, project, entry.seatPath.map(Seats::home), given)
+        return RunKeep(environment).perform(run) { synchronized(onProject) { push().commitPush(cause(request)) } }
+            .also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
     // ---- the roll and its revert (contracts.md §7 "For S4.2", Amendment 99)
@@ -378,6 +409,7 @@ class OfficeOperations(
         private const val RELEASE = "release"
         private const val GITOPS_ROLL = "gitops.roll"
         private const val GITOPS_REVERT = "gitops.revert"
+        private const val RUN_KEEP = "run.keep"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
         private const val ROLL = "roll"
         private const val PIN = "pin"
@@ -408,7 +440,7 @@ class OfficeOperations(
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
             WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
-            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE -> "the project checkout"
+            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP -> "the project checkout"
             else -> null
         }
     }
