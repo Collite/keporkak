@@ -618,6 +618,12 @@ def check_service(report, office):
             report.todo(item, f"its launcher {launcher.group(1)} is not there: just install (office/README.md §3)")
         else:
             report.ok(item, f"loaded; it starts {launcher.group(1)}" if launcher else "loaded")
+    # S4.26 (Amendment 104): the swap's helper, a oneshot office.swap starts — never enabled, only there.
+    swap = "systemd user service keporkak-swap.service"
+    if run(["systemctl", "--user", "show", "keporkak-swap.service", "--property=LoadState", "--value"]) == "loaded":
+        report.ok(swap, "loaded; office.swap starts it")
+    else:
+        report.todo(swap, "just install (office/README.md §3): office.swap cannot swap to the daemon office.build kept")
     if run(["loginctl", "show-user", user, "--property=Linger", "--value"]) == "yes":
         report.ok(f"lingering for {user}")
     else:

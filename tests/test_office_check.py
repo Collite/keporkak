@@ -253,6 +253,13 @@ class OfficeCheckTests(unittest.TestCase):
         self.machine.stub("systemctl", "echo loaded")
         self.assertIn("ok     systemd user service keporkak.service: loaded", self.lines())
 
+    def test_the_swaps_unit_is_ok_when_loaded_and_to_do_when_not(self):
+        # S4.26 T5 (Amendment 104): office.swap starts keporkak-swap.service; `just install` writes it beside the daemon's.
+        self.machine.stub("systemctl", "echo loaded")
+        self.assertIn("ok     systemd user service keporkak-swap.service: loaded; office.swap starts it", self.lines())
+        self.machine.stub("systemctl", 'case "$*" in *keporkak-swap*) echo not-found;; *) echo loaded;; esac')
+        self.assertIn("to do  systemd user service keporkak-swap.service: just install (office/README.md §3): office.swap cannot swap to the daemon office.build kept", self.lines())
+
     # S4.1 T8 (contracts.md §9, §12, Amendment 85): the QA seat's cluster tool and its kubeconfig.
     def kubeconfig(self, text=None, mode=0o600):
         """The office names ~/kube/live.yaml as qa.kubeconfig; with [text], the file is there, in [mode]."""

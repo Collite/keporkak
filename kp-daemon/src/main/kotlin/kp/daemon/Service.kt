@@ -51,8 +51,12 @@ object Service {
          * `scripts/install.py` installs it under — the one reading the facts and performers of the office's chores take.
          */
         own: kp.facts.OwnInstall = kp.facts.OwnInstall.of(root),
+        /** S4.26: the environment the office's chores run in — the grab, the build, the swap's `systemctl` — the process's own. */
+        environment: Map<String, String> = System.getenv(),
+        /** S4.26: how long `office.swap` waits for nothing in flight — an hour; a fixture's shorter. */
+        swapWait: java.time.Duration = kp.ops.OfficeSwap.WAIT,
     ): Running {
-        val performers = OfficeOperations(root, office, project, api = api, say = say, own = own, socket = socket)
+        val performers = OfficeOperations(root, office, project, api = api, say = say, own = own, socket = socket, environment = environment, swapWait = swapWait)
         val github = GitHubOperations.of(office, performers, api)
         val operations: Operations = github
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
@@ -87,7 +91,11 @@ object Service {
             throw error
         }
         say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
-        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end), seated)
+        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end), seated).also { running ->
+            // S4.26 (Amendment 104): once office.swap has started the helper's unit, the daemon ends clean — on a thread of its
+            // own, for the swap's performer is one of the operations a close waits for.
+            performers.ending = { Thread({ running.close(); end(0) }, "kp-swap-end").start() }
+        }
     }
 
     /** What keeps the service from starting on the office as it is: the rules, or the office's entry in them. */

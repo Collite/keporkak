@@ -1,0 +1,20 @@
+# Keporkak — the swap's helper (KP/P4/S4.26; contracts.md §7, Amendment 104): a oneshot the daemon starts with
+# `systemctl --user start --no-block keporkak-swap.service` when `office.swap` is asked, and then ends. With the daemon gone
+# it fast-forwards the checkout, installs the launcher `office.build` kept, writes its result and starts keporkak.service
+# whatever came before (scripts/office-swap.py).
+# TEMPLATE: `just install` (scripts/install.py) replaces @DAEMON_WORKING_DIRECTORY@ with the checkout the daemon runs in and
+# writes the unit beside keporkak.service, in ~/.config/systemd/user/ (office/README.md). It is never enabled: only asked.
+
+[Unit]
+Description=Keporkak office swap to the daemon office.build kept
+Documentation=file://%h/Dev/keporkak/keporkak/office/README.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=@DAEMON_WORKING_DIRECTORY@
+# The office check and the install need the office's JDK and just, as the daemon's unit does.
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env python3 @DAEMON_WORKING_DIRECTORY@/scripts/office-swap.py
+# The daemon's end, the install and the office check: a few minutes at most. Past this systemd ends the helper — the office
+# is then down, and office/README.md says what Bora types.
+TimeoutStartSec=15min

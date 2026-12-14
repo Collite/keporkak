@@ -6,7 +6,8 @@
    and writes there, in `commit`, the commit of this checkout it installed — the one the daemon reads as the commit the office
    runs (S4.26, Amendment 104: `office.install_owed`);
 3. checks that the unit's PATH — office/systemd/keporkak.service, mise's shims first — finds a JDK 21;
-4. writes the unit, its launcher and working folder made real, to <config home>/systemd/user/keporkak.service;
+4. writes the unit, its launcher and working folder made real, to <config home>/systemd/user/keporkak.service, and beside it
+   the swap's helper, keporkak-swap.service (S4.26, Amendment 104: what `office.swap` starts, never enabled);
 5. systemctl --user daemon-reload — `just run`, `just stop` and `just logs` drive it from then on;
 6. prints the one step that is Bora's, with sudo: kp, root-owned, where the sudo rule of office/sudoers.d names it.
 
@@ -24,6 +25,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "office/systemd/keporkak.service"
+SWAP_TEMPLATE = ROOT / "office/systemd/keporkak-swap.service"
 KP_TARGET = "/usr/local/bin/kp"
 
 
@@ -108,6 +110,8 @@ def main():
     units.mkdir(parents=True, exist_ok=True)
     (units / "keporkak.service").write_text(unit)
     print(f"ok     the unit: {units / 'keporkak.service'} (the daemon reads the rules of {ROOT})")
+    (units / "keporkak-swap.service").write_text(SWAP_TEMPLATE.read_text().replace("@DAEMON_WORKING_DIRECTORY@", str(ROOT)))
+    print(f"ok     the swap's unit: {units / 'keporkak-swap.service'} (office.swap starts it; scripts/office-swap.py of {ROOT})")
 
     reloaded = subprocess.run(["systemctl", "--user", "daemon-reload"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if reloaded.returncode != 0:

@@ -24,6 +24,8 @@ import kp.facts.OwnInstall
 import kp.facts.noWorktreeRecord
 import kp.ops.OfficeBuild
 import kp.ops.OfficeLauncher
+import kp.ops.OfficeSwap
+import kp.ops.Swap
 import kp.ops.RunKeep
 import kp.ops.StageRun
 import kp.rules.Office as OfficeEntry
@@ -64,9 +66,18 @@ class OfficeOperations(
     private val socket: Path? = null,
     /** S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. */
     private val environment: Map<String, String> = System.getenv(),
+    /** S4.26: how long `office.swap` waits for nothing else in flight and no stage in an active state or `paused` — an hour. */
+    private val swapWait: java.time.Duration = OfficeSwap.WAIT,
     private val say: (String) -> Unit = Journal::say,
 ) : Operations {
     @Volatile private var reading: Office? = null
+
+    /**
+     * How the daemon ends once `office.swap` has started the helper's unit (Amendment 104): clean, so that its unit's
+     * `Restart=on-failure` does not start it under the helper's hands. The service's; null — the swap's result is left to the
+     * helper, which stops a daemon still running when its time is up.
+     */
+    @Volatile var ending: (() -> Unit)? = null
 
     /** Reads [office]'s rules in force and its fold from now on: what a request's stage and checkouts are read from. */
     fun reading(office: Office) {
@@ -74,6 +85,7 @@ class OfficeOperations(
     }
 
     override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) {
+        if (request.operation == OFFICE_SWAP) return swapped(request, done)
         done(when (request.operation) {
             NOTIFY_BORA -> OperationResult.Ok()
             WORKTREE_CREATE -> worktree(request) { placed -> Worktrees(git).create(placed.worktree).named(placed) }
@@ -133,7 +145,7 @@ class OfficeOperations(
                 when (request.operation) {
                     GITOPS_ROLL, GITOPS_REVERT -> gitops(it).main
                     WORKTREE_REMOVE, RELEASE_BUILD -> recorded(it)?.worktree?.main
-                    OFFICE_BUILD -> own.checkout
+                    OFFICE_BUILD, OFFICE_SWAP -> own.checkout
                     else -> place(it).worktree.main
                 }
             }.getOrNull()
@@ -301,6 +313,40 @@ class OfficeOperations(
         return OfficeBuild(git, environment).perform(build).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
+    /**
+     * `office.swap`: to the launcher the stage's `office.build` that ended `ok` kept, of the commit its result names, read from
+     * the log. It waits, up to [swapWait], while another operation is in flight — a swap queued behind it apart — or a stage is
+     * in an active state or `paused` ([holding]); then it leaves the helper its request and starts `keporkak-swap.service`, and
+     * the daemon ends ([ending]): **no result is given** — the start after the swap records it. A failure is answered, and
+     * said in the journal.
+     */
+    private fun swapped(request: OperationRequest, done: (OperationResult) -> Unit) {
+        val stage = stageOf(request) ?: return done(OperationResult.Failed("${request.operation} names no stage"))
+        val office = reading ?: return done(OperationResult.Failed("the daemon has not read its log yet"))
+        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA)
+            ?: return done(OperationResult.Failed("no office.build of $stage ended ok: there is no launcher to swap to — nothing was swapped"))
+        val swap = Swap(stage, request.cause, own.checkout, to, own.next.resolve(to), own.runs(), own.swap, swapWait)
+        when (val performed = OfficeSwap(environment).perform(swap) { holding(request) }) {
+            is Performed.Failed -> {
+                say("${request.operation} for ${request.cause} failed — ${performed.reason}")
+                done(OperationResult.Failed(performed.reason))
+            }
+            is Performed.Ok -> {
+                say("${request.operation} for ${request.cause}: ${OfficeSwap.UNIT} is started to swap ${own.checkout} to $to; the daemon ends, and its next start records the swap's result")
+                ending?.invoke() ?: say("${request.operation} for ${request.cause}: the daemon has no way to end itself here — the helper stops it")
+            }
+        }
+    }
+
+    /** What holds a swap back now: another operation in flight — another swap apart — or a stage in an active state or `paused`; null: nothing. */
+    private fun holding(request: OperationRequest): String? {
+        val office = reading ?: return "the daemon has not read its log yet"
+        val state = office.state
+        state.operations.firstOrNull { it.op != OFFICE_SWAP && !(it.op == request.operation && it.cause == request.cause) }?.let { return "${it.op} for ${it.cause}, in flight since ${it.since}" }
+        val holding = office.rules.ruleSet.lifecycle.activeStates.toSet() + PAUSED
+        return state.machines[STAGE].orEmpty().entries.firstOrNull { it.value.state in holding }?.let { "${it.key}, ${it.value.state}" }
+    }
+
     /** Where [stage]'s `office.build` builds: `<roots.worktrees>/<the own checkout's folder name>-<the stage's worktree name>-office`. */
     private fun officeWorktree(stage: String): Path {
         val entry = entry() ?: throw Missing(noOffice())
@@ -445,6 +491,8 @@ class OfficeOperations(
         private const val GITOPS_REVERT = "gitops.revert"
         private const val RUN_KEEP = "run.keep"
         private const val OFFICE_BUILD = "office.build"
+        private const val OFFICE_SWAP = "office.swap"
+        private const val PAUSED = "paused"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
         private const val ROLL = "roll"
         private const val PIN = "pin"
@@ -474,7 +522,7 @@ class OfficeOperations(
          * the project checkout. Null: no checkout another operation works on.
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
-            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
+            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
             PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP -> "the project checkout"
             else -> null
         }

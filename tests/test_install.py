@@ -57,6 +57,19 @@ class JustInstall(unittest.TestCase):
         self.assertTrue(launcher.is_file())
         self.assertEqual((office.home / "systemctl-calls").read_text(), "--user daemon-reload\n")
 
+    def test_the_swaps_unit_is_installed_beside_the_daemons_with_the_checkout_made_real(self):
+        # S4.26 T5 (Amendment 104): office.swap starts keporkak-swap.service, a oneshot running this checkout's helper.
+        office = FakeOffice(self)
+        result = office.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unit = (office.home / ".config/systemd/user/keporkak-swap.service").read_text()
+        self.assertNotIn("@", unit)
+        self.assertIn("Type=oneshot\n", unit)
+        self.assertIn(f"ExecStart=/usr/bin/env python3 {ROOT}/scripts/office-swap.py\n", unit)
+        self.assertIn(f"WorkingDirectory={ROOT}\n", unit)
+        self.assertNotIn("[Install]", unit)
+        self.assertIn("ok     the swap's unit:", result.stdout)
+
     def test_a_second_install_replaces_the_daemon_it_installed_before(self):
         office = FakeOffice(self)
         office.install()

@@ -1588,6 +1588,52 @@ exceptions:
     code: 'Duration.ofMinutes(30)'
     line: 'val LIMIT: Duration = Duration.ofMinutes(30)'
     reason: '`office.build` (S4.26, Amendment 104): how long the build of the office''s launcher may take before it and what it started are ended and the build fails; Gradle builds the distribution in a fresh worktree — no rule reads the limit, and nothing in force waits on it'
+  kp-ops/src/main/kotlin/kp/ops/OfficeSwap.kt:
+  - shape: timer
+    in: OfficeSwap.sleep
+    code: 'sleep(it.toMillis())'
+    line: 'private val sleep: (Duration) -> Unit = { Thread.sleep(it.toMillis()) },'
+    reason: '`office.swap` (S4.26, Amendment 104): how a waiting swap sleeps between two asks of what holds it — the clock a spec moves instead; no rule reads it'
+  - shape: timer
+    in: OfficeSwap.perform
+    code: 'Duration.between(now(), until)'
+    line: 'val left = Duration.between(now(), until)'
+    reason: '`office.swap` (S4.26, Amendment 104 — "waits, up to an hour"): the contract''s hour, as the swap counts it on its clock: what is left of it; what holds the swap back is the fold''s, read through the caller — no rule reads the time left'
+  - shape: comparison
+    in: OfficeSwap.perform
+    code: 'left <= Duration.ZERO'
+    line: 'if (left <= Duration.ZERO) return Performed.Failed("held back past ${swap.wait} by $holding — nothing was swapped")'
+    reason: '`office.swap` (S4.26, Amendment 104 — "waits, up to an hour"): the contract''s hour, as the swap counts it on its clock: past it the swap is failed, saying what held it, and the rules judge that result (T-109, T-112) — the performer only ends its own wait'
+  - shape: timer
+    in: OfficeSwap.perform
+    code: 'sleep(minOf(swap.poll, left))'
+    line: 'sleep(minOf(swap.poll, left))'
+    reason: '`office.swap` (S4.26, Amendment 104 — "waits, up to an hour"): the contract''s hour, as the swap counts it on its clock: a wait of one poll, or what is left of the hour; no rule reads it'
+  - shape: comparison
+    in: OfficeSwap.perform
+    code: 'minOf(swap.poll, left)'
+    line: 'sleep(minOf(swap.poll, left))'
+    reason: '`office.swap` (S4.26, Amendment 104 — "waits, up to an hour"): the contract''s hour, as the swap counts it on its clock: the next sleep is a poll, or what is left of the hour when that is shorter — the wait never runs past the contract''s hour'
+  - shape: timer
+    in: OfficeSwap.started
+    code: 'waitFor(START_LIMIT.toMillis(), TimeUnit.MILLISECONDS)'
+    line: 'if (!process.waitFor(START_LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {'
+    reason: '`office.swap` (S4.26): how long `systemctl --user start --no-block keporkak-swap.service` may take — it only queues the unit''s start; past it the swap fails and nothing has changed'
+  - shape: timer
+    in: OfficeSwap.Companion.WAIT
+    code: 'Duration.ofHours(1)'
+    line: 'val WAIT: Duration = Duration.ofHours(1)'
+    reason: '`office.swap` (S4.26, Amendment 104): the contract''s hour — a swap waits up to it for no other operation in flight and no stage in an active state or `paused`; past it the swap is failed and the rules judge that (T-109)'
+  - shape: timer
+    in: OfficeSwap.Companion.POLL
+    code: 'Duration.ofSeconds(30)'
+    line: 'val POLL: Duration = Duration.ofSeconds(30)'
+    reason: '`office.swap` (S4.26): how often a waiting swap asks again what holds it — the fold read in memory; no rule reads it'
+  - shape: timer
+    in: OfficeSwap.Companion.START_LIMIT
+    code: 'Duration.ofSeconds(60)'
+    line: 'private val START_LIMIT: Duration = Duration.ofSeconds(60)'
+    reason: '`office.swap` (S4.26): the limit of `systemctl --user start --no-block`, which only queues a unit''s start; no rule reads it'
   kp-ops/src/main/kotlin/kp/ops/RunKeep.kt:
   - shape: timer
     in: RunKeep.Companion.LIMIT
