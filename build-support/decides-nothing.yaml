@@ -1582,6 +1582,12 @@ exceptions:
     code: 'Duration.ofMinutes(1)'
     line: 'val LIMIT: Duration = Duration.ofMinutes(1)'
     reason: 'how long the register''s script may take before it is ended and register.rebuild fails; it reads a few STATUS files, and no rule reads the limit'
+  kp-ops/src/main/kotlin/kp/ops/OfficeBuild.kt:
+  - shape: timer
+    in: OfficeBuild.Companion.LIMIT
+    code: 'Duration.ofMinutes(30)'
+    line: 'val LIMIT: Duration = Duration.ofMinutes(30)'
+    reason: '`office.build` (S4.26, Amendment 104): how long the build of the office''s launcher may take before it and what it started are ended and the build fails; Gradle builds the distribution in a fresh worktree — no rule reads the limit, and nothing in force waits on it'
   kp-ops/src/main/kotlin/kp/ops/RunKeep.kt:
   - shape: timer
     in: RunKeep.Companion.LIMIT

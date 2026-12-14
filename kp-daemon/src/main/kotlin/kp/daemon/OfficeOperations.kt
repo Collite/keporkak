@@ -22,6 +22,8 @@ import kp.ops.StageWorktree
 import kp.ops.Worktrees
 import kp.facts.OwnInstall
 import kp.facts.noWorktreeRecord
+import kp.ops.OfficeBuild
+import kp.ops.OfficeLauncher
 import kp.ops.RunKeep
 import kp.ops.StageRun
 import kp.rules.Office as OfficeEntry
@@ -83,6 +85,7 @@ class OfficeOperations(
                 ?: OperationResult.Failed(noOffice())
             PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
             RUN_KEEP -> kept(request)
+            OFFICE_BUILD -> launched(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
     }
@@ -130,6 +133,7 @@ class OfficeOperations(
                 when (request.operation) {
                     GITOPS_ROLL, GITOPS_REVERT -> gitops(it).main
                     WORKTREE_REMOVE, RELEASE_BUILD -> recorded(it)?.worktree?.main
+                    OFFICE_BUILD -> own.checkout
                     else -> place(it).worktree.main
                 }
             }.getOrNull()
@@ -153,6 +157,10 @@ class OfficeOperations(
         RELEASE_BUILD -> stageOf(request)?.let { stage ->
             val placed = runCatching { recorded(stage) }.getOrElse { return "${it.message}; nothing touches it" } ?: return "${noWorktreeRecord(stage)}; nothing touches it"
             ReleaseBuild(git).describe(releaseWorktree(placed, stage))
+        }
+        OFFICE_BUILD -> stageOf(request)?.let { stage ->
+            val at = runCatching { officeWorktree(stage) }.getOrElse { return "${it.message}; nothing touches it" }
+            OfficeBuild(git).describe(at)
         }
         GITOPS_ROLL, GITOPS_REVERT -> stageOf(request)?.let { stage ->
             val at = runCatching { gitops(stage).worktree(request.operation) }.getOrElse { return "${it.message}; nothing touches it" }
@@ -272,6 +280,32 @@ class OfficeOperations(
         val run = StageRun(stage, own.checkout, project, entry.seatPath.map(Seats::home), given)
         return RunKeep(environment).perform(run) { synchronized(onProject) { push().commitPush(cause(request)) } }
             .also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    /**
+     * `office.build`: the office's own repository ([own]) built at the commit of the stage's merge that ended `ok`, read from
+     * the log, in a detached worktree `<roots.worktrees>/<repository>-<the stage's worktree name>-office`, with the office's
+     * `seat_path` first on the recipe's path; the launcher kept under `<data home>/keporkak/next/`. Its failure's reason, the
+     * build's last lines, in the journal.
+     */
+    private fun launched(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val office = reading ?: return OperationResult.Failed("the daemon has not read its log yet")
+        val worktree = try {
+            officeWorktree(stage)
+        } catch (missing: Missing) {
+            return OperationResult.Failed("${missing.message} — nothing was run")
+        }
+        val tools = entry()?.seatPath.orEmpty().map(Seats::home)
+        val build = OfficeLauncher(stage, own.checkout, worktree, lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, own.next)
+        return OfficeBuild(git, environment).perform(build).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
+    /** Where [stage]'s `office.build` builds: `<roots.worktrees>/<the own checkout's folder name>-<the stage's worktree name>-office`. */
+    private fun officeWorktree(stage: String): Path {
+        val entry = entry() ?: throw Missing(noOffice())
+        val name = Seats.worktree(stage) ?: throw Missing("$stage is no stage id")
+        return Roots.of(entry.roots).worktrees.resolve("${own.checkout.fileName}-$name-office")
     }
 
     // ---- the roll and its revert (contracts.md §7 "For S4.2", Amendment 99)
@@ -410,6 +444,7 @@ class OfficeOperations(
         private const val GITOPS_ROLL = "gitops.roll"
         private const val GITOPS_REVERT = "gitops.revert"
         private const val RUN_KEEP = "run.keep"
+        private const val OFFICE_BUILD = "office.build"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
         private const val ROLL = "roll"
         private const val PIN = "pin"
@@ -439,7 +474,7 @@ class OfficeOperations(
          * the project checkout. Null: no checkout another operation works on.
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
-            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
+            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
             PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP -> "the project checkout"
             else -> null
         }

@@ -117,6 +117,17 @@ record *args: _python-env
 office-check *args: _python-env
     build/python/bin/python scripts/office-check.py "$@"
 
+# The office's new daemon (S4.26, `office.build`; contracts.md §7, Amendment 104): the launcher of this checkout built —
+# `./gradlew :kp-daemon:installDist`, no spec run — and copied whole into <folder>, which must not be there yet: what
+# `scripts/install.py --dist <folder>` installs. The daemon runs it in a detached worktree at a carried stage's merge.
+launcher folder:
+    #!/usr/bin/env sh
+    set -eu
+    [ ! -e "$1" ] || { echo "launcher: $1 is there already" >&2; exit 2; }
+    ./gradlew --console=plain -q :kp-daemon:installDist
+    cp -R kp-daemon/build/install/kp-daemon "$1"
+    echo "launcher: $1/bin/kp-daemon"
+
 # The office daemon (S1.5; architecture.md §4, §7). `just install` builds it, installs it and its systemd user unit for
 # the office user, and prints the one step that is Bora's, with sudo — it runs none (office/README.md).
 install: _python-env
