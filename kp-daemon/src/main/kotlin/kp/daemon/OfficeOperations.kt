@@ -26,6 +26,7 @@ import kp.ops.OfficeBuild
 import kp.ops.OfficeLauncher
 import kp.ops.OfficeSwap
 import kp.ops.Swap
+import kp.ops.Swapped
 import kp.ops.RunKeep
 import kp.ops.StageRun
 import kp.rules.Office as OfficeEntry
@@ -180,6 +181,45 @@ class OfficeOperations(
             else "$at is a GitOps worktree an interrupted ${request.operation} left: the next one removes it before its own"
         }
         else -> null
+    }
+
+    /**
+     * The one result a start writes for an operation it did not perform (Amendment 104): `office.swap`'s, from the helper's
+     * `<data home>/keporkak/swap/last.json` — only when that file names the request's commit, the one the stage's
+     * `office.build` that ended `ok` built, and the message that asked it. `ok(sha, rules)`: the commit, and the hash of the
+     * rules now in force; `failed`: what the helper says failed. Null — every other operation, and a file that is not there or
+     * names another swap: the start records it `interrupted`, as before. A result told here is pushed once the start is done
+     * ([pushRecorded]).
+     */
+    override fun ended(request: OperationRequest): OperationResult? {
+        if (request.operation != OFFICE_SWAP) return null
+        val stage = stageOf(request) ?: return null
+        val office = reading ?: return null
+        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA) ?: return null
+        val swapped = Swapped.read(own.swap.resolve(Swap.LAST)) ?: return null
+        if (swapped.to != to || swapped.cause != request.cause) return null
+        recorded = request.cause
+        val check = swapped.check?.let { "; the office check: $it" }.orEmpty()
+        say("${request.operation} for ${request.cause}: the helper's result, ${own.swap.resolve(Swap.LAST)}, is recorded$check")
+        return if (swapped.ok) OperationResult.Ok(Datum.Fields(mapOf(SHA to Datum.Text(to), RULES to Datum.Text(office.rules.hash))))
+        else OperationResult.Failed(swapped.failed ?: "the swap's helper wrote no reason")
+    }
+
+    /** The message whose `office.swap` result the start recorded from the helper's file; null — none. */
+    @Volatile private var recorded: String? = null
+
+    /**
+     * After a start that recorded a swap's result ([ended]): the project committed and pushed once, so that origin holds it
+     * (Amendment 104). Nothing when it recorded none. What the push did, in the journal.
+     */
+    fun pushRecorded() {
+        val cause = recorded ?: return
+        recorded = null
+        val pushed = if (entry() == null) Performed.Failed(noOffice()) else synchronized(onProject) { push().commitPush(cause) }
+        say(when (pushed) {
+            is Performed.Ok -> "office.swap for $cause: its result is pushed with the project (${pushed.result[SHA] ?: "nothing new"})"
+            is Performed.Failed -> "office.swap for $cause: its result is recorded, and the project's push failed — ${pushed.reason}"
+        })
     }
 
     // ---- a stage's places (contracts.md §7, Amendment 36; §4.4, Amendment 32)
@@ -492,6 +532,7 @@ class OfficeOperations(
         private const val RUN_KEEP = "run.keep"
         private const val OFFICE_BUILD = "office.build"
         private const val OFFICE_SWAP = "office.swap"
+        private const val RULES = "rules"
         private const val PAUSED = "paused"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
         private const val ROLL = "roll"

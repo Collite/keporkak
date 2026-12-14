@@ -644,7 +644,8 @@ object FakeScripts {
      * each later one when the spec has made the file `release-<n>` under its folder of the markers ([releaseAgain]).
      * S4.2: one that [deploys] sends `deploy-request` to QA — the pin its release tagged, the smoke `smoke` — on `T-42`'s
      * nudge, the stage released (S4.25); on `deploy-done` it exits the stage; on `T-102`'s nudge it asks Bora, default `revert`,
-     * with what the nudge said. It reads no log to know its turn.
+     * with what the nudge said. It reads no log to know its turn. S4.26: on `T-109`'s or `T-112`'s nudge — a swap that did not
+     * happen — it asks Bora, default `wait`, with what the nudge said.
      */
     fun teamlead(
         office: FixtureOffice, markers: Path, usage: Long = 600, waits: Boolean = true, proposes: Boolean = true, rateLimit: String? = null, attests: Boolean = false,
@@ -988,6 +989,11 @@ object FakeScripts {
                     once("asked-bora-" + mail["id"], lambda args=args: ask_bora(args.get("rule")))
                 elif kind == "ruling" and mail.get("re") and (marks / ("exit-asked-" + mail["re"])).exists():
                     once("exit-again-" + mail["id"], lambda: send("stage-exit", {}))
+                elif kind == "nudge" and args.get("rule") in ("T-109", "T-112"):
+                    # S4.26 (Amendment 104): the swap to the office's new daemon did not happen — Bora is asked, default wait,
+                    # with what the nudge said; his ruling `swap` asks it again (T-110). Nothing is mended by the TeamLead.
+                    once("swap-asked-" + mail["id"], lambda args=args: send("ruling-request", {"default": "wait", "citation": args.get("rule")},
+                        "The office did not swap to its new daemon after " + stage + ": " + args.get("failed_guard", "")))
                 elif kind == "nudge" and args.get("rule") in ("T-45", "T-49", "T-52"):
                     for seat in ("coder-1", "reviewer-1"):
                         once("removed-" + seat, lambda seat=seat: send("session-request", {"action": "remove", "seat": seat}))

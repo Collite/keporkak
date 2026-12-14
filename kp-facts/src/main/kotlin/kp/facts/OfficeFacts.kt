@@ -45,8 +45,12 @@ internal fun Reading.installOwed(): Observation {
     val failed = (log.ended(stage, OFFICE_BUILD) + log.ended(stage, OFFICE_SWAP)).filter { !it.ok && it.seq > merge.seq }.maxByOrNull { it.seq }
     if (failed != null) return Observation.Value(false, "${merge.record}; ${failed.record}: the install is Bora's hand's or a mending stage's")
     val runs = own.runs() ?: throw Missing("${own.commit} names no commit the office runs: ${merge.record}")
-    val held = runs == sha || git.run(own.checkout, "merge-base", "--is-ancestor", sha, runs, ok = setOf(0, 1)).code == 0
-    return Observation.Value(!held, "${merge.record}; the office runs $runs (${own.commit})" + if (held) ", which holds it" else ", which does not hold it")
+    // A merge made on GitHub is not in the checkout until it is fetched: a commit it does not hold is one the office, installed
+    // from it, cannot run or descend from — not held.
+    val known = runs == sha || git.run(own.checkout, "cat-file", "-e", "$sha^{commit}", ok = setOf(0, 1, 128)).code == 0
+    val held = runs == sha || known && git.run(own.checkout, "merge-base", "--is-ancestor", sha, runs, ok = setOf(0, 1)).code == 0
+    return Observation.Value(!held, "${merge.record}; the office runs $runs (${own.commit})" +
+        if (held) ", which holds it" else if (known) ", which does not hold it" else ", and ${own.checkout} does not hold the merge's commit yet")
 }
 
 /** Whether [a] and [b] are one folder, links followed; two paths that cannot be read are compared as written. */

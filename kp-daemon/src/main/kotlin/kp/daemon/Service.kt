@@ -58,7 +58,11 @@ object Service {
     ): Running {
         val performers = OfficeOperations(root, office, project, api = api, say = say, own = own, socket = socket, environment = environment, swapWait = swapWait)
         val github = GitHubOperations.of(office, performers, api)
-        val operations: Operations = github
+        // S4.26 (Amendment 104): the one result a start writes for an operation it did not perform, `office.swap`'s, is the
+        // office's performers' to tell; GitHub's operations tell none.
+        val operations: Operations = object : Operations by github {
+            override fun ended(request: kp.mailroom.OperationRequest): kp.mailroom.OperationResult? = performers.ended(request)
+        }
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
         val entry = rules?.ruleSet?.pool?.offices?.get(office)
             ?: throw Refused(if (rules == null) "the rules are not valid:\n" + loaded.problems.joinToString("\n") else "pool/offices.yaml names no office '$office'")
@@ -77,6 +81,8 @@ object Service {
             }.also { driving = it }
         }
         say(world.project.reads)
+        // S4.26 (Amendment 104): a start that recorded a swap's result pushes the project once, beside the start.
+        Thread({ performers.pushRecorded() }, "kp-swap-push").apply { isDaemon = true }.start()
         try {
             // The four facts reported when they change (Amendment 45): once each as they read at the start, then as they change.
             val reports = Reports(seated.office, world.project, pool, journal = say, quiet = { stage -> driving?.quiet(stage) }).also { seated.office.reports = it }

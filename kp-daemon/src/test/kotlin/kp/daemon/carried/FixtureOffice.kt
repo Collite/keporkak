@@ -84,10 +84,13 @@ const val CARRIED_BRANCH = "feat/toy-kp-toy-p0-s0.2-smoke"
  * faked cluster — exit 1 while [ROLLOUT] says `pending`, else 0 when the worktree's commit pins the pin; `smoke` passes
  * unless the n-th line of [SMOKE_OUTCOMES] says `fail`, or `move` — it fails, and someone else moves `deploy` first, in the
  * same file. Each run is kept in [PINS], [VERIFIES] and [SMOKES] — a smoke's with the commit it ran at (S4.25).
+ *
+ * S4.26: with [keepsRuns], the office says `keep_runs: true` (contracts.md §9, Amendment 104), as dsk does.
  */
 class FixtureOffice(
     watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING,
     originEvery: String? = null, private val qa: Boolean = false, private val rolls: String? = null, private val gitops: Boolean = false,
+    private val keepsRuns: Boolean = false,
 ) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     /** The folder of the faked cluster tool, its world (`state.json`) and its record (`calls.jsonl`), with [qa]. */
@@ -174,6 +177,7 @@ class FixtureOffice(
         val fixture = panda
             .replace(Regex("(?m)^    qa: \\{vendor: claude\\}$"), (if (qa || gitops) "    qa: {vendor: claude, kubeconfig: \"$kubeconfig\"}" else "    qa: {vendor: claude}") +
                 (if (gitops) "\n    gitops: {bp-dsk: {repo: olymp, branch: deploy}}" else ""))
+            .replace(Regex("(?m)^    computer_use: .*$")) { it.value + if (keepsRuns) "\n    keep_runs: true" else "" }
             .replace(Regex("(?m)^      worktrees: .*$"), "      worktrees: \"$worktrees\"")
             .replace(Regex("(?m)^      scratch: .*$"), "      scratch: \"$scratch\"")
             .replace(Regex("(?m)^      seats: .*$"), "      seats: \"$seats\"")

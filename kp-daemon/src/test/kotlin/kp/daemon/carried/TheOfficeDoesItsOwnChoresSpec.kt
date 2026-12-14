@@ -1,0 +1,304 @@
+@file:OptIn(kotlin.io.path.ExperimentalPathApi::class)
+
+package kp.daemon.carried
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kp.daemon.checkout
+import kp.facts.OwnInstall
+import kp.model.Fact
+import kp.model.Message
+import kp.model.Op
+import kp.ops.git
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteRecursively
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * KP/P4/S4.26 T6 — the office does its own chores, the whole way (contracts.md §7 "For S4.26", Amendment 104). The seam: S3.5's
+ * fixture office started as the service starts ([Serviced]) — the real mailroom, seats, facts and operations, S2.1's fake agent
+ * as every seat — whose own install ([OwnInstall]) is the toy's main checkout and a data home under the fixture's folder: the
+ * toy's stage is then a stage that builds the office. On the seats' path the chores' fakes ([Chores]): a `just` whose `grab`
+ * writes the run's folder, whose `launcher` builds a launcher or fails, whose `office-check` says one line; and a `systemctl`
+ * that notes how it was called — the machine's is never reached. The swap's helper is the real `scripts/office-swap.py`, run by
+ * the spec as its unit would run it, on the fixture's folders; the start after it is the service started again.
+ */
+class TheOfficeDoesItsOwnChoresSpec : StringSpec({
+    // [T-104 run.keep + office.build · T-106 office.swap · the start records ok(sha, rules) · T-108 · TL-1 silent while office.install_owed · TL-1/TL-2 after]
+    "a stage that builds the office exits: its run kept, the launcher built, the swap made, the start records it and pushes; the install is no longer owed, and only then is the TeamLead woken to propose".config(timeout = 10.minutes) {
+        Chores().use { c ->
+            val s = c.serviced
+            s.start()
+            c.ownedWhileMerged()
+            c.exitNow()
+            c.swapped()
+            c.helper() shouldBe 0
+            s.start()
+            s.until("the swap's result recorded at the start") { c.ended("office.swap").isNotEmpty() }
+            s.until("the TeamLead woken to propose after the swap's result") { c.ended("office.swap").singleOrNull()?.let { swap -> c.proposalWakes(after = swap.seq.toLong()).isNotEmpty() } == true }
+
+            c.ops("run.keep").map { it.phase } shouldBe listOf("requested", "ok")
+            c.office.project.resolve("rehearsals/s0.2-run/run.txt").readText() shouldContain "the run of $CARRIED"
+            val built = c.ended("office.build").single()
+            built.phase shouldBe "ok"
+            val merged = c.merged()
+            built.text("sha") shouldBe merged
+            val swap = c.ended("office.swap").single()
+            (swap.phase to swap.text("sha")) shouldBe ("ok" to merged)
+            swap.text("rules") shouldBe s.running!!.office.rules.hash
+            s.lines().filterIsInstance<kp.model.Transition>().filter { it.cause == swap.cause }.map { it.rule } shouldContain "T-108"
+            git(c.office.toy, "rev-parse", "HEAD").trim() shouldBe merged
+            c.own.runs() shouldBe merged
+            c.own.previous.resolve("bin/kp-daemon").readText() shouldContain "the old daemon"
+            c.owed() shouldBe false
+            s.until("the start's push of the swap's result") { s.said.any { "office.swap for ${swap.cause}: its result is pushed" in it } }
+            // TL-1 held its wake while the install was owed: no wake to propose between the exit and the swap's record.
+            withClue("a wake to propose before the swap's result") { c.proposalWakes(after = c.owedSince()).filter { it.seq.toLong() < swap.seq.toLong() }.shouldBeEmpty() }
+            withClue("the plan held a stage to propose while the install was owed") { c.reported("plan.proposable").any { it.seq.toLong() < swap.seq.toLong() && it.value.toString() == "1" } shouldBe true }
+            c.calls() shouldBe listOf("--user start --no-block keporkak-swap.service", "--user is-active keporkak.service", "--user start --no-block keporkak.service")
+        }
+    }
+
+    // [T-104 · office.build failed · T-107 · office.install_owed ends · TL-2]
+    "the build fails: the office runs on, the TeamLead is told (T-107), the install is no longer owed and the TeamLead is woken to propose".config(timeout = 10.minutes) {
+        Chores(launcherFails = true).use { c ->
+            val s = c.serviced
+            s.start()
+            c.ownedWhileMerged()
+            c.exitNow()
+            s.until("T-107's nudge to the TeamLead") { s.messages().any { it.kind == "nudge" && it.arg("rule") == "T-107" } }
+            s.until("the TeamLead woken to propose after the build") { c.ended("office.build").singleOrNull()?.let { build -> c.proposalWakes(after = build.seq.toLong()).isNotEmpty() } == true }
+
+            val build = c.ended("office.build").single()
+            build.phase shouldBe "failed"
+            build.reason!! shouldContain "e: Office.kt:12: unresolved reference"
+            c.ops("office.swap").shouldBeEmpty()
+            c.calls().shouldBeEmpty()
+            c.owed() shouldBe false
+            s.said shouldNotContain "the service ended, exit 0"
+            // Held while the install was owed — from the merge until the build failed — and woken once it ended.
+            withClue("a wake to propose while the install was owed") { c.proposalWakes(after = c.owedSince()).filter { it.seq.toLong() < build.seq.toLong() }.shouldBeEmpty() }
+            git(c.office.toy, "rev-parse", "HEAD").trim() shouldBe c.before
+        }
+    }
+
+    // [T-106 · office.swap held past its wait · T-109 · the TeamLead's ruling-request · kp rule swap · T-110 · the start records it · T-111]
+    "the swap is held back past its wait: T-109, the TeamLead asks Bora, his ruling swap asks it again (T-110), and the start after it records the swap (T-111)".config(timeout = 10.minutes) {
+        Chores(grabHolds = true, swapWait = Duration.ofSeconds(20)).use { c ->
+            val s = c.serviced
+            s.start()
+            c.ownedWhileMerged()
+            c.exitNow()
+            s.until("the TeamLead's ruling-request about the swap") { s.messages().any { it.kind == "ruling-request" && it.arg("citation") == "T-109" } }
+
+            val held = c.ended("office.swap").single()
+            held.phase shouldBe "failed"
+            held.reason!! shouldContain "held back past PT20S by run.keep for"
+            c.calls().shouldBeEmpty()
+            c.tools.resolve(GRAB_GOES_ON).writeText("")
+            s.until("the run kept") { c.ended("run.keep").isNotEmpty() }
+            val request = s.messages().single { it.kind == "ruling-request" && it.arg("citation") == "T-109" }
+            val ticket = s.fold().tickets.entries.single { it.value.item == request.id.value }.key
+            s.kp("rule", ticket.toString(), "swap", "nothing", "is", "in", "flight", "now", root = true).text shouldContain "delivered"
+            c.swapped()
+            c.helper() shouldBe 0
+            s.start()
+            s.until("the swap Bora ruled recorded at the start") { c.ended("office.swap").size == 2 }
+
+            val ruling = s.messages().single { it.kind == "ruling" && it.arg("outcome") == "swap" }
+            val again = c.ended("office.swap").last()
+            (again.cause to again.phase) shouldBe (ruling.id.value to "ok")
+            s.lines().filterIsInstance<kp.model.Transition>().filter { it.cause == ruling.id.value && it.machine == "stage" }.map { it.rule } shouldBe listOf("T-110", "T-111")
+            c.own.runs() shouldBe c.merged()
+        }
+    }
+
+    // [office.swap · the helper refuses a checkout with changes of its own · the old daemon started · the start records failed · T-109]
+    "the helper cannot fast-forward the checkout: the old daemon is started, and the start records the swap failed with the helper's reason".config(timeout = 10.minutes) {
+        Chores().use { c ->
+            val s = c.serviced
+            s.start()
+            c.ownedWhileMerged()
+            c.exitNow()
+            c.swapped()
+            c.office.toy.resolve("NOTES.md").writeText("a note of the office's own\n")
+            c.helper() shouldBe 1
+            s.start()
+            s.until("the swap's result recorded at the start") { c.ended("office.swap").isNotEmpty() }
+            s.until("T-109's nudge to the TeamLead") { s.messages().any { it.kind == "nudge" && it.arg("rule") == "T-109" } }
+
+            val swap = c.ended("office.swap").single()
+            swap.phase shouldBe "failed"
+            swap.reason!! shouldContain "has changes of its own (?? NOTES.md): it is not moved"
+            git(c.office.toy, "rev-parse", "HEAD").trim() shouldBe c.before
+            c.own.runs() shouldBe c.before
+            c.own.daemon.resolve("bin/kp-daemon").readText() shouldContain "the old daemon"
+            c.calls().last() shouldBe "--user start --no-block keporkak.service"
+            c.owed() shouldBe false
+        }
+    }
+
+    // [T-104's conditions: office.keeps_runs false · stage.builds_the_office false — neither operation asked]
+    "an office with no keep_runs, and a stage of a repository the daemon is not installed from: neither the run's keep nor the build is asked".config(timeout = 10.minutes) {
+        Chores(keepsRuns = false, buildsTheOffice = false).use { c ->
+            val s = c.serviced
+            c.exitNow()
+            s.start()
+            s.until("the toy's stage exited", seconds = 300) { s.fold().stage(CARRIED) == "exited" }
+            s.until("every operation asked has its result") { s.fold().operations.isEmpty() }
+
+            c.ops("run.keep").shouldBeEmpty()
+            c.ops("office.build").shouldBeEmpty()
+            c.ops("office.swap").shouldBeEmpty()
+            c.calls().shouldBeEmpty()
+            c.owed() shouldBe false
+            c.own.next.exists() shouldBe false
+        }
+    }
+})
+
+private const val GRAB_HOLDS = "grab-holds"
+private const val GRAB_GOES_ON = "grab-goes-on"
+private const val LAUNCHER_FAILS = "launcher-fails"
+
+/**
+ * The chores' fixture: [office], keeping runs unless not [keepsRuns], its seats' path the folder [tools] of the chores' fakes;
+ * its own install ([own]) the toy's main checkout — unless not [buildsTheOffice], then the fixture's rules folder — and a data
+ * home of the fixture's, where the install the office runs is the old daemon at the toy's commit [before]. The toy's commit
+ * holds `scripts/install.py`, a stand-in for the real one: it copies the launcher where the real one does and writes the commit
+ * it installed. With [launcherFails], `just launcher` fails; with [grabHolds], `just grab` waits for [GRAB_GOES_ON]. The fake
+ * TeamLead exits only once told ([exitNow]).
+ */
+private class Chores(
+    keepsRuns: Boolean = true, buildsTheOffice: Boolean = true, launcherFails: Boolean = false, grabHolds: Boolean = false,
+    swapWait: Duration = Duration.ofMinutes(2),
+) : AutoCloseable {
+    val tools: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "chores-")
+    val office = FixtureOffice(standing = true, keepsRuns = keepsRuns, seatPath = "[\"$tools\"]", watch = "5s")
+    val markers: Path = office.folder.resolve("markers").createDirectories()
+    val own = OwnInstall(if (buildsTheOffice) office.toy else office.root, office.folder.resolve("data"))
+    val before: String
+    val serviced: Serviced
+
+    init {
+        tools.resolve("just").apply { writeText(JUST.replace("{tools}", tools.toString())); toFile().setExecutable(true) }
+        tools.resolve("systemctl").apply { writeText(SYSTEMCTL.replace("{tools}", tools.toString())); toFile().setExecutable(true) }
+        if (launcherFails) tools.resolve(LAUNCHER_FAILS).writeText("")
+        if (grabHolds) tools.resolve(GRAB_HOLDS).writeText("")
+        office.toy.resolve("scripts").createDirectories().resolve("install.py").writeText(INSTALL)
+        git(office.toy, "add", "-A")
+        git(office.toy, "commit", "--quiet", "-m", "the install's stand-in")
+        git(office.toy, "push", "--quiet", "origin", "HEAD")
+        before = git(office.toy, "rev-parse", "HEAD").trim()
+        own.daemon.resolve("bin").createDirectories().resolve("kp-daemon").writeText("#!/bin/sh\necho the old daemon\n")
+        own.commit.writeText("$before\n")
+        val environment = System.getenv() + ("PATH" to "$tools:${System.getenv("PATH")}")
+        serviced = Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, exitsWhenTold = true)), own = own, environment = environment, swapWait = swapWait)
+    }
+
+    /** The stage merged, the install owed, and then the next stage's list cut — the plan holds a stage to propose. */
+    fun ownedWhileMerged() {
+        serviced.until("the toy's stage merged and the install owed", seconds = 300) { serviced.fold().stage(CARRIED) == "merged" && owed() == true }
+        // S0.3 follows S0.1, which the overview ticks: its list cut, the plan holds a stage to propose (P1's rows name no `after`).
+        office.project.resolve("toy/tasks-p0-s0.3-docs.md").writeText("# TOY-kp-toy-P0 · S0.3 — The docs standard            (PR: feat/toy-kp-toy-p0-s0.3-docs)\nrolls: none  ·  live: none  ·  touches: none\n")
+        serviced.until("the plan's stage to propose reported", seconds = 60) { reported("plan.proposable").lastOrNull()?.value?.toString() == "1" }
+    }
+
+    /** The fake TeamLead sends its `stage-exit` now. */
+    fun exitNow() {
+        markers.resolve("teamlead-1").createDirectories().resolve(FakeScripts.EXIT_FIRST).writeText("")
+    }
+
+    /** The swap's unit started, and the service ended by itself. */
+    fun swapped() {
+        serviced.until("the swap's unit started", seconds = 300) { "--user start --no-block keporkak-swap.service" in calls() }
+        serviced.until("the service ended") { "the service ended, exit 0" in serviced.said }
+        serviced.ended()
+    }
+
+    /** `scripts/office-swap.py`, as its unit runs it: the fixture's home and data home, the chores' fakes first on its path. */
+    fun helper(): Int {
+        val process = ProcessBuilder(checkout.resolve("build/python/bin/python").toString(), checkout.resolve("scripts/office-swap.py").toString(), "--gone-within", "0")
+            .redirectErrorStream(true).redirectOutput(office.folder.resolve("helper.log").toFile()).apply {
+                environment().apply {
+                    clear()
+                    putAll(mapOf("HOME" to office.folder.resolve("home").createDirectories().toString(), "XDG_DATA_HOME" to own.dataHome.toString(),
+                        "PATH" to "$tools:/usr/bin:/bin", "LANG" to "C.UTF-8"))
+                }
+            }.start()
+        check(process.waitFor(120, TimeUnit.SECONDS)) { "the helper did not end" }
+        return process.exitValue()
+    }
+
+    fun ops(operation: String): List<Op> = serviced.lines().filterIsInstance<Op>().filter { it.op == operation }
+    fun ended(operation: String): List<Op> = ops(operation).filter { it.phase != "requested" }
+    fun reported(fact: String): List<Fact> = serviced.lines().filterIsInstance<Fact>().filter { it.fact == fact }
+    fun owed(): Boolean? = reported("office.install_owed").lastOrNull()?.value?.toString()?.toBooleanStrictOrNull()
+    fun calls(): List<String> = tools.resolve("systemctl-calls").let { if (it.exists()) it.readText().lines().filter(String::isNotBlank) else emptyList() }
+    fun merged(): String = ended("git.merge").single { it.phase == "ok" }.text("sha")!!
+
+    /** The TeamLead's wakes to propose — TL-1's and TL-2's — as their requests name them. */
+    fun proposalWakes(after: Long = 0): List<Op> =
+        ops("seat.wake").filter { it.seq.toLong() > after && it.phase == "requested" && (it.with?.get("rule") as? JsonPrimitive)?.contentOrNull in setOf("TL-1", "TL-2") }
+
+    /** The `seq` of the first report that the install is owed. */
+    fun owedSince(): Long = reported("office.install_owed").first { it.value.toString() == "true" }.seq.toLong()
+
+    override fun close() {
+        serviced.close()
+        runCatching { tools.deleteRecursively() }
+    }
+
+    companion object {
+        val JUST = """
+            #!/bin/sh
+            case "${'$'}1" in
+            grab)
+              if [ -e '{tools}/$GRAB_HOLDS' ]; then while [ ! -e '{tools}/$GRAB_GOES_ON' ]; do sleep 0.2; done; fi
+              mkdir -p "${'$'}KP_PROJECT/rehearsals/s0.2-run" && echo "the run of ${'$'}2" > "${'$'}KP_PROJECT/rehearsals/s0.2-run/run.txt" && echo "grab: kept"; exit 0 ;;
+            launcher)
+              [ -e '{tools}/$LAUNCHER_FAILS' ] && { echo "compiling"; echo "e: Office.kt:12: unresolved reference"; exit 1; }
+              mkdir -p "${'$'}2/bin" && printf '#!/bin/sh\necho the new daemon\n' > "${'$'}2/bin/kp-daemon" && echo "launcher: ${'$'}2/bin/kp-daemon"; exit 0 ;;
+            office-check) echo "office-check: 12 ok, 0 to do"; exit 0 ;;
+            *) echo "just: the chores' fake has no recipe ${'$'}1"; exit 1 ;;
+            esac
+        """.trimIndent() + "\n"
+
+        val SYSTEMCTL = """
+            #!/bin/sh
+            echo "${'$'}@" >> '{tools}/systemctl-calls'
+            [ "${'$'}2" = is-active ] && echo inactive
+            exit 0
+        """.trimIndent() + "\n"
+
+        /** The toy's `scripts/install.py`: what the real one does to the daemon's folder and its commit file, and no more. */
+        val INSTALL = """
+            import os, shutil, subprocess, sys
+            from pathlib import Path
+            dist = Path(sys.argv[sys.argv.index("--dist") + 1])
+            target = Path(os.environ["XDG_DATA_HOME"]) / "keporkak/daemon"
+            shutil.rmtree(target, ignore_errors=True)
+            shutil.copytree(dist, target)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=Path(__file__).resolve().parents[1]).stdout
+            (target / "commit").write_text(head)
+        """.trimIndent() + "\n"
+    }
+}
+
+private fun Op.text(name: String): String? = (result?.get(name) as? JsonPrimitive)?.contentOrNull
+
+private fun Message.arg(name: String): String? = (args?.get(name) as? JsonPrimitive)?.contentOrNull

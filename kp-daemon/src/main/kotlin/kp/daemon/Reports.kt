@@ -72,14 +72,31 @@ class Reports(
     fun watched() {
         val active = activeStages()
         synchronized(last) { last.keys.removeAll { (fact, stage) -> fact.name in BY_STAGE && stage !in active } }
-        report(strays(active) + proposable() + quiets(active) + owed())
+        report(strays(active) + proposable() + quiets(active))
+        owedNow()
     }
 
     /**
      * A judgement moved a seat or a stage: `budget.slots_over` for each dimension, and `plan.proposable` for each effort
      * (Amendment 70) — each when it changed.
      */
-    fun moved() = report(slots() + proposable() + owed())
+    fun moved() {
+        report(slots() + proposable())
+        owedNow()
+    }
+
+    /**
+     * S4.26 (Amendment 104): `office.install_owed`, when it changed; and when it has ended, `plan.proposable` of each effort
+     * reported again, whatever it reads — so that `TL-1` wakes the TeamLead to propose the wake it held back. `TL-2`, which the
+     * edit gives that wake, asks `plan.proposable` with no `effort`, and a report of `office.install_owed` names none to take it
+     * from: the fact is unknown there, and TL-2 is silent on the daemon (the stage list's Found line).
+     */
+    private fun owedNow() {
+        val owed = owed()
+        val ended = synchronized(last) { owed.any { last[it.fact to it.stage] == true && it.value.value == false } }
+        report(owed)
+        if (ended) report(proposable(), always = true)
+    }
 
     /** The pool was reloaded: `budget.slots_over` for each dimension, when it changed; then the standing seats the log does not hold live. */
     fun reloaded() {

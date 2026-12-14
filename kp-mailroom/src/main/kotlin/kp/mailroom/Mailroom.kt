@@ -834,14 +834,17 @@ class Mailroom private constructor(
     /**
      * At start, each operation the fold says is in flight — requested, with no result — is recorded `failed` with the
      * reason `interrupted` and judged as that result (contracts.md §4.4, §7). It is not performed again: a retry is
-     * another firing of its kind.
+     * another firing of its kind. The one exception (Amendment 104): a result the performer tells from what the operation
+     * left ([Operations.ended]) — `office.swap`'s — is recorded in its place, and judged as any result.
      */
     private fun interrupted(flights: List<InFlight>) = flights.forEach { flight ->
         val request = OperationRequest(flight.op, flight.cause, flight.with)
         // What it left on disk is said, and touched by nothing (contracts.md §7, Amendment 36).
         runCatching { operations.left(request) }.onFailure { journal("${flight.op} for ${flight.cause} was interrupted; what it left could not be read: ${it.message}") }
             .getOrNull()?.let { journal("${flight.op} for ${flight.cause} was interrupted: $it") }
-        judged { complete(request, OperationResult.Failed(INTERRUPTED)) }
+        val ended = runCatching { operations.ended(request) }.onFailure { journal("${flight.op} for ${flight.cause}: its result could not be read: ${it.message}") }.getOrNull()
+        ended?.let { journal("${flight.op} for ${flight.cause} ended while the daemon was gone: ${if (it is OperationResult.Failed) "failed — ${it.reason}" else "ok"}") }
+        judged { complete(request, ended ?: OperationResult.Failed(INTERRUPTED)) }
     }
 
     // ---- a start (contracts.md §3, Amendments 23 and 24)

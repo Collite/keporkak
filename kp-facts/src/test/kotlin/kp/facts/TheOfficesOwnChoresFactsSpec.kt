@@ -113,6 +113,16 @@ class TheOfficesOwnChoresFactsSpec : StringSpec({
         own.observe("office.install_owed").missing!! shouldContain "names no commit the office runs"
     }
 
+    "`office.install_owed` is true for a merge whose commit the office's checkout has not fetched yet: a merge made on GitHub" {
+        val own = Own(tempdir())
+        own.runs(own.office.keporkak.git("rev-parse", "HEAD").trim())
+        own.placed(stage, "keporkak")
+        own.ended(stage, "git.merge", ok = true, "sha" to "f".repeat(40))
+        val owed = own.observe("office.install_owed")
+        owed.value shouldBe true
+        owed.evidence shouldContain "does not hold the merge's commit yet"
+    }
+
     "`office.install_owed` is false for a daemon that names no checkout of its own: no stage merged into it" {
         val own = Own(tempdir())
         own.placed(stage, "keporkak")

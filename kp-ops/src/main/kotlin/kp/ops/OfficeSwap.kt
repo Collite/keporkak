@@ -40,15 +40,15 @@ data class Swap(
 
 /**
  * The result the helper wrote in `<data home>/keporkak/swap/last.json` (Amendment 104): the commit it was asked to swap [to],
- * whether the new daemon was installed ([ok]) and, when not, what [failed]; the office check's last line, [check]. Null from
- * [read] for a file that is not there or not one.
+ * for the message that asked it ([cause]); whether the new daemon was installed ([ok]) and, when not, what [failed]; the
+ * office check's last line, [check]. Null from [read] for a file that is not there or not one.
  */
-data class Swapped(val to: String, val ok: Boolean, val failed: String?, val check: String?) {
+data class Swapped(val to: String, val cause: String?, val ok: Boolean, val failed: String?, val check: String?) {
     companion object {
         fun read(file: Path): Swapped? = runCatching {
             val json = Json.parseToJsonElement(Files.readString(file)).jsonObject
             fun text(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            Swapped(text("to") ?: return null, json.getValue("ok").jsonPrimitive.content == "true", text("failed"), text("check"))
+            Swapped(text("to") ?: return null, text("cause"), json.getValue("ok").jsonPrimitive.content == "true", text("failed"), text("check"))
         }.getOrNull()
     }
 }
