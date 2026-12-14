@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.minutes
  * the spec as its unit would run it, on the fixture's folders; the start after it is the service started again.
  */
 class TheOfficeDoesItsOwnChoresSpec : StringSpec({
-    // [T-104 run.keep + office.build · T-106 office.swap · the start records ok(sha, rules) · T-108 · TL-1 silent while office.install_owed · TL-1/TL-2 after]
+    // [T-104 run.keep + office.build · T-106 office.swap · the start records ok(sha, rules) · T-108 · TL-1 silent while office.install_owed · TL-1 after, on plan.proposable reported again]
     "a stage that builds the office exits: its run kept, the launcher built, the swap made, the start records it and pushes; the install is no longer owed, and only then is the TeamLead woken to propose".config(timeout = 10.minutes) {
         Chores().use { c ->
             val s = c.serviced
@@ -68,12 +68,14 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             s.until("the start's push of the swap's result") { s.said.any { "office.swap for ${swap.cause}: its result is pushed" in it } }
             // TL-1 held its wake while the install was owed: no wake to propose between the exit and the swap's record.
             withClue("a wake to propose before the swap's result") { c.proposalWakes(after = c.owedSince()).filter { it.seq.toLong() < swap.seq.toLong() }.shouldBeEmpty() }
+            // S4.27 (Amendment 106): one wake when the install ends — swapped — and no second.
+            withClue("the wakes to propose since the install was owed") { c.proposalWakes(after = c.owedSince()).size shouldBe 1 }
             withClue("the plan held a stage to propose while the install was owed") { c.reported("plan.proposable").any { it.seq.toLong() < swap.seq.toLong() && it.value.toString() == "1" } shouldBe true }
             c.calls() shouldBe listOf("--user start --no-block keporkak-swap.service", "--user is-active keporkak.service", "--user start --no-block keporkak.service")
         }
     }
 
-    // [T-104 · office.build failed · T-107 · office.install_owed ends · TL-2]
+    // [T-104 · office.build failed · T-107 · office.install_owed ends · TL-1, on plan.proposable reported again · one wake]
     "the build fails: the office runs on, the TeamLead is told (T-107), the install is no longer owed and the TeamLead is woken to propose".config(timeout = 10.minutes) {
         Chores(launcherFails = true).use { c ->
             val s = c.serviced
@@ -92,11 +94,13 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             s.said shouldNotContain "the service ended, exit 0"
             // Held while the install was owed — from the merge until the build failed — and woken once it ended.
             withClue("a wake to propose while the install was owed") { c.proposalWakes(after = c.owedSince()).filter { it.seq.toLong() < build.seq.toLong() }.shouldBeEmpty() }
+            // S4.27 (Amendment 106): one wake when the install ends — the build failed — and no second.
+            withClue("the wakes to propose since the install was owed") { c.proposalWakes(after = c.owedSince()).size shouldBe 1 }
             git(c.office.toy, "rev-parse", "HEAD").trim() shouldBe c.before
         }
     }
 
-    // [T-106 · office.swap held past its wait · T-109 · the TeamLead's ruling-request · kp rule swap · T-110 · the start records it · T-111]
+    // [T-106 · office.swap held past its wait · T-109 · one wake to propose · the TeamLead's ruling-request · kp rule swap · T-110 · the start records it · T-111]
     "the swap is held back past its wait: T-109, the TeamLead asks Bora, his ruling swap asks it again (T-110), and the start after it records the swap (T-111)".config(timeout = 10.minutes) {
         Chores(grabHolds = true, swapWait = Duration.ofSeconds(20)).use { c ->
             val s = c.serviced
@@ -109,6 +113,11 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             held.phase shouldBe "failed"
             held.reason!! shouldContain "held back past PT20S by run.keep for"
             c.calls().shouldBeEmpty()
+            // S4.27 (Amendment 106): the swap failed while the daemon runs — the install no longer owed, the TeamLead woken
+            // once, and not while it was owed.
+            s.until("the TeamLead woken to propose after the held swap") { c.proposalWakes(after = held.seq.toLong()).isNotEmpty() }
+            c.owed() shouldBe false
+            withClue("the wakes to propose since the install was owed") { c.proposalWakes(after = c.owedSince()).map { it.seq.toLong() > held.seq.toLong() } shouldBe listOf(true) }
             c.tools.resolve(GRAB_GOES_ON).writeText("")
             s.until("the run kept") { c.ended("run.keep").isNotEmpty() }
             val request = s.messages().single { it.kind == "ruling-request" && it.arg("citation") == "T-109" }
@@ -127,7 +136,7 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
         }
     }
 
-    // [office.swap · the helper refuses a checkout with changes of its own · the old daemon started · the start records failed · T-109]
+    // [office.swap · the helper refuses a checkout with changes of its own · the old daemon started · the start records failed · T-109 · one wake to propose]
     "the helper cannot fast-forward the checkout: the old daemon is started, and the start records the swap failed with the helper's reason".config(timeout = 10.minutes) {
         Chores().use { c ->
             val s = c.serviced
@@ -149,6 +158,9 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             c.own.daemon.resolve("bin/kp-daemon").readText() shouldContain "the old daemon"
             c.calls().last() shouldBe "--user start --no-block keporkak.service"
             c.owed() shouldBe false
+            // S4.27 (Amendment 106): the swap failed, recorded at the start — the TeamLead woken once, and not while it was owed.
+            s.until("the TeamLead woken to propose after the swap's result") { c.proposalWakes(after = swap.seq.toLong()).isNotEmpty() }
+            withClue("the wakes to propose since the install was owed") { c.proposalWakes(after = c.owedSince()).map { it.seq.toLong() > swap.seq.toLong() } shouldBe listOf(true) }
         }
     }
 
@@ -251,9 +263,9 @@ private class Chores(
     fun calls(): List<String> = tools.resolve("systemctl-calls").let { if (it.exists()) it.readText().lines().filter(String::isNotBlank) else emptyList() }
     fun merged(): String = ended("git.merge").single { it.phase == "ok" }.text("sha")!!
 
-    /** The TeamLead's wakes to propose — TL-1's and TL-2's — as their requests name them. */
+    /** The TeamLead's wakes to propose — TL-1's, the one rule that proposes (Amendment 106) — as their requests name them. */
     fun proposalWakes(after: Long = 0): List<Op> =
-        ops("seat.wake").filter { it.seq.toLong() > after && it.phase == "requested" && (it.with?.get("rule") as? JsonPrimitive)?.contentOrNull in setOf("TL-1", "TL-2") }
+        ops("seat.wake").filter { it.seq.toLong() > after && it.phase == "requested" && (it.with?.get("rule") as? JsonPrimitive)?.contentOrNull == "TL-1" }
 
     /** The `seq` of the first report that the install is owed. */
     fun owedSince(): Long = reported("office.install_owed").first { it.value.toString() == "true" }.seq.toLong()

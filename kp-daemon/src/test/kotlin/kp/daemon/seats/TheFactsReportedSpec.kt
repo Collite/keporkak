@@ -1,5 +1,6 @@
 package kp.daemon.seats
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
 import kp.daemon.json
@@ -118,6 +119,27 @@ class TheFactsReportedSpec : FreeSpec({
             office.send("pool", "retire", """{"seat": "reviewer-1"}""", to = "reviewer-1")
             office.reported("budget.slots_over", at) shouldBe listOf("office 0")
             office.wakes("POOL-16", at) shouldBe 0
+        }
+    }
+
+    // S4.27 T2 (Amendment 106): office.install_owed is read when what it reads can have changed — at a start, after a merge's,
+    // a build's or a swap's result (TheOfficeDoesItsOwnChoresSpec) — and not at each move of a seat or a stage.
+    "office.install_owed, read once at a start, and not again at a move of a seat nor at the watch, where plan.proposable is" {
+        val log = FixtureLog(seats = listOf(SeatAt("coder-1", "coder", s31, "junior", "idle"), SeatAt("reviewer-1", "reviewer", s31, null, "idle")))
+        PoolOffice(log).use { office ->
+            val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val reports = kp.daemon.Reports(office.office, office.world, office.pool, ask = { fact, stage -> asked += fact.name; office.world.observation(fact, stage) })
+                .also { office.office.reports = it }
+            reports.started()
+            reports.seated()
+            asked.count { it == "office.install_owed" } shouldBe 1
+            val proposable = asked.count { it == "plan.proposable" }
+
+            // The pool retires a seat (SEAT-11): a judgement that moved a seat; then the watch.
+            office.send("pool", "retire", """{"seat": "reviewer-1"}""", to = "reviewer-1")
+            reports.watched()
+            withClue("plan.proposable read at the move and at the watch") { (asked.count { it == "plan.proposable" } > proposable) shouldBe true }
+            asked.count { it == "office.install_owed" } shouldBe 1
         }
     }
 
