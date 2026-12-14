@@ -30,10 +30,10 @@ internal fun Reading.buildsTheOffice(): Observation {
  * `office.install_owed` (Amendment 104): true from a carried stage's `git.merge` that ended `ok` on the repository the daemon
  * is installed from, until the office runs that commit — the one `scripts/install.py` wrote, or one it descends from — or an
  * `office.build` or `office.swap` for that stage ended `failed` after the merge. The last such merge counts. Unknown when the
- * install names no commit: nothing is guessed.
+ * install names no commit: nothing is guessed. False when the daemon names no checkout of its own: no stage merged into it.
  */
 internal fun Reading.installOwed(): Observation {
-    val own = where.own ?: throw Missing("the daemon names no checkout of its own")
+    val own = where.own ?: return Observation.Value(false, "the daemon names no checkout of its own: no carried stage merged into it")
     val merges = log.stages().keys.mapNotNull { stage ->
         val made = log.worktree(stage) ?: return@mapNotNull null
         val checkout = where.repos[made.repository] ?: return@mapNotNull null

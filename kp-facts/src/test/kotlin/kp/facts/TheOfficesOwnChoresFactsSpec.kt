@@ -112,4 +112,13 @@ class TheOfficesOwnChoresFactsSpec : StringSpec({
         own.ended(stage, "git.merge", ok = true, "sha" to own.office.keporkak.git("rev-parse", "HEAD").trim())
         own.observe("office.install_owed").missing!! shouldContain "names no commit the office runs"
     }
+
+    "`office.install_owed` is false for a daemon that names no checkout of its own: no stage merged into it" {
+        val own = Own(tempdir())
+        own.placed(stage, "keporkak")
+        own.ended(stage, "git.merge", ok = true, "sha" to own.office.keporkak.git("rev-parse", "HEAD").trim())
+        val none = ProjectFacts(own.office.checkouts.copy(own = null), own.log, Git(System.getenv("PATH"))).observe("office.install_owed", emptyMap())
+        none.value shouldBe false
+        none.evidence shouldContain "names no checkout of its own"
+    }
 })
