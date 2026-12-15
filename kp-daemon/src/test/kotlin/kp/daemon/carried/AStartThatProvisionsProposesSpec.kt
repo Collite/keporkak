@@ -3,6 +3,7 @@ package kp.daemon.carried
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldBeIn
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -102,9 +103,16 @@ class AStartThatProvisionsProposesSpec : StringSpec({
             }
             val asked = ops.filter { it.op == "seat.wake" && it.phase == "requested" && it.rule() == "TL-1" }
             val ends = ops.filter { it.op == "seat.wake" && it.phase != "requested" && it.cause in asked.map { wake -> wake.cause } }
-            // The sweep at the start's report is what ends it, with its own words: a wake that came after the report would
-            // fail at once, saying only "has no session" (WakeNow.FAIL).
-            ends.map { it.phase to it.reason } shouldBe listOf("failed" to "teamlead-1 has no session, and the start asked no re-seat of it")
+            // TL-1's wake and the start's report race (D-293): `plan.proposable` is reported by the start after its report of
+            // the seats (Reports.seated), and before it by a judgement of the start that moved a seat. A wake asked before
+            // the report is kept and failed by the report's sweep, in the sweep's words; one asked after it fails at once
+            // (WakeNow.FAIL), in the wake's. Either way it is failed, once, and none is kept: that is what holds. The order
+            // is not the daemon's to promise, and this case does not ask it — the sweep alone is forced by no case yet.
+            ends.map { it.phase } shouldBe listOf("failed")
+            ends.single().reason shouldBeIn listOf(
+                "teamlead-1 has no session, and the start asked no re-seat of it",
+                "teamlead-1, the standing seat of the role teamlead, has no session",
+            )
             ends.size shouldBe asked.size
             s.wakesOfTl1() - before shouldBe 0
         }
