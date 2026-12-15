@@ -1,0 +1,88 @@
+package kp.daemon.seats
+
+import kp.driver.home.Places
+import kp.ops.Behind
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.isDirectory
+import kotlin.io.path.isRegularFile
+
+/**
+ * What a seat's session names behind the office's fence (contracts.md §7 "For S4.29", Amendment 109; D-290), as a [Behind]
+ * for the fence's one function, `Fence.arguments` — a seat is one more of its callers, so that a seat and a recipe are fenced
+ * by the same lines. Read: the project checkout, Keporkak's checkout, the code repositories' checkouts and, for the role
+ * `qa`, the kubeconfig the pool names, handed by path. Written: the seat's home, its scratch, its working directory when it
+ * writes it, the `.git` folder of the repository whose worktree that is, and of the project only what [Places] lets the seat
+ * write — its own file and the folders of its own globs. Where a glob's folder holds the project's log or its git folder —
+ * KP's folder is the project itself — they are shown read again over it: the log is written by the daemon alone.
+ */
+object SeatFence {
+    /**
+     * The [Behind] of a seat whose places are [places], whose home is [home], on an office whose Keporkak checkout is
+     * [keporkak]; [handed] the files it is handed by path. A checkout or a handed file that is not there is not named: `bwrap`
+     * refuses a bind whose source is missing, and a seat that does not need it starts without it.
+     */
+    fun behind(places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList()): Behind {
+        val folders = places.ownGlobs.map(::folderOf)
+        val written = listOf(home, places.scratch) +
+            listOfNotNull(places.worktree.takeIf { places.writesItsWorkingDirectory }?.let(::gitFolder)) +
+            listOfNotNull(places.ownFile) + folders
+        val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git"))
+            .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } }
+        return Behind(
+            reads = (listOf(places.project, keporkak) + places.codeRepos).map { it.toAbsolutePath().normalize() }.distinct().filter { it.exists() },
+            handed = handed.filter { it.exists() },
+            written = written.map { it.toAbsolutePath().normalize() }.distinct(),
+            kept = kept,
+            writesItsFolder = places.writesItsWorkingDirectory,
+        )
+    }
+
+    /**
+     * What the daemon makes before the start (Amendment 109), each only when it is not there: the seat's scratch, its own file,
+     * and the folder of each of its own globs — or, for a glob that names one file, that file. `bwrap` binds only what is there.
+     */
+    fun made(places: Places) {
+        places.scratch.createDirectories()
+        places.ownFile?.let(::file)
+        places.ownGlobs.forEach { glob -> folderOf(glob).let { if (wildcard(glob)) it.createDirectories() else file(it) } }
+    }
+
+    /**
+     * The folder an own glob names: the path up to the first segment that holds a wildcard — `<project>/fixtures/` and two stars its
+     * `fixtures`, `<project>/tasks-p*-s*-*.md` the effort's folder; a glob without one is the one file it names.
+     */
+    fun folderOf(glob: String): Path {
+        val segments = glob.split('/')
+        val first = segments.indexOfFirst(::wildcard)
+        return Path.of(if (first < 0) glob else segments.take(first).joinToString("/").ifEmpty { "/" })
+    }
+
+    /**
+     * The `.git` folder of the repository whose worktree is [worktree] — the common one its `.git` file leads to, which holds the
+     * worktree's own folder, the objects and the refs a commit writes — or null when [worktree] is no linked worktree: a `.git`
+     * folder of its own is written with it.
+     */
+    fun gitFolder(worktree: Path): Path? {
+        val link = worktree.resolve(".git").takeIf { it.isRegularFile() } ?: return null
+        val gitdir = Files.readAllLines(link).firstOrNull { it.startsWith(GITDIR) }?.removePrefix(GITDIR)?.trim() ?: return null
+        val own = worktree.resolve(gitdir).normalize()
+        val common = own.resolve("commondir").takeIf { it.isRegularFile() }?.let { own.resolve(Files.readString(it).trim()).normalize() } ?: own
+        return common.takeIf { it.isDirectory() }
+    }
+
+    private fun wildcard(text: String) = text.any { it in WILDCARDS }
+
+    private fun file(path: Path) {
+        if (path.exists()) return
+        path.parent?.createDirectories()
+        Files.createFile(path)
+    }
+
+    /** The project's log (contracts.md §3): `mail/`. */
+    private const val MAIL = "mail"
+    private const val GITDIR = "gitdir:"
+    private const val WILDCARDS = "*?[{"
+}
