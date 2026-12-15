@@ -9,9 +9,11 @@ build: _python-env
     ./gradlew --console=plain --continue build
 
 # Unit/component specs; all collaborators are fixtures. A suite that executes no test fails.
+# In `just check` (S4.28 T6) the Kotlin half is not run again: the `build` step before it ran every module's specs, and a
+# module whose specs failed there would run them all a second time here — KP_CHECK_BUILT says the build step ran.
 test: _python-env
     build/python/bin/python scripts/run-python-tests.py
-    ./gradlew --console=plain --continue test
+    if [ -n "${KP_CHECK_BUILT:-}" ]; then echo "test: the Kotlin specs ran in the check's build step — not run again"; else ./gradlew --console=plain --continue test; fi
 
 # S0.1 owns these scripts and generated personas. A spec asserts a refusal by its rule, or the list says why not (S2.8).
 rules: _python-env
@@ -56,6 +58,8 @@ check:
         echo "load $load · Gradle daemons busy on another build: $daemons"
     }
     failed=""
+    # One check runs a Kotlin spec once (S4.28 T6): `build` runs every module's specs; `test` then runs the Python suite only.
+    export KP_CHECK_BUILT=1
     for step in rules changelog schema-check build test hero; do
         start=$(date +%s)
         "{{just_executable()}}" --justfile "{{justfile()}}" "$step"
