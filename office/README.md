@@ -1230,3 +1230,41 @@ without asking. While the daemon starts, `kp status` and `kp inbox` answer `kp: 
 
 **What you do.** Nothing new: after this stage merges, the install is the office's own swap if S4.26's chores ran at its
 exit, else `just install` by your hand as before.
+
+## 15. The fence — what a recipe of a repository may reach (S4.28)
+
+**What it is** (contracts.md §7 "For S4.28", §9, Amendment 108; your yes, D-281). On an office whose `pool/offices.yaml`
+entry names `fence` (dsk does), every `just` the daemon runs for a repository — `just release`, `just pin`, `just
+verify-deploy`, the build of the office's own launcher — runs inside `bwrap`: the machine read-only; `/dev`, `/proc` and
+`/tmp` of its own; your home an empty folder of its own, gone at the recipe's end, and your runtime folder empty — the
+daemon's socket, the agents', the keyring's are not there. Shown of your home, read: the recipe's repository's checkout,
+the folders of `seat_path`, what `fence.reads` names, and the kubeconfig a rollout's reading is handed. Written: the
+recipe's worktree, what `fence.writes` names, and `next/` for the launcher's build. A process space of its own: it sees no
+process of yours, and what it leaves running is ended with it. Its environment is as before, without `SSH_AUTH_SOCK`,
+`SSH_AGENT_PID`, `GPG_AGENT_INFO`, `DBUS_SESSION_BUS_ADDRESS`, `DOCKER_HOST`, `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`
+or any other variable whose name holds `SOCK` or `AGENT`. The Apps' keys, the Claude token, the seats' homes, the project
+checkout and the other repositories are not seen.
+
+```yaml
+    fence:
+      reads: ["~/.local/bin/mise", "~/.local/share/mise", "~/.config/mise"]   # mise's program, its installs, its settings
+      writes: ["~/.gradle", "~/.cache/mise"]                                  # Gradle's caches, mise's own
+```
+
+**Never unfenced.** On an office that names a fence, a `bwrap` that is not there, or refuses, fails the operation —
+`release.build`, `gitops.roll`, `office.build` — saying so, and the rollout's fact is unknown; nothing is run. An office
+without the key runs a recipe as before.
+
+**Not behind it:** `run.keep` and the swap's helper — they are the office's own — nor the seats: a coder's `just check`
+still runs as you until S4.29. A recipe that needs a namespace of its own, or Docker, does not run behind it.
+
+**What `just office-check` says.** One line more: `ok the fence of dsk: bwrap runs and hides the home …`; `to do` when
+`bwrap` is not there (the line names the package to install) or does not run, and for each path of `fence` that is not
+there — such a path is not shown, and a recipe that needs it fails.
+
+**When a recipe fails behind it** with a path in its last lines that it could not read or write: the mend is a line in the
+office's `fence` — a `pool/` edit, your yes — not a wider fence. Every change of the key is an install: it is in the rules
+hash.
+
+**What you do.** Nothing new: `bwrap` is on dsk. After this stage merges, the install is the office's own swap, or `just
+install` by your hand as before.

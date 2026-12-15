@@ -633,8 +633,44 @@ def check_fence(report, name, office):
     reads as before. Each problem of the key is to do, in the loader's words."""
     if "fence" not in office:
         return
-    for problem in fence_problems(office):
+    problems = fence_problems(office)
+    for problem in problems:
         report.todo(f"fence of {name}", f"{problem}: mend it in pool/offices.yaml (contracts.md §9, Amendment 108)")
+    if problems:
+        return
+    # A named path that is not there is not shown behind the fence: a recipe that needs it fails (S4.28 T3).
+    for key in ("reads", "writes"):
+        for path in office["fence"].get(key) or []:
+            if not os.path.lexists(home(path)):
+                report.todo(f"fence of {name}", f"fence.{key}: {path} is not there, so a recipe behind the fence does not see it — make it, or take it out of fence in pool/offices.yaml (contracts.md §9, Amendment 108)")
+    check_bwrap(report, name)
+
+
+def check_bwrap(report, name):
+    """The fence itself (contracts.md §12, Amendment 108): `bwrap` runs on this office and hides the office user's home — the
+    home covered by an empty folder, in a process space of its own, as the daemon's runner makes it. On an office that names
+    a fence a recipe is never run unfenced: where this is `to do`, every recipe the daemon runs for a repository fails."""
+    item = f"the fence of {name}"
+    bwrap = shutil.which("bwrap")
+    if bwrap is None:
+        report.todo(item, "bwrap is not there, and no recipe of a repository runs on this office: sudo apt install bubblewrap (contracts.md §12, Amendment 108)")
+        return
+    folder = str(home("~"))
+    listing = shutil.which("ls", path="/usr/bin:/bin") or "/bin/ls"
+    command = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", folder,
+               "--unshare-pid", "--die-with-parent", "--", listing, "-A", folder]
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        report.todo(item, f"bwrap does not run here ({error}), and no recipe of a repository runs on this office: see office/README.md, the fence (contracts.md §12, Amendment 108)")
+        return
+    said = " | ".join(line.strip() for line in (result.stdout + result.stderr).splitlines() if line.strip())
+    if result.returncode != 0:
+        report.todo(item, f"bwrap does not run here — exit {result.returncode}: {said} — and no recipe of a repository runs on this office: see office/README.md, the fence (contracts.md §12, Amendment 108)")
+    elif said:
+        report.todo(item, f"bwrap runs but the home {folder} is not hidden — it shows {said}: see office/README.md, the fence (contracts.md §12, Amendment 108)")
+    else:
+        report.ok(item, f"bwrap runs and hides the home {folder}")
 
 
 def check_service(report, office):

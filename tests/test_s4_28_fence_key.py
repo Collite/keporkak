@@ -4,6 +4,8 @@ either may be left out; nothing else beside them. What passes the daemon's loade
 else is refused by it and is a `to do` line of `just office-check`, in the words of the daemon's loader (FenceKeySpec). An
 office that leaves the key out reads as before."""
 import importlib.util
+import shutil
+import subprocess
 from pathlib import Path
 import unittest
 
@@ -59,6 +61,47 @@ class TheFenceKey(unittest.TestCase):
             offices.write_text(with_fence(master, value))
             lines = [line for line in machine.office_check().stdout.splitlines() if line.startswith("to do  fence of panda:")]
             self.assertEqual(lines, [f"to do  fence of panda: {problem}: mend it in pool/offices.yaml (contracts.md §9, Amendment 108)" for problem in problems], value)
+
+    # S4.28 T3 (contracts.md §12, Amendment 108): one line more on an office with a fence — bwrap runs and hides; `to do` if
+    # not; a named path that is not there is `to do`, and the check still runs to its end.
+    def fenced(self, bwrap):
+        """A fake machine whose panda names a fence of a path that is there and one that is not, with [bwrap] on its PATH:
+        "real" — a link to the machine's — "refuses", or None."""
+        machine = FakeMachine(self, roots=["worktrees", "scratch", "seats", "secrets"], linger="yes")
+        (machine.home / ".gradle").mkdir()
+        offices = machine.pool / "offices.yaml"
+        offices.write_text(with_fence(offices.read_text(), "{reads: [~/.local/share/mise], writes: [~/.gradle]}"))
+        if bwrap == "real":
+            (machine.bin / "bwrap").symlink_to(shutil.which("bwrap"))
+        elif bwrap == "refuses":
+            machine.stub("bwrap", "echo 'bwrap: setting up uid map: Permission denied' >&2; exit 1")
+        return machine
+
+    def fence_lines(self, machine):
+        said = machine.office_check()
+        self.assertTrue(said.stdout.strip().splitlines()[-1].startswith("RESULT: "), said.stdout + said.stderr)
+        return [line for line in said.stdout.splitlines() if "fence of panda" in line]
+
+    def test_office_check_bwrap_that_runs_hides_the_home(self):
+        real = shutil.which("bwrap")
+        cannot = "bwrap is not on this machine" if real is None else None
+        if real is not None:
+            probe = subprocess.run([real, "--ro-bind", "/", "/", "--unshare-pid", "true"], capture_output=True, text=True)
+            cannot = None if probe.returncode == 0 else f"bwrap --ro-bind / / true exited {probe.returncode}: {probe.stderr.strip()}"
+        if cannot:
+            print(f"test_office_check_bwrap_that_runs_hides_the_home skipped — {cannot}")
+            self.skipTest(cannot)
+        machine = self.fenced("real")
+        self.assertEqual(self.fence_lines(machine), [
+            "to do  fence of panda: fence.reads: ~/.local/share/mise is not there, so a recipe behind the fence does not see it — make it, or take it out of fence in pool/offices.yaml (contracts.md §9, Amendment 108)",
+            f"ok     the fence of panda: bwrap runs and hides the home {machine.home}",
+        ])
+
+    def test_office_check_bwrap_absent_or_refusing_is_to_do(self):
+        lines = self.fence_lines(self.fenced(None))
+        self.assertEqual(lines[-1], "to do  the fence of panda: bwrap is not there, and no recipe of a repository runs on this office: sudo apt install bubblewrap (contracts.md §12, Amendment 108)")
+        lines = self.fence_lines(self.fenced("refuses"))
+        self.assertEqual(lines[-1], "to do  the fence of panda: bwrap does not run here — exit 1: bwrap: setting up uid map: Permission denied — and no recipe of a repository runs on this office: see office/README.md, the fence (contracts.md §12, Amendment 108)")
 
     def test_an_office_without_the_key_reads_as_before(self):
         machine = FakeMachine(self, roots=["worktrees", "scratch", "seats", "secrets"], linger="yes")
