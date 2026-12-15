@@ -54,6 +54,25 @@ class ASeatsFenceSpec : StringSpec({
         }
     }
 
+    "T2 (review-067 B1): the .git written is the pool's repository's, whatever the worktree's .git file or its commondir — which the seat writes — names" {
+        // A seat that pointed either file at the secrets folder before its re-seat: the next start writes neither it nor
+        // anything under it, and binds no .git at all — the files say which of the pool's repositories it is, nothing more.
+        val pointed = listOf<(Fenced) -> Unit>(
+            { f -> f.worktree.resolve(".git").writeText("gitdir: ${f.office.roots.secrets}\n") },
+            { f -> f.repository.resolve(".git/worktrees/kp-p3-s3.1/commondir").writeText("${f.office.roots.secrets}\n") },
+        )
+        pointed.forEach { point ->
+            Fenced(Fake.KEEPS).use { f ->
+                point(f)
+                f.office.started("coder-1", "coder", S31, level = "junior")
+                val arguments = f.calls().last().substringBefore(" -- ").split(' ')
+                bound(arguments).filter { it.startsWith(f.office.roots.secrets.toString()) }.shouldBeEmpty()
+                bound(arguments, "--bind") shouldBe listOf(f.worktree, f.folder.resolve("seats/coder-1"), f.folder.resolve("scratch/kp-p3-s3.1"),
+                    f.office.project.resolve("tasks-p3-s3.1-a-stage.md")).map(Path::toString)
+            }
+        }
+    }
+
     "T3: its environment is the seat's, without what names a socket or an agent and without XDG_RUNTIME_DIR; HOME stays; the token reaches it, never on a command line" {
         Fenced(Fake.KEEPS).use { f ->
             f.office.started("coder-1", "coder", S31, level = "junior")
@@ -138,7 +157,8 @@ private class Fenced(fake: Fake, state: String = "assigned") : AutoCloseable {
     private val bin: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "fake-bwrap-")
     val office: ServiceOffice = ServiceOffice(mapOf(S31 to state),
         fence = { folder -> Fence(reads = emptyList(), writes = listOf("~/fake"), tools = emptyList(), home = folder, runtime = null, program = bin.resolve(if (fake == Fake.NONE) "none" else "bwrap").toString()) },
-        offices = { folder, text -> text.replace("    qa: {vendor: claude}\n", "    qa: {vendor: claude, kubeconfig: \"$folder/kube.yaml\"}\n") },
+        offices = { folder, text -> text.replace("    qa: {vendor: claude}\n", "    qa: {vendor: claude, kubeconfig: \"$folder/kube.yaml\"}\n")
+            .replaceFirst("kp-toy: ~/Dev/keporkak/kp-toy}", "kp-toy: \"$folder/kp-toy\"}") },
         carried = mapOf("SSH_AUTH_SOCK" to "/run/user/1000/ssh", "XDG_RUNTIME_DIR" to "/run/user/1000", "DBUS_SESSION_BUS_ADDRESS" to "unix:path=/run/bus",
             "GPG_AGENT_INFO" to "/run/gpg", "KP_KEPT" to "kept", "HOME" to "/home/office"))
     val folder: Path get() = office.folder

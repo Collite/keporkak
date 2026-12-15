@@ -27,7 +27,7 @@ object SeatFence {
     fun behind(places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList()): Behind {
         val folders = places.ownGlobs.map(::folderOf)
         val written = listOf(home, places.scratch) +
-            listOfNotNull(places.worktree.takeIf { places.writesItsWorkingDirectory }?.let(::gitFolder)) +
+            listOfNotNull(places.worktree.takeIf { places.writesItsWorkingDirectory }?.let { gitFolder(it, places.codeRepos) }) +
             listOfNotNull(places.ownFile) + folders
         val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git"))
             .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } }
@@ -60,11 +60,20 @@ object SeatFence {
     }
 
     /**
-     * The `.git` folder of the repository whose worktree is [worktree] — the common one its `.git` file leads to, which holds the
-     * worktree's own folder, the objects and the refs a commit writes — or null when [worktree] is no linked worktree: a `.git`
-     * folder of its own is written with it.
+     * The `.git` folder of the repository whose worktree is [worktree] — which holds the worktree's own folder, the objects and the
+     * refs a commit writes — taken from the code repositories the pool names, [repos], never from what the seat writes: the
+     * worktree's `.git` file and the `commondir` it leads to are the seat's to write, so they only say which of [repos] it is
+     * (review-067 B1). A worktree whose files lead to no `.git` of [repos] — none, or a folder they were pointed at — is given
+     * none: the seat starts, and its commits fail. Null too when [worktree] is no linked worktree: a `.git` folder of its own is
+     * written with it.
      */
-    fun gitFolder(worktree: Path): Path? {
+    fun gitFolder(worktree: Path, repos: List<Path>): Path? {
+        val named = linkedGitFolder(worktree) ?: return null
+        return repos.map { it.resolve(".git").toAbsolutePath().normalize() }.firstOrNull { it.isDirectory() && Files.isSameFile(it, named) }
+    }
+
+    /** The common `.git` folder [worktree]'s own `.git` file and its `commondir` lead to, as they are written. */
+    private fun linkedGitFolder(worktree: Path): Path? {
         val link = worktree.resolve(".git").takeIf { it.isRegularFile() } ?: return null
         val gitdir = Files.readAllLines(link).firstOrNull { it.startsWith(GITDIR) }?.removePrefix(GITDIR)?.trim() ?: return null
         val own = worktree.resolve(gitdir).normalize()
