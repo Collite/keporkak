@@ -30,6 +30,12 @@ import kp.facts.Observation
  * is where a report goes: [Office.recorded]. A report whose write fails is said in the daemon's [journal], and the reports
  * decided after it are written as ever (S3.16, Collite/keporkak#81); it counts as not reported, so the next ask decides it
  * again (S4.0, Collite/keporkak#83).
+ *
+ * **When each fact is read is said in one place, [WHEN]** (S4.27, Amendment 106): a row a fact, naming the moments — a call of
+ * this class's — at which it is read, and at which it is reported whatever it reads. A fact is read at no other: the moments'
+ * calls read the table and nothing else. One moment is no call: [Moment.RESULT], an operation's result judged — for
+ * `office.install_owed`, after a `git.merge`, an `office.build` or an `office.swap` has a result; told from the judgement
+ * that moved the stage, as every result of those three does ([moved]), and from the watch ([watched]).
  */
 class Reports(
     private val office: Office,
@@ -39,19 +45,24 @@ class Reports(
     private val journal: (String) -> Unit = Journal::say,
     /** `stage.quiet_for` of a stage as the daemon reads it now, with its evidence (Amendment 70): the seats'. */
     private val quiet: (String) -> Pair<java.time.Duration, String>? = { null },
+    /** A fact of the project's world as it reads now, for a stage or none: the project's; a spec counts the reads. */
+    private val ask: (FactRef, String?) -> Pair<FactRef, Observation>? = { fact, stage -> project?.observation(fact, stage) },
 ) {
     /** What was last reported, by the fact as read and the stage it was reported for. */
     private val last = HashMap<Pair<FactRef, String?>, Any>()
     /** Under [last]'s lock: the reports decided and not yet written, in the order decided; whether a caller is writing them. */
     private val unwritten = ArrayDeque<Reading>()
     private var writing = false
+    /** Under [last]'s lock: the operations in flight whose result is a [Moment.RESULT], as last seen, and the `seq` they were seen at. */
+    private val inFlight = HashSet<Pair<String, String>>()
+    private var seenAt = -1L
 
     /**
      * A start (Amendment 45): each of the four once, as it reads now; one that is unknown is left out. Then the office's
      * standing seats the log does not hold live (Amendment 56).
      */
     fun started() {
-        report(strays() + slots() + consumptions() + medians(), always = true)
+        report(at(Moment.START), always = true)
         standing()
     }
 
@@ -62,45 +73,65 @@ class Reports(
      * judgement of the start that moved a seat may have reported it already, and nothing was reported before the start.
      */
     fun seated() {
-        report(proposable())
+        // What a result waits for is seen from here: an operation in flight now ends after the reading below.
+        results()
+        report(at(Moment.SEATED))
         // S4.26 (Amendment 104): `office.install_owed`, at a start whatever it reads — after the seats are up, as
-        // `plan.proposable` is, so that TL-2's wake of the TeamLead is kept for its session.
-        report(owed(), always = true)
+        // `plan.proposable` is, so that the start or re-seat of the TeamLead is in flight when TL-1 reads it.
+        report(at(Moment.SEATED, only = ALWAYS_SEATED), always = true)
     }
 
     /** The watch, every `watch.every` (§9): `git.stray_changes` for each stage in an active state, when it changed for it. */
     fun watched() {
         val active = activeStages()
         synchronized(last) { last.keys.removeAll { (fact, stage) -> fact.name in BY_STAGE && stage !in active } }
-        report(strays(active) + proposable() + quiets(active))
-        owedNow()
+        report(at(Moment.WATCH, active))
+        resulted(results())
     }
 
     /**
      * A judgement moved a seat or a stage: `budget.slots_over` for each dimension, and `plan.proposable` for each effort
-     * (Amendment 70) — each when it changed.
+     * (Amendment 70) — each when it changed. And what an operation's result it judged can have changed ([Moment.RESULT]).
      */
     fun moved() {
-        report(slots() + proposable())
-        owedNow()
+        report(at(Moment.MOVE))
+        resulted(results())
     }
 
     /**
-     * S4.26 (Amendment 104): `office.install_owed`, when it changed; and when it has ended, `plan.proposable` of each effort
-     * reported again, whatever it reads — so that `TL-1` wakes the TeamLead to propose the wake it held back. `TL-2`, which the
-     * edit gives that wake, asks `plan.proposable` with no `effort`, and a report of `office.install_owed` names none to take it
-     * from: the fact is unknown there, and TL-2 is silent on the daemon (the stage list's Found line).
+     * The operations a [Moment.RESULT] waits for that have ended since they were last seen in flight — read from the fold
+     * outside [last]'s lock (its getter takes the mailroom's, which a judgement holds while it tells [moved]), and
+     * compared under it; a fold older than the one last compared is not compared again.
      */
-    private fun owedNow() {
-        val owed = owed()
-        val ended = synchronized(last) { owed.any { last[it.fact to it.stage] == true && it.value.value == false } }
+    private fun results(): Set<String> {
+        val state = office.state
+        val now = state.operations.filter { it.op in RESULTS_READ }.map { it.op to it.cause }.toSet()
+        return synchronized(last) {
+            if (state.seq < seenAt) return emptySet()
+            seenAt = state.seq
+            (inFlight - now).map { it.first }.toSet().also { inFlight.clear(); inFlight += now }
+        }
+    }
+
+    /**
+     * [Moment.RESULT]: each fact whose row waits for one of the operations [ended], read. `office.install_owed`, when it
+     * changed; and when it has ended, `plan.proposable` of each effort reported again, whatever it reads — so that `TL-1`
+     * wakes the TeamLead to propose the wake it held while the install was owed (Amendment 106): swapped, build failed,
+     * swap failed.
+     */
+    private fun resulted(ended: Set<String>) {
+        if (ended.isEmpty()) return
+        val facts = WHEN.filter { (_, row) -> Moment.RESULT in row.at && row.after.any { it in ended } }.keys
+        if (INSTALL_OWED !in facts) return
+        val owed = readings(INSTALL_OWED, emptyList())
+        val over = synchronized(last) { owed.any { last[it.fact to it.stage] == true && it.value.value == false } }
         report(owed)
-        if (ended) report(proposable(), always = true)
+        if (over) report(readings(PROPOSABLE, emptyList()), always = true)
     }
 
     /** The pool was reloaded: `budget.slots_over` for each dimension, when it changed; then the standing seats the log does not hold live. */
     fun reloaded() {
-        report(slots())
+        report(at(Moment.RELOAD))
         standing()
     }
 
@@ -121,10 +152,10 @@ class Reports(
     }
 
     /** The vendor reported a window through a seat: `budget.consumption` of each subscription, when its fraction is in another tenth. */
-    fun vendorReported() = report(consumptions())
+    fun vendorReported() = report(at(Moment.VENDOR))
 
     /** A turn's end was recorded: `budget.vs_daily_median` of each subscription, when its whole part changed. */
-    fun turnEnded() = report(medians())
+    fun turnEnded() = report(at(Moment.TURN))
 
     /**
      * A seat's agent reported its session's cost (S4.12 T5, D-167; S4.16, Amendment 79): `seat.cost` of [seat], written — about
@@ -140,6 +171,26 @@ class Reports(
         decided(listOf(reading), always = ended || first)
         if (ended) synchronized(last) { last.remove(reading.fact to stage) }
         say()
+    }
+
+    /**
+     * What is read at [moment] ([WHEN]): each fact its row names there, in the table's order — [only] those, when given;
+     * [active] the stages in an active state, for the facts read for each.
+     */
+    private fun at(moment: Moment, active: List<String> = if (moment == Moment.START || moment == Moment.WATCH) activeStages() else emptyList(), only: Set<String>? = null): List<Reading> =
+        WHEN.filter { (fact, row) -> moment in row.at && (only?.contains(fact) ?: (moment != Moment.SEATED || fact !in ALWAYS_SEATED)) }
+            .keys.flatMap { fact -> readings(fact, active) }
+
+    /** [fact] as it reads now: each reading of it there is. [MISSING] is no reading kept ([standing]), and reads none here. */
+    private fun readings(fact: String, active: List<String>): List<Reading> = when (fact) {
+        STRAY -> strays(active)
+        SLOTS_OVER -> slots()
+        CONSUMPTION -> consumptions()
+        VS_DAILY_MEDIAN -> medians()
+        PROPOSABLE -> proposable()
+        QUIET_FOR -> quiets(active)
+        INSTALL_OWED -> owed()
+        else -> emptyList()
     }
 
     /** One reading: the fact as read, the stage it is for, its value and evidence, and what tells a change of it. */
@@ -197,10 +248,9 @@ class Reports(
     private fun next(): Reading? = synchronized(last) { unwritten.removeFirstOrNull().also { if (it == null) writing = false } }
 
     /** `git.stray_changes`, read once, for each stage of [stages]: none with no stage in an active state. */
-    private fun strays(stages: List<String> = activeStages()): List<Reading> {
-        val world = project ?: return emptyList()
-        if (stages.isEmpty()) return emptyList()
-        val (fact, read) = world.observation(FactRef(STRAY), stages.first()) ?: return emptyList()
+    private fun strays(stages: List<String>): List<Reading> {
+        if (project == null || stages.isEmpty()) return emptyList()
+        val (fact, read) = ask(FactRef(STRAY), stages.first()) ?: return emptyList()
         val value = read as? Observation.Value ?: return emptyList()
         return stages.map { stage -> Reading(fact, stage, value, NO_PATH, ::equal) }
     }
@@ -210,23 +260,23 @@ class Reports(
      * changes it as much as a message does, so the watch reads it too. One that is unknown is left out.
      */
     private fun proposable(): List<Reading> {
-        val world = project ?: return emptyList()
+        if (project == null) return emptyList()
         val efforts = office.rules.ruleSet.pool.offices[office.name]?.project?.efforts?.keys.orEmpty()
         return efforts.mapNotNull { effort ->
-            val (asked, read) = world.observation(FactRef(PROPOSABLE, mapOf(EFFORT to Datum.Text(effort))), null) ?: return@mapNotNull null
-            (read as? Observation.Value)?.let { Reading(asked, null, it, null, ::equal) }
+            val (asked, value) = ask(FactRef(PROPOSABLE, mapOf(EFFORT to Datum.Text(effort))), null) ?: return@mapNotNull null
+            (value as? Observation.Value)?.let { Reading(asked, null, it, null, ::equal) }
         }
     }
 
     /**
      * `office.install_owed` (S4.26, Amendment 104), as the project reads it now: reported when it changes — a merge makes it
-     * true, the start on the commit merged or a failed build or swap makes it false — and at a start ([seated]). Unknown is
-     * left out.
+     * true, the start on the commit merged or a failed build or swap makes it false — and at a start ([seated]); read only
+     * then ([WHEN]). Unknown is left out.
      */
     private fun owed(): List<Reading> {
-        val world = project ?: return emptyList()
-        val (asked, read) = world.observation(FactRef(INSTALL_OWED), null) ?: return emptyList()
-        return listOfNotNull((read as? Observation.Value)?.let { Reading(asked, null, it, null, ::equal) })
+        if (project == null) return emptyList()
+        val (asked, value) = ask(FactRef(INSTALL_OWED), null) ?: return emptyList()
+        return listOfNotNull((value as? Observation.Value)?.let { Reading(asked, null, it, null, ::equal) })
     }
 
     /**
@@ -263,6 +313,12 @@ class Reports(
         return office.state.machines[STAGE].orEmpty().filterValues { it.state in active }.keys.toList()
     }
 
+    /** A moment at which the daemon reads facts ([WHEN]): each a call of this class's, but [RESULT]. */
+    private enum class Moment { START, SEATED, WATCH, MOVE, RELOAD, VENDOR, TURN, RESULT }
+
+    /** A fact's row in [WHEN]: the moments it is read at, and for [Moment.RESULT] the operations whose result it waits for. */
+    private class When(val at: Set<Moment>, val after: Set<String> = emptySet())
+
     private companion object {
         const val STRAY = "git.stray_changes"
         const val SLOTS_OVER = "budget.slots_over"
@@ -276,6 +332,27 @@ class Reports(
         const val EFFORT = "effort"
         /** The facts reported for each stage in an active state: forgotten for a stage that is no longer one. */
         val BY_STAGE = setOf(STRAY, QUIET_FOR)
+
+        /**
+         * When each fact is read (contracts.md §4.4, Amendments 45, 56, 70, 104, 106) — the one place that says it, in the order
+         * a moment reads its facts. At a start ([Moment.START]) each is reported whatever it reads; at [Moment.SEATED], those
+         * of [ALWAYS_SEATED]; else each when it changed. `office.install_owed` is read when what it reads can have changed:
+         * at a start and after a merge's, a build's or a swap's result — not at a move of a seat or a stage.
+         */
+        val WHEN: Map<String, When> = linkedMapOf(
+            STRAY to When(setOf(Moment.START, Moment.WATCH)),
+            SLOTS_OVER to When(setOf(Moment.START, Moment.MOVE, Moment.RELOAD)),
+            CONSUMPTION to When(setOf(Moment.START, Moment.VENDOR)),
+            VS_DAILY_MEDIAN to When(setOf(Moment.START, Moment.TURN)),
+            MISSING to When(setOf(Moment.START, Moment.RELOAD)),
+            PROPOSABLE to When(setOf(Moment.SEATED, Moment.WATCH, Moment.MOVE)),
+            QUIET_FOR to When(setOf(Moment.WATCH)),
+            INSTALL_OWED to When(setOf(Moment.SEATED, Moment.RESULT), after = setOf("git.merge", "office.build", "office.swap")),
+        )
+        /** The facts reported at [Moment.SEATED] whatever they read. */
+        val ALWAYS_SEATED = setOf(INSTALL_OWED)
+        /** The operations whose result is a [Moment.RESULT]. */
+        val RESULTS_READ: Set<String> = WHEN.values.flatMap { it.after }.toSet()
         const val SEAT = "seat"
         const val ROLE = "role"
         const val STAGE = "stage"

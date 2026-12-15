@@ -49,6 +49,8 @@ class Serviced(
     val own: OwnInstall = OwnInstall(office.root, office.folder.resolve("data")),
     private val environment: Map<String, String> = System.getenv(),
     private val swapWait: java.time.Duration = kp.ops.OfficeSwap.WAIT,
+    /** S4.27 T7: told each line the service says, on the thread that says it, once it is in [said] — a spec may hold the start there. */
+    private val heard: (String) -> Unit = {},
 ) : AutoCloseable {
     val clock = MovingClock()
     val peers = SimulatedPeers()
@@ -82,7 +84,7 @@ class Serviced(
             agents.folder.createDirectories().resolve("$seat.json").writeText(JsonObject(defaults + script + ("record" to JsonPrimitive(agents.record(seat).toString()))).toString())
         }
         return Service.start(office.root, FIXTURE_OFFICE, office.project, office.socket, agent = agents, api = office.apps.api, clock = clock,
-            panes = Panes(office.tmux.toString(), "kp-serviced") { said += it }, peers = peers, say = { said += it }, hold = hold,
+            panes = Panes(office.tmux.toString(), "kp-serviced") { said += it }, peers = peers, say = { said += it; heard(it) }, hold = hold,
             // S4.18 T4: a service whose log's writer is spent ends its process; the fixture's ends, never the JVM that runs it.
             end = { code -> said += "the service ended, exit $code" }, own = own, environment = environment, swapWait = swapWait)
             .also { running = it; bora(it) }

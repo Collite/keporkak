@@ -762,13 +762,15 @@ class Mailroom private constructor(
      * Outside the lock (contracts.md §7, Amendment 36): the operation begins once the judgement that requested it is on
      * disk — this runs only then — and the lock is free, on a lane of its own: its seat's, when it names one, else the
      * checkout the performer says it works on. The next operation of that lane begins once its result is judged. A
-     * performer that throws has failed.
+     * performer that throws has failed. A seat's re-seat has a lane of its own beside the seat's (S4.27 T4, Amendment 106): a
+     * wake held — a prompt that waits to be sent — does not make it wait; the re-seat goes first. Every other operation of a
+     * seat — its start, wakes, compaction, cancel, kill, retire — is on the seat's lane, in the order requested.
      */
     private fun perform(request: OperationRequest) {
         val seat = (request.with.fields[SEAT] as? Datum.Text)?.value
         val woken = seat?.takeIf { request.operation == SEAT_WAKE }
         val message = request.cause.let(messages::get)
-        val lane = seat?.let { "$SEAT $it" } ?: runCatching { operations.on(request) }.getOrNull()?.let { "$CHECKOUT $it" }
+        val lane = seat?.let { if (request.operation == SEAT_RESEAT) "$RESEAT_LANE $it" else "$SEAT $it" } ?: runCatching { operations.on(request) }.getOrNull()?.let { "$CHECKOUT $it" }
         lanes.hand(lane) { ended ->
             val answered = AtomicBoolean(false)
             val answer: (OperationResult) -> Unit = { result ->
@@ -1027,7 +1029,21 @@ class Mailroom private constructor(
 
     /** [needs] collected: what is [known] already, `now` from the clock, the others from the world about [stage]. */
     private fun table(needs: List<Need>, stage: String?, now: String, known: Map<FactRef, Datum> = emptyMap()): Facts =
-        Facts.collect(needs) { fact -> known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else facts.observe(fact, stage) }
+        Facts.collect(needs) { fact -> known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else if (unaskable(fact, stage)) null else facts.observe(fact, stage) }
+
+    /**
+     * S4.27 T3 (contracts.md §7 "For S4.27", Amendment 106): [fact] asked about no stage, where a parameter the vocabulary
+     * declares for it is one only a stage gives — `stage`, `phase`, `effort` (Amendment 32) — and the ask leaves it out. It
+     * cannot be read: it is unknown, as the world would answer, and the world is not asked — nothing is journalled. The robots'
+     * guards are collected for every rule of every robot whatever the trigger ([Engine.hears]); a report about no stage asked
+     * `stage.cut_at`, `plan.last_stage_exited` and `plan.proposable` that way at every start.
+     */
+    private fun unaskable(fact: FactRef, stage: String?): Boolean =
+        stage == null && declared(fact.name).any { it in FROM_A_STAGE && it !in fact.params }
+
+    /** The parameters the vocabulary declares for [fact], as `rules/vocabulary.yaml` names them: each a plain name before any prose. */
+    private fun declared(fact: String): List<String> =
+        rules.vocabulary.facts[fact]?.params.orEmpty().split(',').map(String::trim).filter { PARAMETER.matches(it) }
 
     /**
      * A fact reported, asked again by a rule it triggers with parameters left out (S4.13, Amendment 70: `TL-1` asks
@@ -1166,6 +1182,13 @@ private const val MAILROOM = "mailroom"
 private const val SETTLE_MILLIS = 60_000L
 /** The lane of an operation on a checkout, beside a seat's (contracts.md §7, Amendment 36). */
 private const val CHECKOUT = "checkout"
+/** The parameters a message's stage gives a fact its rule leaves them out of (contracts.md §4.4, Amendment 32). */
+private val FROM_A_STAGE = setOf("stage", "phase", "effort")
+/** A parameter's name as the vocabulary declares it. */
+private val PARAMETER = Regex("^[a-z_]+$")
+/** The lane of a seat's re-seat, beside the seat's own (S4.27 T4): a wake held on the seat's lane does not hold it. */
+private const val RESEAT_LANE = "reseat"
+private const val SEAT_RESEAT = "seat.reseat"
 /** The kind that tells a sender of a refusal, and the guard it names (`message-kinds.yaml`: `nudge`). */
 private const val NUDGE = "nudge"
 private const val FAILED_GUARD = "failed_guard"

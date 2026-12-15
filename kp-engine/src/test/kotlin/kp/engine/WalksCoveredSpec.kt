@@ -20,7 +20,7 @@ class WalksCoveredSpec : StringSpec({
         // revert that fails reaches the TeamLead. S4.25: three — a released stage tells the TeamLead, a roll and a revert tell QA,
         // Bora's ruling on a failed revert reaches QA (T-103). S4.26: four — an exited stage keeps its run (T-104), a run not
         // kept and a daemon not built are told (T-105, T-107), the office swaps to its new daemon (T-106, T-108), a swap that
-        // did not happen reaches Bora (T-109 to T-112); the fifth, an install no longer owed, needs TL-2, a robot's rule.
+        // did not happen reaches Bora (T-109 to T-112). S4.27: the fifth, an install no longer owed, is taken out with its rule.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-failing-qa-report-is-taken-and-the-candidate-is-asked-again", "a-second-qa-item-is-reported", "a-live-stage-with-a-fix-round-is-verified-again",
             "a-roll-that-fails-is-told-and-rolled-once-more", "a-roll-that-fails-twice-is-reverted-with-nothing-rolled", "a-revert-that-fails-reaches-the-teamlead",

@@ -56,29 +56,36 @@ object Service {
         /** S4.26: how long `office.swap` waits for nothing in flight — an hour; a fixture's shorter. */
         swapWait: java.time.Duration = kp.ops.OfficeSwap.WAIT,
     ): Running {
+        // S4.27 T3 (Amendment 106): one journal line a phase of the start, with its seconds — for the people who read the journal.
+        val phases = StartPhases(say)
+        // S4.27 T7: while the daemon starts, `kp` is told that the office is starting and since when, not that no daemon answers.
+        val starting = Starting.open(office, socket, peers, clock)
         val performers = OfficeOperations(root, office, project, api = api, say = say, own = own, socket = socket, environment = environment, swapWait = swapWait)
-        val github = GitHubOperations.of(office, performers, api)
+        // S4.27 (#150): how the daemon ends once office.swap has started the helper's unit — given before the start, so that a
+        // swap performed while the start is under way waits for it, and then ends the daemon as any other.
+        val swapEnding = SwapEnding(end).also { performers.ending = it::ask }
         // S4.26 (Amendment 104): the one result a start writes for an operation it did not perform, `office.swap`'s, is the
-        // office's performers' to tell; GitHub's operations tell none.
-        val operations: Operations = object : Operations by github {
-            override fun ended(request: kp.mailroom.OperationRequest): kp.mailroom.OperationResult? = performers.ended(request)
-        }
+        // office's performers' to tell — through GitHub's operations by delegation (S4.27, #151).
+        val github = GitHubOperations.of(office, performers, api)
+        val operations: Operations = github
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
         val entry = rules?.ruleSet?.pool?.offices?.get(office)
-            ?: throw Refused(if (rules == null) "the rules are not valid:\n" + loaded.problems.joinToString("\n") else "pool/offices.yaml names no office '$office'")
+            ?: throw starting.closed(Refused(if (rules == null) "the rules are not valid:\n" + loaded.problems.joinToString("\n") else "pool/offices.yaml names no office '$office'"))
         val roots = Roots.of(entry.roots)
-        val listen = listening ?: entry.listen["mcp"] ?: throw Refused("pool/offices.yaml gives office '$office' no listen.mcp")
+        val listen = listening ?: entry.listen["mcp"] ?: throw starting.closed(Refused("pool/offices.yaml gives office '$office' no listen.mcp"))
         val pool = PoolFacts(office, say)
         // S4.1: the live target's facts, read with the office's qa.kubeconfig and its live target's context (Amendment 85).
-        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project, own = own), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
+        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project, own = own, say = say), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
         var driving: Seats? = null
-        val seated = Seated.start(office, project, root, world, operations, clock, listen,
+        val seated = try { phases.timed("the log read, the rules in force, the seats' API open") { Seated.start(office, project, root, world, operations, clock, listen,
             folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold,
             journal = say) { starting ->
             Seats(root, office, project, roots, agent, clock, panes, say, starting, github = api, opened = { seat, office -> hold?.opened(seat, office) },
                 reseated = { seat, office -> hold?.reseated(seat, office) }) { listener, time ->
                 ClaudeAdapter.driver(roots.secrets.resolve("claude-token"), roots.seats, time, CompiledAnswerer(roots.seats), listener)
             }.also { driving = it }
+        } } } catch (error: Exception) {
+            throw starting.closed(error)
         }
         say(world.project.reads)
         // S4.26 (Amendment 104): a start that recorded a swap's result pushes the project once, beside the start.
@@ -86,21 +93,88 @@ object Service {
         try {
             // The four facts reported when they change (Amendment 45): once each as they read at the start, then as they change.
             val reports = Reports(seated.office, world.project, pool, journal = say, quiet = { stage -> driving?.quiet(stage) }).also { seated.office.reports = it }
-            reports.started()
-            seated.start()
-            reports.seated()
-            // The office's project follows its origin (Amendment 73): no rule asks it, and no message is sent.
-            seated.follow { performers.follow() }
+            phases.timed("the facts first read") { reports.started() }
+            // Each seat the log holds live is re-seated from here, its own line with its seconds as it ends ([Seats]).
+            phases.timed("the seats the log holds live reported gone, their re-seats asked") { seated.start() }
+            phases.timed("plan.proposable and office.install_owed first read") { reports.seated() }
+            // The office's project follows its origin (Amendment 73): no rule asks it, and no message is sent. S4.27 (Amendment
+            // 106): after it, on an office that keeps runs, the project is pushed when Bora has been asked.
+            seated.follow { performers.follow(); performers.pushAsked() }
         } catch (error: Exception) {
             seated.close()
             seated.office.close()
-            throw error
+            throw starting.closed(error)
         }
         say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
-        return Running(Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end), seated).also { running ->
-            // S4.26 (Amendment 104): once office.swap has started the helper's unit, the daemon ends clean — on a thread of its
-            // own, for the swap's performer is one of the operations a close waits for.
-            performers.ending = { Thread({ running.close(); end(0) }, "kp-swap-end").start() }
+        starting.close()
+        val daemon = phases.timed("the socket open") { Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end) }
+        phases.done()
+        return Running(daemon, seated).also(swapEnding::started)
+    }
+
+    /**
+     * The control socket while the daemon starts (S4.27 T7; contracts.md §6, §7 "For S4.27", Amendment 106): every command is
+     * answered that the office is starting and since when — `kp status`, `kp inbox` and any other — and none is taken; the
+     * exit is [NOT_YET], as `kp`'s own when no daemon answers. It is closed before the daemon opens its own on the same path
+     * ([Daemon.start]), and when the start fails. A socket another daemon answers on is not taken: the start goes on, and the
+     * daemon's own open refuses it, as before.
+     */
+    internal class Starting private constructor(private val socket: ControlSocket?) : AutoCloseable {
+        override fun close() {
+            socket?.close()
+        }
+
+        /** [error], once this is closed: what a start that fails throws. */
+        fun <E : Throwable> closed(error: E): E = error.also { runCatching(::close) }
+
+        companion object {
+            /** `kp`'s exit when no daemon answers (scripts/kp): the office does not answer yet. */
+            const val NOT_YET = 4
+
+            fun open(office: String, path: Path, peers: PeerReader, clock: Clock): Starting {
+                val since = clock.now()
+                val answer = Commands { _, _, out -> out.line("kp: the office $office is starting, since $since — ask again in a moment"); NOT_YET }
+                return Starting(runCatching { ControlSocket.open(path, peers, answer) }.getOrNull())
+            }
+        }
+    }
+
+    /**
+     * A start's journal (S4.27 T3; contracts.md §7 "For S4.27", Amendment 106): one line a phase, `start: <phase> in <s> s`, and
+     * the whole start's last. No fact holds a phase's time, and no rule reads one.
+     */
+    internal class StartPhases(private val say: (String) -> Unit) {
+        private val began = Journal.mark()
+
+        fun <T> timed(phase: String, act: () -> T): T {
+            val from = Journal.mark()
+            return act().also { say("start: $phase in ${Journal.took(from)} s") }
+        }
+
+        fun done() = say("start: up in ${Journal.took(began)} s")
+    }
+
+    /**
+     * How the daemon ends once `office.swap` has started the helper's unit (S4.26, Amendment 104): clean, on a thread of its own —
+     * the swap's performer is one of the operations a close waits for — and once. S4.27 (#150): asked before the daemon's start
+     * has returned ([started]), it waits for the start, and then ends the daemon as any other; asked after, at once.
+     */
+    class SwapEnding(private val end: (Int) -> Unit) {
+        private var running: AutoCloseable? = null
+        private var asked = false
+        private var ending = false
+
+        /** The swap's performer asks the daemon to end. */
+        fun ask() = synchronized(this) { asked = true; now() }?.let(::ended) ?: Unit
+
+        /** The daemon's start has returned [running]. */
+        fun started(running: AutoCloseable) = synchronized(this) { this.running = running; now() }?.let(::ended) ?: Unit
+
+        /** Under the lock: what is to end now — once asked and started, the first time. */
+        private fun now(): AutoCloseable? = running?.takeIf { asked && !ending }?.also { ending = true }
+
+        private fun ended(running: AutoCloseable) {
+            Thread({ running.close(); end(0) }, "kp-swap-end").start()
         }
     }
 

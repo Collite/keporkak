@@ -119,6 +119,44 @@ class OfficeOperations(
     /** The last line the follow wrote in the journal; null before its first. */
     @Volatile private var followed: String? = null
 
+    /**
+     * The push when Bora is asked (S4.27; contracts.md §7 "For S4.27", §10, Amendment 106; Bora's choice (a), D-278) — on the
+     * follow's watch, after the follow, on an office that keeps runs: when a message that opens a ticket — a message to Bora —
+     * has been delivered and origin's log does not hold it ([ProjectPush.lacking]), the project is committed and pushed as
+     * `project.commit_push` pushes it: it merges, settles the office's own files, never forces. One journal line a push. A
+     * push that fails is said and tried at the next watch; it tells nobody and writes no record the mailroom judges. One push
+     * at a time: while an exit's own push or a `run.keep` is in flight it gives way, to the next watch. No rule asks for it,
+     * as none asks for the follow (Amendment 73): `build-support/decides-nothing.yaml` says why it decides nothing. A start
+     * only reads: a push the daemon's end cut is pushed by the next start's first watch, which finds origin without it.
+     */
+    fun pushAsked() {
+        val office = reading ?: return
+        if (entry()?.keepRuns != true) return
+        val state = office.state
+        val asked = state.tickets.entries.filter { it.value.item !in held }.associate { it.value.item to it.key }
+        if (asked.isEmpty()) return
+        state.operations.firstOrNull { it.op in GIVES_WAY_TO }?.let { return }
+        val line = synchronized(onProject) {
+            val push = push()
+            when (val origin = push.lacking(asked.keys)) {
+                is ProjectPush.Lacking.Failed -> "$NOT_PUSHED for Bora's tickets ${asked.values.joinToString(", ")}: ${origin.reason} — tried at the next watch"
+                is ProjectPush.Lacking.Ok -> {
+                    held += asked.keys - origin.ids
+                    if (origin.ids.isEmpty()) return
+                    val tickets = asked.filterKeys { it in origin.ids }.values.joinToString(", ")
+                    when (val pushed = push.commitPush("Bora is asked, ticket $tickets")) {
+                        is Performed.Ok -> "the project is pushed: Bora is asked, ticket $tickets (${pushed.result[SHA] ?: "nothing new"})".also { held += origin.ids }
+                        is Performed.Failed -> "$NOT_PUSHED for Bora's ticket $tickets: ${pushed.reason} — tried at the next watch"
+                    }
+                }
+            }
+        }
+        say(line)
+    }
+
+    /** The messages that opened a ticket and that origin's log is known to hold: not looked for again. */
+    private val held: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** Held while the project checkout is worked on: by its push, the register's rebuild and the follow of origin. */
     private val onProject = Any()
 
@@ -530,6 +568,9 @@ class OfficeOperations(
         private const val GITOPS_ROLL = "gitops.roll"
         private const val GITOPS_REVERT = "gitops.revert"
         private const val RUN_KEEP = "run.keep"
+        /** The pushes the watch's push when Bora is asked gives way to (S4.27): an exit's own, and a run's keep. */
+        private val GIVES_WAY_TO = setOf(PROJECT_COMMIT_PUSH, RUN_KEEP)
+        private const val NOT_PUSHED = "the project was not pushed"
         private const val OFFICE_BUILD = "office.build"
         private const val OFFICE_SWAP = "office.swap"
         private const val RULES = "rules"

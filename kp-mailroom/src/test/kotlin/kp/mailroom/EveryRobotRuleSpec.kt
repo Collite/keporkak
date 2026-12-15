@@ -214,13 +214,16 @@ class EveryRobotRuleSpec : StringSpec() {
                 changed("plan.proposable", 1, params = mapOf("effort" to "KP"))
             }
             office.fired() shouldNotContain "TL-1"
-            office.fired() shouldNotContain "TL-2"
         }
-        rule("TL-2", "an install of the office is no longer owed, and the plan holds a stage to propose: the TeamLead's seat woken in propose") {
-            night(seed = null).apply {
-                facts.set("plan.proposable", 1)
-                changed("office.install_owed", false)
+        // S4.27 (Amendment 106): when the install ends the daemon reports plan.proposable again, and TL-1 is the wake.
+        "TL-1 wakes the TeamLead when plan.proposable is reported again once no install is owed" {
+            val office = night(seed = null).apply {
+                facts.set("office.install_owed", true)
+                changed("plan.proposable", 1, params = mapOf("effort" to "KP"))
+                facts.set("office.install_owed", false)
+                changed("plan.proposable", 1, params = mapOf("effort" to "KP"))
             }
+            office.fired() shouldContain "TL-1"
         }
 
         // ---- the Retro (robots/retro.yaml): always active, wakes its own seat only

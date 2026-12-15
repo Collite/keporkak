@@ -1186,3 +1186,47 @@ between the build and the secrets is the next stage's.
 
 **Not shown here.** All of it runs on fakes: a faked `systemctl`, the real helper on temporary folders, a stand-in
 `install.py`. The first real swap is dsk's, after this stage's own install by hand.
+
+## 14. What S4.26 left, and the push when Bora is asked (S4.27)
+
+**The push when you are asked** (contracts.md §7 "For S4.27", §10, Amendment 106; your choice (a), D-278). On an office
+whose entry says `keep_runs: true` (dsk does), the watch that follows origin — every `watch.origin_every` — also pushes the
+project when a message to you that opens a ticket has been delivered and origin's log does not hold it yet: a
+`ruling-request` about a stage or about none, a proposal, any ticket. You read the question in origin once the next watch
+has run, and need not fetch it from dsk. It pushes as an exit's push does: it merges, settles the office's own files, never
+forces. The journal has one line a push — `the project is pushed: Bora is asked, ticket <n> (<sha>)`; a push that fails
+says why (`the project was not pushed …`) and is tried at the next watch; it tells nobody and writes nothing to the log. It
+gives way while an exit's own push or a `run.keep` is in flight. No rule asks for it, as none asks for the follow — it is
+one more reasoned line of `build-support/decides-nothing.yaml`. A push the daemon's stop cut is not finished by the next
+start: the first watch after it finds origin without the ticket, and pushes.
+
+**What a start's journal says** (`just logs`). One line a phase, with its seconds, and one line a re-seat as it ends:
+
+```
+kp-daemon: start: the log read, the rules in force, the seats' API open in 4.2 s
+kp-daemon: start: the facts first read in 0.3 s
+kp-daemon: start: the seats the log holds live reported gone, their re-seats asked in 0.8 s
+kp-daemon: start: plan.proposable and office.install_owed first read in 0.1 s
+kp-daemon: start: the socket open in 0.0 s
+kp-daemon: start: up in 5.6 s
+kp-daemon: seats: teamlead-1 re-seated in 9.7 s — ok
+```
+
+(The seconds above are made up; yours are in the journal.) The re-seats run beside the start and after it, each its own
+line as it ends. The numbers are for you and the Planner: no fact holds them and no rule reads them. The lines
+`facts: … for no stage is unknown — no parameter 'stage'` (and `'phase'`, `'effort'`) are gone: the robots' guards were
+asked for every rule at every report about no stage; a fact that needs a stage, asked about none, is now left unknown
+without asking. While the daemon starts, `kp status` and `kp inbox` answer `kp: the office <office> is starting, since
+<time> — ask again in a moment` (exit 4, as when no daemon answers), where they said that no daemon answers.
+
+**What else changed.**
+- The TeamLead's rule that woke it when no install was owed is taken out (see the changelog). When an install ends — swapped, the build failed, the swap failed — the daemon reports
+  `plan.proposable` again for each effort, and `TL-1` wakes the TeamLead once. `office.install_owed` is read at a start and
+  after a merge's, a build's or a swap's result — not at every move of a seat: `Reports.WHEN` says when each fact is read.
+- A re-seated seat is prompted only once its re-seat's result is judged: its first message is no longer refused while its
+  stage is still `paused`. A wake held for a seat no longer makes its re-seat wait.
+- A swap asked before the daemon's start has returned waits for the start, then ends the daemon as any swap does (#150).
+- Every wrapper of the office's performers hands on what it does not answer itself, by delegation (#151).
+
+**What you do.** Nothing new: after this stage merges, the install is the office's own swap if S4.26's chores ran at its
+exit, else `just install` by your hand as before.

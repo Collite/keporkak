@@ -87,7 +87,7 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
         /** [performs], each operation told to [hold] before it begins. */
         private fun held(performs: Operations, hold: Hold): Operations = object : Operations by performs {
             override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) =
-                hold.operation(request)?.let { done(OperationResult.Failed(it)) } ?: performs.perform(request, done)
+                hold.operation(request)?.let { done(OperationResult.Failed(it)) } ?: performs.perform(request) { result -> hold.result(request); done(result) }
         }
 
         /** [seats] as the mailroom's deliveries, each wake's prompt told to [hold] before it is sent. */
@@ -110,6 +110,12 @@ class Seated private constructor(val office: Office, val seats: Seats, val api: 
 
         /** Before [seat] is prompted with [message] — a `seat.wake` performed: null to let it, else why it failed. */
         fun wake(seat: String, message: Message): String? = null
+
+        /**
+         * [request] has its result, not yet handed to the mailroom (S4.27 T4): a fixture may hold it here — a judgement that
+         * takes its time — to show that what waits for the result to be judged waits.
+         */
+        fun result(request: OperationRequest) {}
 
         /**
          * [seat]'s re-seat has its session up and has not yet sent its prompt, if it sends one (S4.16 T7): a fixture may act

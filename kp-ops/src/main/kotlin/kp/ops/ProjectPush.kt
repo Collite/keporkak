@@ -90,6 +90,33 @@ class ProjectPush(
     }
 
     /**
+     * Of [ids] — messages' ids — those origin's log does not hold (S4.27, contracts.md §7 "For S4.27", Amendment 106): the
+     * checkout's upstream fetched as [commitPush] fetches it, then each id looked for, as a whole word, in the files of `mail/`
+     * at the upstream's head. Nothing of the checkout is touched. [Lacking.Failed] says why origin could not be read.
+     */
+    fun lacking(ids: Collection<String>): Lacking {
+        if (ids.isEmpty()) return Lacking.Ok(emptySet())
+        val branch = read("symbolic-ref", "--quiet", "--short", "HEAD") ?: return Lacking.Failed("the project checkout $checkout is on no branch")
+        val upstream = when (val found = upstream(branch)) {
+            is Found.Ok -> found.upstream
+            is Found.Not -> return Lacking.Failed(found.reason)
+        }
+        fetched(upstream)?.let { return Lacking.Failed(it) }
+        val patterns = ids.flatMap { listOf("-e", it) }.toTypedArray()
+        val found = run("grep", "--no-color", "-h", "-o", "-w", "-F", *patterns, upstream.ref, "--", MAIL)
+        // git grep: 0 something found, 1 nothing found; anything else is a failure to read.
+        if (!found.ok && found.output.isNotBlank()) return Lacking.Failed("origin's log could not be read: ${found.output.trim()}")
+        val held = found.output.lines().filter { it.isNotBlank() }.flatMap { line -> ids.filter { line.endsWith(it) } }.toSet()
+        return Lacking.Ok(ids.toSet() - held)
+    }
+
+    /** What [lacking] found: the ids origin's log does not hold, or why origin could not be read. */
+    sealed interface Lacking {
+        data class Ok(val ids: Set<String>) : Lacking
+        data class Failed(val reason: String) : Lacking
+    }
+
+    /**
      * What the project checkout holds of an operation interrupted, as the journal says it: read only, nothing touched —
      * a merge in progress, or none.
      */

@@ -8,21 +8,9 @@ intercepts: []
 rules:
 - id: TL-1
   when: the plan holds a stage that can be proposed, where it held none or fewer, and no install of the office is owed
-  note: wake the TeamLead's seat to propose — a stage proposed while the office is to be swapped would start on the old daemon
+  note: wake the TeamLead's seat to propose — a stage proposed while the office is to be swapped would start on the old daemon; when an install ends the daemon reports the fact again, and this rule is the wake (Amendment 105)
   'on':
     fact: plan.proposable
-  if:
-  - fact: plan.proposable
-    gt: 0
-  - not:
-      fact: office.install_owed
-  then:
-  - wake: propose
-- id: TL-2
-  when: an install of the office is no longer owed, and the plan holds a stage that can be proposed
-  note: wake the TeamLead's seat to propose — the wake TL-1 held back; after a swap the start's own report does it too
-  'on':
-    fact: office.install_owed
   if:
   - fact: plan.proposable
     gt: 0
