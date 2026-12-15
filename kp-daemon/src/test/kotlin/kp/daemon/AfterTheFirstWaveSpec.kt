@@ -90,21 +90,21 @@ class AfterTheFirstWaveSpec : FreeSpec({
         inboxes.forEach { it shouldNotContain "deadline passed" }
         inboxes.map { it.lines().count { line -> line == "   rolls: unknown · live: unknown · touches: unknown" } } shouldBe listOf(1, 1, 1)
         // Each ask of a judgement writes its line — but `seat.name` of a role, which is said once for that role and a start of
-        // the daemon (S4.9, Amendment 66). The robots' rules read `seat.name` of the coder and of the Pool Manager at every
-        // judgement, from the office's start on; a delivery asks it of each role the message names: the Team Lead's at
-        // `parallelism`, the Principal's at `stop`.
-        val robots = listOf(seatName("coder"), seatName("pool"))
-        firstTime.unknown() shouldContainExactly robots + // the office's start: its `rules` record
-            seatName("teamlead") + // `parallelism`, to one role
+        // the daemon (S4.9, Amendment 66). A delivery asks it of each role the message names: the Team Lead's at `parallelism`,
+        // the Principal's at `stop`. S4.28 T5 (Amendment 108): the robots' rules that read `seat.name` of the coder and of the
+        // Pool Manager are asked only when they hear the trigger — none of these does — so they are no longer said here.
+        firstTime.unknown() shouldContainExactly listOf(seatName("teamlead")) + // `parallelism`, to one role
             seatName("principal") + // `stop`, to two roles: the Team Lead's said already
             LIVE // the QA request, refused
         // The started daemon also reports the facts Amendment 45 names (S3.4), and one that takes no stage is judged about none:
         // what that judgement asks is about no stage. The asks about S3.8 are this case's: the QA request carried again, in
         // the judgement the start's `rules` record opens — and none from the three views. A start says each role again, once.
         journal.unknown().filter { "KP/P3/S3.8" in it && "seat.name" !in it } shouldContainExactly LIVE
-        // S4.16, S4.17: POOL-20 and POOL-21 ask `seat.name` of the TeamLead and of the Principal at the exit's own nudge, each once.
+        // S4.28 T5 (Amendment 108): a robot rule's facts are asked only when it hears the trigger. The started daemon reports
+        // `git.stray_changes`, which DEP-7 hears — it reads `seat.name` of the coder; POOL-20 and POOL-21, which read it of the
+        // TeamLead and of the Principal, hear a delivered nudge, and none is delivered here; nothing reads it of the Pool Manager.
         journal.unknown().filter { it.startsWith("facts: seat.name(") }.map { it.substringBefore(" for ") } shouldContainExactly
-            listOf("facts: seat.name(of=coder)", "facts: seat.name(of=pool)", "facts: seat.name(of=teamlead)", "facts: seat.name(of=principal)")
+            listOf("facts: seat.name(of=coder)")
     }
 })
 

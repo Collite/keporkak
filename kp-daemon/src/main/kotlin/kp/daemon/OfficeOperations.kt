@@ -7,6 +7,7 @@ import kp.mailroom.OperationRequest
 import kp.mailroom.OperationResult
 import kp.mailroom.Operations
 import kp.ops.App
+import kp.ops.Fence
 import kp.ops.GitCommand
 import kp.ops.GitHubApps
 import kp.ops.GitOps
@@ -65,7 +66,10 @@ class OfficeOperations(
     private val own: OwnInstall = OwnInstall.of(keporkak),
     /** S4.26: the daemon's control socket, which `run.keep`'s grab asks for `kp status` and `kp inbox`; null — the default. */
     private val socket: Path? = null,
-    /** S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. */
+    /**
+     * S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. S4.28 (review-066
+     * B1): and of the release's and the roll's recipes, whose fence's `bwrap` is looked for on its `PATH`.
+     */
     private val environment: Map<String, String> = System.getenv(),
     /** S4.26: how long `office.swap` waits for nothing else in flight and no stage in an active state or `paused` — an hour. */
     private val swapWait: java.time.Duration = OfficeSwap.WAIT,
@@ -347,8 +351,8 @@ class OfficeOperations(
         val limit = office.rules.ruleSet.kinds[RELEASE]?.deadline?.toJavaDuration()
             ?: return OperationResult.Failed("the rules in force give the kind $RELEASE no deadline: a build would have no end")
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
-        val release = StageRelease(stage, placed.worktree.main, releaseWorktree(placed, stage), lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, limit)
-        return ReleaseBuild(git).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
+        val release = StageRelease(stage, placed.worktree.main, releaseWorktree(placed, stage), lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, limit, fenceOf(entry(), environment))
+        return ReleaseBuild(git, environment).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
     // ---- the office's own chores (KP/P4/S4.26; contracts.md §7, Amendment 104)
@@ -387,7 +391,7 @@ class OfficeOperations(
             return OperationResult.Failed("${missing.message} — nothing was run")
         }
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
-        val build = OfficeLauncher(stage, own.checkout, worktree, lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, own.next)
+        val build = OfficeLauncher(stage, own.checkout, worktree, lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, own.next, fence = fenceOf(entry(), environment))
         return OfficeBuild(git, environment).perform(build).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
@@ -451,8 +455,8 @@ class OfficeOperations(
         val limit = office.rules.ruleSet.kinds[ROLL]?.deadline?.toJavaDuration()
             ?: return OperationResult.Failed("the rules in force give the kind $ROLL no deadline: a roll would have no end")
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
-        val roll = StageRoll(stage, place.target, rolls, pin, place.repository, place.main, place.branch, place.worktree(GITOPS_ROLL), tools, limit)
-        return GitOps(::mint, git).roll(roll).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+        val roll = StageRoll(stage, place.target, rolls, pin, place.repository, place.main, place.branch, place.worktree(GITOPS_ROLL), tools, limit, fenceOf(entry(), environment))
+        return GitOps(::mint, git, environment).roll(roll).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
     /**
@@ -612,6 +616,15 @@ class OfficeOperations(
 }
 
 /** A performer's answer as the mailroom takes it: what these performers give back is text — a push's `sha`. */
+/**
+ * The fence of the office [entry] (contracts.md §7 "For S4.28", §9, Amendment 108): its `fence` and its `seat_path`, `~` the
+ * office user's home — the daemon's own — and the runtime folder [environment] names; null for an office that names none, whose
+ * recipes run as before. What every recipe the daemon runs for a repository is handed — `release.build`, `gitops.roll`,
+ * `office.build` and the rollout's reading ([LiveWorld]); not `run.keep`, the office's own.
+ */
+internal fun fenceOf(entry: OfficeEntry?, environment: Map<String, String>): Fence? =
+    entry?.fence?.let { Fence.of(it.reads, it.writes, entry.seatPath, Path.of(System.getProperty("user.home")), environment) }
+
 private fun Performed.answer(): OperationResult = when (this) {
     is Performed.Ok -> OperationResult.Ok(Datum.Fields(result.mapValues { Datum.Text(it.value.toString()) }))
     is Performed.Failed -> OperationResult.Failed(reason)

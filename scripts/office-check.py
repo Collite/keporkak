@@ -608,6 +608,71 @@ def check_keep_runs(report, name, office):
         report.todo(f"keep_runs of {name}", "keep_runs must be true or false: mend it in pool/offices.yaml (contracts.md §9, Amendment 104)")
 
 
+def fence_problems(office):
+    """What is wrong with an office's `fence` (contracts.md §9, Amendment 108), in the words of the daemon's loader and of
+    check-rules.py: `{reads: […], writes: […]}`, each a list of paths — a folder or a file — absolute or `~/…`, none holding
+    ':'; either may be left out; nothing else beside them."""
+    fence = office.get("fence")
+    if not isinstance(fence, dict): return ["fence must be {reads, writes}"]
+    named = lambda value: isinstance(value, str) and value.strip() != ""
+    problems = [f"fence: unknown field '{key}'" for key in sorted(set(fence) - {"reads", "writes"}, key=str)]
+    for key in ("reads", "writes"):
+        if key not in fence: continue
+        paths = fence[key]
+        if not isinstance(paths, list) or not all(named(path) for path in paths):
+            problems.append(f"fence.{key} must be a list of paths")
+            continue
+        for path in paths:
+            if not (path.startswith("/") or path.startswith("~/")): problems.append(f"fence.{key}: '{path}' is neither absolute nor ~/…")
+            elif ":" in path: problems.append(f"fence.{key}: '{path}' holds ':'")
+    return problems
+
+
+def check_fence(report, name, office):
+    """The office's fence (contracts.md §9, §12, Amendment 108): said only of an office that names `fence` — one that does not
+    reads as before. Each problem of the key is to do, in the loader's words."""
+    if "fence" not in office:
+        return
+    problems = fence_problems(office)
+    for problem in problems:
+        report.todo(f"fence of {name}", f"{problem}: mend it in pool/offices.yaml (contracts.md §9, Amendment 108)")
+    if problems:
+        return
+    # A named path that is not there is not shown behind the fence: a recipe that needs it fails (S4.28 T3).
+    for key in ("reads", "writes"):
+        for path in office["fence"].get(key) or []:
+            if not os.path.lexists(home(path)):
+                report.todo(f"fence of {name}", f"fence.{key}: {path} is not there, so a recipe behind the fence does not see it — make it, or take it out of fence in pool/offices.yaml (contracts.md §9, Amendment 108)")
+    check_bwrap(report, name)
+
+
+def check_bwrap(report, name):
+    """The fence itself (contracts.md §12, Amendment 108): `bwrap` runs on this office and hides the office user's home — the
+    home covered by an empty folder, in a process space of its own, as the daemon's runner makes it. On an office that names
+    a fence a recipe is never run unfenced: where this is `to do`, every recipe the daemon runs for a repository fails."""
+    item = f"the fence of {name}"
+    bwrap = shutil.which("bwrap")
+    if bwrap is None:
+        report.todo(item, "bwrap is not there, and no recipe of a repository runs on this office: sudo apt install bubblewrap (contracts.md §12, Amendment 108)")
+        return
+    folder = str(home("~"))
+    listing = shutil.which("ls", path="/usr/bin:/bin") or "/bin/ls"
+    command = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", folder,
+               "--unshare-pid", "--die-with-parent", "--", listing, "-A", folder]
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        report.todo(item, f"bwrap does not run here ({error}), and no recipe of a repository runs on this office: see office/README.md, the fence (contracts.md §12, Amendment 108)")
+        return
+    said = " | ".join(line.strip() for line in (result.stdout + result.stderr).splitlines() if line.strip())
+    if result.returncode != 0:
+        report.todo(item, f"bwrap does not run here — exit {result.returncode}: {said} — and no recipe of a repository runs on this office: see office/README.md, the fence (contracts.md §12, Amendment 108)")
+    elif said:
+        report.todo(item, f"bwrap runs but the home {folder} is not hidden — it shows {said}: see office/README.md, the fence (contracts.md §12, Amendment 108)")
+    else:
+        report.ok(item, f"bwrap runs and hides the home {folder}")
+
+
 def check_service(report, office):
     """The daemon's systemd user unit is loaded, and the launcher it starts is there (`just install`)."""
     user = office["user"]
@@ -727,6 +792,7 @@ def main():
     check_live_targets(report, args.office, office)
     check_gitops(report, args.office, office)
     check_keep_runs(report, args.office, office)
+    check_fence(report, args.office, office)
     check_service(report, office)
     check_vendor_configuration(report, office)
     check_netrc(report)

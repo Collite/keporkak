@@ -106,14 +106,7 @@ internal class Reacting(
     }
 
     /** Whether a rule's `on` is this trigger (contracts.md §8). */
-    private fun hears(on: RobotTrigger): Boolean = when (on) {
-        is RobotTrigger.Fact -> trigger is Trigger.Changed && trigger.fact == on.name
-        is RobotTrigger.Delivered -> trigger is Trigger.Delivered && context?.kind == on.kind
-        is RobotTrigger.Arrives -> trigger is Trigger.Arrival && context?.kind == on.kind
-        is RobotTrigger.Expired -> trigger is Trigger.Expiry && context?.kind == on.kind
-        is RobotTrigger.Presence -> trigger is Trigger.Presence && trigger.state == on.state
-        is RobotTrigger.Operation -> trigger is Trigger.Result && trigger.operation == on.operation && trigger.ok == (on.outcome == kp.rules.Outcome.OK)
-    }
+    private fun hears(on: RobotTrigger): Boolean = hears(on, trigger, context)
 
     /**
      * Whether an active robot takes the arriving message (contracts.md §8), asked in their order: the lowest `order:` first
@@ -195,7 +188,21 @@ internal class Reacting(
     }
 }
 
-/** The facts [Reacting] may read and the table must supply, found by reading the robots' files. */
+/** Whether a robot rule's `on` is [trigger], in its robots' [context] (contracts.md §8): what [Reacting] reads a rule for, and [RobotNeeds] collects it for. */
+internal fun hears(on: RobotTrigger, trigger: Trigger, context: Context?): Boolean = when (on) {
+    is RobotTrigger.Fact -> trigger is Trigger.Changed && trigger.fact == on.name
+    is RobotTrigger.Delivered -> trigger is Trigger.Delivered && context?.kind == on.kind
+    is RobotTrigger.Arrives -> trigger is Trigger.Arrival && context?.kind == on.kind
+    is RobotTrigger.Expired -> trigger is Trigger.Expiry && context?.kind == on.kind
+    is RobotTrigger.Presence -> trigger is Trigger.Presence && trigger.state == on.state
+    is RobotTrigger.Operation -> trigger is Trigger.Result && trigger.operation == on.operation && trigger.ok == (on.outcome == kp.rules.Outcome.OK)
+}
+
+/**
+ * The facts [Reacting] may read and the table must supply, found by reading the robots' files: each active robot's
+ * `active_when`, and the guards and the sends of **only the rules that hear the trigger** (S4.28 T5, contracts.md §4.4, §8,
+ * Amendment 108) — [Reacting] reads no other; a report about no stage asks no fact for a rule that does not hear it.
+ */
 internal class RobotNeeds(private val rules: RuleSet, private val state: State, private val trigger: Trigger) {
     fun collect(): List<Need> {
         val context = Context.ofRobots(trigger, state) ?: return emptyList()
@@ -207,7 +214,7 @@ internal class RobotNeeds(private val rules: RuleSet, private val state: State, 
             when (trigger) {
                 // A queue's next_when is asked of the last job it handed over, and not before it has handed one over (S4.18 T5).
                 is Trigger.Release -> robot.queue?.takeIf { trigger.job != null }?.let { reading.requirement(it.nextWhen) }
-                else -> robot.rules.filter { !it.forPersona }.forEach { rule ->
+                else -> robot.rules.filter { !it.forPersona && hears(it.on!!, trigger, context) }.forEach { rule ->
                     rule.condition.forEach(reading::requirement)
                     rule.then.filterIsInstance<Action.Send>().forEach { send -> (send.args.values + send.to).forEach(reading::value) }
                 }

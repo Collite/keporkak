@@ -672,9 +672,9 @@ class Mailroom private constructor(
     }
 
     /** What the judgement requested, in its order: a declared emit is carried after the lines being written, in the same judgement. */
-    private fun effects(decision: Decision, cause: String, now: String) = decision.effects.forEach { effect ->
+    private fun effects(decision: Decision, cause: String, now: String, failed: String? = null) = decision.effects.forEach { effect ->
         when (effect) {
-            is Requested.Emit -> emit(effect, declaredBy(effect), cause)
+            is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut))
             is Requested.Do -> request(effect.operation, cause, Datum.Fields(effect.with), now)
             is Requested.Report -> Unit
         }
@@ -708,23 +708,29 @@ class Mailroom private constructor(
         hear(trigger, id, now, messages[id]?.stage?.value)
     }
 
-    /** What a judgement of a result or an expiry decided: its transitions and its effects, caused by [cause]. */
-    private fun record(decision: Decision, cause: String, now: String) {
+    /**
+     * What a judgement of a result or an expiry decided: its transitions and its effects, caused by [cause]. [failed]: the
+     * reason of an operation's result `failed` that is being judged — what a `nudge` its arrows emit carries as its body.
+     */
+    private fun record(decision: Decision, cause: String, now: String, failed: String? = null) {
         transitions(decision, cause, now)
-        effects(decision, cause, now)
+        effects(decision, cause, now, failed)
     }
 
     /**
      * A message the rules make the mailroom send (`engagement.yaml:mailroom_declared_effects`): from `mailroom`, [by]
      * the rule that declared it, in reply to the message that caused it — its stage, its thread — and judged like any
-     * other, once the lines of the judgement that requested it are written.
+     * other, once the lines of the judgement that requested it are written. A `nudge` an arrow emits on an operation's result
+     * `failed` carries that operation's reason as its [body] (S4.28 T4, contracts.md §2 "For S4.28", Amendment 108), cut as a
+     * failure's lines are ([cut]): `T-102`'s seat reads why the revert failed.
      */
-    private fun emit(effect: Requested.Emit, by: String, cause: String) {
+    private fun emit(effect: Requested.Emit, by: String, cause: String, body: String? = null) {
         val input = buildJsonObject {
             put(KIND, JsonPrimitive(effect.kind))
             effect.to?.let { put(TO, JsonPrimitive(it)) }
             put(RE, JsonPrimitive(cause))
             put(SUBJECT, JsonPrimitive("${effect.kind} ($by)"))
+            body?.let { put(BODY, JsonPrimitive(it)) }
             put(POINTERS, texts(listOf("mail:$cause")))
             put(ARGS, fields(effect.args))
         }
@@ -824,7 +830,7 @@ class Mailroom private constructor(
         val trigger = Trigger.Result(request.cause, request.operation, result is OperationResult.Ok, request.with, returned)
         val engine = Engine(rules)
         val stage = messages[request.cause]?.stage?.value
-        record(engine.judge(folded, trigger, table(engine, trigger, stage, now)), request.cause, now)
+        record(engine.judge(folded, trigger, table(engine, trigger, stage, now)), request.cause, now, (result as? OperationResult.Failed)?.reason)
         hear(trigger, request.cause, now, stage)
         // A seat still idle after it was prompted — one whose turn ends at once — is woken with its next unread message.
         woken?.let(::wakeOldest)
@@ -1034,16 +1040,17 @@ class Mailroom private constructor(
     /**
      * S4.27 T3 (contracts.md §7 "For S4.27", Amendment 106): [fact] asked about no stage, where a parameter the vocabulary
      * declares for it is one only a stage gives — `stage`, `phase`, `effort` (Amendment 32) — and the ask leaves it out. It
-     * cannot be read: it is unknown, as the world would answer, and the world is not asked — nothing is journalled. The robots'
-     * guards are collected for every rule of every robot whatever the trigger ([Engine.hears]); a report about no stage asked
-     * `stage.cut_at`, `plan.last_stage_exited` and `plan.proposable` that way at every start.
+     * cannot be read: it is unknown, as the world would answer, and the world is not asked — nothing is journalled. S4.28 T5
+     * (Amendment 108): the robots' needs are now collected only for the rules that hear the trigger ([Engine.hears]), so the
+     * asks that made it — `stage.cut_at`, `plan.last_stage_exited` and `plan.proposable` at every start — are no longer made.
+     * It stays: an active robot's `active_when`, a rule a rule edit adds that hears a report about no stage, and the guard's
+     * own needs still reach here, and the world asked about no stage for a stage's fact answers unknown with a journal line.
      */
     private fun unaskable(fact: FactRef, stage: String?): Boolean =
         stage == null && declared(fact.name).any { it in FROM_A_STAGE && it !in fact.params }
 
-    /** The parameters the vocabulary declares for [fact], as `rules/vocabulary.yaml` names them: each a plain name before any prose. */
-    private fun declared(fact: String): List<String> =
-        rules.vocabulary.facts[fact]?.params.orEmpty().split(',').map(String::trim).filter { PARAMETER.matches(it) }
+    /** The parameters the vocabulary declares for [fact], as `rules/vocabulary.yaml` writes them ([declaredParameters], #154). */
+    private fun declared(fact: String): List<String> = declaredParameters(rules.vocabulary.facts[fact]?.params.orEmpty())
 
     /**
      * A fact reported, asked again by a rule it triggers with parameters left out (S4.13, Amendment 70: `TL-1` asks
@@ -1185,12 +1192,45 @@ private const val CHECKOUT = "checkout"
 /** The parameters a message's stage gives a fact its rule leaves them out of (contracts.md §4.4, Amendment 32). */
 private val FROM_A_STAGE = setOf("stage", "phase", "effort")
 /** A parameter's name as the vocabulary declares it. */
-private val PARAMETER = Regex("^[a-z_]+$")
+/** An item of a fact's `params` that declares a parameter: its name — after `optional`, if so — and what describes it, in parentheses. */
+private val PARAMETER = Regex("^(?:optional )?([a-z_]+)(?: \\(.*\\))?$")
+
+/**
+ * The parameters a fact's `params` declares, as `rules/vocabulary.yaml` writes them (S4.28 T5, #154): its items, split at the
+ * commas and semicolons that are not inside parentheses; an item is a name — after `optional`, if so — and, in parentheses,
+ * what describes it, which declares nothing; an item of prose (`or a list of stages`, `seat or role-in-stage`, `—`) declares
+ * none. `log.count`'s are `kind`, `scope`, `where`, `window` and `since` — not the `phase` its scope's words name.
+ */
+internal fun declaredParameters(params: String): List<String> {
+    val items = mutableListOf<String>()
+    val item = StringBuilder()
+    var depth = 0
+    for (c in params) {
+        when {
+            c == '(' -> depth++
+            c == ')' -> depth = (depth - 1).coerceAtLeast(0)
+        }
+        if ((c == ',' || c == ';') && depth == 0) items += item.toString().also { item.clear() } else item.append(c)
+    }
+    items += item.toString()
+    return items.mapNotNull { PARAMETER.matchEntire(it.trim().replace(Regex("\\s+"), " "))?.groupValues?.get(1) }
+}
 /** The lane of a seat's re-seat, beside the seat's own (S4.27 T4): a wake held on the seat's lane does not hold it. */
 private const val RESEAT_LANE = "reseat"
 private const val SEAT_RESEAT = "seat.reseat"
 /** The kind that tells a sender of a refusal, and the guard it names (`message-kinds.yaml`: `nudge`). */
 private const val NUDGE = "nudge"
+
+/**
+ * A failed operation's reason as a nudge carries it (S4.28 T4, Amendment 108), cut as a failure's lines are: its last
+ * [FAILURE_LINES] lines that are not blank, each with its trailing blanks cut and at most [FAILURE_LINE] characters — a
+ * recipe's reason already holds its own twelve last lines of 300, joined on one line, and passes whole.
+ */
+internal fun cut(reason: String): String =
+    reason.lines().map { it.trimEnd() }.filter { it.isNotBlank() }.takeLast(FAILURE_LINES).joinToString("\n") { it.take(FAILURE_LINE) }
+
+private const val FAILURE_LINES = 12
+private const val FAILURE_LINE = 4000
 private const val FAILED_GUARD = "failed_guard"
 /** A signed command: the one way Bora acts (contracts.md §6). */
 private const val BORA_ACTED = "bora.acted"

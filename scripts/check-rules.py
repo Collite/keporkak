@@ -1578,6 +1578,24 @@ def gitops_problems(office):
         for key in sorted(set(entry) - {"repo", "branch"}): problems.append(f"gitops.{target}: unknown field '{key}'")
     return problems
 
+def fence_problems(office):
+    """What is wrong with an office's `fence` (Amendment 108), in the loader's words — `just office-check` says the same:
+    `{reads: […], writes: […]}`, each a list of paths — a folder or a file — absolute or `~/…`, none holding ':'; either
+    may be left out; nothing else beside them."""
+    fence = office.get("fence")
+    if not isinstance(fence, dict): return ["fence must be {reads, writes}"]
+    problems = [f"fence: unknown field '{key}'" for key in sorted(set(fence) - {"reads", "writes"}, key=str)]
+    for key in ("reads", "writes"):
+        if key not in fence: continue
+        paths = fence[key]
+        if not isinstance(paths, list) or not all(text(path) for path in paths):
+            problems.append(f"fence.{key} must be a list of paths")
+            continue
+        for path in paths:
+            if not (path.startswith("/") or path.startswith("~/")): problems.append(f"fence.{key}: '{path}' is neither absolute nor ~/…")
+            elif ":" in path: problems.append(f"fence.{key}: '{path}' holds ':'")
+    return problems
+
 def check_offices(offices, vendors):
     if offices is None:
         return None
@@ -1661,7 +1679,11 @@ def check_offices(offices, vendors):
         # (ReadPool.kt): true or false. An office may leave the key out, and then keeps none.
         if "keep_runs" in office and not isinstance(office.get("keep_runs"), bool):
             fail(f"{label}: {name}: keep_runs must be true or false")
-    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders, the standing seats and keep_runs checked")
+        # What a recipe the daemon runs for a repository may reach (contracts.md §9, §7 "For S4.28", Amendment 108), as the
+        # daemon's loader reads it (ReadPool.kt): {reads, writes}, each a list of paths. An office may leave the key out.
+        if "fence" in office:
+            for problem in fence_problems(office): fail(f"{label}: {name}: {problem}")
+    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders, the standing seats, keep_runs and the fence checked")
     return entries
 
 # The block `github:` (contracts.md §9, Amendment 33; S3.2): the organization, each App's id and its installation's id, and

@@ -1600,6 +1600,16 @@ exceptions:
     code: waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)
     line: val ended = process.waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)
     reason: '`release.build`, `gitops.roll`, `gitops.revert` and `live.rollout_complete` (S4.24, S4.2; Amendments 97 to 99): the one runner of a repository''s recipe runs it at most the limit its caller hands it — a kind''s `deadline` in the rules in force, or a live fact''s limit; past it the run is ended and its end is unknown, as the amendments say'
+  - shape: timer
+    in: Recipe.refused
+    code: waitFor(PROBE.toMillis(), TimeUnit.MILLISECONDS)
+    line: val ended = process.waitFor(PROBE.toMillis(), TimeUnit.MILLISECONDS)
+    reason: 'the fence (S4.28, Amendment 108): on an office that names one, `bwrap` is first run with nothing in it, so that a `bwrap` that refuses is told apart from a recipe that fails; a probe that does not end is a fence that does not hold — the operation is failed and nothing is run. It decides no outcome of a rule: never unfenced is the amendment''s'
+  - shape: timer
+    in: Recipe.Companion.PROBE
+    code: Duration.ofSeconds(30)
+    line: 'private val PROBE: Duration = Duration.ofSeconds(30)'
+    reason: 'the fence (S4.28, Amendment 108): how long `bwrap` with nothing in it may take to show that the fence holds — it starts in milliseconds; thirty seconds is a machine that cannot make it, and then nothing is run'
   kp-ops/src/main/kotlin/kp/ops/Register.kt:
   - shape: timer
     in: Register.Companion.LIMIT

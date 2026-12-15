@@ -13,9 +13,10 @@ import kotlin.io.path.deleteRecursively
  * A recipe's end (contracts.md §7, Amendment 98): its exit status — null when it did not end within its limit, -1 when it
  * could not be started — the last [lines] of its output that are not blank, each with its trailing blanks cut — at most
  * [LAST_LINES], kept as they were read, never the whole output (S4.25, #141) — and the last line that begins with what the
- * caller asked to be [remembered] for, null when none did.
+ * caller asked to be [remembered] for, null when none did. [refused]: why a recipe on an office with a fence was not run at
+ * all — `bwrap` not there, or refusing (Amendment 108): never unfenced; its exit is then -1.
  */
-data class RecipeRan(val exit: Int?, val lines: List<String>, val remembered: String? = null) {
+data class RecipeRan(val exit: Int?, val lines: List<String>, val remembered: String? = null, val refused: String? = null) {
     /** The output's last lines that are not blank, as a failure names them: each cut at 300 characters. */
     val last: String get() = lines.joinToString(" | ") { it.take(LINE) }
 
@@ -31,19 +32,31 @@ data class RecipeRan(val exit: Int?, val lines: List<String>, val remembered: St
  * pin`, `just verify-deploy`: `just <args>` in a folder, in a session of its own (`setsid --wait`), with nothing on its
  * input, a seat's tools first on its path, the office user's [environment] without a variable that holds a token
  * ([holdsAToken]) and with what the caller gives, for at most the limit it is handed. Whatever its end, every process of
- * its session — a daemon it started — is ended. It is the office user and can read what that user can (D-262): the clean
- * environment keeps a token from it, and nothing more.
+ * its session — a daemon it started — is ended. On an office without a [fence] it is the office user and can read what that user
+ * can (D-262): the clean environment keeps a token from it, and nothing more.
+ *
+ * On an office with a [fence] (contracts.md §7 "For S4.28", Amendment 108) the same command runs inside `bwrap`, given
+ * [Fence.arguments]: the machine read-only, the office user's home and runtime folder hidden but for what is named, a process
+ * space of its own that ends with the runner; its environment without a variable of the session's ([Fence.ofTheSession]). It
+ * is **never run unfenced there**: the fence is tried first with `true` in it, and `bwrap` not there, or refusing, is
+ * [RecipeRan.refused] — nothing is run.
  */
-class Recipe(private val environment: Map<String, String> = System.getenv()) {
+class Recipe(private val environment: Map<String, String> = System.getenv(), private val fence: Fence? = null) {
     /**
      * `just <args>` in [folder] with [tools] first on its path, [given] added to its environment, for at most [limit]. Its output
      * is read a line at a time, its last lines that are not blank kept as they are read (#141), and the last that begins with
-     * [remember] — a release's `tag: ` line — kept beside them.
+     * [remember] — a release's `tag: ` line — kept beside them. Behind a fence, [folder] is the worktree, written, and [behind]
+     * what the caller names.
      */
-    fun run(folder: Path, args: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String> = emptyMap(), remember: String? = null): RecipeRan {
+    fun run(folder: Path, args: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String> = emptyMap(), remember: String? = null, behind: Behind = Behind()): RecipeRan {
+        val fenced = fence?.let { fence ->
+            val program = located(fence.program) ?: return refusal("the office names a fence and ${fence.program} is not on the daemon's path — nothing was run")
+            listOf(program) + fence.arguments(folder, behind)
+        }.orEmpty()
+        if (fence != null) refused(folder, tools, given, fenced)?.let { return refusal(it) }
         val output = Files.createTempFile("kp-recipe-", ".log")
         try {
-            val exit = ran(folder, args, tools, limit, given, output.toFile())
+            val exit = ran(folder, fenced + listOf(SETSID, "--wait", JUST) + args, tools, limit, given, output.toFile())
             // A ring of the last lines that are not blank, each written over the oldest: what is kept is bounded as it is read.
             val ring = arrayOfNulls<String>(RecipeRan.LAST_LINES)
             var read = 0L
@@ -61,19 +74,59 @@ class Recipe(private val environment: Map<String, String> = System.getenv()) {
         }
     }
 
-    private fun ran(folder: Path, args: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String>, output: File): Int? {
-        val builder = ProcessBuilder(listOf(SETSID, "--wait", JUST) + args).directory(folder.toFile())
+    private fun refusal(why: String) = RecipeRan(-1, listOf(why), refused = why)
+
+    /** [program] as it is started: itself when it names a folder, else the first of that name on the [environment]'s `PATH`; null when none is. */
+    private fun located(program: String): String? =
+        if ('/' in program) program
+        else environment["PATH"].orEmpty().split(File.pathSeparator).filter { it.isNotEmpty() }.map { Path.of(it, program) }
+            .firstOrNull { Files.isRegularFile(it) && Files.isExecutable(it) }?.toString()
+
+    /**
+     * Whether the fence holds before anything is run: [fenced] with `true` in it. Null when it ended 0; else why not — `bwrap` not
+     * there, refusing with its own last lines, or not ending in [PROBE].
+     */
+    private fun refused(folder: Path, tools: List<Path>, given: Map<String, String>, fenced: List<String>): String? {
+        val output = Files.createTempFile("kp-fence-", ".log")
+        try {
+            val builder = started(folder, fenced + TRUE, tools, given, output.toFile())
+            val process = try {
+                builder.start()
+            } catch (error: java.io.IOException) {
+                return "the office names a fence and ${fenced.first()} could not be started: ${error.message} — nothing was run"
+            }
+            val ended = process.waitFor(PROBE.toMillis(), TimeUnit.MILLISECONDS)
+            ended(process)
+            val said = output.toFile().readLines().map { it.trim() }.filter { it.isNotEmpty() }.takeLast(RecipeRan.LAST_LINES).joinToString(" | ")
+            return when {
+                !ended -> "the office names a fence and ${fenced.first()} did not end within $PROBE with nothing in it — nothing was run"
+                process.exitValue() != 0 -> "the office names a fence and ${fenced.first()} refused it, exit ${process.exitValue()}: $said — nothing was run"
+                else -> null
+            }
+        } finally {
+            output.deleteIfExists()
+        }
+    }
+
+    /** The process [command] would be, in [folder], with the environment a recipe is given: not started. */
+    private fun started(folder: Path, command: List<String>, tools: List<Path>, given: Map<String, String>, output: File): ProcessBuilder {
+        val builder = ProcessBuilder(command).directory(folder.toFile())
             .redirectErrorStream(true).redirectOutput(output).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
         builder.environment().apply {
             clear()
-            putAll(environment.filter { (name, value) -> !holdsAToken(name, value) })
+            putAll(environment.filter { (name, value) -> !holdsAToken(name, value) && (fence == null || !Fence.ofTheSession(name)) })
             putAll(given)
             put("PATH", (tools.map(Path::toString) + listOfNotNull(environment["PATH"]?.takeIf { it.isNotEmpty() })).joinToString(File.pathSeparator))
         }
+        return builder
+    }
+
+    private fun ran(folder: Path, command: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String>, output: File): Int? {
+        val builder = started(folder, command, tools, given, output)
         val process = try {
             builder.start()
         } catch (error: java.io.IOException) {
-            output.appendText("$SETSID could not be started: ${error.message}\n")
+            output.appendText("${command.first()} could not be started: ${error.message}\n")
             return -1
         }
         val ended = process.waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)
@@ -100,6 +153,9 @@ class Recipe(private val environment: Map<String, String> = System.getenv()) {
         private const val SETSID = "setsid"
         private const val JUST = "just"
         private const val ROUNDS = 5
+        private val TRUE = listOf("true")
+        /** How long the fence may take to show it holds, with nothing in it. */
+        private val PROBE: Duration = Duration.ofSeconds(30)
         private val GITHUB_TOKEN = Regex("^(gh[pousr]_|github_pat_)")
 
         /** A variable not passed on to a recipe: one whose name says it holds a token, or whose value is a GitHub token. */
