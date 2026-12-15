@@ -226,22 +226,42 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             c.own.next.exists() shouldBe false
         }
     }
+
+    // KP/P4/S4.28 T4 (contracts.md §2 "For S4.28", Amendment 108): a nudge an arrow emits on an operation's result `failed`
+    // carries that operation's reason as its body — the TeamLead reads why the run was not kept.
+    // [run.keep failed · T-105 · the nudge's body is the operation's reason]
+    "the run is not kept: T-105 tells the TeamLead, and its nudge says why — the run.keep's reason as its body".config(timeout = 10.minutes) {
+        Chores(buildsTheOffice = false, grabFails = true).use { c ->
+            val s = c.serviced
+            c.exitNow()
+            s.start()
+            s.until("T-105's nudge to the TeamLead", seconds = 300) { s.messages().any { it.kind == "nudge" && it.arg("rule") == "T-105" } }
+
+            val kept = c.ended("run.keep").single()
+            kept.phase shouldBe "failed"
+            kept.reason!! shouldContain "the transcripts of coder-1 could not be read"
+            val nudge = s.messages().single { it.kind == "nudge" && it.arg("rule") == "T-105" }
+            nudge.body shouldBe kept.reason
+        }
+    }
 })
 
 private const val GRAB_HOLDS = "grab-holds"
 private const val GRAB_GOES_ON = "grab-goes-on"
 private const val LAUNCHER_FAILS = "launcher-fails"
+private const val GRAB_FAILS = "grab-fails"
 
 /**
  * The chores' fixture: [office], keeping runs unless not [keepsRuns], its seats' path the folder [tools] of the chores' fakes;
  * its own install ([own]) the toy's main checkout — unless not [buildsTheOffice], then the fixture's rules folder — and a data
  * home of the fixture's, where the install the office runs is the old daemon at the toy's commit [before]. The toy's commit
  * holds `scripts/install.py`, a stand-in for the real one: it copies the launcher where the real one does and writes the commit
- * it installed. With [launcherFails], `just launcher` fails; with [grabHolds], `just grab` waits for [GRAB_GOES_ON]. The fake
+ * it installed. With [launcherFails], `just launcher` fails; with [grabHolds], `just grab` waits for [GRAB_GOES_ON]; with
+ * [grabFails] (S4.28), `just grab` fails. The fake
  * TeamLead exits only once told ([exitNow]).
  */
 private class Chores(
-    keepsRuns: Boolean = true, buildsTheOffice: Boolean = true, launcherFails: Boolean = false, grabHolds: Boolean = false,
+    keepsRuns: Boolean = true, buildsTheOffice: Boolean = true, launcherFails: Boolean = false, grabHolds: Boolean = false, grabFails: Boolean = false,
     swapWait: Duration = Duration.ofMinutes(2),
     /** S4.27 (#150): told each line the service says, on the thread that says it — a case may hold the start there ([Serviced]). */
     heard: (String) -> Unit = {},
@@ -259,6 +279,7 @@ private class Chores(
         tools.resolve("systemctl").apply { writeText(SYSTEMCTL.replace("{tools}", tools.toString())); toFile().setExecutable(true) }
         if (launcherFails) tools.resolve(LAUNCHER_FAILS).writeText("")
         if (grabHolds) tools.resolve(GRAB_HOLDS).writeText("")
+        if (grabFails) tools.resolve(GRAB_FAILS).writeText("")
         office.toy.resolve("scripts").createDirectories().resolve("install.py").writeText(INSTALL)
         git(office.toy, "add", "-A")
         git(office.toy, "commit", "--quiet", "-m", "the install's stand-in")
@@ -328,6 +349,7 @@ private class Chores(
             #!/bin/sh
             case "${'$'}1" in
             grab)
+              [ -e '{tools}/$GRAB_FAILS' ] && { echo "grab: reading"; echo "grab: the transcripts of coder-1 could not be read"; exit 3; }
               if [ -e '{tools}/$GRAB_HOLDS' ]; then while [ ! -e '{tools}/$GRAB_GOES_ON' ]; do sleep 0.2; done; fi
               mkdir -p "${'$'}KP_PROJECT/rehearsals/s0.2-run" && echo "the run of ${'$'}2" > "${'$'}KP_PROJECT/rehearsals/s0.2-run/run.txt" && echo "grab: kept"; exit 0 ;;
             launcher)

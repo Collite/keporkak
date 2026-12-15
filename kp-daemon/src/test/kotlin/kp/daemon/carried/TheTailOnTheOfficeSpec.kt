@@ -129,6 +129,11 @@ class TheTailOnTheOfficeSpec : StringSpec({
 
             r.ops().map { it.substringBefore(":") } shouldBe listOf("gitops.roll requested", "gitops.roll ok", "gitops.revert requested", "gitops.revert failed the revert of ${r.okSha("gitops.roll")} conflicts on deploy of olymp")
             r.nudges() shouldBe listOf("T-42 teamlead → teamlead-1,board", "T-71 qa → qa-1,board", "T-102 qa → qa-1,board", "T-102 teamlead → teamlead-1,board")
+            // S4.28 T4 (Amendment 108): the seats read why the revert failed — each of T-102's nudges carries the revert's reason as
+            // its body; the nudges of arrows on a result `ok` carry none.
+            val why = r.failure("gitops.revert")
+            r.s.messages().filter { it.kind == "nudge" && it.arg("rule") in setOf("T-42", "T-71", "T-102") }.map { "${it.arg("rule")} ${it.body}" } shouldBe
+                listOf("T-42 null", "T-71 null", "T-102 $why", "T-102 $why")
             val request = r.s.messages().single { it.kind == "ruling-request" && it.from.value == "teamlead-1" }
             listOf(request.to.value, request.arg("citation"), request.arg("default")) shouldBe listOf("bora", "T-102", "revert")
             request.body!! shouldContain "T-102"

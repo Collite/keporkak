@@ -672,9 +672,9 @@ class Mailroom private constructor(
     }
 
     /** What the judgement requested, in its order: a declared emit is carried after the lines being written, in the same judgement. */
-    private fun effects(decision: Decision, cause: String, now: String) = decision.effects.forEach { effect ->
+    private fun effects(decision: Decision, cause: String, now: String, failed: String? = null) = decision.effects.forEach { effect ->
         when (effect) {
-            is Requested.Emit -> emit(effect, declaredBy(effect), cause)
+            is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut))
             is Requested.Do -> request(effect.operation, cause, Datum.Fields(effect.with), now)
             is Requested.Report -> Unit
         }
@@ -708,23 +708,29 @@ class Mailroom private constructor(
         hear(trigger, id, now, messages[id]?.stage?.value)
     }
 
-    /** What a judgement of a result or an expiry decided: its transitions and its effects, caused by [cause]. */
-    private fun record(decision: Decision, cause: String, now: String) {
+    /**
+     * What a judgement of a result or an expiry decided: its transitions and its effects, caused by [cause]. [failed]: the
+     * reason of an operation's result `failed` that is being judged — what a `nudge` its arrows emit carries as its body.
+     */
+    private fun record(decision: Decision, cause: String, now: String, failed: String? = null) {
         transitions(decision, cause, now)
-        effects(decision, cause, now)
+        effects(decision, cause, now, failed)
     }
 
     /**
      * A message the rules make the mailroom send (`engagement.yaml:mailroom_declared_effects`): from `mailroom`, [by]
      * the rule that declared it, in reply to the message that caused it — its stage, its thread — and judged like any
-     * other, once the lines of the judgement that requested it are written.
+     * other, once the lines of the judgement that requested it are written. A `nudge` an arrow emits on an operation's result
+     * `failed` carries that operation's reason as its [body] (S4.28 T4, contracts.md §2 "For S4.28", Amendment 108), cut as a
+     * failure's lines are ([cut]): `T-102`'s seat reads why the revert failed.
      */
-    private fun emit(effect: Requested.Emit, by: String, cause: String) {
+    private fun emit(effect: Requested.Emit, by: String, cause: String, body: String? = null) {
         val input = buildJsonObject {
             put(KIND, JsonPrimitive(effect.kind))
             effect.to?.let { put(TO, JsonPrimitive(it)) }
             put(RE, JsonPrimitive(cause))
             put(SUBJECT, JsonPrimitive("${effect.kind} ($by)"))
+            body?.let { put(BODY, JsonPrimitive(it)) }
             put(POINTERS, texts(listOf("mail:$cause")))
             put(ARGS, fields(effect.args))
         }
@@ -824,7 +830,7 @@ class Mailroom private constructor(
         val trigger = Trigger.Result(request.cause, request.operation, result is OperationResult.Ok, request.with, returned)
         val engine = Engine(rules)
         val stage = messages[request.cause]?.stage?.value
-        record(engine.judge(folded, trigger, table(engine, trigger, stage, now)), request.cause, now)
+        record(engine.judge(folded, trigger, table(engine, trigger, stage, now)), request.cause, now, (result as? OperationResult.Failed)?.reason)
         hear(trigger, request.cause, now, stage)
         // A seat still idle after it was prompted — one whose turn ends at once — is woken with its next unread message.
         woken?.let(::wakeOldest)
@@ -1191,6 +1197,17 @@ private const val RESEAT_LANE = "reseat"
 private const val SEAT_RESEAT = "seat.reseat"
 /** The kind that tells a sender of a refusal, and the guard it names (`message-kinds.yaml`: `nudge`). */
 private const val NUDGE = "nudge"
+
+/**
+ * A failed operation's reason as a nudge carries it (S4.28 T4, Amendment 108), cut as a failure's lines are: its last
+ * [FAILURE_LINES] lines that are not blank, each with its trailing blanks cut and at most [FAILURE_LINE] characters — a
+ * recipe's reason already holds its own twelve last lines of 300, joined on one line, and passes whole.
+ */
+internal fun cut(reason: String): String =
+    reason.lines().map { it.trimEnd() }.filter { it.isNotBlank() }.takeLast(FAILURE_LINES).joinToString("\n") { it.take(FAILURE_LINE) }
+
+private const val FAILURE_LINES = 12
+private const val FAILURE_LINE = 4000
 private const val FAILED_GUARD = "failed_guard"
 /** A signed command: the one way Bora acts (contracts.md §6). */
 private const val BORA_ACTED = "bora.acted"
