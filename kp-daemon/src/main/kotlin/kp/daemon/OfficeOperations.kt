@@ -66,7 +66,10 @@ class OfficeOperations(
     private val own: OwnInstall = OwnInstall.of(keporkak),
     /** S4.26: the daemon's control socket, which `run.keep`'s grab asks for `kp status` and `kp inbox`; null — the default. */
     private val socket: Path? = null,
-    /** S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. */
+    /**
+     * S4.26: the environment of what the office's chores run — the grab, the build, the swap's `systemctl`. S4.28 (review-066
+     * B1): and of the release's and the roll's recipes, whose fence's `bwrap` is looked for on its `PATH`.
+     */
     private val environment: Map<String, String> = System.getenv(),
     /** S4.26: how long `office.swap` waits for nothing else in flight and no stage in an active state or `paused` — an hour. */
     private val swapWait: java.time.Duration = OfficeSwap.WAIT,
@@ -349,7 +352,7 @@ class OfficeOperations(
             ?: return OperationResult.Failed("the rules in force give the kind $RELEASE no deadline: a build would have no end")
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
         val release = StageRelease(stage, placed.worktree.main, releaseWorktree(placed, stage), lastOk(office.counted(), stage, GIT_MERGE, SHA), tools, limit, fenceOf(entry(), environment))
-        return ReleaseBuild(git).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
+        return ReleaseBuild(git, environment).perform(release).also { if (it is Performed.Failed) say("release.build for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
     // ---- the office's own chores (KP/P4/S4.26; contracts.md §7, Amendment 104)
@@ -453,7 +456,7 @@ class OfficeOperations(
             ?: return OperationResult.Failed("the rules in force give the kind $ROLL no deadline: a roll would have no end")
         val tools = entry()?.seatPath.orEmpty().map(Seats::home)
         val roll = StageRoll(stage, place.target, rolls, pin, place.repository, place.main, place.branch, place.worktree(GITOPS_ROLL), tools, limit, fenceOf(entry(), environment))
-        return GitOps(::mint, git).roll(roll).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+        return GitOps(::mint, git, environment).roll(roll).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
     /**
