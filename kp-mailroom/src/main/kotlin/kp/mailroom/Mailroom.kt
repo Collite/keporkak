@@ -1040,16 +1040,17 @@ class Mailroom private constructor(
     /**
      * S4.27 T3 (contracts.md §7 "For S4.27", Amendment 106): [fact] asked about no stage, where a parameter the vocabulary
      * declares for it is one only a stage gives — `stage`, `phase`, `effort` (Amendment 32) — and the ask leaves it out. It
-     * cannot be read: it is unknown, as the world would answer, and the world is not asked — nothing is journalled. The robots'
-     * guards are collected for every rule of every robot whatever the trigger ([Engine.hears]); a report about no stage asked
-     * `stage.cut_at`, `plan.last_stage_exited` and `plan.proposable` that way at every start.
+     * cannot be read: it is unknown, as the world would answer, and the world is not asked — nothing is journalled. S4.28 T5
+     * (Amendment 108): the robots' needs are now collected only for the rules that hear the trigger ([Engine.hears]), so the
+     * asks that made it — `stage.cut_at`, `plan.last_stage_exited` and `plan.proposable` at every start — are no longer made.
+     * It stays: an active robot's `active_when`, a rule a rule edit adds that hears a report about no stage, and the guard's
+     * own needs still reach here, and the world asked about no stage for a stage's fact answers unknown with a journal line.
      */
     private fun unaskable(fact: FactRef, stage: String?): Boolean =
         stage == null && declared(fact.name).any { it in FROM_A_STAGE && it !in fact.params }
 
-    /** The parameters the vocabulary declares for [fact], as `rules/vocabulary.yaml` names them: each a plain name before any prose. */
-    private fun declared(fact: String): List<String> =
-        rules.vocabulary.facts[fact]?.params.orEmpty().split(',').map(String::trim).filter { PARAMETER.matches(it) }
+    /** The parameters the vocabulary declares for [fact], as `rules/vocabulary.yaml` writes them ([declaredParameters], #154). */
+    private fun declared(fact: String): List<String> = declaredParameters(rules.vocabulary.facts[fact]?.params.orEmpty())
 
     /**
      * A fact reported, asked again by a rule it triggers with parameters left out (S4.13, Amendment 70: `TL-1` asks
@@ -1191,7 +1192,29 @@ private const val CHECKOUT = "checkout"
 /** The parameters a message's stage gives a fact its rule leaves them out of (contracts.md §4.4, Amendment 32). */
 private val FROM_A_STAGE = setOf("stage", "phase", "effort")
 /** A parameter's name as the vocabulary declares it. */
-private val PARAMETER = Regex("^[a-z_]+$")
+/** An item of a fact's `params` that declares a parameter: its name — after `optional`, if so — and what describes it, in parentheses. */
+private val PARAMETER = Regex("^(?:optional )?([a-z_]+)(?: \\(.*\\))?$")
+
+/**
+ * The parameters a fact's `params` declares, as `rules/vocabulary.yaml` writes them (S4.28 T5, #154): its items, split at the
+ * commas and semicolons that are not inside parentheses; an item is a name — after `optional`, if so — and, in parentheses,
+ * what describes it, which declares nothing; an item of prose (`or a list of stages`, `seat or role-in-stage`, `—`) declares
+ * none. `log.count`'s are `kind`, `scope`, `where`, `window` and `since` — not the `phase` its scope's words name.
+ */
+internal fun declaredParameters(params: String): List<String> {
+    val items = mutableListOf<String>()
+    val item = StringBuilder()
+    var depth = 0
+    for (c in params) {
+        when {
+            c == '(' -> depth++
+            c == ')' -> depth = (depth - 1).coerceAtLeast(0)
+        }
+        if ((c == ',' || c == ';') && depth == 0) items += item.toString().also { item.clear() } else item.append(c)
+    }
+    items += item.toString()
+    return items.mapNotNull { PARAMETER.matchEntire(it.trim().replace(Regex("\\s+"), " "))?.groupValues?.get(1) }
+}
 /** The lane of a seat's re-seat, beside the seat's own (S4.27 T4): a wake held on the seat's lane does not hold it. */
 private const val RESEAT_LANE = "reseat"
 private const val SEAT_RESEAT = "seat.reseat"
