@@ -123,4 +123,4 @@ private const val S33 = "KP/P3/S3.3"
 private val STAGES = mapOf(S31 to "ready_for_review", S32 to "assigned", S33 to "grant_pending")
 
 /** Master's budgets with four stages of an effort in flight, not two: a seat can be asked for while the three are. */
-private val FOUR_IN_FLIGHT = { budgets: String -> budgets.replace("stages_in_flight_per_effort: 2", "stages_in_flight_per_effort: 4") }
+private val FOUR_IN_FLIGHT = { budgets: String -> budgets.replace(Regex("stages_in_flight_per_effort: \\d+"), "stages_in_flight_per_effort: 4") }

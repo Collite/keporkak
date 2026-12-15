@@ -40,4 +40,10 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: '1.59.0'
+      # The fence's real cases run here and none is skipped (S4.29 T5, Amendment 109): bubblewrap, and Ubuntu
+      # 24.04's AppArmor setting that refuses an unprivileged user namespace, lifted for this job.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: just check

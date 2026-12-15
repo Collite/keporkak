@@ -139,7 +139,7 @@ private const val S2 = "KP/P3/S3.2"
 
 /** Master's budgets with room for the seats. */
 private val ROOM = { budgets: String ->
-    budgets.replace("stages_in_flight_per_effort: 2", "stages_in_flight_per_effort: 4")
+    budgets.replace(Regex("stages_in_flight_per_effort: \\d+"), "stages_in_flight_per_effort: 4")
         .replace("per_subscription: {claude: 4}", "per_subscription: {claude: 8}").replace("per_office: {panda: 4,", "per_office: {panda: 8,")
 }
 

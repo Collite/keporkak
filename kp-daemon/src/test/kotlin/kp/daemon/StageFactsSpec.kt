@@ -56,7 +56,7 @@ class StageFactsSpec : FreeSpec({
             val budgets = checkout.resolve("pool/budgets.yaml")
 
             printed shouldContain "budget.slot_open(dimension=office) = true — office panda: in use 0 — none — of pool/budgets.yaml line ${lineOf(budgets, "slots:")} (slots.per_office.panda: 4)"
-            printed shouldContain "budget.slots_over(dimension=effort) = 0 — effort KP: in flight 1 — KP/P3/S3.1 building — of pool/budgets.yaml line ${lineOf(budgets, "slots:")} (slots.stages_in_flight_per_effort: 2)"
+            printed shouldContain "budget.slots_over(dimension=effort) = 0 — effort KP: in flight 1 — KP/P3/S3.1 building — of pool/budgets.yaml line ${lineOf(budgets, "slots:")} (slots.stages_in_flight_per_effort: 3)"
             listOf("budget.slot_open(dimension=subscription) = ", "budget.slot_open(dimension=effort) = ", "budget.slots_over(dimension=office) = 0 — ",
                 "budget.slots_over(dimension=subscription) = 0 — ", "roster.floor_rank = ", "office.computer_use(office=panda) = \"off\" — ").forEach { start ->
                 printed.filter { it.startsWith(start) }.size shouldBe 1

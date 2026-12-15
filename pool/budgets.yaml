@@ -2,7 +2,9 @@
 version: 1
 # total: with one office running it cannot exceed its own (dsk's 8 since D-140: three standing seats, two stages' coder
 # and reviewer, QA).
-slots: {total: 8, per_subscription: {claude: 8}, per_office: {panda: 4, dsk: 8}, stages_in_flight_per_effort: 2}
+# stages_in_flight_per_effort: a seat is added only while the effort's stages in flight are fewer than this, and the
+# stage the seat is for is counted among them — so 3 lets two stages run side by side (D-288, D-291); 2 let one.
+slots: {total: 8, per_subscription: {claude: 8}, per_office: {panda: 4, dsk: 8}, stages_in_flight_per_effort: 3}
 # fractions of a subscription's limit; robots/pool.yaml POOL-7 reads them as warn.0 and warn.1
 warn: [0.7, 0.9]
 # provisioning pauses; a running seat is never stopped

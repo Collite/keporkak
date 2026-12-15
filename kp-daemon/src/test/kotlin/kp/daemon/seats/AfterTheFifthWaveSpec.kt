@@ -130,7 +130,7 @@ private val STAGES = mapOf(S31 to "ready_for_review", S32 to "grant_pending", S3
 
 /** Master's budgets with room for eight seats and four stages of an effort in flight: a seat whose start failed holds its slot. */
 private val ROOM = { budgets: String ->
-    budgets.replace("stages_in_flight_per_effort: 2", "stages_in_flight_per_effort: 4")
+    budgets.replace(Regex("stages_in_flight_per_effort: \\d+"), "stages_in_flight_per_effort: 4")
         .replace("per_subscription: {claude: 4}", "per_subscription: {claude: 8}").replace("per_office: {panda: 4,", "per_office: {panda: 8,")
 }
 
