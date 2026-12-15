@@ -502,6 +502,19 @@ def check_qa_writes(report, office):
             report.ok(item, ", ".join(map(shown, inside)) if inside else "nothing")
 
 
+def check_kp_cred(report, office, keporkak=ROOT):
+    """contracts.md §12 "For S4.3" (Amendment 110): `kp-cred` is on the QA seat's path — in the folder `tools/` of
+    Keporkak's checkout, which the daemon puts on a QA seat's path after its home's programs. Said only of an office that
+    stands a QA seat; the tool is not run."""
+    if not any((seat or {}).get("role") == "qa" for seat in office.get("standing") or []):
+        return
+    tool = Path(keporkak) / "tools" / "kp-cred"
+    if tool.is_file() and os.access(tool, os.X_OK):
+        report.ok("kp-cred on the QA seat's path", str(tool))
+    else:
+        report.todo("kp-cred on the QA seat's path", f"{tool} is not there, or not executable: git -C {keporkak} pull --ff-only (office/README.md, kp-cred and just as)")
+
+
 CLUSTER_TOOL = "kube" + "ctl"
 # How Bora makes the QA seat's kubeconfig from his own, once, on the office (office/README.md §9): a file of its own that
 # holds the live target's context and nothing else, written by a umask that leaves it his alone, printing none of it.
@@ -788,6 +801,7 @@ def main():
     check_sudo_rule(report, args.sudoers, office["user"])
     check_seat_permissions(report, args.homes)
     check_qa_writes(report, office)
+    check_kp_cred(report, office)
     check_links(report, office)
     check_live_targets(report, args.office, office)
     check_gitops(report, args.office, office)

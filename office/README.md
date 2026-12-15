@@ -908,8 +908,45 @@ the one that held on bp-dsk on 2026-12-10. Where `up` says the namespace stands 
 `kp-qa down` **before** its `qa-report`, and again while `down` exits 1: a report sent while the namespace stands is
 refused, and a third refusal in a day pauses the seat (`POOL-4`). `KUBECONFIG` and `KP_LIVE_TARGET` are given to it;
 `kp-qa` passes the target by itself, every `kubectl` of its own names `--context "$KP_LIVE_TARGET"`, and the file is
-never read, printed or copied. A request that needs a helper not yet built — `kp-cred`, `just as` — is
+never read, printed or copied. A request that needs a helper not yet built — `kp-cred browser` (S4.7) — is
 answered `qa-report fail` saying so. The persona's tools no longer name `kustomize` or `helm`.
+
+**`kp-cred` and `just as` (S4.3, contracts.md §12, Amendment 110).** A seat that tests a service names an identity and
+never holds a token (P-8). `kp-cred` (`tools/kp-cred`, on the QA seat's path beside `kp-qa`) is the one way to a token:
+
+- **Where an identity is declared.** In the repository under test, in one YAML file at the path its profile
+  (`docs/profiles/<name>.md`) names with the key `identities`, relative to the repository's root — a profile without the
+  key declares none; Keporkak's own names none. The file holds no value:
+
+  ```yaml
+  version: 1
+  identities:
+    qa-sales:
+      roles: [sales]                     # shown by `kp-cred list`
+      target: bp-dsk                     # a live target of the office (pool/offices.yaml)
+      token_endpoint: https://<keycloak>/realms/<realm>/protocol/openid-connect/token
+      client_id: qa-sales
+      secret: {namespace: <ns>, name: <secret>, key: <key>}   # the Secret of the target's cluster with the client's secret
+  ```
+
+  Anything else, a field missing, an endpoint that is not https or a target the office does not name is refused, in one
+  line that names the file. The office is the host's short name, as the daemon takes it.
+- **What an olymp stage adds.** The identity itself: a confidential client with a service account carrying exactly its
+  roles in the target's realm, its secret delivered to the named Secret by External Secrets — then one entry in the file
+  above. The QA seat's kubeconfig bounds which Secret it can read, whatever the file says.
+- **What a QA seat runs.** `just as <identity> <recipe…>` in the repository — the recipe is the template
+  `office/just/as.just`, copied into the repository's justfile as it is; Keporkak's own justfile holds the same — which
+  calls `kp-cred run <identity>@$KP_LIVE_TARGET -- just <recipe…>`; or that `kp-cred run` itself, `--env NAME` for another
+  variable than `TTR_BEARER`. It reads the client's secret with `kubectl --context <target>`, mints a token by
+  `grant_type=client_credentials` within 10 s, starts the command with the token in that one variable, exits as the
+  command did, and replaces the token and the secret by `***` in what the command prints — whole, base64-encoded, split
+  across writes. **The filter stops an echo, not a command that sends the value elsewhere: the identity's roles are the
+  bound.** `kp-cred list` shows each identity's name, roles and target, never a value. Without `KP_LIVE_TARGET` both
+  refuse; every other seat is denied `kp-cred` by its border `live-target`. No `show`, `export` or `copy`; `kp-cred
+  browser` comes with the QA desk (S4.7) and Bora's own identity by device login (`kp-cred login`) in P6, and each says so.
+- `kp-cred` reads YAML: where the seat's `python3` has no PyYAML, it runs again under Keporkak's own interpreter,
+  `build/python` of the checkout it is in. `just office-check` says whether `kp-cred` is on the QA seat's path.
+  Certified live in S6.1, once bp-dsk's realm has a `qa-*` client (Bora's, through olymp, for P6).
 
 **What waits on it.** A `qa-report` is delivered only when its fixture is in the project checkout and its namespace is
 gone (`fixture.exists`, `live.namespace_absent`); while the target cannot be asked, the fact is unknown and the report

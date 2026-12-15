@@ -369,6 +369,18 @@ class OfficeCheckTests(unittest.TestCase):
 
     def test_an_office_that_stands_no_qa_seat_says_nothing_of_one(self):
         self.assertEqual(self.qa_writes(), [])
+        self.assertEqual([line for line in self.lines() if "kp-cred" in line], [])
+
+    # S4.3 T6 (contracts.md §12 "For S4.3", Amendment 110): kp-cred is on the QA seat's path — Keporkak's tools/.
+    def test_an_office_that_stands_a_qa_seat_says_kp_cred_is_on_its_path_or_what_to_do(self):
+        self.qa_home()
+        self.assertIn(f"ok     kp-cred on the QA seat's path: {ROOT / 'tools' / 'kp-cred'}", self.lines())
+        elsewhere = self.machine.base / "keporkak-without-kp-cred"
+        (elsewhere / "tools").mkdir(parents=True)
+        report = office_check.Report()
+        office_check.check_kp_cred(report, {"standing": [{"seat": "qa-1", "role": "qa"}]}, elsewhere)
+        self.assertEqual(report.lines, [f"to do  kp-cred on the QA seat's path: {elsewhere}/tools/kp-cred is not there, or not executable: "
+                                        f"git -C {elsewhere} pull --ff-only (office/README.md, kp-cred and just as)"])
 
     # S4.22 T6 (D-249): an office folder reached through a link.
     def link_lines(self):
