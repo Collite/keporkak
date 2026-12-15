@@ -4,6 +4,7 @@ either may be left out; nothing else beside them. What passes the daemon's loade
 else is refused by it and is a `to do` line of `just office-check`, in the words of the daemon's loader (FenceKeySpec). An
 office that leaves the key out reads as before."""
 import importlib.util
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -28,6 +29,13 @@ REFUSED = {
     "{reads: [/opt], hides: [~/.ssh], shows: []}": ["fence: unknown field 'hides'", "fence: unknown field 'shows'"],
     "[~/.gradle]": ["fence must be {reads, writes}"],
     "true": ["fence must be {reads, writes}"],
+    # S4.29 T6 (review-066 F3; Amendment 109): the machine's root, the office user's home whole, a way out by `..`.
+    "{writes: [/]}": ["fence.writes: '/' is the machine's root"],
+    "{reads: ['//']}": ["fence.reads: '//' is the machine's root"],
+    "{writes: [~//]}": ["fence.writes: '~//' is the office user's home whole"],
+    "{reads: [~/]}": ["fence.reads: '~/' is the office user's home whole"],
+    "{writes: [~/../other]}": ["fence.writes: '~/../other' holds '..'"],
+    "{reads: [/opt/../home]}": ["fence.reads: '/opt/../home' holds '..'"],
 }
 
 
@@ -88,9 +96,11 @@ class TheFenceKey(unittest.TestCase):
         if real is not None:
             probe = subprocess.run([real, "--ro-bind", "/", "/", "--unshare-pid", "true"], capture_output=True, text=True)
             cannot = None if probe.returncode == 0 else f"bwrap --ro-bind / / true exited {probe.returncode}: {probe.stderr.strip()}"
-        if cannot:
+        # S4.29 T5 (review-066 F2): in CI (`CI=true`) a skip is no pass — the case runs, and fails.
+        if cannot and os.environ.get("CI") != "true":
             print(f"test_office_check_bwrap_that_runs_hides_the_home skipped — {cannot}")
             self.skipTest(cannot)
+        self.assertIsNone(cannot, "in CI the real bwrap must run (S4.29 T5)")
         machine = self.fenced("real")
         self.assertEqual(self.fence_lines(machine), [
             "to do  fence of panda: fence.reads: ~/.local/share/mise is not there, so a recipe behind the fence does not see it — make it, or take it out of fence in pool/offices.yaml (contracts.md §9, Amendment 108)",

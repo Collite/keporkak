@@ -1248,15 +1248,15 @@ checkout and the other repositories are not seen.
 ```yaml
     fence:
       reads: ["~/.local/bin/mise", "~/.local/share/mise", "~/.config/mise"]   # mise's program, its installs, its settings
-      writes: ["~/.gradle", "~/.cache/mise"]                                  # Gradle's caches, mise's own
+      writes: ["~/.gradle/caches", "~/.gradle/wrapper", "~/.cache/mise"]   # Gradle's caches and wrapper, mise's own (S4.29)
 ```
 
 **Never unfenced.** On an office that names a fence, a `bwrap` that is not there, or refuses, fails the operation —
 `release.build`, `gitops.roll`, `office.build` — saying so, and the rollout's fact is unknown; nothing is run. An office
 without the key runs a recipe as before.
 
-**Not behind it:** `run.keep` and the swap's helper — they are the office's own — nor the seats: a coder's `just check`
-still runs as you until S4.29. A recipe that needs a namespace of its own, or Docker, does not run behind it.
+**Not behind it:** `run.keep` and the swap's helper — they are the office's own. Since S4.29 the seats are (§16). A recipe
+that needs a namespace of its own, or Docker, does not run behind it.
 
 **What `just office-check` says.** One line more: `ok the fence of dsk: bwrap runs and hides the home …`; `to do` when
 `bwrap` is not there (the line names the package to install) or does not run, and for each path of `fence` that is not
@@ -1268,3 +1268,37 @@ hash.
 
 **What you do.** Nothing new: `bwrap` is on dsk. After this stage merges, the install is the office's own swap, or `just
 install` by your hand as before.
+
+## 16. The seats behind the fence (S4.29)
+
+**What it is** (contracts.md §7 "For S4.29", §9, §10, Amendment 109; your word of 2026-12-15, D-290: the fence alone, no agent
+sandbox, no scrub). On an office whose entry names `fence`, every seat's agent the daemon starts — the standing seats and a
+stage's — starts inside the same `bwrap` as a recipe, through the same function: the machine read-only, your home an empty
+folder of its own, your runtime folder empty, a process space of its own. Written: the seat's home (its config home), its
+scratch, its stage's worktree and the `.git` folder of that worktree's repository, what `fence.writes` names, and of the
+project only the seat's own file — a coder's list, a reviewer's record — and the folders of its own globs (the TeamLead's
+and the Principal's lists, QA's `fixtures/`); the daemon makes them before the start when they are not there. Where such a
+folder holds the project's log (`mail/`) or its `.git`, those are read only. Read: the project checkout, this checkout,
+the code repositories' checkouts, `seat_path`, `fence.reads`, and for a QA seat the kubeconfig `qa.kubeconfig` names.
+Not seen: the secrets folder, the other seats' homes, your sockets. The seat's environment is as before, without what names
+a socket or an agent of your session and without `XDG_RUNTIME_DIR`; `HOME` is still your home's path — an empty folder
+behind the fence. The Claude token reaches the agent as before, never on a command line.
+
+**dsk's `writes`.** Gradle's caches and wrapper, not `~/.gradle` whole: with the whole of it a fenced build found Gradle's
+daemon registry and handed its build to a Gradle daemon outside the fence (review-066). Behind the fence Gradle and Kotlin
+start their daemons inside it; they end with the seat, so a seat's first build after a re-seat is a cold one.
+
+**Never unfenced.** A `bwrap` that is not there, or refuses, fails the seat's start with that reason, as any failed start
+does, and the re-seat ladder takes it (`POOL-22`). An office without the key starts its seats as before.
+
+**What it still trusts.** The network — the seat API, the hooks and GitHub are reached over it; the `.git` folders a seat
+writes, bounded by GitHub's rulesets; the kernel. Docker's socket is hidden: a repository whose checks need Docker fails
+behind the fence. A seat cannot make a namespace behind it, so the fence's own real cases no longer run in a seat: CI runs
+them, and a case skipped there fails the job.
+
+**What `just office-check` says.** One line more, after the fence's: `ok a seat of dsk behind its fence: a fake agent's
+session started behind the fence and played one turn …; the secrets folder and the seats' homes not seen`; `to do` when it
+does not start, or when its shell sees either.
+
+**What you do.** Nothing new before the swap. After it, the standing seats are re-seated behind the fence; the live check of
+the stage's exit counts, in one seat's own shell, the secrets folder and the other seats' homes — not there.

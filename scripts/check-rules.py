@@ -1581,7 +1581,7 @@ def gitops_problems(office):
 def fence_problems(office):
     """What is wrong with an office's `fence` (Amendment 108), in the loader's words — `just office-check` says the same:
     `{reads: […], writes: […]}`, each a list of paths — a folder or a file — absolute or `~/…`, none holding ':'; either
-    may be left out; nothing else beside them."""
+    may be left out; nothing else beside them. Not `/`, not `~` alone, none holding `..` (Amendment 109)."""
     fence = office.get("fence")
     if not isinstance(fence, dict): return ["fence must be {reads, writes}"]
     problems = [f"fence: unknown field '{key}'" for key in sorted(set(fence) - {"reads", "writes"}, key=str)]
@@ -1592,8 +1592,12 @@ def fence_problems(office):
             problems.append(f"fence.{key} must be a list of paths")
             continue
         for path in paths:
-            if not (path.startswith("/") or path.startswith("~/")): problems.append(f"fence.{key}: '{path}' is neither absolute nor ~/…")
+            # S4.29 (Amendment 109): neither the office user's home whole, nor the machine's root, nor a way out by `..`.
+            if path.rstrip("/") == "~": problems.append(f"fence.{key}: '{path}' is the office user's home whole")
+            elif not (path.startswith("/") or path.startswith("~/")): problems.append(f"fence.{key}: '{path}' is neither absolute nor ~/…")
             elif ":" in path: problems.append(f"fence.{key}: '{path}' holds ':'")
+            elif path.strip("/") == "": problems.append(f"fence.{key}: '{path}' is the machine's root")
+            elif ".." in path.split("/"): problems.append(f"fence.{key}: '{path}' holds '..'")
     return problems
 
 def check_offices(offices, vendors):

@@ -15,7 +15,8 @@ class FenceKeySpec : StringSpec({
         val offices = (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet.pool.offices
         offices.getValue("dsk").fence shouldBe OfficeFence(
             reads = listOf("~/.local/bin/mise", "~/.local/share/mise", "~/.config/mise"),
-            writes = listOf("~/.gradle", "~/.cache/mise"),
+            // S4.29 (Amendment 109; review-066): Gradle's caches and wrapper, not its home whole.
+            writes = listOf("~/.gradle/caches", "~/.gradle/wrapper", "~/.cache/mise"),
         )
         offices.getValue("panda").fence shouldBe null
     }
@@ -45,6 +46,22 @@ class FenceKeySpec : StringSpec({
             "{reads: [/opt], hides: [~/.ssh], shows: []}" to listOf("fence: unknown field 'hides'", "fence: unknown field 'shows'"),
             "[~/.gradle]" to listOf("fence must be {reads, writes}"),
             "true" to listOf("fence must be {reads, writes}"),
+        ).forEach { (value, problems) ->
+            problemsAfter(OFFICES, QA, "$QA\n    fence: $value") shouldBe problems.map { "pool/offices.yaml: panda: $it" }
+        }
+    }
+
+    // KP/P4/S4.29 T6 (review-066 F3; Amendment 109): the machine's root, the office user's home whole, a way out by `..` — each
+    // refused, in the words check-rules.py and office-check.py say (test_s4_28_fence_key.py's REFUSED).
+    "a path that is /, that is ~ alone, or that holds ..: each refused in its words" {
+        mapOf(
+            "{writes: [/]}" to listOf("fence.writes: '/' is the machine's root"),
+            "{reads: ['//']}" to listOf("fence.reads: '//' is the machine's root"),
+            "{writes: [~//]}" to listOf("fence.writes: '~//' is the office user's home whole"),
+            "{reads: [~/]}" to listOf("fence.reads: '~/' is the office user's home whole"),
+            "{writes: [~/../other]}" to listOf("fence.writes: '~/../other' holds '..'"),
+            "{reads: [/opt/../home]}" to listOf("fence.reads: '/opt/../home' holds '..'"),
+            "{reads: [~/..data]}" to emptyList(),
         ).forEach { (value, problems) ->
             problemsAfter(OFFICES, QA, "$QA\n    fence: $value") shouldBe problems.map { "pool/offices.yaml: panda: $it" }
         }

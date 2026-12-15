@@ -234,7 +234,8 @@ private fun Doc.gitops(office: String, node: Node, targets: Set<String>, repos: 
 /**
  * An office's `fence` (contracts.md §9, §7 "For S4.28", Amendment 108): `{reads: […], writes: […]}`, each a list of paths — a
  * folder or a file — absolute or `~/…`, none holding ':'; either may be left out; nothing else beside them. What is not so
- * is a problem of the office [office], in the words `scripts/check-rules.py` and `just office-check` use; a path that is not
+ * is a problem of the office [office], in the words `scripts/check-rules.py` and `just office-check` use — a path that is
+ * `/`, `~` alone, or holds `..` among them (S4.29, Amendment 109); a path that is not
  * so is left out. The paths themselves are not read here.
  */
 private fun Doc.fence(office: String, node: Node): OfficeFence {
@@ -245,9 +246,13 @@ private fun Doc.fence(office: String, node: Node): OfficeFence {
         val paths = (node as? Node.Sequence)?.items?.map { textOrNull(it) }
         if (paths == null || paths.any { it == null }) return emptyList<String>().also { problem(office, "fence.$key must be a list of paths") }
         return paths.filterNotNull().filter { path ->
+            // S4.29 (Amendment 109): neither the office user's home whole, nor the machine's root, nor a way out by `..`.
             when {
+                path.trimEnd('/') == "~" -> false.also { problem(office, "fence.$key: '$path' is the office user's home whole") }
                 !path.startsWith("/") && !path.startsWith("~/") -> false.also { problem(office, "fence.$key: '$path' is neither absolute nor ~/…") }
                 ':' in path -> false.also { problem(office, "fence.$key: '$path' holds ':'") }
+                path.trim('/').isEmpty() -> false.also { problem(office, "fence.$key: '$path' is the machine's root") }
+                ".." in path.split('/') -> false.also { problem(office, "fence.$key: '$path' holds '..'") }
                 else -> true
             }
         }
