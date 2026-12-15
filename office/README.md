@@ -1220,7 +1220,7 @@ without asking. While the daemon starts, `kp status` and `kp inbox` answer `kp: 
 <time> — ask again in a moment` (exit 4, as when no daemon answers), where they said that no daemon answers.
 
 **What else changed.**
-- `TL-2` is taken out. When an install ends — swapped, the build failed, the swap failed — the daemon reports
+- The TeamLead's rule that woke it when no install was owed is taken out (see the changelog). When an install ends — swapped, the build failed, the swap failed — the daemon reports
   `plan.proposable` again for each effort, and `TL-1` wakes the TeamLead once. `office.install_owed` is read at a start and
   after a merge's, a build's or a swap's result — not at every move of a seat: `Reports.WHEN` says when each fact is read.
 - A re-seated seat is prompted only once its re-seat's result is judged: its first message is no longer refused while its
