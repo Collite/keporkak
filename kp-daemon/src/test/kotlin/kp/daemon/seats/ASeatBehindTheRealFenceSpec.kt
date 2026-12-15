@@ -170,7 +170,7 @@ private class Real(state: String = "assigned") : AutoCloseable {
         offices = { folder, text ->
             text.replace("    qa: {vendor: claude}\n", "    qa: {vendor: claude, kubeconfig: \"$folder/kube.yaml\"}\n")
                 .replaceFirst("kp-toy: ~/Dev/keporkak/kp-toy}", "kp-toy: \"$folder/kp-toy\"}")
-        })
+        }, made = mapOf(S31 to "kp-toy"))
     private val folder: Path get() = office.folder
     val worktree: Path = office.roots.worktrees.resolve("kp-p3-s3.1")
     val repository: Path = kp.daemon.repository(folder.resolve("kp-toy")).also { repository ->

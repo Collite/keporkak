@@ -57,19 +57,21 @@ class ASeatsFenceSpec : StringSpec({
         }
     }
 
-    "T2 (review-067 B1): the .git written is the pool's repository's, whatever the worktree's .git file or its commondir — which the seat writes — names" {
+    "T2 (review-067 B1): the .git written is that of the repository the stage's worktree.create record names, whatever the worktree's .git file or its commondir — which the seat writes — names: the secrets folder, or the office's other repository" {
         // A seat that pointed either file at the secrets folder before its re-seat: the next start writes neither it nor
         // anything under it, and binds no .git at all — the files say which of the pool's repositories it is, nothing more.
-        val pointed = listOf<(Fenced) -> Unit>(
-            { f -> f.worktree.resolve(".git").writeText("gitdir: ${f.office.roots.secrets}\n") },
-            { f -> f.repository.resolve(".git/worktrees/kp-p3-s3.1/commondir").writeText("${f.office.roots.secrets}\n") },
+        // And a seat that pointed its .git file at the office's other repository, which the pool names too (the re-review).
+        val pointed = listOf<(Fenced) -> Path>(
+            { f -> f.office.roots.secrets.also { f.worktree.resolve(".git").writeText("gitdir: $it\n") } },
+            { f -> f.office.roots.secrets.also { f.repository.resolve(".git/worktrees/kp-p3-s3.1/commondir").writeText("$it\n") } },
+            { f -> f.other.resolve(".git").also { f.worktree.resolve(".git").writeText("gitdir: $it\n") } },
         )
         pointed.forEach { point ->
             Fenced(Fake.KEEPS).use { f ->
-                point(f)
+                val named = point(f)
                 f.office.started("coder-1", "coder", S31, level = "junior")
                 val arguments = f.calls().last().substringBefore(" -- ").split(' ')
-                bound(arguments).filter { it.startsWith(f.office.roots.secrets.toString()) }.shouldBeEmpty()
+                bound(arguments, "--bind").filter { it.startsWith(named.toString()) }.shouldBeEmpty()
                 bound(arguments, "--bind") shouldBe listOf(f.worktree, f.folder.resolve("seats/coder-1"), f.folder.resolve("scratch/kp-p3-s3.1"),
                     f.office.project).map(Path::toString)
             }
@@ -161,9 +163,11 @@ private class Fenced(fake: Fake, state: String = "assigned") : AutoCloseable {
     val office: ServiceOffice = ServiceOffice(mapOf(S31 to state),
         fence = { folder -> Fence(reads = emptyList(), writes = listOf("~/fake"), tools = emptyList(), home = folder, runtime = null, program = bin.resolve(if (fake == Fake.NONE) "none" else "bwrap").toString()) },
         offices = { folder, text -> text.replace("    qa: {vendor: claude}\n", "    qa: {vendor: claude, kubeconfig: \"$folder/kube.yaml\"}\n")
-            .replaceFirst("kp-toy: ~/Dev/keporkak/kp-toy}", "kp-toy: \"$folder/kp-toy\"}") },
+            .replaceFirst("kp-toy: ~/Dev/keporkak/kp-toy}", "kp-toy: \"$folder/kp-toy\"}")
+            .replaceFirst("repos: {keporkak: ~/Dev/keporkak/keporkak,", "repos: {keporkak: \"$folder/keporkak\",") },
         carried = mapOf("SSH_AUTH_SOCK" to "/run/user/1000/ssh", "XDG_RUNTIME_DIR" to "/run/user/1000", "DBUS_SESSION_BUS_ADDRESS" to "unix:path=/run/bus",
-            "GPG_AGENT_INFO" to "/run/gpg", "KP_KEPT" to "kept", "HOME" to "/home/office"))
+            "GPG_AGENT_INFO" to "/run/gpg", "KP_KEPT" to "kept", "HOME" to "/home/office"),
+        made = mapOf(S31 to "kp-toy"))
     val folder: Path get() = office.folder
     val worktree: Path = office.roots.worktrees.resolve("kp-p3-s3.1")
     val repository: Path = kp.daemon.repository(folder.resolve("kp-toy")).also { repository ->
@@ -173,6 +177,8 @@ private class Fenced(fake: Fake, state: String = "assigned") : AutoCloseable {
         kp.daemon.git(repository, "worktree", "add", "--quiet", "-b", "feat/s3.1", worktree.toString())
     }
     val kubeconfig: Path = folder.resolve("kube.yaml").also { it.writeText("contexts: [bp-dsk]\n") }
+    /** The office's other repository, panda's `keporkak`: not the one S3.1's `worktree.create` record names. */
+    val other: Path = kp.daemon.repository(folder.resolve("keporkak"))
 
     init {
         bin.resolve("bwrap").apply {

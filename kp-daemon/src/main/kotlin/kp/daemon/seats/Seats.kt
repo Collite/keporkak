@@ -649,7 +649,10 @@ class Seats(
             } catch (error: java.io.IOException) {
                 return OperationResult.Failed("$seat was not started: what its fence names cannot be made (${error.message})")
             }
-            val behind = SeatFence.behind(places, home.path, keporkak, handed)
+            // The repository whose .git a stage's seat writes: the one its `worktree.create` record names (review-067 B1).
+            val made = binding.stage?.let { stage -> office?.let { kp.daemon.worktreeOf(it.counted(), stage) } }
+            val repository = made?.let { entry?.repos?.get(it.repository) }?.let(::home)
+            val behind = SeatFence.behind(places, home.path, keporkak, handed, repository)
             val seated = Fence.forASeat(environment)
             when (val tried = fence.tried(fence.arguments(workingDirectory, behind), agent.command(seat, binding.role), workingDirectory, this.environment)) {
                 is Fence.Tried.Refused -> return OperationResult.Failed("$seat was not started: ${tried.why} — never unfenced (contracts.md §7, Amendment 109)")

@@ -62,6 +62,8 @@ class ServiceOffice(
     offices: (folder: Path, text: String) -> String = { _, text -> text },
     /** S4.29: variables the agent's environment carries beside the fake agent's own — a session's socket, say. */
     carried: Map<String, String> = emptyMap(),
+    /** S4.29 review-067 B1: stages whose `worktree.create` ended `ok` on the log, each with the repository it names. */
+    made: Map<String, String> = emptyMap(),
 ) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "service-")
     val project: Path = repository(folder.resolve("project")).also { project ->
@@ -72,6 +74,9 @@ class ServiceOffice(
         git(project, "add", "-A")
         git(project, "commit", "--quiet", "-m", "the stages, cut")
         FixtureLog(seats = seats, stages = stages, then = then).writeTo(project)
+        made.forEach { (stage, repository) ->
+            kp.daemon.placed(project, stage, repository, "feat/${short(stage).lowercase()}", folder.resolve("worktrees").resolve(Seats.worktree(stage)!!).toString())
+        }
     }
     /** The office's four roots, beside the project: a worktree made for each stage, a Claude token file the fake agents need none of. */
     val roots = Roots(folder.resolve("worktrees"), folder.resolve("scratch"), folder.resolve("seats"), FakeAgents.secrets(folder.resolve("secrets"))).also { roots ->

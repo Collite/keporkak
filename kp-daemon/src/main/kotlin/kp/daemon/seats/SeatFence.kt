@@ -23,15 +23,16 @@ object SeatFence {
     /**
      * The [Behind] of a seat whose places are [places], whose home is [home], on an office whose Keporkak checkout is
      * [keporkak]; [handed] the files it is handed by path. A checkout or a handed file that is not there is not named: `bwrap`
-     * refuses a bind whose source is missing, and a seat that does not need it starts without it.
+     * refuses a bind whose source is missing, and a seat that does not need it starts without it. [repository]: the main
+     * checkout the stage's `worktree.create` record names — whose `.git` a stage's seat writes ([gitFolder]) — or null.
      */
-    fun behind(places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList()): Behind {
+    fun behind(places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList(), repository: Path? = null): Behind {
         // S4.29 T7 (Bora's ruling A, m-dsk-011643): the own file through the folder that holds it, as a glob's folder — a file
         // bound alone cannot be saved by rename (a temporary file beside it, then a rename onto it), and a file replaced on disk
         // from outside is not seen through it; within the folder the hook holds the tools to the seat's own files.
         val folders = places.ownGlobs.map(::folderOf) + listOfNotNull(places.ownFile?.parent)
         val named = (listOf(home, places.scratch) +
-            listOfNotNull(places.worktree.takeIf { places.writesItsWorkingDirectory }?.let { gitFolder(it, places.codeRepos) }) +
+            listOfNotNull(places.worktree.takeIf { places.writesItsWorkingDirectory }?.let { gitFolder(it, repository) }) +
             folders).map { it.toAbsolutePath().normalize() }.distinct()
         // Nothing bound alone inside a folder already written: a glob that names one file of its effort's folder, say.
         val written = named.filterNot { path -> named.any { folder -> path.startsWith(folder) && folder != path } }
@@ -67,15 +68,15 @@ object SeatFence {
 
     /**
      * The `.git` folder of the repository whose worktree is [worktree] — which holds the worktree's own folder, the objects and the
-     * refs a commit writes — taken from the code repositories the pool names, [repos], never from what the seat writes: the
-     * worktree's `.git` file and the `commondir` it leads to are the seat's to write, so they only say which of [repos] it is
-     * (review-067 B1). A worktree whose files lead to no `.git` of [repos] — none, or a folder they were pointed at — is given
-     * none: the seat starts, and its commits fail. Null too when [worktree] is no linked worktree: a `.git` folder of its own is
-     * written with it.
+     * refs a commit writes: [repository]'s, the main checkout the stage's `worktree.create` record names (Amendment 40), never
+     * a folder the seat names. The worktree's `.git` file and the `commondir` it leads to are the seat's to write, so they may
+     * only confirm it (review-067 B1, its re-review): when they lead elsewhere — another repository of the office's, the
+     * secrets folder — or when the log holds no record, no `.git` is given; the seat starts, and its commits fail. Null too when
+     * [worktree] is no linked worktree: a `.git` folder of its own is written with it.
      */
-    fun gitFolder(worktree: Path, repos: List<Path>): Path? {
+    fun gitFolder(worktree: Path, repository: Path?): Path? {
         val named = linkedGitFolder(worktree) ?: return null
-        return repos.map { it.resolve(".git").toAbsolutePath().normalize() }.firstOrNull { it.isDirectory() && Files.isSameFile(it, named) }
+        return repository?.resolve(".git")?.toAbsolutePath()?.normalize()?.takeIf { it.isDirectory() && Files.isSameFile(it, named) }
     }
 
     /** The common `.git` folder [worktree]'s own `.git` file and its `commondir` lead to, as they are written. */
