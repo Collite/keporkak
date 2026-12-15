@@ -52,7 +52,7 @@ class FenceKeySpec : StringSpec({
     }
 
     // KP/P4/S4.29 T6 (review-066 F3; Amendment 109): the machine's root, the office user's home whole, a way out by `..` — each
-    // refused, in the words check-rules.py and office-check.py say (test_s4_28_fence_key.py's REFUSED).
+    // refused, in the words check-rules.py and office-check.py say (the same values in test_s4_28_fence_key.py).
     "a path that is /, that is ~ alone, or that holds ..: each refused in its words" {
         mapOf(
             "{writes: [/]}" to listOf("fence.writes: '/' is the machine's root"),

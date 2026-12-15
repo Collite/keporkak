@@ -55,9 +55,8 @@ object SeatFence {
      * `fixtures`, `<project>/tasks-p*-s*-*.md` the effort's folder; a glob without one is the one file it names.
      */
     fun folderOf(glob: String): Path {
-        val segments = glob.split('/')
-        val first = segments.indexOfFirst(::wildcard)
-        return Path.of(if (first < 0) glob else segments.take(first).joinToString("/").ifEmpty { "/" })
+        if (!wildcard(glob)) return Path.of(glob)
+        return Path.of(glob.split('/').takeWhile { !wildcard(it) }.joinToString("/").ifEmpty { "/" })
     }
 
     /**

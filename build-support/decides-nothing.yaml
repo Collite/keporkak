@@ -1610,6 +1610,17 @@ exceptions:
     code: Duration.ofSeconds(30)
     line: 'private val PROBE: Duration = Duration.ofSeconds(30)'
     reason: 'the fence (S4.28, Amendment 108): how long `bwrap` with nothing in it may take to show that the fence holds — it starts in milliseconds; thirty seconds is a machine that cannot make it, and then nothing is run'
+  kp-ops/src/main/kotlin/kp/ops/Fence.kt:
+  - shape: timer
+    in: Fence.tried
+    code: waitFor(PROBE.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+    line: val ended = process.waitFor(PROBE.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+    reason: 'the seats behind the fence (S4.29, Amendment 109): before a seat''s session starts on an office that names a fence, `bwrap` is run with nothing in it, as a recipe''s fence is, so that a `bwrap` that refuses is told apart from an agent that fails; a probe that does not end is a fence that does not hold — the start fails and no agent runs. It decides no outcome of a rule: never unfenced is the amendment''s, and the failed start is the re-seat ladder''s (POOL-22)'
+  - shape: timer
+    in: Fence.Companion.PROBE
+    code: java.time.Duration.ofSeconds(30)
+    line: 'private val PROBE: java.time.Duration = java.time.Duration.ofSeconds(30)'
+    reason: 'the seats behind the fence (S4.29, Amendment 109): how long `bwrap` with nothing in it may take to show that a seat''s fence holds — as a recipe''s (Recipe.PROBE): it starts in milliseconds; thirty seconds is a machine that cannot make it, and then the seat is not started'
   kp-ops/src/main/kotlin/kp/ops/Register.kt:
   - shape: timer
     in: Register.Companion.LIMIT
