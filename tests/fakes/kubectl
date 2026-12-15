@@ -5,7 +5,8 @@ A test copies this file into a folder of its own and puts that folder first on t
 daemon's reader. Beside the copy:
 - `state.json` — the world it answers from, which it keeps: `{"namespaces": {<name>: {"labels": {}, "annotations": {},
   "pods": [], "terminating": false, "created": "<RFC 3339>"}}, "fail": null | "<what stderr says>", "delete": "gone" |
-  "terminating"}`; a missing file is an empty world;
+  "terminating"}`, and for S4.3's `kp-cred` its `secrets` and `forbidden` (where they are answered); a missing file is an
+  empty world;
 - `calls.jsonl` — every call, one JSON object a line: its arguments and the KUBECONFIG of its environment (the path, never
   a file's content).
 
@@ -97,6 +98,20 @@ def main(argv):
     if verb == "get" and kind in ("namespace", "namespaces", "ns"):
         # Assumed: `-o json` of a list is `{"items": [...]}`, each with metadata.name, metadata.labels and status.phase.
         out(json.dumps({"apiVersion": "v1", "kind": "List", "items": [namespace_json(n, ns) for n, ns in sorted(namespaces.items())]}))
+        return 0
+    if verb == "get" and kind in ("secret", "secrets") and name:
+        # S4.3: `state.json` may hold `"secrets": {"<namespace>/<name>": {"data": {<key>: <base64>}}}` and `"forbidden":
+        # ["<namespace>/<name>"]`. Assumed: `-o json` prints the Secret with its `data`, each value base64-encoded; a
+        # missing one and one the kubeconfig's user may not read are a non-zero exit with the API server's words on stderr.
+        where = flags.get("--namespace") or flags.get("-n") or "default"
+        if f"{where}/{name}" in (state.get("forbidden") or []):
+            err(f'Error from server (Forbidden): secrets "{name}" is forbidden: User "system:serviceaccount:qa:reader" '
+                f'cannot get resource "secrets" in API group "" in the namespace "{where}"')
+        secret = (state.get("secrets") or {}).get(f"{where}/{name}")
+        if secret is None:
+            err(f'Error from server (NotFound): secrets "{name}" not found')
+        out(json.dumps({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": name, "namespace": where}, "type": "Opaque",
+                        "data": secret.get("data", {})}))
         return 0
     if verb == "create" and kind == "namespace" and name:
         if name in namespaces:

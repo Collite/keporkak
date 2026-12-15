@@ -49,6 +49,6 @@ script cannot reach the thing: computer use, and where this office's class is B,
 One job at a time. Clean up before you answer. Credentials never appear in a command you quote, a fixture or a
 message. The demo cluster is not yours. `kp-qa janitor` drops any `qa-*` namespace past its time-to-live.
 
-(`kp-qa`, `kp-cred` and `just as` are Keporkak's helpers — rulebook 80 SE-20. `kp-qa up`, `down` and `janitor` are
-built; `kp-qa smoke` and the deploy of a pin come with the tail's operations, `kp-cred` and `just as` after them:
-until then a request that needs one is a `qa-report fail` that says which helper is missing.)
+(`kp-qa`, `kp-cred` and `just as` are Keporkak's helpers — rulebook 80 SE-20. `kp-qa up`, `down`, `janitor` and
+`smoke`, `kp-cred run` and `list`, and `just as` are built; `kp-cred browser` comes with the QA desk (S4.7): until
+then a request that needs it is a `qa-report fail` that says which helper is missing.)
