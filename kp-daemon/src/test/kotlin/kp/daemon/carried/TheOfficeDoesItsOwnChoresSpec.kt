@@ -7,6 +7,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,7 +21,9 @@ import kp.ops.git
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
@@ -164,6 +167,48 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
         }
     }
 
+    // [S4.27 #150 · Service.start gives the swap's performer its ending before the start · SwapEnding: asked during the start, it ends the daemon once the start has returned]
+    "a swap performed while the daemon's start is under way ends the daemon once the start has returned, and once".config(timeout = 10.minutes) {
+        val armed = AtomicBoolean(false)
+        val held = CountDownLatch(1)
+        val going = CountDownLatch(1)
+        // The second start is held once it has asked the live seats' re-seats: the mailroom judges and performs, the start has not returned.
+        val hold: (String) -> Unit = { line ->
+            if (armed.get() && line.startsWith("start: plan.proposable and office.install_owed first read")) { held.countDown(); going.await(5, TimeUnit.MINUTES) }
+        }
+        // T-36's nudge, which makes the TeamLead exit, is not prompted in the first run: it waits unread, and the TeamLead's
+        // re-seat in the second start replays it — the exit, and the swap after it, come while that start is held.
+        val unprompted = Holding(fails = "the spec keeps T-36's nudge for the next start", wakes = { seat, message ->
+            seat == "teamlead-1" && message.kind == "nudge" && (message.args?.get("rule") as? JsonPrimitive)?.contentOrNull == "T-36"
+        })
+        Chores(heard = hold, hold = unprompted).use { c ->
+            val s = c.serviced
+            c.exitNow()
+            s.start()
+            c.ownedWhileMerged()
+            unprompted.awaitCome()
+            s.stop()
+            armed.set(true)
+            val starting = Thread { s.start() }.apply { start() }
+            held.await(2, TimeUnit.MINUTES) shouldBe true
+            // The TeamLead, re-seated, exits the stage; the run kept, the launcher built, the swap starts the helper's unit and asks the daemon to end.
+            s.until("the swap's unit started while the start is held", seconds = 300) { "--user start --no-block keporkak-swap.service" in c.calls() }
+            // The performer asks the daemon to end right after the unit's start; a moment for it.
+            Thread.sleep(2_000)
+            withClue("the daemon ended before its start returned") { s.said shouldNotContain "the service ended, exit 0" }
+            s.said.filter { "the daemon has no way to end itself here" in it }.shouldBeEmpty()
+            starting.isAlive shouldBe true
+
+            going.countDown()
+            starting.join(120_000)
+            s.until("the service ended") { "the service ended, exit 0" in s.said }
+            s.ended()
+            Thread.sleep(1_000)
+            s.said.count { it == "the service ended, exit 0" } shouldBe 1
+            s.said.indexOf("the service ended, exit 0") shouldBeGreaterThan s.said.indexOfLast { it.startsWith("start: up in ") }
+        }
+    }
+
     // [T-104's conditions: office.keeps_runs false · stage.builds_the_office false — neither operation asked]
     "an office with no keep_runs, and a stage of a repository the daemon is not installed from: neither the run's keep nor the build is asked".config(timeout = 10.minutes) {
         Chores(keepsRuns = false, buildsTheOffice = false).use { c ->
@@ -198,6 +243,9 @@ private const val LAUNCHER_FAILS = "launcher-fails"
 private class Chores(
     keepsRuns: Boolean = true, buildsTheOffice: Boolean = true, launcherFails: Boolean = false, grabHolds: Boolean = false,
     swapWait: Duration = Duration.ofMinutes(2),
+    /** S4.27 (#150): told each line the service says, on the thread that says it — a case may hold the start there ([Serviced]). */
+    heard: (String) -> Unit = {},
+    hold: kp.daemon.seats.Seated.Hold? = null,
 ) : AutoCloseable {
     val tools: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "chores-")
     val office = FixtureOffice(standing = true, keepsRuns = keepsRuns, seatPath = "[\"$tools\"]", watch = "5s")
@@ -219,7 +267,7 @@ private class Chores(
         own.daemon.resolve("bin").createDirectories().resolve("kp-daemon").writeText("#!/bin/sh\necho the old daemon\n")
         own.commit.writeText("$before\n")
         val environment = System.getenv() + ("PATH" to "$tools:${System.getenv("PATH")}")
-        serviced = Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, exitsWhenTold = true)), own = own, environment = environment, swapWait = swapWait)
+        serviced = Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, exitsWhenTold = true)), own = own, environment = environment, swapWait = swapWait, heard = heard, hold = hold)
     }
 
     /** The stage merged, the install owed, and then the next stage's list cut — the plan holds a stage to propose. */
