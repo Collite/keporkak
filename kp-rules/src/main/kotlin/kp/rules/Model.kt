@@ -294,7 +294,18 @@ data class Office(
      * Amendment 104; D-272). False for an office without the key.
      */
     val keepRuns: Boolean = false,
+    /**
+     * `fence`: what a recipe the daemon runs for a repository may reach (contracts.md §7 "For S4.28", §9, Amendment 108;
+     * D-281) — its `reads` and its `writes`, as the file writes them. Null for an office without the key: it has no fence.
+     */
+    val fence: OfficeFence? = null,
 )
+
+/**
+ * An office's `fence` (Amendment 108): the paths — a folder or a file, absolute or `~/…` — a recipe behind it is shown to
+ * read, [reads], and to write, [writes]; either empty when the file leaves it out.
+ */
+data class OfficeFence(val reads: List<String> = emptyList(), val writes: List<String> = emptyList())
 
 /** A live target's GitOps repository (Amendment 99): its name under the office's `repos`, and the branch a roll commits to. */
 data class GitOps(val repo: String, val branch: String)

@@ -608,6 +608,35 @@ def check_keep_runs(report, name, office):
         report.todo(f"keep_runs of {name}", "keep_runs must be true or false: mend it in pool/offices.yaml (contracts.md §9, Amendment 104)")
 
 
+def fence_problems(office):
+    """What is wrong with an office's `fence` (contracts.md §9, Amendment 108), in the words of the daemon's loader and of
+    check-rules.py: `{reads: […], writes: […]}`, each a list of paths — a folder or a file — absolute or `~/…`, none holding
+    ':'; either may be left out; nothing else beside them."""
+    fence = office.get("fence")
+    if not isinstance(fence, dict): return ["fence must be {reads, writes}"]
+    named = lambda value: isinstance(value, str) and value.strip() != ""
+    problems = [f"fence: unknown field '{key}'" for key in sorted(set(fence) - {"reads", "writes"}, key=str)]
+    for key in ("reads", "writes"):
+        if key not in fence: continue
+        paths = fence[key]
+        if not isinstance(paths, list) or not all(named(path) for path in paths):
+            problems.append(f"fence.{key} must be a list of paths")
+            continue
+        for path in paths:
+            if not (path.startswith("/") or path.startswith("~/")): problems.append(f"fence.{key}: '{path}' is neither absolute nor ~/…")
+            elif ":" in path: problems.append(f"fence.{key}: '{path}' holds ':'")
+    return problems
+
+
+def check_fence(report, name, office):
+    """The office's fence (contracts.md §9, §12, Amendment 108): said only of an office that names `fence` — one that does not
+    reads as before. Each problem of the key is to do, in the loader's words."""
+    if "fence" not in office:
+        return
+    for problem in fence_problems(office):
+        report.todo(f"fence of {name}", f"{problem}: mend it in pool/offices.yaml (contracts.md §9, Amendment 108)")
+
+
 def check_service(report, office):
     """The daemon's systemd user unit is loaded, and the launcher it starts is there (`just install`)."""
     user = office["user"]
@@ -727,6 +756,7 @@ def main():
     check_live_targets(report, args.office, office)
     check_gitops(report, args.office, office)
     check_keep_runs(report, args.office, office)
+    check_fence(report, args.office, office)
     check_service(report, office)
     check_vendor_configuration(report, office)
     check_netrc(report)

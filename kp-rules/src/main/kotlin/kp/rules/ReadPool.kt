@@ -182,9 +182,10 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         val keepRuns = read?.get("keep_runs")?.let { node ->
             ((node as? Node.Scalar)?.literal as? Literal.Bool)?.value ?: false.also { doc.problem(name, KEEP_RUNS) }
         } ?: false
+        val fence = read?.get("fence")?.let { doc.fence(name, it) }
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops, keepRuns)
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops, keepRuns, fence)
     }.associateBy { it.name }
 }
 
@@ -228,6 +229,30 @@ private fun Doc.gitops(office: String, node: Node, targets: Set<String>, repos: 
         (fields.keys - setOf("repo", "branch")).sorted().forEach { problem(office, "gitops.$target: unknown field '$it'").also { whole = false } }
         if (whole) target to GitOps(repo!!, branch!!) else null
     }.toMap()
+}
+
+/**
+ * An office's `fence` (contracts.md §9, §7 "For S4.28", Amendment 108): `{reads: […], writes: […]}`, each a list of paths — a
+ * folder or a file — absolute or `~/…`, none holding ':'; either may be left out; nothing else beside them. What is not so
+ * is a problem of the office [office], in the words `scripts/check-rules.py` and `just office-check` use; a path that is not
+ * so is left out. The paths themselves are not read here.
+ */
+private fun Doc.fence(office: String, node: Node): OfficeFence {
+    val fields = (node as? Node.Mapping)?.entries ?: return OfficeFence().also { problem(office, "fence must be {reads, writes}") }
+    (fields.keys - setOf("reads", "writes")).sorted().forEach { problem(office, "fence: unknown field '$it'") }
+    fun paths(key: String): List<String> {
+        val node = fields[key] ?: return emptyList()
+        val paths = (node as? Node.Sequence)?.items?.map { textOrNull(it) }
+        if (paths == null || paths.any { it == null }) return emptyList<String>().also { problem(office, "fence.$key must be a list of paths") }
+        return paths.filterNotNull().filter { path ->
+            when {
+                !path.startsWith("/") && !path.startsWith("~/") -> false.also { problem(office, "fence.$key: '$path' is neither absolute nor ~/…") }
+                ':' in path -> false.also { problem(office, "fence.$key: '$path' holds ':'") }
+                else -> true
+            }
+        }
+    }
+    return OfficeFence(paths("reads"), paths("writes"))
 }
 
 private val permissionLevels = setOf("read", "write")
