@@ -275,8 +275,10 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
     }
 
     // KP/P4/S4.29 T6 (review-066 F1; contracts.md §7 "For S4.28", Amendment 108): the other half of #153 — while the exit's own
-    // `project.commit_push` is in flight, held at origin by a `pre-receive` hook of the fixture's, the watch's push when Bora is
-    // asked gives way too. The mutant: GIVES_WAY_TO without PROJECT_COMMIT_PUSH.
+    // `project.commit_push` is in flight, held at origin by a `pre-receive` hook of the fixture's, the push when Bora is asked
+    // gives way too. On the watch the follow takes the project's lock first and waits out the exit's push, so the give-way is
+    // asked of `pushAsked` itself, by performers beside the service's reading its office — with their own lock: one that did
+    // not give way would push, and wait at origin's hook. The mutant: GIVES_WAY_TO without PROJECT_COMMIT_PUSH.
     // [OfficeOperations.pushAsked · project.commit_push in flight · gives way · no push of its own]
     "while the exit's project.commit_push is in flight the watch's push when Bora is asked gives way".config(timeout = 10.minutes) {
         Chores(buildsTheOffice = false, originEvery = "2m").use { c ->
@@ -295,9 +297,14 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             val asked = s.messages().last { it.kind == "ruling-request" }.id.value
             s.until("the ruling-request delivered") { s.lines().any { it is kp.model.Delivered && it.id == asked } }
 
-            repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(3000) }
+            val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val beside = kp.daemon.OfficeOperations(c.office.root, FIXTURE_OFFICE, c.office.project, api = java.net.URI("http://127.0.0.1:9"), own = c.own) { said += it }
+                .also { it.reading(s.running!!.office) }
             s.fold().operations.any { it.op == "project.commit_push" } shouldBe true
-            c.watchPushes().shouldBeEmpty()
+            val asking = Thread { beside.pushAsked() }.apply { isDaemon = true; start() }
+            asking.join(5000)
+            asking.isAlive shouldBe false
+            said.shouldBeEmpty()
 
             c.tools.resolve(PUSH_GOES_ON).writeText("")
             s.until("the exit's push ended") { c.ended("project.commit_push").isNotEmpty() }
