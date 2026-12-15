@@ -104,8 +104,9 @@ class ProjectPush(
         fetched(upstream)?.let { return Lacking.Failed(it) }
         val patterns = ids.flatMap { listOf("-e", it) }.toTypedArray()
         val found = run("grep", "--no-color", "-h", "-o", "-w", "-F", *patterns, upstream.ref, "--", MAIL)
-        // git grep: 0 something found, 1 nothing found; anything else is a failure to read.
-        if (!found.ok && found.output.isNotBlank()) return Lacking.Failed("origin's log could not be read: ${found.output.trim()}")
+        // git grep: 0 something found, 1 nothing found; anything else is a failure to read, whatever it printed (#155) — never
+        // "origin lacks it", so nothing is pushed for it.
+        if (found.status !in FOUND_OR_NOT) return Lacking.Failed("origin's log could not be read: git grep ended ${found.status}${found.output.trim().takeIf { it.isNotEmpty() }?.let { ": $it" }.orEmpty()}")
         val held = found.output.lines().filter { it.isNotBlank() }.flatMap { line -> ids.filter { line.endsWith(it) } }.toSet()
         return Lacking.Ok(ids.toSet() - held)
     }
@@ -255,6 +256,8 @@ class ProjectPush(
         private const val PROJECT = "project: "
         private const val HEADS = "refs/heads/"
         private const val MAIL = "mail/"
+        /** `git grep`'s two ends that read: something found, nothing found. */
+        private val FOUND_OR_NOT = setOf(0, 1)
         private const val SHA = "sha"
         private const val CONFLICT = "conflict"
         private const val NOT_FOLLOWED = "the project checkout did not follow origin"

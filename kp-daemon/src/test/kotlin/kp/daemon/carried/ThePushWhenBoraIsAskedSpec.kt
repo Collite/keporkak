@@ -3,6 +3,8 @@ package kp.daemon.carried
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kp.mailroom.Sender
@@ -69,6 +71,37 @@ class ThePushWhenBoraIsAskedSpec : StringSpec({
         }
     }
 
+    // KP/P4/S4.28 T7 (#153; contracts.md §7 "For S4.28", Amendment 108): a push that fails is journalled, tells nobody, and is
+    // tried at the next watch. The remote refuses while its folder cannot be written.
+    // [OfficeOperations.pushAsked · the push refused · one journal line · the next watch pushes it]
+    "a push that fails is journalled once, sends nothing, and the next watch pushes it".config(timeout = 10.minutes) {
+        asking(keepsRuns = true).use { s ->
+            s.start()
+            s.quiet()
+            val remote = s.office.projectRemote.dir
+            writable(remote, false)
+            val id = try {
+                val id = s.asks(stage = CARRIED)
+                val messages = s.messages().size
+                s.clock.pass(Duration.ofMinutes(2))
+                s.until("the journal's line of the push that failed") { s.notPushed().isNotEmpty() }
+                s.office.originHolds(id) shouldBe false
+                s.messages().size shouldBe messages
+                id
+            } finally {
+                writable(remote, true)
+            }
+            val ticket = s.fold().tickets.entries.single { it.value.item == id }.key
+            s.notPushed().single() shouldStartWith "the project was not pushed for Bora's ticket $ticket: "
+            s.notPushed().single() shouldEndWith " — tried at the next watch"
+
+            s.clock.pass(Duration.ofMinutes(2))
+            s.until("origin's log holds the ruling-request") { s.office.originHolds(id) }
+            s.until("the journal's line of the push") { s.pushed().isNotEmpty() }
+            s.pushed() shouldBe listOf("the project is pushed: Bora is asked, ticket $ticket")
+        }
+    }
+
     // [OfficeOperations.pushAsked · an office without keep_runs: no push]
     "on an office without keep_runs, a ruling-request delivered is not pushed by the watch".config(timeout = 10.minutes) {
         asking(keepsRuns = false).use { s ->
@@ -102,6 +135,14 @@ private fun Serviced.asks(stage: String?): String {
     val asked = messages().last { it.kind == "ruling-request" }.id.value
     until("the ruling-request delivered") { lines().any { it is Delivered && it.id == asked } }
     return asked
+}
+
+/** The journal's lines of the watch's push that failed. */
+private fun Serviced.notPushed(): List<String> = said.filter { it.startsWith("the project was not pushed for Bora's ticket") }
+
+/** [folder] and all it holds made writable, or not, by its owner: a remote that cannot be written refuses a push. */
+private fun writable(folder: java.nio.file.Path, yes: Boolean) {
+    java.nio.file.Files.walk(folder).use { paths -> paths.forEach { it.toFile().setWritable(yes, true) } }
 }
 
 /** The journal's lines of the watch's push. */

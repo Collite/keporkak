@@ -244,6 +244,35 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             nudge.body shouldBe kept.reason
         }
     }
+
+    // KP/P4/S4.28 T7 (#153; contracts.md §7 "For S4.27", "For S4.28", Amendments 106, 108): one push at a time — while a
+    // `run.keep` is in flight, the watch's push when Bora is asked gives way; the run's own push carries the ticket, and the
+    // watch after it finds origin holding it and pushes nothing.
+    // [OfficeOperations.pushAsked · run.keep in flight · gives way · no push of its own]
+    "while a run.keep is in flight the watch's push when Bora is asked gives way; the run's push carries the ticket".config(timeout = 10.minutes) {
+        Chores(buildsTheOffice = false, grabHolds = true, originEvery = "2m").use { c ->
+            val s = c.serviced
+            c.exitNow()
+            s.start()
+            s.until("the run.keep in flight, its grab holding", seconds = 300) { s.fold().operations.any { it.op == "run.keep" } && c.tools.resolve("grab-held").exists() }
+            val input = """{"kind": "ruling-request", "to": "bora", "subject": "a question for Bora", "body": "the spec asks", "args": {"default": "wait", "citation": "contracts.md §7"}}"""
+            s.running!!.office.submit(kp.mailroom.Sender.Seat("teamlead-1"), kotlinx.serialization.json.Json.parseToJsonElement(input) as kotlinx.serialization.json.JsonObject)
+            val asked = s.messages().last { it.kind == "ruling-request" }.id.value
+            s.until("the ruling-request delivered") { s.lines().any { it is kp.model.Delivered && it.id == asked } }
+
+            repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(3000) }
+            s.fold().operations.any { it.op == "run.keep" } shouldBe true
+            c.watchPushes().shouldBeEmpty()
+            c.originHolds(asked) shouldBe false
+
+            c.tools.resolve(GRAB_GOES_ON).writeText("")
+            s.until("the run kept") { c.ended("run.keep").isNotEmpty() }
+            c.ended("run.keep").single().phase shouldBe "ok"
+            c.originHolds(asked) shouldBe true
+            repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(3000) }
+            c.watchPushes().shouldBeEmpty()
+        }
+    }
 })
 
 private const val GRAB_HOLDS = "grab-holds"
@@ -262,13 +291,15 @@ private const val GRAB_FAILS = "grab-fails"
  */
 private class Chores(
     keepsRuns: Boolean = true, buildsTheOffice: Boolean = true, launcherFails: Boolean = false, grabHolds: Boolean = false, grabFails: Boolean = false,
+    /** S4.28 (#153): how often the office follows its project's origin — and pushes when Bora is asked; null, it does not. */
+    originEvery: String? = null,
     swapWait: Duration = Duration.ofMinutes(2),
     /** S4.27 (#150): told each line the service says, on the thread that says it — a case may hold the start there ([Serviced]). */
     heard: (String) -> Unit = {},
     hold: kp.daemon.seats.Seated.Hold? = null,
 ) : AutoCloseable {
     val tools: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "chores-")
-    val office = FixtureOffice(standing = true, keepsRuns = keepsRuns, seatPath = "[\"$tools\"]", watch = "5s")
+    val office = FixtureOffice(standing = true, keepsRuns = keepsRuns, seatPath = "[\"$tools\"]", watch = "5s", originEvery = originEvery)
     val markers: Path = office.folder.resolve("markers").createDirectories()
     val own = OwnInstall(if (buildsTheOffice) office.toy else office.root, office.folder.resolve("data"))
     val before: String
@@ -332,6 +363,12 @@ private class Chores(
     fun calls(): List<String> = tools.resolve("systemctl-calls").let { if (it.exists()) it.readText().lines().filter(String::isNotBlank) else emptyList() }
     fun merged(): String = ended("git.merge").single { it.phase == "ok" }.text("sha")!!
 
+    /** The journal's lines of the watch's push when Bora is asked (S4.27): pushed, or not. */
+    fun watchPushes(): List<String> = serviced.said.filter { it.startsWith("the project is pushed: Bora is asked") || it.startsWith("the project was not pushed for Bora") }
+
+    /** Whether the files of `mail/` at origin's `master` hold [id], as a whole word. */
+    fun originHolds(id: String): Boolean = runCatching { git(office.projectRemote.dir, "grep", "-q", "-w", "-F", id, "master", "--", "mail/") }.isSuccess
+
     /** The TeamLead's wakes to propose — TL-1's, the one rule that proposes (Amendment 106) — as their requests name them. */
     fun proposalWakes(after: Long = 0): List<Op> =
         ops("seat.wake").filter { it.seq.toLong() > after && it.phase == "requested" && (it.with?.get("rule") as? JsonPrimitive)?.contentOrNull == "TL-1" }
@@ -350,7 +387,7 @@ private class Chores(
             case "${'$'}1" in
             grab)
               [ -e '{tools}/$GRAB_FAILS' ] && { echo "grab: reading"; echo "grab: the transcripts of coder-1 could not be read"; exit 3; }
-              if [ -e '{tools}/$GRAB_HOLDS' ]; then while [ ! -e '{tools}/$GRAB_GOES_ON' ]; do sleep 0.2; done; fi
+              if [ -e '{tools}/$GRAB_HOLDS' ]; then touch '{tools}/grab-held'; while [ ! -e '{tools}/$GRAB_GOES_ON' ]; do sleep 0.2; done; fi
               mkdir -p "${'$'}KP_PROJECT/rehearsals/s0.2-run" && echo "the run of ${'$'}2" > "${'$'}KP_PROJECT/rehearsals/s0.2-run/run.txt" && echo "grab: kept"; exit 0 ;;
             launcher)
               [ -e '{tools}/$LAUNCHER_FAILS' ] && { echo "compiling"; echo "e: Office.kt:12: unresolved reference"; exit 1; }
