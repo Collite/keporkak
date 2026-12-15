@@ -56,6 +56,14 @@ offices:
     # The folders of the office's build tools, put on a seat's PATH after its own programs and before the system's
     # (contracts.md §9, Amendment 54; D-135). On dsk the JDK, just and node are mise's: its shims.
     seat_path: ["~/.local/share/mise/shims"]
+    # `fence` (Amendment 108; D-281): what a recipe the daemon runs for a repository may reach. Behind it the machine is
+    # read-only and the office user's home is hidden: of the home a recipe sees its own worktree, written; its
+    # repository's checkout, the folders of `seat_path` and what `reads` names, read; and what `writes` names, written.
+    # Each names a folder or a file. On dsk the tools are mise's: its program, its installs and its settings are read;
+    # Gradle's caches and mise's own are written. Absent: no fence — a recipe runs as the office user (Amendment 99).
+    fence:
+      reads: ["~/.local/bin/mise", "~/.local/share/mise", "~/.config/mise"]
+      writes: ["~/.gradle", "~/.cache/mise"]
     # The seats that live as long as the office works (SE-21; contracts.md §9, Amendment 56; D-140): the Pool Manager's
     # robot provisions each one the log does not hold live (POOL-17). Its model and effort are its role's — the
     # persona's level, or `role_models` of the roster.
