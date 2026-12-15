@@ -1275,9 +1275,12 @@ install` by your hand as before.
 sandbox, no scrub). On an office whose entry names `fence`, every seat's agent the daemon starts — the standing seats and a
 stage's — starts inside the same `bwrap` as a recipe, through the same function: the machine read-only, your home an empty
 folder of its own, your runtime folder empty, a process space of its own. Written: the seat's home (its config home), its
-scratch, its stage's worktree and the `.git` folder of that worktree's repository, what `fence.writes` names, and of the
-project only the seat's own file — a coder's list, a reviewer's record — and the folders of its own globs (the TeamLead's
-and the Principal's lists, QA's `fixtures/`); the daemon makes them before the start when they are not there. Where such a
+scratch, its stage's worktree and the `.git` folder of that worktree's repository — the one `pool/` names, whatever the
+worktree's own `.git` file says — what `fence.writes` names, and of the project the folder of the seat's own file — a
+coder's list, a reviewer's record: the effort's folder — and the folders of its own globs (the TeamLead's and the
+Principal's lists, QA's `fixtures/`); the daemon makes the file and the folders before the start when they are not there.
+An own file is not bound alone, so that the agent's editor, which saves by rename, can save it; within those folders the
+hook keeps Edit and Write to the seat's own files, while its shell can write the folder's other files. Where such a
 folder holds the project's log (`mail/`) or its `.git`, those are read only. Read: the project checkout, this checkout,
 the code repositories' checkouts, `seat_path`, `fence.reads`, and for a QA seat the kubeconfig `qa.kubeconfig` names.
 Not seen: the secrets folder, the other seats' homes, your sockets. The seat's environment is as before, without what names

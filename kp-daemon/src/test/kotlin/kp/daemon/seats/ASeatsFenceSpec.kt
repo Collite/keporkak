@@ -37,7 +37,7 @@ class ASeatsFenceSpec : StringSpec({
         bound(arguments).filter { it == "$home/.gradle" || it.startsWith("$home/.gradle/daemon") }.shouldBeEmpty()
     }
 
-    "T2, T3: a stage's coder starts inside the fence — the seat's home, scratch, worktree, its repository's .git and its list written; the project and Keporkak read; nothing else of the home" {
+    "T2, T3, T7: a stage's coder starts inside the fence — the seat's home, scratch, worktree, its repository's .git and its list's folder written, the project's log and git folder read over it; the project and Keporkak read; nothing else of the home" {
         Fenced(Fake.KEEPS).use { f ->
             f.office.started("coder-1", "coder", S31, level = "junior")
             val (probe, session) = f.calls()
@@ -45,7 +45,10 @@ class ASeatsFenceSpec : StringSpec({
             probe shouldBe session.substringBefore(" -- ") + " -- true"
             val written = bound(arguments, "--bind")
             written shouldBe listOf(f.worktree, f.folder.resolve("seats/coder-1"), f.folder.resolve("scratch/kp-p3-s3.1"), f.repository.resolve(".git"),
-                f.office.project.resolve("tasks-p3-s3.1-a-stage.md")).map(Path::toString)
+                f.office.project).map(Path::toString)
+            val mail = f.office.project.resolve("mail").toString()
+            val git = f.office.project.resolve(".git").toString()
+            arguments.dropLast(4).takeLast(6) shouldBe listOf("--ro-bind", mail, mail, "--ro-bind", git, git)
             bound(arguments, "--ro-bind").shouldContainAll(f.office.project.toString(), f.office.root.toString())
             bound(arguments).filter { it.startsWith(f.office.roots.secrets.toString()) || it.startsWith(f.folder.resolve("seats/coder-2").toString()) }.shouldBeEmpty()
             arguments.take(11) shouldBe listOf("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", f.folder.toString())
@@ -68,7 +71,7 @@ class ASeatsFenceSpec : StringSpec({
                 val arguments = f.calls().last().substringBefore(" -- ").split(' ')
                 bound(arguments).filter { it.startsWith(f.office.roots.secrets.toString()) }.shouldBeEmpty()
                 bound(arguments, "--bind") shouldBe listOf(f.worktree, f.folder.resolve("seats/coder-1"), f.folder.resolve("scratch/kp-p3-s3.1"),
-                    f.office.project.resolve("tasks-p3-s3.1-a-stage.md")).map(Path::toString)
+                    f.office.project).map(Path::toString)
             }
         }
     }
@@ -86,15 +89,14 @@ class ASeatsFenceSpec : StringSpec({
         }
     }
 
-    "T2: a seat with no stage works in the project, read; a TeamLead writes the folder of its globs, but the project's log and git folder are read over it" {
+    "T2, T7: a seat with no stage works in the project, read; a TeamLead writes the folder of its globs, and no file of it alone; the project's log and git folder are read over it" {
         val folder = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "no-stage-")
         val project = kp.daemon.repository(folder.resolve("project")).also { it.resolve("mail").createDirectories() }
         val places = kp.driver.home.Places(project, folder.resolve("scratch/seats"), project, null, emptyList(), null,
             Seats.ownGlobs("teamlead", project, listOf(".")), writesItsWorkingDirectory = false)
         SeatFence.made(places)
         val arguments = Fence(emptyList(), emptyList(), emptyList(), folder, null).arguments(project, SeatFence.behind(places, folder.resolve("seats/teamlead-1"), checkout))
-        bound(arguments, "--bind") shouldBe listOf(folder.resolve("seats/teamlead-1"), folder.resolve("scratch/seats"), project.resolve("STATUS.md"),
-            project.resolve("tasks-overview.md"), project).map(Path::toString)
+        bound(arguments, "--bind") shouldBe listOf(folder.resolve("seats/teamlead-1"), folder.resolve("scratch/seats"), project).map(Path::toString)
         val mail = project.resolve("mail").toString()
         val git = project.resolve(".git").toString()
         arguments.takeLast(14) shouldBe listOf("--bind", "$project", "$project", "--ro-bind", mail, mail, "--ro-bind", git, git,
@@ -115,7 +117,8 @@ class ASeatsFenceSpec : StringSpec({
             f.office.started("coder-1", "coder", S31, level = "junior")
             f.office.started("reviewer-1", "reviewer", S31)
             val reviewer = f.calls().last().substringBefore(" -- ").split(' ')
-            bound(reviewer, "--bind") shouldContain f.office.project.resolve("review-001.md").toString()
+            bound(reviewer, "--bind") shouldContain f.office.project.toString()
+            bound(reviewer) shouldNotContain f.office.project.resolve("review-001.md").toString()
             f.office.project.resolve("review-001.md").exists() shouldBe true
             bound(reviewer).filter { it == f.kubeconfig.toString() }.shouldBeEmpty()
         }

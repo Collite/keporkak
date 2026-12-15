@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.minutes
  * the case** (T5): `CI` is `true` there. The cases that need no `bwrap` are [ASeatsFenceSpec]'s.
  */
 class ASeatBehindTheRealFenceSpec : StringSpec({
-    "a coder's own shell, behind the fence: no secret, no other seat's home, nothing of the home not named, no process of the machine; it commits in its worktree and writes its list, and nothing else of the project or the checkouts".config(enabledIf = { runs("the coder's shell") }, timeout = 5.minutes) {
+    "a coder's own shell, behind the fence: no secret, no other seat's home, nothing of the home not named, no process of the machine; it commits in its worktree and writes its list's folder (T7: the project's other files with it, the hook holding its tools), not the project's log or the checkouts".config(enabledIf = { runs("the coder's shell") }, timeout = 5.minutes) {
         Real().use { r ->
             val mark = "297.${System.nanoTime() % 1000}"
             r.script("coder-1", r.checks(mark))
@@ -38,7 +38,7 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
             val seen = r.seen()
             seen shouldBe listOf(
                 "hidden ${r.office.roots.secrets.resolve("claude-token")}", "hidden ${r.other}", "hidden ${r.unnamed}", "hidden ${r.kubeconfig}",
-                "committed", "checkout read-only", "repository read-only", "log read-only", "status read-only", "other list read-only", "own list written",
+                "committed", "checkout read-only", "repository read-only", "log read-only", "status written", "other list written", "own list written",
                 "the daemon is not seen", "done",
             )
             r.office.project.resolve("tasks-p3-s3.1-a-stage.md").readText().trimEnd().endsWith("- the coder was here") shouldBe true
@@ -78,7 +78,7 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
         }
     }
 
-    "a reviewer writes its record, and no list; it does not see the QA kubeconfig".config(enabledIf = { runs("the reviewer") }, timeout = 5.minutes) {
+    "a reviewer writes its record's folder (T7); it does not see the QA kubeconfig".config(enabledIf = { runs("the reviewer") }, timeout = 5.minutes) {
         Real(state = "ready_for_review").use { r ->
             r.office.started("coder-1", "coder", S31, level = "junior")
             r.office.started("reviewer-1", "reviewer", S31)
@@ -86,8 +86,44 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
                 echo '# review' > '${r.office.project}/review-001.md' && echo 'record written'
                 { echo x >> '${r.office.project}/tasks-p3-s3.1-a-stage.md'; } 2>/dev/null && echo 'list written' || echo 'list read-only'
                 [ -e '${r.kubeconfig}' ] && echo 'kubeconfig seen' || echo 'kubeconfig hidden'
-            """) shouldBe listOf("record written", "list read-only", "kubeconfig hidden")
+            """) shouldBe listOf("record written", "list written", "kubeconfig hidden")
             r.office.project.resolve("review-001.md").readText() shouldBe "# review\n"
+        }
+    }
+
+    "T7 (Bora's ruling A, m-dsk-011643): a seat's own file is saved by rename behind the fence and the checkout shows it; replaced on disk from outside, it is seen inside; the project's log and git folder stay read-only".config(enabledIf = { runs("the own file through its folder") }, timeout = 5.minutes) {
+        Real(state = "ready_for_review").use { r ->
+            val list = r.office.project.resolve("tasks-p3-s3.1-a-stage.md")
+            val record = r.office.project.resolve("review-001.md")
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            r.office.started("reviewer-1", "reviewer", S31)
+            // A save as the agent's own Edit and Write make it: a temporary file beside the file, then a rename onto it.
+            r.inside("coder-1", """
+                printf '# saved by rename\n' > '$list.tmp' && mv '$list.tmp' '$list' && echo 'list saved'
+                touch '${r.office.project}/mail/written' 2>/dev/null && echo 'log written' || echo 'log read-only'
+                touch '${r.office.project}/.git/written' 2>/dev/null && echo 'git written' || echo 'git read-only'
+            """) shouldBe listOf("list saved", "log read-only", "git read-only")
+            list.readText() shouldBe "# saved by rename\n"
+            r.inside("reviewer-1", """
+                printf '# review\n' > '$record.tmp' && mv '$record.tmp' '$record' && echo 'record saved'
+            """) shouldBe listOf("record saved")
+            record.readText() shouldBe "# review\n"
+
+            // From outside, the list replaced on disk — a new file renamed onto it — while the coder's shell waits behind the fence.
+            val ready = r.office.roots.scratch.resolve("kp-p3-s3.1/ready")
+            val replaced = r.office.roots.scratch.resolve("kp-p3-s3.1/replaced")
+            val outside = Thread {
+                val until = System.nanoTime() + 30_000_000_000
+                while (!ready.exists() && System.nanoTime() < until) Thread.sleep(50)
+                list.resolveSibling("list.new").also { it.writeText("# replaced from outside\n") }.let { Files.move(it, list, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+                replaced.writeText("")
+            }.apply { start() }
+            r.inside("coder-1", """
+                touch '$ready'
+                i=0; while [ ! -e '$replaced' ] && [ ${'$'}i -lt 300 ]; do sleep 0.1; i=${'$'}((i+1)); done
+                cat '$list'
+            """) shouldBe listOf("# replaced from outside")
+            outside.join(30_000)
         }
     }
 }) {

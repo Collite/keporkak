@@ -14,9 +14,10 @@ import kotlin.io.path.isRegularFile
  * for the fence's one function, `Fence.arguments` — a seat is one more of its callers, so that a seat and a recipe are fenced
  * by the same lines. Read: the project checkout, Keporkak's checkout, the code repositories' checkouts and, for the role
  * `qa`, the kubeconfig the pool names, handed by path. Written: the seat's home, its scratch, its working directory when it
- * writes it, the `.git` folder of the repository whose worktree that is, and of the project only what [Places] lets the seat
- * write — its own file and the folders of its own globs. Where a glob's folder holds the project's log or its git folder —
- * KP's folder is the project itself — they are shown read again over it: the log is written by the daemon alone.
+ * writes it, the `.git` folder of the repository whose worktree that is, and of the project the folders of what [Places] lets
+ * the seat write — of its own file (T7, Bora's ruling A) and of its own globs; within them the hook holds Edit and Write to
+ * the seat's own files. Where such a folder holds the project's log or its git folder — KP's folder is the project itself —
+ * they are shown read again over it: the log is written by the daemon alone.
  */
 object SeatFence {
     /**
@@ -25,16 +26,21 @@ object SeatFence {
      * refuses a bind whose source is missing, and a seat that does not need it starts without it.
      */
     fun behind(places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList()): Behind {
-        val folders = places.ownGlobs.map(::folderOf)
-        val written = listOf(home, places.scratch) +
+        // S4.29 T7 (Bora's ruling A, m-dsk-011643): the own file through the folder that holds it, as a glob's folder — a file
+        // bound alone cannot be saved by rename (a temporary file beside it, then a rename onto it), and a file replaced on disk
+        // from outside is not seen through it; within the folder the hook holds the tools to the seat's own files.
+        val folders = places.ownGlobs.map(::folderOf) + listOfNotNull(places.ownFile?.parent)
+        val named = (listOf(home, places.scratch) +
             listOfNotNull(places.worktree.takeIf { places.writesItsWorkingDirectory }?.let { gitFolder(it, places.codeRepos) }) +
-            listOfNotNull(places.ownFile) + folders
+            folders).map { it.toAbsolutePath().normalize() }.distinct()
+        // Nothing bound alone inside a folder already written: a glob that names one file of its effort's folder, say.
+        val written = named.filterNot { path -> named.any { folder -> path.startsWith(folder) && folder != path } }
         val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git"))
             .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } }
         return Behind(
             reads = (listOf(places.project, keporkak) + places.codeRepos).map { it.toAbsolutePath().normalize() }.distinct().filter { it.exists() },
             handed = handed.filter { it.exists() },
-            written = written.map { it.toAbsolutePath().normalize() }.distinct(),
+            written = written,
             kept = kept,
             writesItsFolder = places.writesItsWorkingDirectory,
         )
