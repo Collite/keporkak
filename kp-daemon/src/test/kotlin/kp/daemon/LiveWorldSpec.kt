@@ -24,13 +24,18 @@ class LiveWorldSpec : StringSpec({
         LiveTarget { name -> answer(name) }
     }.also { it.reading { with } }
 
-    /** S4.2 T5: `live.rollout_complete(bp-dsk, v0.2.0)` asked about KP/P4/S4.2 on dsk with [r]'s GitOps repository as its `gitops`. */
+    /**
+     * S4.2 T5: `live.rollout_complete(bp-dsk, v0.2.0)` asked about KP/P4/S4.2 on dsk with [r]'s GitOps repository as its `gitops`.
+     * S4.28: dsk names a fence in the pool in force; the reading's own cases take its entry without one — an office without a
+     * fence runs a recipe as before — and the fence's case gives it [fence] and a `bwrap` first on the runner's path, [bwrap].
+     */
     fun Rollouts.observe(log: List<kp.model.Envelope>, gitops: Map<String, kp.rules.GitOps> = mapOf("bp-dsk" to kp.rules.GitOps("olymp", "deploy")),
-                         limit: java.time.Duration = java.time.Duration.ofSeconds(30)): Datum? {
+                         limit: java.time.Duration = java.time.Duration.ofSeconds(30), fence: kp.rules.OfficeFence? = null, bwrap: java.nio.file.Path? = null): Datum? {
         val dsk = pool.offices.getValue("dsk")
         val entry = dsk.copy(repos = dsk.repos + ("olymp" to main.toString()), gitops = gitops, seatPath = listOf(this.toolsPath()),
-            roots = dsk.roots + ("worktrees" to worktrees.toString()))
-        val live = LiveWorld.of("dsk", path = "", say = { said += it }, environment = System.getenv() + ("GH_TOKEN" to "ghs_notarealtoken0123456789"), limit = limit) { _, _, _ ->
+            roots = dsk.roots + ("worktrees" to worktrees.toString()), fence = fence)
+        val path = listOfNotNull(bwrap?.toString(), System.getenv("PATH")).joinToString(":")
+        val live = LiveWorld.of("dsk", path = "", say = { said += it }, environment = System.getenv() + mapOf("GH_TOKEN" to "ghs_notarealtoken0123456789", "PATH" to path), limit = limit) { _, _, _ ->
             LiveTarget { error("no namespace is asked for a rollout") }
         }
         live.reading({ pool.copy(offices = pool.offices + ("dsk" to entry)) }, { log })
@@ -104,6 +109,19 @@ class LiveWorldSpec : StringSpec({
             r.seen().shouldBeEmpty()
             r.observe(log = listOf(r.op("gitops.roll", "ok", sha = r.rolled), r.op("gitops.roll", "ok", sha = r.first, repository = "elsewhere"))) shouldBe Datum.Bool(true)
             r.seen().map { it.substringBefore(" in ") } shouldBe listOf("verify-deploy bp-dsk v0.2.0 at ${r.rolled}")
+            r.left().shouldBeEmpty()
+        }
+    }
+
+    // KP/P4/S4.28 T2 (contracts.md §7 "For S4.28", Amendment 108): on an office that names a fence the recipe is never run
+    // unfenced — a bwrap that refuses fails the reading: the fact is unknown, the recipe not run, no worktree left.
+    "live.rollout_complete on an office with a fence whose bwrap refuses: unknown, the journal says why, and the recipe is not run" {
+        Rollouts().use { r ->
+            val programs = kp.ops.folder("programs-")
+            programs.resolve("bwrap").toFile().apply { writeText("#!/bin/sh\necho 'bwrap: No permissions to create new namespace' >&2\nexit 1\n"); setExecutable(true) }
+            r.observe(log = listOf(r.op("gitops.roll", "ok", sha = r.rolled)), fence = kp.rules.OfficeFence(), bwrap = programs) shouldBe null
+            said.last() shouldContain "was not run: the office names a fence and $programs/bwrap refused it, exit 1: bwrap: No permissions to create new namespace — nothing was run"
+            r.seen().shouldBeEmpty()
             r.left().shouldBeEmpty()
         }
     }

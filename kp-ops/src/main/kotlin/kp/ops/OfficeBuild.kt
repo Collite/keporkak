@@ -15,9 +15,10 @@ import kotlin.io.path.name
  * The office's new daemon as `office.build` builds it (KP/P4/S4.26; contracts.md §7, Amendment 104): the [main] checkout of
  * the office's own repository, the detached [worktree] it is built in, the [commit] of the stage's `git.merge` that ended
  * `ok` — null when none did — the [tools] a seat finds first on its path, the folder [next] the launchers built are kept in,
- * `<data home>/keporkak/next/`, and the [limit] a build may take.
+ * `<data home>/keporkak/next/`, and the [limit] a build may take; the office's [fence], null when it names none (Amendment 108):
+ * behind it the build writes its worktree and [next].
  */
-data class OfficeLauncher(val stage: String, val main: Path, val worktree: Path, val commit: String?, val tools: List<Path>, val next: Path, val limit: Duration = OfficeBuild.LIMIT)
+data class OfficeLauncher(val stage: String, val main: Path, val worktree: Path, val commit: String?, val tools: List<Path>, val next: Path, val limit: Duration = OfficeBuild.LIMIT, val fence: Fence? = null)
 
 /**
  * `office.build` (Amendment 104), as the office user, with [git]: the main checkout fetches `origin` — no file of it changes;
@@ -57,8 +58,9 @@ class OfficeBuild(private val git: GitCommand = GitCommand(), private val enviro
     /** The recipe's run in the worktree, into [building]: null — it built a launcher there — else its failure. */
     private fun built(build: OfficeLauncher, building: Path): Performed {
         Files.createDirectories(build.next)
-        val ran = Recipe(environment).run(build.worktree, listOf(RECIPE, building.toString()), build.tools, build.limit)
+        val ran = Recipe(environment, build.fence).run(build.worktree, listOf(RECIPE, building.toString()), build.tools, build.limit, behind = Behind(checkout = build.main, written = listOf(build.next)))
         return when {
+            ran.refused != null -> Performed.Failed("just $RECIPE was not run in ${build.worktree}: ${ran.refused}")
             ran.exit == null -> Performed.Failed("just $RECIPE did not end within ${build.limit} in ${build.worktree}: it and what it started were ended — ${ran.last}")
             ran.exit != 0 -> Performed.Failed("just $RECIPE exited ${ran.exit} in ${build.worktree} — ${ran.last}")
             !Files.isRegularFile(building.resolve(LAUNCHER)) -> Performed.Failed("just $RECIPE ended 0 and left no $LAUNCHER in $building — ${ran.last}")

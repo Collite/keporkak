@@ -61,13 +61,13 @@ data class Fence(
 
         /**
          * The fence of an office's entry — its `fence`'s [reads] and [writes], its `seat_path` [tools] — for the office user whose
-         * home is [home], with the runtime folder the [environment] names (`XDG_RUNTIME_DIR`), else `/run/user/<the home's
-         * owner>` when it is there.
+         * home is [home], with the runtime folder the [environment] names (`XDG_RUNTIME_DIR`) when it is there, else `/run/user/<the
+         * home's owner>` when that is.
          */
         fun of(reads: List<String>, writes: List<String>, tools: List<String>, home: Path, environment: Map<String, String>, program: String = BWRAP): Fence {
-            val runtime = environment["XDG_RUNTIME_DIR"]?.takeIf { it.startsWith("/") }?.let { Path.of(it) }
-                ?: runCatching { Path.of("/run/user/${Files.getAttribute(home, "unix:uid")}") }.getOrNull()
-            return Fence(reads, writes, tools, home, runtime?.takeIf { Files.isDirectory(it) }, program)
+            val named = environment["XDG_RUNTIME_DIR"]?.takeIf { it.startsWith("/") }?.let { Path.of(it) }
+            val owners = runCatching { Path.of("/run/user/${Files.getAttribute(home, "unix:uid")}") }.getOrNull()
+            return Fence(reads, writes, tools, home, listOfNotNull(named, owners).firstOrNull { Files.isDirectory(it) }, program)
         }
 
         /**

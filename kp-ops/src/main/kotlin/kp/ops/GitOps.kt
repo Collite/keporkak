@@ -7,11 +7,12 @@ import java.time.Duration
  * A stage's roll as `gitops.roll` sees it (contracts.md §7 "For S4.2", Amendment 99): the stage, its live [target], what it
  * [rolls] — the list's `rolls:` — and the [pin] the `roll` message names; the GitOps [repository] the pool names for the target
  * — its name under `repos` — its [main] checkout and the [branch] a roll commits to; the detached [worktree] the recipe runs in,
- * the [tools] a seat finds first on its path, and the [limit] a run may take: the `roll` kind's `deadline` in the rules in force.
+ * the [tools] a seat finds first on its path, and the [limit] a run may take: the `roll` kind's `deadline` in the rules in force;
+ * the office's [fence], null when it names none (Amendment 108).
  */
 data class StageRoll(
     val stage: String, val target: String, val rolls: String, val pin: String, val repository: String, val main: Path, val branch: String,
-    val worktree: Path, val tools: List<Path>, val limit: Duration,
+    val worktree: Path, val tools: List<Path>, val limit: Duration, val fence: Fence? = null,
 )
 
 /**
@@ -38,8 +39,9 @@ class GitOps(private val mint: (repository: String) -> Minted, private val git: 
     fun roll(roll: StageRoll): Performed {
         val what = "just pin ${roll.target} ${roll.rolls} ${roll.pin}"
         return inWorktree(roll.repository, roll.main, roll.branch, roll.worktree) { worktree, reaching ->
-            val ran = Recipe(environment).run(worktree.path, listOf(PIN, roll.target, roll.rolls, roll.pin), roll.tools, roll.limit)
+            val ran = Recipe(environment, roll.fence).run(worktree.path, listOf(PIN, roll.target, roll.rolls, roll.pin), roll.tools, roll.limit, behind = Behind(checkout = roll.main))
             when {
+                ran.refused != null -> return@inWorktree Performed.Failed("$what was not run in ${roll.worktree}: ${ran.refused}")
                 ran.exit == null -> return@inWorktree Performed.Failed("$what did not end within ${roll.limit} in ${roll.worktree}: it and what it started were ended — ${ran.last}")
                 ran.exit != 0 -> return@inWorktree Performed.Failed("$what exited ${ran.exit} in ${roll.worktree} — ${ran.last}")
             }

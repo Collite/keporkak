@@ -14,6 +14,7 @@ import kp.facts.RolloutAnswer
 import kp.mailroom.FactSource
 import kp.model.Envelope
 import kp.model.Op
+import kp.ops.Behind
 import kp.ops.DetachedWorktree
 import kp.ops.GitCommand
 import kp.ops.Recipe
@@ -109,7 +110,9 @@ class LiveWorld private constructor(
         worktree.add(commit)?.let { return@Rollout RolloutAnswer.Failed("the worktree at the roll's commit $commit could not be made: $it") }
         try {
             val given = listOfNotNull(entry.qaKubeconfig?.let { KUBECONFIG to Seats.home(it).toString() }, LIVE_TARGET to target).toMap()
-            val ran = Recipe(environment).run(worktree.path, listOf(VERIFY_DEPLOY, target, pin), entry.seatPath.map(Seats::home), limit, given)
+            val handed = Behind(checkout = main, handed = listOfNotNull(entry.qaKubeconfig?.let(Seats::home)))
+            val ran = Recipe(environment, fenceOf(entry, environment)).run(worktree.path, listOf(VERIFY_DEPLOY, target, pin), entry.seatPath.map(Seats::home), limit, given, behind = handed)
+            ran.refused?.let { return@Rollout RolloutAnswer.Failed("just $VERIFY_DEPLOY $target $pin at ${commit.take(12)} of ${named.repo} was not run: $it") }
             RolloutAnswer.of(ran.exit, "just $VERIFY_DEPLOY $target $pin at ${commit.take(12)} of ${named.repo}", ran.last)
         } finally {
             worktree.removed()?.let { say("facts: the rollout's worktree ${worktree.path} could not be removed: $it — the next reading removes it") }

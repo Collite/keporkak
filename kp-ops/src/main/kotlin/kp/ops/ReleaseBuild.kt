@@ -9,9 +9,9 @@ import java.time.Duration
  * A stage's release as `release.build` sees it (contracts.md §7, Amendment 97): the [main] checkout of its repository, the
  * release [worktree] — `<roots.worktrees>/<repository>-<stage>-release` — the [commit] of the stage's `git.merge` that
  * ended `ok`, null when none did, the [tools] a seat finds first on its path (`seat_path`), and the [limit] a run may take:
- * the `release` kind's `deadline` in the rules in force.
+ * the `release` kind's `deadline` in the rules in force; the office's [fence], null when it names none (Amendment 108).
  */
-data class StageRelease(val stage: String, val main: Path, val worktree: Path, val commit: String?, val tools: List<Path>, val limit: Duration)
+data class StageRelease(val stage: String, val main: Path, val worktree: Path, val commit: String?, val tools: List<Path>, val limit: Duration, val fence: Fence? = null)
 
 /**
  * `release.build` (contracts.md §7, Amendment 97), as the office user, with [git]: the main checkout fetches `origin` — no
@@ -42,7 +42,8 @@ class ReleaseBuild(private val git: GitCommand = GitCommand(), private val envir
 
     /** The recipe's run in the worktree: its answer. */
     private fun built(release: StageRelease): Performed {
-        val ran = Recipe(environment).run(release.worktree, listOf(RECIPE), release.tools, release.limit, remember = TAG_LINE)
+        val ran = Recipe(environment, release.fence).run(release.worktree, listOf(RECIPE), release.tools, release.limit, remember = TAG_LINE, behind = Behind(checkout = release.main))
+        ran.refused?.let { return Performed.Failed("just release was not run in ${release.worktree}: $it") }
         val tag = ran.remembered?.removePrefix(TAG_LINE)?.trim()?.takeIf { it.isNotEmpty() }
         return when {
             ran.exit == null -> Performed.Failed("just release did not end within ${release.limit} in ${release.worktree}: it and what it started were ended — ${ran.last}")
