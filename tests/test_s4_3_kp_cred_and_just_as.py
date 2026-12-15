@@ -40,7 +40,8 @@ TOOL = ROOT / "tools" / "kp-cred"
 FAKE = ROOT / "tests" / "fakes" / "kubectl"
 TARGET = "bp-dsk"
 OFFICE = socket.gethostname().split(".")[0]
-CLIENT_SECRET = "made-up-client-secret-0f3a9c71b2"
+# `?>~` near its start: the secret's base64 holds `+` or `/` at each alignment, so its URL-safe form is another text.
+CLIENT_SECRET = "made?>~up-client-secret-0f3a9c71b2"
 TOKEN = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYS1zYWxlcyJ9.c2lnbmF0dXJlLW1hZGUtdXAtZm9yLWEtc3BlYw"
 DECLARED = "qa/identities.yaml"
 
@@ -170,6 +171,11 @@ for stream in (sys.stdout, sys.stderr):
     out.write(b"basic: " + base64.b64encode(("qa-sales:" + secret).encode()) + b"\n")
     out.write(b"bearer: " + base64.b64encode(("Bearer " + token).encode()) + b"\n")
     out.write(b"urlsafe: " + base64.urlsafe_b64encode(("x" + secret).encode()) + b"\n")
+    for value in (token, secret):
+        for at in range(3):
+            raw = b"x" * at + value.encode()
+            out.write(b"aligned %d: " % at + base64.b64encode(raw) + b"\n")
+            out.write(b"aligned urlsafe %d: " % at + base64.urlsafe_b64encode(raw) + b"\n")
     out.write(b"split: " + token[:20].encode())
     out.flush()
     time.sleep(0.2)
@@ -183,12 +189,14 @@ print("done", flush=True)
 
 
 def forms_of(value: str) -> list:
-    """What no output may hold: the value, and its base64 at each of the three alignments, enough of it to be the value's."""
+    """What no output may hold: the value, and its base64 at each of the three alignments, enough of it to be the value's,
+    in the standard alphabet and the URL-safe one."""
     raw = value.encode()
     found = [value]
     for at in range(3):
         text = base64.b64encode(b"x" * at + raw).decode()
-        found.append(text[(at * 8) // 6 + (1 if at else 0):][:16])
+        text = text[(at * 8) // 6 + (1 if at else 0):][:16]
+        found += [text, text.translate(str.maketrans("+/", "-_"))]
     return found
 
 
@@ -261,11 +269,16 @@ class KpCredTest(unittest.TestCase):
 
     # T2, T3 — run
     def test_run_hands_a_minted_token_to_the_command_and_filters_every_form_of_both_values_from_both_streams(self):
+        standard = forms_of(CLIENT_SECRET)[1::2]
+        self.assertTrue(all(set(form) & set("+/") for form in standard), standard)
         ran = self.run_command(sys.executable, "-c", PRINTER, CLIENT_SECRET)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertNoValue(ran)
         out, err = ran.stdout.decode(), ran.stderr.decode()
         for stream in (out, err):
+            for at in range(3):
+                for alphabet in ("", "urlsafe "):
+                    self.assertEqual(len(re.findall(rf"^aligned {alphabet}{at}: .*\*\*\*", stream, re.M)), 2, (alphabet, at))
             self.assertIn("whole: ***\n", stream)
             self.assertIn("secret: ***\n", stream)
             self.assertIn("split: *** end\n", stream)
