@@ -9,6 +9,8 @@ pin_files: [gradle/libs.versions.toml, gradle/wrapper/gradle-wrapper.properties,
 cluster_tools: [kubectl, kustomize, helm]
 # No demo cluster: bp-dsk is the live target, and only QA touches it.
 demo_context: null
+# `identities` (contracts.md §12, Amendment 110): the path, relative to a repository's root, of the file that declares the
+# identities `kp-cred` mints for. Absent here: Keporkak declares none (office/README.md, "kp-cred and just as").
 ---
 # Profile — Keporkak
 

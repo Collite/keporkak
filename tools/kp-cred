@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""kp-cred — a QA seat names an identity and never holds a token (contracts.md §12 "For S4.3", Amendment 110; P-8; D-37,
+D-290; design note 16 §A).
+
+  kp-cred list                                                  each identity the repository declares: its name, roles
+                                                                and target — never a value, nothing asked of a cluster
+  kp-cred run <identity>@<target> [--env NAME] -- <command…>    the command, with a token minted for the identity in its
+                                                                environment as NAME (default TTR_BEARER) and nowhere else;
+                                                                its exit code is the command's
+
+Where an identity is declared: in the repository the tool is run in (the git checkout of the working directory), in the
+YAML file at the path a profile of Keporkak's `docs/profiles/` names with the key `identities` — relative to the
+repository's root. A profile without the key names none; a repository holding no file at a path a profile names declares
+none; one holding files at two such paths is refused. The file: `version: 1` and `identities:`, per name `roles` (a list
+of words), `target` (a live target of the office), `token_endpoint` (https; http only to loopback, for a spec),
+`client_id`, and `secret: {namespace, name, key}` — the Secret of the target's cluster that holds the client's secret.
+Nothing else beside them. The office is this host's short name, as the daemon takes it; its live targets are its
+`live_targets` in Keporkak's `pool/offices.yaml`. Keporkak is the checkout this tool is in.
+
+`run`: the target must be KP_LIVE_TARGET — the seat's, which the daemon gives a QA seat — and the identity declared for
+it. The client's secret is read with the cluster tool, `--context <target>` on every call, as kp-qa; the token is minted
+by `grant_type=client_credentials`, the client's id and secret in the form (Keycloak's documented alternative to an
+`Authorization: Basic` header), within TOKEN_LIMIT seconds. The command is started with the token in NAME; from both of
+its streams the token and the client's secret are replaced by `***` — whole, base64-encoded at any alignment (standard
+and URL-safe), and split across writes. **What the filter cannot stop:** a command that sends the value elsewhere — to a
+file, a socket, another process. The identity's roles are the bound, not the filter.
+
+No `show`, `export` or `copy`. `browser` comes with the QA desk (S4.7); `login` — Bora's own identity by device login —
+in P6: each refuses and says so. The tool never reads, prints or copies a kubeconfig.
+
+It needs python3, PyYAML and the cluster tool. Where the interpreter it is started with has no PyYAML, it runs again under
+Keporkak's own, `build/python/bin/python` of its checkout (`just test` makes it).
+
+Exit: the command's · 0 `list` · 1 a failure before the command: the Secret, the token endpoint · 2 refused: the words
+were wrong, the declarations, the target, the identity · 127 the command is not there.
+"""
+import base64
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+TOOL = "kube" + "ctl"
+DEFAULT_ENV = "TTR_BEARER"
+# How long the token endpoint may take to answer, in seconds (each wait of the socket: to connect, to be answered).
+TOKEN_LIMIT = 10
+# How much of a stream is read at once: a line longer than it is read in parts, and filtered whole.
+CHUNK = 4096
+MASK = b"***"
+USAGE = "usage: kp-cred list | run <identity>@<target> [--env NAME] -- <command…>"
+FIELDS = {"roles", "target", "token_endpoint", "client_id", "secret"}
+SECRET_FIELDS = ("namespace", "name", "key")
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+class Refused(Exception):
+    """The words, the declarations, the target or the identity were wrong: exit 2, nothing asked of a cluster."""
+
+
+class Failed(Exception):
+    """The Secret or the token endpoint did not give what was asked: exit 1, the command not run."""
+
+
+def complain(text):
+    print("kp-cred: " + text, file=sys.stderr, flush=True)
+
+
+def first_line(text):
+    return next((line.strip() for line in (text or "").splitlines() if line.strip()), "")
+
+
+# --- where an identity is declared ---------------------------------------------------------------------------------
+
+def frontmatter(path):
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    match = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    if not match:
+        return {}
+    try:
+        front = yaml.safe_load(match.group(1))
+    except yaml.YAMLError:
+        return {}
+    return front if isinstance(front, dict) else {}
+
+
+def declared_paths():
+    """{path relative to a repository's root: [the profiles naming it]}, from Keporkak's profiles' key `identities`."""
+    folder = os.path.join(ROOT, "docs", "profiles")
+    paths = {}
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if not name.endswith(".md"):
+            continue
+        value = frontmatter(os.path.join(folder, name)).get("identities")
+        if value is None:
+            continue
+        if not isinstance(value, str) or not value or os.path.isabs(value) or ".." in value.split("/"):
+            raise Refused(f"docs/profiles/{name}: identities is no path inside a repository")
+        paths.setdefault(value, []).append(name[:-3])
+    return paths
+
+
+def repository(environment):
+    try:
+        ran = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60, env=environment)
+    except (OSError, subprocess.TimeoutExpired):
+        ran = None
+    if not ran or ran.returncode != 0 or not ran.stdout.strip():
+        raise Refused("run it in the repository under test: the working directory is in no git checkout")
+    return ran.stdout.strip()
+
+
+def office_targets():
+    office = socket.gethostname().split(".")[0]
+    try:
+        with open(os.path.join(ROOT, "pool", "offices.yaml"), encoding="utf-8") as file:
+            offices = (yaml.safe_load(file) or {}).get("offices") or {}
+    except (OSError, yaml.YAMLError, AttributeError):
+        raise Refused("Keporkak's pool/offices.yaml cannot be read: the office's live targets are not known")
+    entry = offices.get(office) if isinstance(offices, dict) else None
+    if not isinstance(entry, dict):
+        raise Refused(f"the office {office} is not in Keporkak's pool/offices.yaml: its live targets are not known")
+    return office, [target for target in entry.get("live_targets") or [] if isinstance(target, str)]
+
+
+def https_or_loopback(url):
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    if parsed.scheme == "https" and parsed.hostname:
+        return True
+    return parsed.scheme == "http" and parsed.hostname in LOOPBACK
+
+
+def words(value):
+    return isinstance(value, list) and bool(value) and all(isinstance(word, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", word) for word in value)
+
+
+def declarations(environment):
+    """The repository's identities, {name: entry}, and the file's path relative to its root; ({}, None) when it declares
+    none. Every refusal of the file is here, in plain words, naming the file and no value."""
+    root = repository(environment)
+    present = sorted(path for path in declared_paths() if os.path.isfile(os.path.join(root, path)))
+    if not present:
+        return {}, None
+    if len(present) > 1:
+        raise Refused(f"the repository holds declarations at {' and '.join(present)}: two profiles name them; keep one")
+    path = present[0]
+
+    def refuse(text):
+        raise Refused(f"{path}: {text}")
+
+    try:
+        with open(os.path.join(root, path), encoding="utf-8") as file:
+            document = yaml.safe_load(file)
+    except (OSError, yaml.YAMLError):
+        refuse("is no YAML this tool can read")
+    if not isinstance(document, dict):
+        refuse("is no mapping of version and identities")
+    for key in sorted(set(document) - {"version", "identities"}, key=str):
+        refuse(f"unknown key '{key}'")
+    if document.get("version") != 1:
+        refuse("version is not 1")
+    identities = document.get("identities")
+    if not isinstance(identities, dict):
+        refuse("identities is no mapping of names")
+    office, targets = office_targets()
+    for name, entry in identities.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+            refuse(f"'{name}' is no identity's name: lower case, digits and '-'")
+        if not isinstance(entry, dict):
+            refuse(f"{name}: is no mapping")
+        for key in sorted(set(entry) - FIELDS, key=str):
+            refuse(f"{name}: unknown key '{key}'")
+        for key in sorted(FIELDS - set(entry)):
+            refuse(f"{name}: no {key}")
+        if not words(entry["roles"]):
+            refuse(f"{name}: roles is no list of words")
+        if not isinstance(entry["target"], str) or entry["target"] not in targets:
+            refuse(f"{name}: target {entry['target']} is not a live target of the office {office}")
+        if not isinstance(entry["token_endpoint"], str) or not https_or_loopback(entry["token_endpoint"]):
+            refuse(f"{name}: token_endpoint is not https")
+        if not isinstance(entry["client_id"], str) or not entry["client_id"].strip():
+            refuse(f"{name}: client_id is empty")
+        secret = entry["secret"]
+        if not isinstance(secret, dict):
+            refuse(f"{name}: secret is no mapping of namespace, name and key")
+        for key in sorted(set(secret) - set(SECRET_FIELDS), key=str):
+            refuse(f"{name}: secret has an unknown key '{key}'")
+        for key in SECRET_FIELDS:
+            if key not in secret:
+                refuse(f"{name}: secret has no {key}")
+            if not isinstance(secret[key], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", secret[key]):
+                refuse(f"{name}: secret's {key} is no name")
+    return identities, path
+
+
+# --- the filter ----------------------------------------------------------------------------------------------------
+
+def forms(value):
+    """What of [value] must not be printed: itself, and its base64 at each of the three alignments it may sit at in a
+    longer text — only the characters made of its bytes alone — standard and URL-safe. A base64 form shorter than eight
+    characters is left out: it would match by chance."""
+    raw = value.encode()
+    found = {raw}
+    for at in range(3):
+        text = base64.b64encode(b"\0" * at + raw)
+        if (at + len(raw)) % 3:
+            text = text.rstrip(b"=")[:-1]
+        text = text[(at * 8) // 6 + (1 if at else 0):]
+        if len(text) >= 8:
+            found.update({text, text.translate(bytes.maketrans(b"+/", b"-_"))})
+    whole = base64.b64encode(raw)
+    found.update({whole, whole.translate(bytes.maketrans(b"+/", b"-_"))})
+    return found
+
+
+class Mask:
+    """Replaces every form of the values by `***` in a stream read in parts. What may be the start of a form is held back
+    until the next part shows what it is, or the stream ends."""
+
+    def __init__(self, values):
+        patterns = sorted({form for value in values if value for form in forms(value)}, key=len, reverse=True)
+        self.pattern = re.compile(b"|".join(re.escape(form) for form in patterns))
+        self.hold = max(len(form) for form in patterns) - 1
+
+    def stream(self):
+        """A feed for one stream: given a part, what may be printed of it now; given None, the rest."""
+        held = [b""]
+
+        def feed(part):
+            text = self.pattern.sub(MASK, held[0] + (part or b""))
+            if part is None:
+                held[0] = b""
+                return text
+            cut = max(0, len(text) - self.hold)
+            held[0] = text[cut:]
+            return text[:cut]
+
+        return feed
+
+
+def pump(source, target, feed):
+    """Copies [source] to the file descriptor [target] through [feed] until the end of [source]."""
+    while True:
+        part = os.read(source.fileno(), CHUNK)
+        out = feed(part if part else None)
+        while out:
+            written = os.write(target, out)
+            out = out[written:]
+        if not part:
+            return
+
+
+# --- the Secret, the token, the command ----------------------------------------------------------------------------
+
+def client_secret(target, secret, environment):
+    where = f"{secret['namespace']}/{secret['name']}"
+    command = [TOOL, "--context", target, "-n", secret["namespace"], "get", "secret", secret["name"], "-o", "json"]
+    try:
+        ran = subprocess.run(command, capture_output=True, text=True, timeout=60, env=environment)
+    except FileNotFoundError:
+        raise Failed(f"the Secret {where} cannot be read: no {TOOL} on the path")
+    except subprocess.TimeoutExpired:
+        raise Failed(f"the Secret {where} cannot be read on {target}: {TOOL} did not end within 60 s")
+    if ran.returncode != 0:
+        said = first_line(ran.stderr)
+        if "(NotFound)" in said:
+            raise Failed(f"the Secret {where} is not there on {target}")
+        if "(Forbidden)" in said:
+            raise Failed(f"the Secret {where} is not readable on {target}: forbidden")
+        raise Failed(f"the Secret {where} cannot be read on {target}: {said or f'exit {ran.returncode}'}")
+    try:
+        data = json.loads(ran.stdout).get("data") or {}
+    except (ValueError, AttributeError):
+        raise Failed(f"the Secret {where} on {target} is not the JSON asked for")
+    if not isinstance(data, dict) or secret["key"] not in data:
+        raise Failed(f"the Secret {where} holds no key {secret['key']}")
+    try:
+        value = base64.b64decode(data[secret["key"]], validate=True).decode()
+    except (ValueError, TypeError, UnicodeDecodeError):
+        raise Failed(f"the Secret {where}'s key {secret['key']} is no base64 of a text")
+    if not value:
+        raise Failed(f"the Secret {where}'s key {secret['key']} is empty")
+    return value
+
+
+def minted(identity, entry, secret):
+    url = entry["token_endpoint"]
+    form = urllib.parse.urlencode({"grant_type": "client_credentials", "client_id": entry["client_id"], "client_secret": secret}).encode()
+    request = urllib.request.Request(url, data=form, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=TOKEN_LIMIT) as answer:
+            status, body = answer.status, answer.read(1 << 20)
+    except urllib.error.HTTPError as error:
+        status, body = error.code, b""
+        try:
+            body = error.read(1 << 16)
+        except OSError:
+            pass
+        word = ""
+        try:
+            said = json.loads(body).get("error")
+            word = said if isinstance(said, str) and re.fullmatch(r"[a-z_]{1,64}", said) else ""
+        except (ValueError, AttributeError):
+            pass
+        if status in (400, 401, 403):
+            raise Failed(f"the token endpoint refused the client {entry['client_id']}: {status}" + (f" {word}" if word else ""))
+        raise Failed(f"the token endpoint answered {status}" + (f" {word}" if word else ""))
+    except (TimeoutError, socket.timeout):
+        raise Failed(f"the token endpoint {url} did not answer within {TOKEN_LIMIT} s")
+    except urllib.error.URLError as error:
+        if isinstance(error.reason, (TimeoutError, socket.timeout)):
+            raise Failed(f"the token endpoint {url} did not answer within {TOKEN_LIMIT} s")
+        reason = error.reason.strerror if isinstance(error.reason, OSError) and error.reason.strerror else type(error.reason).__name__
+        raise Failed(f"the token endpoint {url} does not answer: {reason}")
+    except OSError as error:
+        raise Failed(f"the token endpoint {url} does not answer: {error.strerror or type(error).__name__}")
+    try:
+        token = json.loads(body).get("access_token")
+    except (ValueError, AttributeError):
+        raise Failed(f"the token endpoint answered {status} with no JSON")
+    if token is None:
+        raise Failed(f"the token endpoint answered {status} without an access_token")
+    if not isinstance(token, str) or not re.fullmatch(r"[\x21-\x7e]{16,}", token):
+        raise Failed(f"the token endpoint answered {status} with an access_token that is no token")
+    return token
+
+
+def run(argv, environment):
+    if "--" not in argv:
+        raise Refused(USAGE)
+    head, command = argv[:argv.index("--")], argv[argv.index("--") + 1:]
+    if not command:
+        raise Refused(USAGE)
+    name, rest = DEFAULT_ENV, list(head)
+    if len(rest) == 3 and rest[1] == "--env":
+        name = rest.pop(2)
+        rest.pop(1)
+    if len(rest) != 1 or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        raise Refused(USAGE)
+    identity, _, target = rest[0].partition("@")
+    if not identity or not target:
+        raise Refused(f"'{rest[0]}' is no <identity>@<target>")
+    seat = environment.get("KP_LIVE_TARGET")
+    if not seat:
+        raise Refused("no target of this seat's: run where KP_LIVE_TARGET names the office's live target — a QA seat")
+    if target != seat:
+        raise Refused(f"the target {target} is not this seat's: KP_LIVE_TARGET is {seat}")
+    identities, path = declarations(environment)
+    entry = identities.get(identity)
+    if not entry or entry["target"] != target:
+        raise Refused(f"the identity {identity} is not declared for {target} in {path}" if path else
+                      f"the identity {identity} is not declared: this repository declares no identities")
+    secret = client_secret(target, entry["secret"], environment)
+    token = minted(identity, entry, secret)
+    mask = Mask([token, secret])
+    given = {key: value for key, value in environment.items()}
+    given[name] = token
+    try:
+        child = subprocess.Popen(command, env=given, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except FileNotFoundError:
+        complain(f"the command {command[0]} is not there")
+        return 127
+    except PermissionError:
+        complain(f"the command {command[0]} cannot be run")
+        return 126
+    del token, secret, given
+    forward = lambda number, frame: child.send_signal(number)
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, forward)
+    pumps = [threading.Thread(target=pump, args=(child.stdout, sys.stdout.fileno(), mask.stream())),
+             threading.Thread(target=pump, args=(child.stderr, sys.stderr.fileno(), mask.stream()))]
+    sys.stdout.flush()
+    sys.stderr.flush()
+    for thread in pumps:
+        thread.start()
+    for thread in pumps:
+        thread.join()
+    code = child.wait()
+    return 128 - code if code < 0 else code
+
+
+def listed(argv, environment):
+    if argv:
+        raise Refused(USAGE)
+    identities, _ = declarations(environment)
+    if not identities:
+        print("kp-cred: this repository declares no identities", flush=True)
+        return 0
+    for name in sorted(identities):
+        entry = identities[name]
+        print(f"{name}  roles: {', '.join(entry['roles'])}  target: {entry['target']}", flush=True)
+    return 0
+
+
+def later(what):
+    def refuse(argv, environment):
+        raise Refused(what)
+    return refuse
+
+
+COMMANDS = {
+    "list": listed,
+    "run": run,
+    "browser": later("`kp-cred browser` — a scripted browser's signed-in state — comes with the QA desk (S4.7)"),
+    "login": later("`kp-cred login` — Bora's own identity by device login — comes in P6"),
+}
+
+
+def main(argv, environment):
+    if not argv or argv[0] not in COMMANDS:
+        complain(USAGE + " (no show, export or copy)")
+        return 2
+    try:
+        return COMMANDS[argv[0]](argv[1:], environment)
+    except Refused as refused:
+        complain(str(refused))
+        return 2
+    except Failed as failed:
+        complain(str(failed))
+        return 1
+
+
+def under_keporkaks_python(argv):
+    """Runs this tool again under Keporkak's own interpreter, which has PyYAML; refuses when there is none, or this is it."""
+    home = os.path.join(ROOT, "build", "python")
+    python = os.path.join(home, "bin", "python")
+    if os.path.realpath(sys.prefix) != os.path.realpath(home) and os.access(python, os.X_OK):
+        os.execv(python, [python, os.path.realpath(__file__), *argv])
+    complain(f"no PyYAML here, and no Keporkak interpreter at {python}: `just test` in {ROOT} makes it")
+    return 2
+
+
+if __name__ == "__main__":
+    if yaml is None:
+        sys.exit(under_keporkaks_python(sys.argv[1:]))
+    sys.exit(main(sys.argv[1:], dict(os.environ)))
