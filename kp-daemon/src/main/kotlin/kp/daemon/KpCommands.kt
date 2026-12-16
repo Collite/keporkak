@@ -154,6 +154,10 @@ class KpCommands(
         val version = office.changes.version()
         val answer = (office.submit(Sender.Bora(signed = true), JsonObject(input + (SUBJECT to JsonPrimitive("$command $seat")))) as? Offer.Answered)?.answer
             ?: error("kp built input that is no message: $input")
+        // Bora's ruling B on SEAT-65 (m-dsk-012543): a `remove` of a seat already retired stays refused by the rule, and is
+        // answered in one line that names the seat — the refusal is the rules', on the log; `kp` only words it.
+        if (answer.status == Status.REFUSED && command == REMOVE && answer.rule == SEAT_65 && office.state.machine(SEAT, seat)?.state == RETIRED)
+            return REFUSED.also { out.line("kp: $seat is already retired; nothing changes — ${answer.id}, refused by $SEAT_65") }
         out.line(said(answer))
         if (answer.status != Status.DELIVERED) return REFUSED
         outcome(answer.id, version, effect(command)).forEach { out.line("   $it") }
@@ -277,6 +281,8 @@ class KpCommands(
         val HANDS = setOf(TELL, "break", "reseat", "remove")
         const val SEAT = "seat"
         const val RETIRED = "retired"
+        const val REMOVE = "remove"
+        const val SEAT_65 = "SEAT-65"
         const val REQUESTED = "requested"
         const val OK_PHASE = "ok"
         /** What `seat.cancel`'s result names: `sent` or `nothing in flight` (contracts.md §4.4). */

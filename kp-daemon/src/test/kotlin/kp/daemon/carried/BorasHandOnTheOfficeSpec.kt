@@ -62,10 +62,19 @@ class BorasHandOnTheOfficeSpec : StringSpec({
                 said shouldContain "   seat.wake: failed — seat coder-1 has no session: it is retired, and cannot read Bora's tell"
                 said shouldContain "   coder-1 is retired: it cannot read this"
             }
+            // Bora's ruling B on SEAT-65 (m-dsk-012543): removed again, the seat already retired — one line, naming it.
+            s.kp("remove", "coder-1", root = true).let { again ->
+                again.code shouldBe 1
+                again.text.lines().filter { it.isNotBlank() }.single() shouldStartWith "kp: coder-1 is already retired; nothing changes — m-"
+                again.text shouldContain "refused by SEAT-65"
+            }
+            s.fold().machine("seat", "coder-1")?.state shouldBe "retired"
 
             s.messages().filter { it.kind in FOUR }.map { "${it.kind} ${it.from.value}→${it.to.value} signed=${it.signed} ${it.stage?.value} re=${it.re?.value}" } shouldBe listOf(
                 "tell bora→coder-1 signed=true $CARRIED re=null", "break bora→coder-1 signed=true $CARRIED re=null", "reseat bora→coder-1 signed=true $CARRIED re=null",
                 "remove bora→coder-1 signed=true $CARRIED re=null", "tell bora→coder-1 signed=true $CARRIED re=null",
+                // the second remove: on the log too, as Bora's, signed — refused by SEAT-65, the seat already retired
+                "remove bora→coder-1 signed=true $CARRIED re=null",
             )
         }
     }

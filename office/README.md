@@ -1356,7 +1356,9 @@ the pilot to take the steering back"). Four commands that name a seat and need n
 | `sudo kp remove <seat> [text…]` | its session ended and the seat retired; its home kept, its stage not moved | ended now |
 
 Each is a message of yours, signed, on the log as any other — `kp show <message id>` prints it — about the seat's stage, or
-about none for a standing seat. No state of the seat or of its stage refuses one, you away or present. Unsigned, a command
+about none for a standing seat. No state of the seat or of its stage refuses one, you away or present — but one: a `remove`
+of a seat already retired is refused by SEAT-65 and answered in one line, `kp: <seat> is already retired; nothing
+changes` (your ruling B, 16 December). Unsigned, a command
 is refused to you with the `sudo` line and sends nothing; a seat the office does not hold sends nothing, and the answer
 names `kp status`. The answer says what the seat's operation gave: `break` says `seat.cancel: sent` or `seat.cancel: nothing
 in flight`; a `tell` to a retired seat says it is retired and cannot read it. A seat that is gone, or mid-re-seat, reads a

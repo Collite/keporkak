@@ -76,14 +76,15 @@ class NoStateRefusesBorasHandSpec : StringSpec({
             }
         }
 
-        // SEAT-65 is with Bora (triage m-dsk-012461, m-dsk-012455): a `remove` to a seat already retired is refused by the rule's
-        // own guard. Those refusals — each such pair, and only those — are set apart until his ruling; any other refusal fails.
-        val (ruling, others) = refused.partition { " · seat retired · remove: " in it && "SEAT-65" in it }
+        // Bora's ruling B on SEAT-65 (m-dsk-012543): a `remove` to a seat already retired stays refused by the rule's own guard,
+        // answered "already retired" in one line naming the seat. Those pairs — each, and only those — are listed apart; any
+        // other refusal fails.
+        val (retired, others) = refused.partition { " · seat retired · remove: " in it && "is already retired; nothing changes" in it && "SEAT-65" in it }
         println("S4.30 T6: tried ${pairs.size} pairs of states (stage × seat) and ${seatStates.size} states of a standing seat, Bora present and away — " +
-            "$tried messages; refused ${others.size}; ${ruling.size} remove of a retired seat refused by SEAT-65, set apart for Bora's ruling")
+            "$tried messages; none refused except remove of an already retired seat: ${others.size} others refused; ${retired.size} remove of an already retired seat, answered 'already retired' by SEAT-65")
         others.forEach { println("   refused: $it") }
         withClue(others.joinToString("\n")) { others.shouldBeEmpty() }
-        ruling.size shouldBe (stageStates.size + 1) * 2
+        retired.size shouldBe (stageStates.size + 1) * 2
     }
 
     "a fifth tell in a row, to a seat past its own caps of stops and of refusals, is delivered — and so is each of the other three after it" {
