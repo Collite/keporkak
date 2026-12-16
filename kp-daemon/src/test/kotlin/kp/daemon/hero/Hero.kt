@@ -143,6 +143,16 @@ class Hero(
                     args.filterKeys { it != "outcome" }.map { (key, value) -> "$key=${(value as Datum.Text).value}" }).toTypedArray(), root = ask.signed)
                 "queue-approval" -> kp(*(listOf("queue") + (args["stages"] as Datum.Items).items.map { (it as Datum.Text).value }).toTypedArray(), root = ask.signed)
                 "away" -> kp("away", root = ask.signed)
+                // S4.30 (Amendment 111): Bora's hand on a seat. `kp <kind> <seat>` names the stage the log started the seat for,
+                // and a walk's seats are seeded with no start; unsigned, `kp` refuses it itself and sends nothing, as it does
+                // `seen`. So the walk's step is the message itself, submitted to the mailroom in his name — signed as the step
+                // says, about the step's stage: the rules' play is what the walk compares (`kp`'s own words: BorasHandOnASeatSpec).
+                in HANDS -> Ran(if (ask.signed) 0 else 1, office.submit(kp.mailroom.Sender.Bora(signed = ask.signed), kotlinx.serialization.json.buildJsonObject {
+                        put("kind", kotlinx.serialization.json.JsonPrimitive(ask.kind))
+                        put("stage", kotlinx.serialization.json.JsonPrimitive(ask.stage))
+                        put("subject", kotlinx.serialization.json.JsonPrimitive(ask.kind))
+                        put("args", kotlinx.serialization.json.Json.parseToJsonElement(ask.args.json()))
+                    }).toString())
                 else -> throw WalkFailure("step ${ask.number}: Bora has no command for ${ask.kind}")
             }
             said += "kp ${ask.kind}: ${ran.text.trim()}"
@@ -158,6 +168,9 @@ class Hero(
         const val OFFICE = "panda"
 
         private const val DAY = 86_400L
+
+        /** Bora's hand on a seat (S4.30, Amendment 111): his four kinds, each a `kp` command of its name. */
+        private val HANDS = setOf("tell", "break", "reseat", "remove")
 
         fun walkFile(walk: String): Path =
             checkout.resolve("rules/walks/$walk.yaml").takeIf { it.exists() } ?: checkout.resolve("kp-daemon/src/test/resources/walks/$walk.yaml")

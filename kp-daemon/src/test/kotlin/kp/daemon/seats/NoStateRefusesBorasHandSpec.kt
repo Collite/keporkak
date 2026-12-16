@@ -17,7 +17,8 @@ import kp.mailroom.FactSource
 import kp.mailroom.Offer
 import kp.mailroom.Operations
 import kp.mailroom.Sender
-import kp.mailroom.Status
+import io.kotest.matchers.should
+import kp.daemon.refusedBy
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.io.path.createDirectories
@@ -91,7 +92,7 @@ class NoStateRefusesBorasHandSpec : StringSpec({
             waits = List(2) { FixtureLog.Waiting("stop", STAGE, "coder-1", "principal", "2026-12-17T09:00:00Z") })
         onAnOffice(log, away = false) { office, commands ->
             val stopped = office.submit(Sender.Seat("coder-1"), seatMessage("stop", """{"sc": "SC-1"}"""))
-            (stopped as Offer.Answered).answer.let { listOf(it.status, it.requirement) } shouldBe listOf(Status.REFUSED, "max_fires: 2, window: stage")
+            (stopped as Offer.Answered).answer should refusedBy("stop", "max_fires: 2, window: stage")
             repeat(2) { office.submit(Sender.Seat("coder-1"), seatMessage("verdict", "{}")) }
             withClue("the coder's refusals today") { office.state.refusalsOn("coder-1", NOW.toString().take(10)) shouldBe 3 }
 

@@ -221,6 +221,66 @@ exceptions:
     reason: 'a start''s journal (S4.27 T3, Amendment 106): the seconds a phase or a re-seat took, written in its line — read by
       Bora and the Planner, never compared with anything and never waited on'
   kp-daemon/src/main/kotlin/kp/daemon/KpCommands.kt:
+  - shape: timer
+    in: KpCommands.handWait
+    code: 'java.time.Duration.ofMillis(HAND_WAIT_MILLIS)'
+    line: 'private val handWait: java.time.Duration = java.time.Duration.ofMillis(HAND_WAIT_MILLIS),'
+    reason: 'Bora''s hand on a seat (S4.30 T2, contracts.md §6, Amendment 111): how long `kp tell|break|reseat|remove` waits for the result of the operation its kind''s arrow asked, to print it in the answer to Bora — a wait for a report, not a judgement; past it the answer says the operation is still in flight and nothing else changes'
+  - shape: timer
+    in: KpCommands.outcome
+    code: 'nanoTime()'
+    line: 'val until = System.nanoTime() + handWait.toNanos()'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): `kp` waits at most `handWait` for the result of the operation the message''s arrow asked, looking again at the office''s changes, to print it — what the seats reported, word for word; the message is delivered and judged already, and the wait moves nothing'
+  - shape: timer
+    in: KpCommands.outcome
+    code: 'toNanos()'
+    line: 'val until = System.nanoTime() + handWait.toNanos()'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): `kp` waits at most `handWait` for the result of the operation the message''s arrow asked, looking again at the office''s changes, to print it — what the seats reported, word for word; the message is delivered and judged already, and the wait moves nothing'
+  - shape: comparison
+    in: KpCommands.outcome
+    code: 'System.nanoTime() > until'
+    line: 'if (asked.all { it in ended } || office.closed || System.nanoTime() > until) return asked.map { op ->'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): `kp` waits at most `handWait` for the result of the operation the message''s arrow asked, looking again at the office''s changes, to print it — what the seats reported, word for word; the message is delivered and judged already, and the wait moves nothing'
+  - shape: timer
+    in: KpCommands.outcome
+    code: 'nanoTime()'
+    line: 'if (asked.all { it in ended } || office.closed || System.nanoTime() > until) return asked.map { op ->'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): `kp` waits at most `handWait` for the result of the operation the message''s arrow asked, looking again at the office''s changes, to print it — what the seats reported, word for word; the message is delivered and judged already, and the wait moves nothing'
+  - shape: timer
+    in: KpCommands.outcome
+    code: 'await(version, HAND_POLL_MILLIS)'
+    line: 'version = office.changes.await(version, HAND_POLL_MILLIS)'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): `kp` waits at most `handWait` for the result of the operation the message''s arrow asked, looking again at the office''s changes, to print it — what the seats reported, word for word; the message is delivered and judged already, and the wait moves nothing'
+  - shape: kind
+    in: KpCommands.Companion.TELL
+    code: '"tell"'
+    line: 'const val TELL = "tell"'
+    reason: 'Bora''s hand on a seat (S4.30 T2, contracts.md §6, Amendment 111): the name of the command `kp tell`, which submits his kind `tell` as he typed it — a command''s name, as `approve` sends `approval`; the mailroom judges it'
+  - shape: kind
+    in: KpCommands.Companion.HANDS
+    code: '"break"'
+    line: 'val HANDS = setOf(TELL, "break", "reseat", "remove")'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): the commands `kp break`, `kp reseat`, `kp remove`, each submitting his kind of that name as typed — commands'' names, as `kp away` sends `away`; the mailroom judges each'
+  - shape: kind
+    in: KpCommands.Companion.HANDS
+    code: '"reseat"'
+    line: 'val HANDS = setOf(TELL, "break", "reseat", "remove")'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): the commands `kp break`, `kp reseat`, `kp remove`, each submitting his kind of that name as typed — commands'' names, as `kp away` sends `away`; the mailroom judges each'
+  - shape: kind
+    in: KpCommands.Companion.HANDS
+    code: '"remove"'
+    line: 'val HANDS = setOf(TELL, "break", "reseat", "remove")'
+    reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): the commands `kp break`, `kp reseat`, `kp remove`, each submitting his kind of that name as typed — commands'' names, as `kp away` sends `away`; the mailroom judges each'
+  - shape: timer
+    in: KpCommands.Companion.HAND_WAIT_MILLIS
+    code: 'const val HAND_WAIT_MILLIS = 15_000L'
+    line: 'const val HAND_WAIT_MILLIS = 15_000L'
+    reason: 'Bora''s hand on a seat (S4.30 T2): the 15 s `kp` waits for the operation''s result before it answers Bora without it — how long a command line waits to print, not a time any rule reads'
+  - shape: timer
+    in: KpCommands.Companion.HAND_POLL_MILLIS
+    code: 'const val HAND_POLL_MILLIS = 200L'
+    line: 'const val HAND_POLL_MILLIS = 200L'
+    reason: 'Bora''s hand on a seat (S4.30 T2): how often `kp`, waiting for the operation''s result to print it, looks again at the office''s changes — a look at a report, as `kp inbox --follow` waits'
   - shape: comparison
     in: KpCommands.status
     code: words.size > 1
@@ -663,6 +723,11 @@ exceptions:
       { it.name }'
     reason: the rule files, read in the order of their names
   kp-daemon/src/main/kotlin/kp/daemon/Script.kt:
+  - shape: kind
+    in: Player.Companion.REMOVE
+    code: '"remove"'
+    line: 'const val REMOVE = "remove"'
+    reason: 'a word the walks'' player reads in a walk file, `remove` — a field of the walk''s own, older than S4.30''s kind of the same name (Amendment 111), which this line does not read'
   - shape: timer
     in: Player.Saying.since
     code: 'nanoTime()'
@@ -1098,6 +1163,21 @@ exceptions:
     line: 'fun originEvery(): Duration? = office.rules.ruleSet.pool.offices[office.name]?.originEvery?.let(::duration)?.toJavaDuration()'
     reason: 'the follow''s period: `watch.origin_every` of offices.yaml (contracts.md §7, §10, Amendment 73), the rules'' value'
   kp-daemon/src/main/kotlin/kp/daemon/seats/Seats.kt:
+  - shape: kind
+    in: Seats.Companion.TELL
+    code: '"tell"'
+    line: 'private const val TELL = "tell"'
+    reason: 'Bora''s hand on a seat (S4.30 T3, contracts.md §6 "For S4.30", Amendment 111): what the seats deliver of his `tell` — read before the mail''s lines as his word, and, to a seat in a turn, kept on the log and read at the turn''s end before other mail, as the amendment writes the delivery; which message is a `tell` the rules say, the seats read its kind'
+  - shape: kind
+    in: Seats.Companion.BREAK
+    code: '"break"'
+    line: 'private const val BREAK = "break"'
+    reason: 'Bora''s hand on a seat (S4.30 T4, Amendment 111): his `break` wakes no seat — the seat stays as the break left it, and the turn the break''s `seat.cancel` ended hands it nothing it held — as the amendment writes the delivery; which message is a `break` the rules say'
+  - shape: kind
+    in: Seats.Companion.RESEAT_KIND
+    code: '"reseat"'
+    line: 'private const val RESEAT_KIND = "reseat"'
+    reason: 'Bora''s hand on a seat (S4.30 T5, Amendment 111): the line a seat re-seated at his `reseat` reads first, once, of what happened — the delivery''s words for his kind, judging nothing'
   - shape: comparison
     in: Seats.quietness
     code: 'maxOrNull()'
@@ -1595,6 +1675,11 @@ exceptions:
     line: private const val RECIPE = "release"
     reason: '`release.build` (S4.24, Amendment 97): the name of the repository''s recipe, `just release`, which the performer runs — the repository''s word, not a kind the daemon judges'
   kp-ops/src/main/kotlin/kp/ops/Recipe.kt:
+  - shape: kind
+    in: DetachedWorktree.removed
+    code: '"remove"'
+    line: 'git.run(main, "worktree", "remove", "--force", "--force", path.toString(), more = more)'
+    reason: 'git''s own subcommand `worktree remove`, run on a detached worktree — git''s word, not the kind `remove` S4.30 added (Amendment 111)'
   - shape: timer
     in: Recipe.ran
     code: waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)
@@ -1708,3 +1793,15 @@ exceptions:
     code: '1'
     line: LIMIT to buildJsonObject { put("type", "integer"); put("minimum", 1) },
     reason: 'the `inbox` tool''s input schema: `limit` is at least one (contracts.md §5) — an input''s form'
+  kp-engine/src/main/kotlin/kp/engine/Evaluation.kt:
+  - shape: kind
+    in: Evaluation.pool
+    code: 'removePrefix'
+    line: 'val office = context.message?.id?.removePrefix("m-")?.substringBefore(''-'')'
+    reason: 'the office''s name read from a message id, `m-<office>-<n>` (contracts.md §1): a string''s prefix taken off, not the kind `remove` S4.30 added (Amendment 111), which this line does not name'
+  kp-ops/src/main/kotlin/kp/ops/Worktrees.kt:
+  - shape: kind
+    in: Worktrees.remove
+    code: '"remove"'
+    line: 'val removed = git.run(stage.main, "worktree", "remove", path.toString())'
+    reason: 'git''s own subcommand `worktree remove`, run on a stage''s worktree (`worktree.remove`) — git''s word, not the kind `remove` S4.30 added (Amendment 111)'
