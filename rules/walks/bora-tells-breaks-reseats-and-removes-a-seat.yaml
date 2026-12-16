@@ -1,7 +1,8 @@
 # D-295: "no autopilot can refuse the pilot to take the steering back." On 15 December a coder ended its turn with
 # its stage done and nothing it could send, and Bora could reach no seat: his kinds answered tickets only, and no
 # ticket was open. Four kinds of his name a seat and need nothing else — `tell`, `break`, `reseat`, `remove` — in
-# any state of the seat, with no cap. Unsigned, each is refused.
+# any state of the seat, with a cap no hand reaches (D-301: `max_fires: null` is the default of 3, and a fourth `tell`
+# was refused — the last five steps here are that case). Unsigned, each is refused.
 # Supplied observations and fake operation results; this walk never runs external actions.
 name: bora-tells-breaks-reseats-and-removes-a-seat
 stage: S9.9
@@ -85,4 +86,69 @@ steps:
     - SEAT-52
 - operation: seat.wake
   request: tell-2
+  result: failed
+- id: tell-3
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-3
+  result: failed
+- id: tell-4
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-4
+  result: failed
+- id: tell-5
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-5
+  result: failed
+- id: tell-6
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-6
+  result: failed
+- id: tell-7
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-7
   result: failed

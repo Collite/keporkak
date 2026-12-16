@@ -1624,7 +1624,7 @@ kinds:
     window: stage
     require: []
     expiry: []
-  # ---- Bora's hand on a seat (D-295): no ticket, no cap, no state of the seat or its stage refuses them
+  # ---- Bora's hand on a seat (D-295): no ticket, a cap no hand reaches, no state of the seat or its stage refuses them
   tell:
     from: bora
     to: a seat
@@ -1633,7 +1633,7 @@ kinds:
     class:
       default: B
       cases: []
-    max_fires: null
+    max_fires: 1000000
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1662,7 +1662,7 @@ kinds:
     class:
       default: B
       cases: []
-    max_fires: null
+    max_fires: 1000000
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1691,7 +1691,7 @@ kinds:
     class:
       default: B
       cases: []
-    max_fires: null
+    max_fires: 1000000
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -1720,7 +1720,7 @@ kinds:
     class:
       default: B
       cases: []
-    max_fires: null
+    max_fires: 1000000
     deadline: null
     on_expiry: '-'
     reply: '-'
