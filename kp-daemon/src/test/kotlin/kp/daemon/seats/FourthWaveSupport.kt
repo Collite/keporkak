@@ -56,8 +56,16 @@ class ServiceOffice(
     seats: List<SeatAt> = emptyList(),
     /** S4.8: kinds whose copies wake their seats here, as before (Amendment 61). */
     loud: List<String> = emptyList(),
+    /** S4.29: the office's fence, on the fixture's [folder] as the office user's home — none, the seats start as before. */
+    fence: ((folder: Path) -> kp.ops.Fence)? = null,
+    /** S4.29: `pool/offices.yaml` as the spec changes it — panda's `qa.kubeconfig`, say — after the roots are the fixture's. */
+    offices: (folder: Path, text: String) -> String = { _, text -> text },
+    /** S4.29: variables the agent's environment carries beside the fake agent's own — a session's socket, say. */
+    carried: Map<String, String> = emptyMap(),
+    /** S4.29 review-067 B1: stages whose `worktree.create` ended `ok` on the log, each with the repository it names. */
+    made: Map<String, String> = emptyMap(),
 ) : AutoCloseable {
-    private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "service-")
+    val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "service-")
     val project: Path = repository(folder.resolve("project")).also { project ->
         write(project, "plan.md", "## 2 · Stages\n\n| stage | after | goal |\n|---|---|---|\n" + stages.keys.joinToString("") { "| **${short(it)} A stage** | — | its goal |\n" })
         write(project, "tasks-overview.md", "- [ ] **P3**\n" + stages.keys.joinToString("") { "  - [ ] **${short(it)}** A stage\n" })
@@ -66,6 +74,9 @@ class ServiceOffice(
         git(project, "add", "-A")
         git(project, "commit", "--quiet", "-m", "the stages, cut")
         FixtureLog(seats = seats, stages = stages, then = then).writeTo(project)
+        made.forEach { (stage, repository) ->
+            kp.daemon.placed(project, stage, repository, "feat/${short(stage).lowercase()}", folder.resolve("worktrees").resolve(Seats.worktree(stage)!!).toString())
+        }
     }
     /** The office's four roots, beside the project: a worktree made for each stage, a Claude token file the fake agents need none of. */
     val roots = Roots(folder.resolve("worktrees"), folder.resolve("scratch"), folder.resolve("seats"), FakeAgents.secrets(folder.resolve("secrets"))).also { roots ->
@@ -78,7 +89,7 @@ class ServiceOffice(
             .replace(Regex("(?m)^      worktrees: .*$"), "      worktrees: \"${roots.worktrees}\"")
             .replace(Regex("(?m)^      scratch: .*$"), "      scratch: \"${roots.scratch}\"")
             .replace(Regex("(?m)^      seats: .*$"), "      seats: \"${roots.seats}\"")
-            .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"${roots.secrets}\""))
+            .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"${roots.secrets}\"").let { offices(folder, it) })
         val pool = root.resolve("pool/budgets.yaml")
         pool.writeText(budgets(pool.readText()))
     }
@@ -94,7 +105,12 @@ class ServiceOffice(
     private var driving: Seats? = null
     val seated: Seated = Seated.start(OFFICE, project, root, world, Operations { _, done -> done(OperationResult.Ok()) }, clock, "127.0.0.1:0",
         folded = { office -> world.reading(office); world.pool!!.reading(office, driving) }) { starting ->
-        Seats(root, OFFICE, project, roots, agents, clock, Panes("kp-no-tmux-here", "kp-s3.14") { journal += it }, { journal += it }, starting) { listener, time ->
+        val agent: Agent = if (carried.isEmpty()) agents else object : Agent {
+            override fun command(seat: String, role: String) = agents.command(seat, role)
+            override fun environment(seat: String) = agents.environment(seat) + carried
+        }
+        Seats(root, OFFICE, project, roots, agent, clock, Panes("kp-no-tmux-here", "kp-s3.14") { journal += it }, { journal += it }, starting,
+            fenceOf = fence?.let { made -> { _ -> made(folder) } } ?: { entry -> kp.daemon.fenceOf(entry, System.getenv()) }) { listener, time ->
             ClaudeAdapter.driver(roots.secrets.resolve("claude-token"), roots.seats, time, CompiledAnswerer(roots.seats), listener)
         }.also { driving = it }
     }.also { it.start(null) }

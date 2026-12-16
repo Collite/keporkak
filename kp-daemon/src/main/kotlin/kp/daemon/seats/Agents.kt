@@ -28,7 +28,8 @@ import kotlin.io.path.writeText
  *   first), reaches GitHub over https for every form of a remote written for ssh, and its own ssh command refuses every
  *   call — a remote that would reach GitHub through an ssh host alias is refused, not followed — and never prompts.
  * No GitHub token is in it: the two programs ask the daemon for one at each use. What an environment cannot close stays
- * open and is the persona's border: a seat can read the office user's files, and `ssh` run by the seat itself.
+ * open and is the persona's border: on an office without a fence a seat can read the office user's files, and `ssh` run by
+ * the seat itself. On an office with one (S4.29, Amendment 109) the seat's session is started behind it ([SeatFence]).
  */
 object SeatEnvironment {
     /**

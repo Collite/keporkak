@@ -273,7 +273,47 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             c.watchPushes().shouldBeEmpty()
         }
     }
+
+    // KP/P4/S4.29 T6 (review-066 F1; contracts.md §7 "For S4.28", Amendment 108): the other half of #153 — while the exit's own
+    // `project.commit_push` is in flight, held at origin by a `pre-receive` hook of the fixture's, the push when Bora is asked
+    // gives way too. On the watch the follow takes the project's lock first and waits out the exit's push, so the give-way is
+    // asked of `pushAsked` itself, by performers beside the service's reading its office — with their own lock: one that did
+    // not give way would push, and wait at origin's hook. The mutant: GIVES_WAY_TO without PROJECT_COMMIT_PUSH.
+    // [OfficeOperations.pushAsked · project.commit_push in flight · gives way · no push of its own]
+    "while the exit's project.commit_push is in flight the watch's push when Bora is asked gives way".config(timeout = 10.minutes) {
+        Chores(buildsTheOffice = false, originEvery = "2m").use { c ->
+            val s = c.serviced
+            c.office.projectRemote.dir.resolve("hooks/pre-receive").apply {
+                writeText("#!/bin/sh\nif [ ! -e '${c.tools}/$PUSH_GOES_ON' ]; then touch '${c.tools}/push-held'; while [ ! -e '${c.tools}/$PUSH_GOES_ON' ]; do sleep 0.2; done; fi\nexit 0\n")
+                toFile().setExecutable(true)
+            }
+            c.exitNow()
+            s.start()
+            s.until("the exit's project.commit_push in flight, held at origin", seconds = 300) {
+                s.fold().operations.any { it.op == "project.commit_push" } && c.tools.resolve("push-held").exists()
+            }
+            val input = """{"kind": "ruling-request", "to": "bora", "subject": "a question for Bora", "body": "the spec asks", "args": {"default": "wait", "citation": "contracts.md §7"}}"""
+            s.running!!.office.submit(kp.mailroom.Sender.Seat("teamlead-1"), kotlinx.serialization.json.Json.parseToJsonElement(input) as kotlinx.serialization.json.JsonObject)
+            val asked = s.messages().last { it.kind == "ruling-request" }.id.value
+            s.until("the ruling-request delivered") { s.lines().any { it is kp.model.Delivered && it.id == asked } }
+
+            val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val beside = kp.daemon.OfficeOperations(c.office.root, FIXTURE_OFFICE, c.office.project, api = java.net.URI("http://127.0.0.1:9"), own = c.own) { said += it }
+                .also { it.reading(s.running!!.office) }
+            s.fold().operations.any { it.op == "project.commit_push" } shouldBe true
+            val asking = Thread { beside.pushAsked() }.apply { isDaemon = true; start() }
+            asking.join(5000)
+            asking.isAlive shouldBe false
+            said.shouldBeEmpty()
+
+            c.tools.resolve(PUSH_GOES_ON).writeText("")
+            s.until("the exit's push ended") { c.ended("project.commit_push").isNotEmpty() }
+            c.ended("project.commit_push").first().phase shouldBe "ok"
+        }
+    }
 })
+
+private const val PUSH_GOES_ON = "push-goes-on"
 
 private const val GRAB_HOLDS = "grab-holds"
 private const val GRAB_GOES_ON = "grab-goes-on"

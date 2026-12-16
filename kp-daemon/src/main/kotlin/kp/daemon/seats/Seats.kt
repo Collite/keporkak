@@ -29,6 +29,7 @@ import kp.mailroom.OperationResult
 import kp.mailroom.Operations
 import kp.model.Message
 import kp.model.SeatId
+import kp.ops.Fence
 import kp.rules.Line
 import kp.rules.RuleSet
 import kp.seatapi.Binding
@@ -90,6 +91,13 @@ class Seats(
     private val opened: (String, Office) -> Unit = { _, _ -> },
     /** A re-seat that sends no prompt is about to end, its seat still opening: a fixture's hold is told (S4.17 T6, [Seated.Hold.reseated]). */
     private val reseated: (String, Office) -> Unit = { _, _ -> },
+    /**
+     * S4.29 (Amendment 109): the fence of the office's entry, read at each start — the pool's `fence`, `~` the office user's
+     * home; null, an office without one, whose seats start as before. A fixture gives a fence on a home of its own.
+     */
+    private val fenceOf: (kp.rules.Office?) -> Fence? = { entry -> kp.daemon.fenceOf(entry, System.getenv()) },
+    /** Where the fence's program is looked for: the daemon's own environment's `PATH`. */
+    private val environment: Map<String, String> = System.getenv(),
     driver: (Listener, java.time.Clock) -> Driver,
 ) : Deliveries, AutoCloseable {
     /** A seat a rehearsal starts outside the rules, as an earlier part of the log would have left it: its role, stage and level. */
@@ -629,8 +637,29 @@ class Seats(
             is Outcome.Ok -> built.value
             is Outcome.Failed -> return OperationResult.Failed("the home of $seat cannot be built: ${built.reason}")
         }
-        val spec = SessionSpec(SeatId(seat), agent.command(seat, binding.role), workingDirectory, home.path, binding.model, binding.effort, home.servers,
-            SeatEnvironment.forRole(agent.environment(seat), home.path, binding.role, rules.pool, officeName, keporkak), hookUrl,
+        val environment = SeatEnvironment.forRole(agent.environment(seat), home.path, binding.role, rules.pool, officeName, keporkak)
+        val entry = rules.pool.offices[officeName]
+        // S4.29 (Amendment 109): on an office that names a fence the seat's session starts inside it, through the fence's one
+        // function, and never unfenced: `bwrap` not there or refusing fails the start, and the re-seat ladder takes it.
+        val fence = fenceOf(entry)
+        val (command, given) = if (fence == null) agent.command(seat, binding.role) to environment else {
+            val handed = listOfNotNull(entry?.qaKubeconfig?.takeIf { binding.role == SeatEnvironment.QA_ROLE }?.let(::home))
+            try {
+                SeatFence.made(places)
+            } catch (error: java.io.IOException) {
+                return OperationResult.Failed("$seat was not started: what its fence names cannot be made (${error.message})")
+            }
+            // The repository whose .git a stage's seat writes: the one its `worktree.create` record names (review-067 B1).
+            val made = binding.stage?.let { stage -> office?.let { kp.daemon.worktreeOf(it.counted(), stage) } }
+            val repository = made?.let { entry?.repos?.get(it.repository) }?.let(::home)
+            val behind = SeatFence.behind(places, home.path, keporkak, handed, repository)
+            val seated = Fence.forASeat(environment)
+            when (val tried = fence.tried(fence.arguments(workingDirectory, behind), agent.command(seat, binding.role), workingDirectory, this.environment)) {
+                is Fence.Tried.Refused -> return OperationResult.Failed("$seat was not started: ${tried.why} — never unfenced (contracts.md §7, Amendment 109)")
+                is Fence.Tried.Holds -> tried.command to seated
+            }
+        }
+        val spec = SessionSpec(SeatId(seat), command, workingDirectory, home.path, binding.model, binding.effort, home.servers, given, hookUrl,
             weights = UsageWeights.Source(::weights))
         minting[seat] = binding
         val started = try {

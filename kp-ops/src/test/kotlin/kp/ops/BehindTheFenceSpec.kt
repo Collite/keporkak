@@ -19,7 +19,8 @@ import kotlin.io.path.writeText
  * secrets, a seat's home, a file nobody named, the repository's main checkout, the recipe's worktree, a cache the office
  * names under `writes`, the tools' folder (`seat_path`), a file handed by path, and a runtime folder with a socket. The
  * recipe is a `just` of the spec's that prints what it sees from inside. Where `bwrap` cannot run, each case is skipped with
- * one printed line that says why. The cases that need no `bwrap` are [FenceSpec]'s.
+ * one printed line that says why — except in CI, where it runs and fails (S4.29 T5). The cases that need no `bwrap` are
+ * [FenceSpec]'s.
  */
 class BehindTheFenceSpec : StringSpec({
     "from inside: the secrets, the seat's home and the rest of the home are not there; the runtime folder is empty; the handed file is read".config(enabledIf = { runs("the home hidden") }) {
@@ -86,8 +87,15 @@ class BehindTheFenceSpec : StringSpec({
             }.getOrElse { "bwrap could not be started: ${it.message}" }
         }
 
-        /** Whether the real `bwrap` runs; when it does not, the case [name] is skipped with one printed line that says why. */
-        fun runs(name: String): Boolean = (cannot == null).also { if (!it) println("BehindTheFenceSpec: '$name' skipped — $cannot") }
+        /**
+         * Whether the case [name] runs: when the real `bwrap` does; when it does not, skipped with one printed line that says why —
+         * but in CI (`CI=true`; S4.29 T5, review-066 F2) it runs, and fails: there a skip is no pass.
+         */
+        fun runs(name: String): Boolean = when {
+            cannot == null -> true
+            System.getenv("CI") == "true" -> true.also { println("BehindTheFenceSpec: '$name' cannot run in CI — $cannot") }
+            else -> false.also { println("BehindTheFenceSpec: '$name' skipped — $cannot") }
+        }
 
         /** The processes of the machine whose command line names [marker]. */
         fun survivors(marker: String): List<Long> {

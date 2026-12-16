@@ -1,0 +1,256 @@
+package kp.daemon.seats
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.ints.shouldBeLessThan
+import io.kotest.matchers.shouldBe
+import kp.daemon.checkout
+import kp.ops.Fence
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.readLines
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * KP/P4/S4.29 T4 — a seat's session behind the real `bwrap` (contracts.md §7 "For S4.29", Amendment 109). The seam: the daemon
+ * composed as the service composes it ([ServiceOffice]), S2.1's fake agent as every seat's agent, on an office whose fence's
+ * home is the fixture's folder — never the machine's `~/.config/keporkak` or its seats' homes — and whose `bwrap` is the real
+ * one, through a wrapper that notes what it is given. In the folder: the seats' secrets, another seat's home, a file nobody
+ * names, a code repository — panda's `kp-toy` — whose linked worktree is the stage's, and the QA kubeconfig. A coder's agent
+ * runs its checks in a turn of its own (an `assign` wakes it); a reviewer's and a QA seat's fences, as the daemon gave them,
+ * are entered again with a shell. Where `bwrap` cannot run, each case is skipped with one printed line — **in CI a skip fails
+ * the case** (T5): `CI` is `true` there. The cases that need no `bwrap` are [ASeatsFenceSpec]'s.
+ */
+class ASeatBehindTheRealFenceSpec : StringSpec({
+    "a coder's own shell, behind the fence: no secret, no other seat's home, nothing of the home not named, no process of the machine; it commits in its worktree and writes its list's folder (T7: the project's other files with it, the hook holding its tools), not the project's log or the checkouts".config(enabledIf = { runs("the coder's shell") }, timeout = 5.minutes) {
+        Real().use { r ->
+            val mark = "297.${System.nanoTime() % 1000}"
+            r.script("coder-1", r.checks(mark))
+            val started = System.nanoTime()
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            val fenced = (System.nanoTime() - started) / 1e9
+            r.office.send("teamlead", "assign", """{"seat": "coder-1"}""", S31)
+            val seen = r.seen()
+            seen shouldBe listOf(
+                "hidden ${r.office.roots.secrets.resolve("claude-token")}", "hidden ${r.other}", "hidden ${r.unnamed}", "hidden ${r.kubeconfig}",
+                "committed", "checkout read-only", "repository read-only", "log read-only", "status written", "other list written", "own list written",
+                "the daemon is not seen", "done",
+            )
+            r.office.project.resolve("tasks-p3-s3.1-a-stage.md").readText().trimEnd().endsWith("- the coder was here") shouldBe true
+            kp.daemon.gitOutput(r.repository, "log", "--format=%s", "-1", "feat/s3.1").trim() shouldBe "made behind the fence"
+            println("ASeatBehindTheRealFenceSpec: a fenced coder's start took %.2f s".format(fenced))
+
+            r.office.seats.end("coder-1") shouldBe true
+            survivors(mark).shouldBeEmpty()
+        }
+    }
+
+    "the processes behind it: few, and the seat's start takes this long beside an unfenced one".config(enabledIf = { runs("the start's seconds") }, timeout = 5.minutes) {
+        val unfenced = ServiceOffice(mapOf(S31 to "assigned")).use { o ->
+            val started = System.nanoTime()
+            o.started("coder-1", "coder", S31, level = "junior")
+            (System.nanoTime() - started) / 1e9
+        }
+        Real().use { r ->
+            val started = System.nanoTime()
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            val fenced = (System.nanoTime() - started) / 1e9
+            println("ASeatBehindTheRealFenceSpec: a coder's start on the fixture took %.2f s fenced, %.2f s unfenced: %.2f s more".format(fenced, unfenced, fenced - unfenced))
+            r.inside("coder-1", "ls /proc | grep -c '^[0-9][0-9]*$'").single().toInt() shouldBeLessThan 10
+        }
+    }
+
+    "a QA seat reads the kubeconfig it is handed and writes its fixtures folder; it writes no list".config(enabledIf = { runs("the QA seat") }, timeout = 5.minutes) {
+        Real().use { r ->
+            r.office.started("qa-1", "qa", S31)
+            r.inside("qa-1", """
+                cat '${r.kubeconfig}'
+                touch '${r.office.project}/fixtures/made' && echo 'fixtures written'
+                { echo x >> '${r.office.project}/tasks-p3-s3.1-a-stage.md'; } 2>/dev/null && echo 'list written' || echo 'list read-only'
+                [ -e '${r.office.roots.secrets}' ] && echo 'secrets seen' || echo 'secrets hidden'
+            """) shouldBe listOf("contexts: [bp-dsk]", "fixtures written", "list read-only", "secrets hidden")
+            r.office.project.resolve("fixtures/made").exists() shouldBe true
+        }
+    }
+
+    "a reviewer writes its record's folder (T7); it does not see the QA kubeconfig".config(enabledIf = { runs("the reviewer") }, timeout = 5.minutes) {
+        Real(state = "ready_for_review").use { r ->
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            r.office.started("reviewer-1", "reviewer", S31)
+            r.inside("reviewer-1", """
+                echo '# review' > '${r.office.project}/review-001.md' && echo 'record written'
+                { echo x >> '${r.office.project}/tasks-p3-s3.1-a-stage.md'; } 2>/dev/null && echo 'list written' || echo 'list read-only'
+                [ -e '${r.kubeconfig}' ] && echo 'kubeconfig seen' || echo 'kubeconfig hidden'
+            """) shouldBe listOf("record written", "list written", "kubeconfig hidden")
+            r.office.project.resolve("review-001.md").readText() shouldBe "# review\n"
+        }
+    }
+
+    "T7 (Bora's ruling A, m-dsk-011643): a seat's own file is saved by rename behind the fence and the checkout shows it; replaced on disk from outside, it is seen inside; the project's log and git folder stay read-only".config(enabledIf = { runs("the own file through its folder") }, timeout = 5.minutes) {
+        Real(state = "ready_for_review").use { r ->
+            val list = r.office.project.resolve("tasks-p3-s3.1-a-stage.md")
+            val record = r.office.project.resolve("review-001.md")
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            r.office.started("reviewer-1", "reviewer", S31)
+            // A save as the agent's own Edit and Write make it: a temporary file beside the file, then a rename onto it.
+            r.inside("coder-1", """
+                printf '# saved by rename\n' > '$list.tmp' && mv '$list.tmp' '$list' && echo 'list saved'
+                touch '${r.office.project}/mail/written' 2>/dev/null && echo 'log written' || echo 'log read-only'
+                touch '${r.office.project}/.git/written' 2>/dev/null && echo 'git written' || echo 'git read-only'
+            """) shouldBe listOf("list saved", "log read-only", "git read-only")
+            list.readText() shouldBe "# saved by rename\n"
+            r.inside("reviewer-1", """
+                printf '# review\n' > '$record.tmp' && mv '$record.tmp' '$record' && echo 'record saved'
+            """) shouldBe listOf("record saved")
+            record.readText() shouldBe "# review\n"
+
+            // From outside, the list replaced on disk — a new file renamed onto it — while the coder's shell waits behind the fence.
+            val ready = r.office.roots.scratch.resolve("kp-p3-s3.1/ready")
+            val replaced = r.office.roots.scratch.resolve("kp-p3-s3.1/replaced")
+            val outside = Thread {
+                val until = System.nanoTime() + 30_000_000_000
+                while (!ready.exists() && System.nanoTime() < until) Thread.sleep(50)
+                list.resolveSibling("list.new").also { it.writeText("# replaced from outside\n") }.let { Files.move(it, list, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+                replaced.writeText("")
+            }.apply { start() }
+            r.inside("coder-1", """
+                touch '$ready'
+                i=0; while [ ! -e '$replaced' ] && [ ${'$'}i -lt 300 ]; do sleep 0.1; i=${'$'}((i+1)); done
+                cat '$list'
+            """) shouldBe listOf("# replaced from outside")
+            outside.join(30_000)
+        }
+    }
+}) {
+    companion object {
+        /** Why the real `bwrap` cannot run here, or null when it can: as [kp.ops.BehindTheFenceSpec] asks it. */
+        private val cannot: String? by lazy {
+            runCatching {
+                val probe = ProcessBuilder("bwrap", "--ro-bind", "/", "/", "--unshare-pid", "true").redirectErrorStream(true).start()
+                if (!probe.waitFor(30, TimeUnit.SECONDS)) "bwrap --ro-bind / / true did not end in 30 s".also { probe.destroyForcibly() }
+                else if (probe.exitValue() != 0) "bwrap --ro-bind / / true exited ${probe.exitValue()}: ${probe.inputStream.bufferedReader().readText().trim()}"
+                else null
+            }.getOrElse { "bwrap could not be started: ${it.message}" }
+        }
+
+        /**
+         * Whether the case [name] runs: when the real `bwrap` does; when it does not, skipped with one printed line — but in CI
+         * (`CI=true`, T5) it runs, and fails on its first line.
+         */
+        fun runs(name: String): Boolean = when {
+            cannot == null -> true
+            System.getenv("CI") == "true" -> true.also { println("ASeatBehindTheRealFenceSpec: '$name' cannot run in CI — $cannot") }
+            else -> false.also { println("ASeatBehindTheRealFenceSpec: '$name' skipped — $cannot") }
+        }
+
+        /** The processes of the machine whose command line names [marker]. */
+        fun survivors(marker: String): List<Long> {
+            Thread.sleep(300)
+            return ProcessHandle.allProcesses().filter { it.isAlive && it.info().arguments().orElse(emptyArray()).any { a -> marker in a } }.map { it.pid() }.toList()
+        }
+    }
+}
+
+private const val S31 = "KP/P3/S3.1"
+
+/**
+ * The office behind the real fence: [ServiceOffice] with panda's fence on its folder — `writes` the fake agents' folder, where
+ * their scripts and records are — its `bwrap` the real one through a wrapper that notes each call; panda's `kp-toy` a
+ * [repository] of the folder's whose linked worktree is S3.1's, and its `qa.kubeconfig` the folder's [kubeconfig].
+ */
+private class Real(state: String = "assigned") : AutoCloseable {
+    private val bin: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "real-bwrap-")
+    val office: ServiceOffice = ServiceOffice(mapOf(S31 to state),
+        fence = { folder -> Fence(reads = emptyList(), writes = listOf("~/fake"), tools = emptyList(), home = folder, runtime = null, program = bin.resolve("bwrap").toString()) },
+        offices = { folder, text ->
+            text.replace("    qa: {vendor: claude}\n", "    qa: {vendor: claude, kubeconfig: \"$folder/kube.yaml\"}\n")
+                .replaceFirst("kp-toy: ~/Dev/keporkak/kp-toy}", "kp-toy: \"$folder/kp-toy\"}")
+        }, made = mapOf(S31 to "kp-toy"))
+    private val folder: Path get() = office.folder
+    val worktree: Path = office.roots.worktrees.resolve("kp-p3-s3.1")
+    val repository: Path = kp.daemon.repository(folder.resolve("kp-toy")).also { repository ->
+        kp.daemon.write(repository, "README.md", "# kp-toy\n")
+        kp.daemon.git(repository, "add", "-A")
+        kp.daemon.git(repository, "commit", "--quiet", "-m", "first")
+        kp.daemon.git(repository, "worktree", "add", "--quiet", "-b", "feat/s3.1", worktree.toString())
+    }
+    val kubeconfig: Path = folder.resolve("kube.yaml").also { it.writeText("contexts: [bp-dsk]\n") }
+    val other: Path = folder.resolve("seats/coder-2").createDirectories().resolve(".claude.json").also { it.writeText("{}") }
+    val unnamed: Path = folder.resolve(".netrc").also { it.writeText("machine example.org\n") }
+    private val scratch: Path = office.roots.scratch.resolve("kp-p3-s3.1")
+
+    init {
+        office.project.resolve("tasks-p3-s3.9-another.md").writeText("# another stage's list\n")
+        bin.resolve("bwrap").apply {
+            writeText("#!/bin/sh\nprintf '%s\\n' \"\$*\" >> '$bin/calls'\nexec bwrap \"\$@\"\n")
+            toFile().setExecutable(true)
+        }
+    }
+
+    /** [seat]'s fake agent plays one turn: [command] in its shell — once, in whichever of its processes — then the turn's end. */
+    fun script(seat: String, command: String) {
+        val turns = kotlinx.serialization.json.buildJsonArray {
+            add(kotlinx.serialization.json.buildJsonArray {
+                add(kotlinx.serialization.json.buildJsonObject {
+                    put("do", kotlinx.serialization.json.JsonPrimitive("shell")); put("command", kotlinx.serialization.json.JsonPrimitive(command))
+                    // Once: the seat ended from outside is re-seated, and its replayed turn must not leave a second process behind.
+                    put("once", kotlinx.serialization.json.JsonPrimitive(office.agents.folder.resolve("$seat.once").toString()))
+                })
+                add(kotlinx.serialization.json.buildJsonObject { put("do", kotlinx.serialization.json.JsonPrimitive("end")) })
+            })
+        }
+        val script = kotlinx.serialization.json.JsonObject(mapOf(
+            "record" to kotlinx.serialization.json.JsonPrimitive(office.agents.record(seat).toString()), "probe" to kotlinx.serialization.json.JsonPrimitive(true),
+            "efforts" to kotlinx.serialization.json.Json.parseToJsonElement("""["low", "medium", "high", "xhigh", "max"]"""), "turns" to turns,
+        ))
+        office.agents.folder.createDirectories().resolve("$seat.json").writeText(script.toString())
+    }
+
+    /** The coder's checks, each one line into its scratch's `seen`; a process left behind, a double fork with setsid, sleeps [mark]. */
+    fun checks(mark: String): String {
+        val project = office.project
+        return """
+            o='$scratch/seen'
+            for p in '${office.roots.secrets.resolve("claude-token")}' '$other' '$unnamed' '$kubeconfig'; do [ -e "${'$'}p" ] && echo "seen ${'$'}p" || echo "hidden ${'$'}p"; done > "${'$'}o.part"
+            ( cd '$worktree' && echo made > made && git add made && git commit --quiet -m 'made behind the fence' ) && echo committed >> "${'$'}o.part"
+            touch '${office.root}/written' 2>/dev/null && echo 'checkout written' >> "${'$'}o.part" || echo 'checkout read-only' >> "${'$'}o.part"
+            touch '$repository/written' 2>/dev/null && echo 'repository written' >> "${'$'}o.part" || echo 'repository read-only' >> "${'$'}o.part"
+            touch '$project/mail/written' 2>/dev/null && echo 'log written' >> "${'$'}o.part" || echo 'log read-only' >> "${'$'}o.part"
+            { echo x >> '$project/STATUS.md'; } 2>/dev/null && echo 'status written' >> "${'$'}o.part" || echo 'status read-only' >> "${'$'}o.part"
+            { echo x >> '$project/tasks-p3-s3.9-another.md'; } 2>/dev/null && echo 'other list written' >> "${'$'}o.part" || echo 'other list read-only' >> "${'$'}o.part"
+            echo '- the coder was here' >> '$project/tasks-p3-s3.1-a-stage.md' && echo 'own list written' >> "${'$'}o.part"
+            [ -e /proc/${ProcessHandle.current().pid()} ] && echo 'the daemon is seen' >> "${'$'}o.part" || echo 'the daemon is not seen' >> "${'$'}o.part"
+            ( setsid sh -c 'sleep $mark' > /dev/null 2>&1 & )
+            echo done >> "${'$'}o.part"
+            mv "${'$'}o.part" "${'$'}o"
+        """.trimIndent()
+    }
+
+    /** What the coder's checks wrote, once they have: at most a minute. */
+    fun seen(): List<String> {
+        val seen = scratch.resolve("seen")
+        val until = System.nanoTime() + 60_000_000_000
+        while (!seen.exists()) {
+            check(System.nanoTime() < until) { "the coder's checks wrote nothing in 60 s; its agent received: ${office.agents.received("coder-1")}" }
+            Thread.sleep(100)
+        }
+        return seen.readLines()
+    }
+
+    /** [script] run in [seat]'s fence as the daemon gave it — the wrapper's last call that does not end in `-- true` — with `sh`. */
+    fun inside(seat: String, script: String): List<String> {
+        val call = bin.resolve("calls").readLines().last { "/seats/$seat " in it && !it.endsWith(" -- true") }
+        val arguments = call.substringBefore(" -- ").split(' ')
+        val process = ProcessBuilder(listOf("bwrap") + arguments + listOf("--", "sh", "-c", script.trimIndent())).redirectErrorStream(true).start()
+        val out = process.inputStream.bufferedReader().readLines()
+        check(process.waitFor(60, TimeUnit.SECONDS)) { "the shell in $seat's fence did not end" }
+        return out
+    }
+
+    override fun close() = office.close()
+}
