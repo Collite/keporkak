@@ -182,8 +182,10 @@ class KpCommands(
             val ended = ops.filter { it.phase != REQUESTED }.associateBy { it.op }
             if (asked.all { it in ended } || office.closed || System.nanoTime() > until) return asked.map { op ->
                 val result = ended[op] ?: return@map "$op: no result yet — still in flight"
-                when (result.phase) {
-                    OK_PHASE -> op + ((result.result?.get(CANCEL) as? JsonPrimitive)?.content?.let { ": $it" } ?: ": ok")
+                when {
+                    result.phase == OK_PHASE -> op + ((result.result?.get(CANCEL) as? JsonPrimitive)?.content?.let { ": $it" } ?: ": ok")
+                    // S4.30 T3 (triage m-dsk-012461): a tell the seat cannot read now is kept, not lost — the answer says kept.
+                    result.reason?.contains(KEPT) == true -> "$op: kept — ${printable(result.reason!!)}"
                     else -> "$op: ${result.phase}" + (result.reason?.let { " — ${printable(it)}" } ?: "")
                 }
             }
@@ -279,6 +281,8 @@ class KpCommands(
         const val OK_PHASE = "ok"
         /** What `seat.cancel`'s result names: `sent` or `nothing in flight` (contracts.md §4.4). */
         const val CANCEL = "cancel"
+        /** What the seats' reason says of a `tell` they keep for a seat in a turn or with no session (S4.30 T3). */
+        const val KEPT = "Bora's tell is kept"
         /** How long a hand on a seat waits for its operation's result before it answers Bora without it. */
         const val HAND_WAIT_MILLIS = 15_000L
         const val HAND_POLL_MILLIS = 200L

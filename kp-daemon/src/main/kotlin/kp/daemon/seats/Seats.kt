@@ -225,7 +225,13 @@ class Seats(
             runCatching { office?.read(seat, listOf(message.id.value)) }
             return OperationResult.Failed("Bora's break wakes no seat: $seat stays as the break left it, the break marked read")
         }
-        val gone = "seat $seat has no session" + (if (boras(message, TELL)) ": Bora's tell is kept, and read when it is back" else "")
+        // A retired seat reads nothing again: its tell is not kept (S4.30 T3).
+        val retired = office?.state?.machine(SEAT, seat)?.state == RETIRED
+        val gone = "seat $seat has no session" + when {
+            !boras(message, TELL) -> ""
+            retired -> ": it is retired, and cannot read Bora's tell"
+            else -> ": Bora's tell is kept, and read when it is back"
+        }
         val session = held[seat] ?: return OperationResult.Failed(gone)
         synchronized(session) {
             if (boras(message, TELL) && (session.gone || session.ending)) return OperationResult.Failed(gone)
@@ -1159,6 +1165,7 @@ class Seats(
         private const val TELL = "tell"
         private const val BREAK = "break"
         private const val RESEAT_KIND = "reseat"
+        private const val RETIRED = "retired"
         /**
          * What a seat reads first, before the mail's own lines, of each of Bora's hands that it reads (S4.30 T3, T5): a `tell` is
          * his word and outranks what the seat was doing; a `reseat` says once what happened; a `break`, read at a later wake, what

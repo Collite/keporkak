@@ -58,7 +58,7 @@ class BorasHandOnTheOfficeSpec : StringSpec({
                 status.filter { it.startsWith("seat coder-1:") }.shouldBeEmpty()
             }
             s.kp("tell", "coder-1", "are you there", root = true).text.let { said ->
-                said shouldContain "   seat.wake: failed"
+                said shouldContain "   seat.wake: failed — seat coder-1 has no session: it is retired, and cannot read Bora's tell"
                 said shouldContain "   coder-1 is retired: it cannot read this"
             }
 
@@ -79,7 +79,7 @@ class BorasHandOnTheOfficeSpec : StringSpec({
             s.agents.die("coder-1") shouldBe true
             hold.awaitCome()
 
-            s.kp("tell", "coder-1", "while you were gone", root = true).text shouldContain "   seat.wake: failed — seat coder-1 has no session: Bora's tell is kept, and read when it is back"
+            s.kp("tell", "coder-1", "while you were gone", root = true).text shouldContain "   seat.wake: kept — seat coder-1 has no session: Bora's tell is kept, and read when it is back"
             hold.release()
 
             s.until("coder-1 re-seated") { s.reseated("coder-1") == 1 && s.prompts("coder-1").any { FakeScripts.RE_SEATED in it } }

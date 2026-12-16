@@ -71,7 +71,7 @@ class BorasHandOnASeatSpec : StringSpec({
             withClue("$assign") { assign.status shouldBe kp.mailroom.Status.DELIVERED }
             val first = commands.ran("tell", "coder-1", "the first word")
             val second = commands.ran("tell", "coder-1", "the second word")
-            first.second.last() shouldBe "   seat.wake: failed — seat coder-1 is in a turn: Bora's tell is kept, and read when the turn ends, before other mail"
+            first.second.last() shouldBe "   seat.wake: kept — seat coder-1 is in a turn: Bora's tell is kept, and read when the turn ends, before other mail"
             second.first shouldBe 0
             release.writeText("released\n")
 
