@@ -84,7 +84,8 @@ class BorasHandOnTheOfficeSpec : StringSpec({
 
             s.until("coder-1 re-seated") { s.reseated("coder-1") == 1 && s.prompts("coder-1").any { FakeScripts.RE_SEATED in it } }
             val replay = s.prompts("coder-1").single { FakeScripts.RE_SEATED in it }
-            val mail = replay.lines().dropWhile { !it.startsWith("Your unread mail") }
+            // The replay's first line ends with its mail's head: what follows "Your unread mail" is the mail, line by line.
+            val mail = replay.substring(replay.indexOf("Your unread mail")).lines()
             mail.first() shouldBe "Your unread mail, Bora's word first, then oldest first:"
             mail[1] shouldStartWith "Bora's word to you (sudo kp tell)"
             mail[2] shouldStartWith "Mail m-"
