@@ -2615,6 +2615,239 @@ seat:
         seat:
           arg: seat
     id: SEAT-46
+  - from: provisioned
+    to: provisioned
+    kind: tell
+    'on': message
+    guard: Bora's word to a seat, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.wake
+      with:
+        seat:
+          arg: seat
+    id: SEAT-47
+  - from: ready
+    to: ready
+    kind: tell
+    'on': message
+    guard: Bora's word to a seat, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.wake
+      with:
+        seat:
+          arg: seat
+    id: SEAT-48
+  - from: busy
+    to: busy
+    kind: tell
+    'on': message
+    guard: Bora's word to a seat, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.wake
+      with:
+        seat:
+          arg: seat
+    id: SEAT-49
+  - from: idle
+    to: idle
+    kind: tell
+    'on': message
+    guard: Bora's word to a seat, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.wake
+      with:
+        seat:
+          arg: seat
+    id: SEAT-50
+  - from: gone
+    to: gone
+    kind: tell
+    'on': message
+    guard: Bora's word to a seat, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.wake
+      with:
+        seat:
+          arg: seat
+    id: SEAT-51
+  - from: retired
+    to: retired
+    kind: tell
+    'on': message
+    guard: Bora's word to a seat, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.wake
+      with:
+        seat:
+          arg: seat
+    id: SEAT-52
+  - from: provisioned
+    to: provisioned
+    kind: break
+    'on': message
+    guard: Bora breaks a seat's turn, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.cancel
+      with:
+        seat:
+          arg: seat
+    id: SEAT-53
+  - from: ready
+    to: ready
+    kind: break
+    'on': message
+    guard: Bora breaks a seat's turn, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.cancel
+      with:
+        seat:
+          arg: seat
+    id: SEAT-54
+  - from: busy
+    to: busy
+    kind: break
+    'on': message
+    guard: Bora breaks a seat's turn, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.cancel
+      with:
+        seat:
+          arg: seat
+    id: SEAT-55
+  - from: idle
+    to: idle
+    kind: break
+    'on': message
+    guard: Bora breaks a seat's turn, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.cancel
+      with:
+        seat:
+          arg: seat
+    id: SEAT-56
+  - from: gone
+    to: gone
+    kind: break
+    'on': message
+    guard: Bora breaks a seat's turn, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.cancel
+      with:
+        seat:
+          arg: seat
+    id: SEAT-57
+  - from: retired
+    to: retired
+    kind: break
+    'on': message
+    guard: Bora breaks a seat's turn, in any state (D-295)
+    require: []
+    effects:
+    - do: seat.cancel
+      with:
+        seat:
+          arg: seat
+    id: SEAT-58
+  - from: provisioned
+    to: provisioned
+    kind: reseat
+    'on': message
+    guard: Bora ends a seat's session, in any state; its end is reported and re-seated as any (D-295)
+    require: []
+    effects:
+    - do: seat.kill
+      with:
+        seat:
+          arg: seat
+    id: SEAT-59
+  - from: ready
+    to: ready
+    kind: reseat
+    'on': message
+    guard: Bora ends a seat's session, in any state; its end is reported and re-seated as any (D-295)
+    require: []
+    effects:
+    - do: seat.kill
+      with:
+        seat:
+          arg: seat
+    id: SEAT-60
+  - from: busy
+    to: busy
+    kind: reseat
+    'on': message
+    guard: Bora ends a seat's session, in any state; its end is reported and re-seated as any (D-295)
+    require: []
+    effects:
+    - do: seat.kill
+      with:
+        seat:
+          arg: seat
+    id: SEAT-61
+  - from: idle
+    to: idle
+    kind: reseat
+    'on': message
+    guard: Bora ends a seat's session, in any state; its end is reported and re-seated as any (D-295)
+    require: []
+    effects:
+    - do: seat.kill
+      with:
+        seat:
+          arg: seat
+    id: SEAT-62
+  - from: gone
+    to: gone
+    kind: reseat
+    'on': message
+    guard: Bora ends a seat's session, in any state; its end is reported and re-seated as any (D-295)
+    require: []
+    effects:
+    - do: seat.kill
+      with:
+        seat:
+          arg: seat
+    id: SEAT-63
+  - from: retired
+    to: retired
+    kind: reseat
+    'on': message
+    guard: Bora ends a seat's session, in any state; its end is reported and re-seated as any (D-295)
+    require: []
+    effects:
+    - do: seat.kill
+      with:
+        seat:
+          arg: seat
+    id: SEAT-64
+  - from: '*'
+    to: retired
+    kind: remove
+    'on': message
+    guard: Bora removes a seat, in any state but retired (D-295)
+    require:
+    - not:
+        fact: seat.state
+        seat:
+          arg: seat
+        eq: retired
+    effects:
+    - do: seat.retire
+      with:
+        seat:
+          arg: seat
+    id: SEAT-65
 phase:
   states:
   - open

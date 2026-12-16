@@ -104,4 +104,4 @@ Named thresholds: stage_stall = 60m · watchdog_silence = 5m · open_tool_call_w
 - **POOL-21** on nudge is delivered: when a stage has exited and the office holds a Principal's seat; if arg.failed_guard = exited: ask the Pool Manager to remove the stage's seats and seat.name (of=principal) → send compact to principal
 
 ## Messages that reach you
-`qa-report`, `ruling`, `reverse`, `hold`, `anomaly-stop`, `session-request`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-request`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

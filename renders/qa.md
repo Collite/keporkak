@@ -101,4 +101,4 @@ Queue: one job at a time; deploy-request before qa-request; FIFO within a kind. 
 - **QA-5 (persona)** when a job needs computer use and the office's class is off → answer qa-report fail: 'computer use is not available in this office'
 
 ## Messages that reach you
-`qa-request`, `qa-report`, `deploy-request`, `ruling`, `reverse`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-request`, `qa-report`, `deploy-request`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
