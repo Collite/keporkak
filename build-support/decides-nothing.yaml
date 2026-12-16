@@ -271,6 +271,11 @@ exceptions:
     code: '"remove"'
     line: 'val HANDS = setOf(TELL, "break", "reseat", "remove")'
     reason: 'Bora''s hand on a seat (S4.30 T2, Amendment 111): the commands `kp break`, `kp reseat`, `kp remove`, each submitting his kind of that name as typed — commands'' names, as `kp away` sends `away`; the mailroom judges each'
+  - shape: kind
+    in: KpCommands.Companion.REMOVE
+    code: '"remove"'
+    line: 'const val REMOVE = "remove"'
+    reason: 'Bora''s ruling B on SEAT-65 (S4.30 T6, m-dsk-012543): the command `kp remove`, whose answer words a refusal the mailroom already made — SEAT-65''s, the seat already retired — in one line, "already retired"; the rule judged, `kp` only says it'
   - shape: timer
     in: KpCommands.Companion.HAND_WAIT_MILLIS
     code: 'const val HAND_WAIT_MILLIS = 15_000L'
