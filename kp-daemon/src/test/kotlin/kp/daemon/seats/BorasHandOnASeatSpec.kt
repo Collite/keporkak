@@ -11,10 +11,13 @@ import kp.daemon.ControlSocket
 import kp.daemon.KpCommands
 import kp.daemon.Peer
 import kp.daemon.Request
+import kp.daemon.git
 import kp.daemon.ticketOf
+import kp.mailroom.Status
 import kp.model.Message
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 
@@ -114,7 +117,7 @@ class BorasHandOnASeatSpec : StringSpec({
     }
 
     "under every seat kp inbox, kp show <ticket> and kp status <seat> print: sudo kp tell and sudo kp break, under a ticket of any kind; kp show prints a tell as any message" {
-        ServiceOffice(mapOf(S1 to "building"), budgets = ROOM).use { office ->
+        ServiceOffice(mapOf(S1 to "building", S2 to "planned"), budgets = ROOM, seats = listOf(SeatAt("coder-2", "coder", S2, "junior", "idle"))).use { office ->
             office.started("coder-1", "coder", S1, level = "junior")
             office.until("coder-1 idle") { office.seats.idle("coder-1") }
             val commands = KpCommands(office.office, office.world.view)
@@ -125,6 +128,23 @@ class BorasHandOnASeatSpec : StringSpec({
             commands.ran("show", "$ticket").second.dropWhile { !it.startsWith("   coder-1 · ") }.map { it.trim() }.filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe hands
             commands.ran("inbox").second.dropWhile { !it.startsWith("#$ticket ·") }.takeWhile { it != "   kp show $ticket" }.map { it.trim() }
                 .filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe hands
+
+            // A ticket of another kind — one an `approval` answers, a proposal's (review-068 B1): the seat's two lines under it
+            // too, and no line that wakes it. A proposal asks a list of at least `stage_tasks_min` tasks: the fixture's has four.
+            val list = office.project.resolve("tasks-p3-s3.2-a-stage.md")
+            list.writeText(list.readText().replace("- [ ] T4 — The rest\n", "- [ ] T4 — The rest\n- [ ] T5 — Then this\n- [ ] T6 — And that\n"))
+            git(office.project, "commit", "--quiet", "-am", "S3.2's list, six tasks")
+            val proposal = office.send("teamlead", "assignment-proposal", """{"role": "reviewer", "level": "junior", "seat": "reviewer-2"}""", S2)
+            withClue("$proposal") { proposal.status shouldBe Status.DELIVERED }
+            ("approval" in office.office.rules.ruleSet.kinds.getValue("assignment-proposal").replies) shouldBe true
+            val proposed = ticketOf(office.lines(), proposal.id)
+            val handsOf2 = listOf("sudo kp tell coder-2 <text>", "sudo kp break coder-2")
+            commands.ran("show", "$proposed").second.let { shown ->
+                shown.dropWhile { !it.startsWith("   coder-2 · ") }.map { it.trim() }.filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe handsOf2
+                shown.none { "sudo kp rule" in it } shouldBe true
+            }
+            commands.ran("inbox").second.dropWhile { !it.startsWith("#$proposed ·") }.takeWhile { it != "   kp show $proposed" }.map { it.trim() }
+                .filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe handsOf2
             commands.ran("status", "coder-1").second.dropWhile { !it.startsWith("seat coder-1:") }.drop(1).take(2).map { it.trim() } shouldBe hands
             office.office.state.openTickets().keys shouldContainAll listOf(ticket)
 
@@ -139,6 +159,7 @@ class BorasHandOnASeatSpec : StringSpec({
 })
 
 private const val S1 = "KP/P3/S3.1"
+private const val S2 = "KP/P3/S3.2"
 
 /** What a seat's prompt holds that keeps its fake agent in that turn until released ([scripted]). */
 private const val HOLD = "HOLD-HERE"
