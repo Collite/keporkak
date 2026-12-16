@@ -2,6 +2,7 @@ package kp.daemon.carried
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
@@ -79,6 +80,9 @@ class BorasHandOnTheOfficeSpec : StringSpec({
             s.agents.die("coder-1") shouldBe true
             hold.awaitCome()
 
+            // An older unread message first — Bora's break, which a seat with no session is not woken with — so that the replay's
+            // order shows: Bora's word first, then the rest oldest first.
+            s.kp("break", "coder-1", root = true).code shouldBe 0
             s.kp("tell", "coder-1", "while you were gone", root = true).text shouldContain "   seat.wake: kept — seat coder-1 has no session: Bora's tell is kept, and read when it is back"
             hold.release()
 
@@ -91,6 +95,8 @@ class BorasHandOnTheOfficeSpec : StringSpec({
             mail[2] shouldStartWith "Mail m-"
             mail[2] shouldContain ": tell from bora"
             mail[3] shouldContain "while you were gone"
+            // The break, older, comes after Bora's word.
+            mail.indexOfFirst { it.startsWith("Bora broke your turn (sudo kp break)") } shouldBeGreaterThan 3
         }
     }
 
