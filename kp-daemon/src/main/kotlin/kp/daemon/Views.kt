@@ -157,9 +157,15 @@ internal class Views(private val office: Office, private val world: FactSource, 
         if (seats.isEmpty()) return emptyList()
         return listOf("seats of $stage in use:") + seats.flatMap { seat ->
             listOf("   $seat · ${inUse.getValue(seat).state} · ${wrote(seat)}") + (if (texts) said(seat) else emptyList()) +
-                listOfNotNull("      $SUDO rule $number $CLEARED $SEAT=$seat".takeIf { wakes })
+                listOfNotNull("      $SUDO rule $number $CLEARED $SEAT=$seat".takeIf { wakes }) + hands(seat).map { "      $it" }
         }
     }
+
+    /**
+     * Bora's hand on [seat] (contracts.md §6 "For S4.30", Amendment 111): the two lines printed under every seat `kp inbox`,
+     * `kp show <ticket>` and `kp status <seat>` show — whatever the ticket's kind; they answer no ticket and close none.
+     */
+    private fun hands(seat: String): List<String> = listOf("$SUDO tell $seat <text>", "$SUDO break $seat")
 
     /** How long [seat]'s agent has written nothing and the last line it wrote, from its transcript's last line with a time. */
     private fun wrote(seat: String): String {
@@ -218,7 +224,11 @@ internal class Views(private val office: Office, private val world: FactSource, 
             add("office ${office.name} · rules ${rules.hash.take(HASH)} · log at seq ${state.seq}")
             add("Bora: $presence")
             shownStages.toSortedMap().forEach { (stage, machine) -> add("stage $stage: ${machine.state}" + counters(state, stage)) }
-            shownSeats.toSortedMap().forEach { (seat, machine) -> add("seat $seat: ${machine.state}" + counters(state, seat)) }
+            shownSeats.toSortedMap().forEach { (seat, machine) ->
+                add("seat $seat: ${machine.state}" + counters(state, seat))
+                // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
+                if (seat == filter) hands(seat).forEach { add("   $it") }
+            }
             leftOut(stages.size - shownStages.size, seats.size - shownSeats.size)?.let(::add)
             add("held: " + state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.joinToString("; ") { (id, hold) -> "$id by ${hold.by} until ${hold.until}" }.ifEmpty { "none" })
             add("waiting: " + Engine(rules.ruleSet).waits(state).filterValues { inScope(it.stage) }.entries.joinToString("; ") { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" }.ifEmpty { "none" })

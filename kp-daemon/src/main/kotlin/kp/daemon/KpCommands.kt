@@ -20,6 +20,8 @@ class KpCommands(
     private val office: Office, world: FactSource, private val say: (String) -> Unit = Journal::say,
     /** The seats' transcripts, `<roots.seats>/_transcripts` (S4.19): what each seat of a ticket's stage last wrote. */
     transcripts: java.nio.file.Path? = null,
+    /** How long Bora's hand on a seat waits for its operation's result before it answers without it (S4.30 T2). */
+    private val handWait: java.time.Duration = java.time.Duration.ofMillis(HAND_WAIT_MILLIS),
 ) : Commands {
     private val views = Views(office, world, transcripts)
 
@@ -47,6 +49,7 @@ class KpCommands(
             "queue" -> if (args.isEmpty()) usage(out, "kp queue <stage>…")
                 else submit(out, peer, input(QUEUE_APPROVAL, args = mapOf(STAGES to JsonArray(args.map(::JsonPrimitive)))))
             "away" -> if (args.isNotEmpty()) usage(out, "kp away") else submit(out, peer, input(AWAY))
+            in HANDS -> hand(request.cmd, args, peer, out)
             else -> usage(out, "no command '${request.cmd}' — kp help")
         }
     }
@@ -122,6 +125,70 @@ class KpCommands(
         office.read(BORA, named)
         out.line("seen: ${named.joinToString(", ")}")
         return OK
+    }
+
+    /**
+     * Bora's hand on a seat (contracts.md §6 "For S4.30", Amendment 111): `sudo kp tell <seat> <text…>`, `sudo kp break <seat>
+     * [text…]`, `sudo kp reseat <seat> [text…]`, `sudo kp remove <seat> [text…]` — the kind [command] names, submitted in his
+     * name with `args.seat`, the words after the seat as its body, about the seat's stage when the log names one and about none
+     * for a standing seat: no ticket, no message id. Unsigned, it is refused to its caller as `seen` is and sends nothing; a seat
+     * the office does not hold sends nothing, and the answer says so. Delivered, the answer says what the seat's operation
+     * gave ([outcome]).
+     */
+    private fun hand(command: String, args: List<String>, peer: Peer, out: Out): Int {
+        val form = "sudo kp $command <seat> " + if (command == TELL) "<text…>" else "[text…]"
+        if (!peer.root) return REFUSED.also {
+            say("${(listOf("kp", command) + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is sent")
+            out.line("kp: $command is Bora's hand on a seat and counts only under sudo — sudo kp $command …")
+        }
+        if (args.isEmpty() || (command == TELL && args.drop(1).all { it.isBlank() })) return usage(out, form)
+        val seat = args.first()
+        val state = office.state
+        val log = kp.daemon.seats.SeatLog(office.counted())
+        val standing = office.rules.ruleSet.pool.offices[office.name]?.standing.orEmpty().map { it.seat }
+        if (state.machine(SEAT, seat) == null && seat !in log.known && seat !in standing) return NOT_FOUND.also {
+            out.line("kp: the office holds no seat ${printable(seat)}; nothing is sent — kp status lists its seats")
+        }
+        val stage = log.known[seat]?.stage?.takeIf { seat !in standing }
+        val input = input(command, stage = stage, args = mapOf(SEAT to JsonPrimitive(seat)), body = args.drop(1).joinToString(" ").takeIf { it.isNotBlank() })
+        val version = office.changes.version()
+        val answer = (office.submit(Sender.Bora(signed = true), JsonObject(input + (SUBJECT to JsonPrimitive("$command $seat")))) as? Offer.Answered)?.answer
+            ?: error("kp built input that is no message: $input")
+        out.line(said(answer))
+        if (answer.status != Status.DELIVERED) return REFUSED
+        outcome(answer.id, version, effect(command)).forEach { out.line("   $it") }
+        if (command == TELL && office.state.machine(SEAT, seat)?.state == RETIRED) out.line("   $seat is retired: it cannot read this — the message is on the log, its wake failed")
+        return OK
+    }
+
+    /**
+     * The operations [kind]'s arrows ask (the seat machine's `seat.*` effects of its transitions, read from the rules in force):
+     * what Bora is answered with — not a wake the mailroom adds of itself.
+     */
+    private fun effect(kind: String): Set<String> = office.rules.ruleSet.lifecycle.machines.values.flatMap { machine -> machine.transitions.filter { it.kind == kind } }
+        .flatMap { it.effects }.filterIsInstance<kp.rules.Effect.Do>().map { it.operation }.toSet()
+
+    /**
+     * What the operations of [effects] that delivered message [id] requested gave, each as one line — `seat.cancel: sent`,
+     * `seat.wake: failed — why` — waiting for each result at most [handWait]; one with none by then is said to be still in
+     * flight.
+     */
+    private fun outcome(id: String, from: Long, effects: Set<String>): List<String> {
+        var version = from
+        val until = System.nanoTime() + handWait.toNanos()
+        while (true) {
+            val ops = office.counted().filterIsInstance<kp.model.Op>().filter { it.cause == id && it.op in effects }
+            val asked = ops.filter { it.phase == REQUESTED }.map { it.op }.distinct()
+            val ended = ops.filter { it.phase != REQUESTED }.associateBy { it.op }
+            if (asked.all { it in ended } || office.closed || System.nanoTime() > until) return asked.map { op ->
+                val result = ended[op] ?: return@map "$op: no result yet — still in flight"
+                when (result.phase) {
+                    OK_PHASE -> op + ((result.result?.get(CANCEL) as? JsonPrimitive)?.content?.let { ": $it" } ?: ": ok")
+                    else -> "$op: ${result.phase}" + (result.reason?.let { " — ${printable(it)}" } ?: "")
+                }
+            }
+            version = office.changes.await(version, HAND_POLL_MILLIS)
+        }
     }
 
     /**
@@ -203,6 +270,18 @@ class KpCommands(
         const val REVERSE = "reverse"
         const val QUEUE_APPROVAL = "queue-approval"
         const val AWAY = "away"
+        /** Bora's hand on a seat (Amendment 111): his four kinds, each a command of the same name. */
+        const val TELL = "tell"
+        val HANDS = setOf(TELL, "break", "reseat", "remove")
+        const val SEAT = "seat"
+        const val RETIRED = "retired"
+        const val REQUESTED = "requested"
+        const val OK_PHASE = "ok"
+        /** What `seat.cancel`'s result names: `sent` or `nothing in flight` (contracts.md §4.4). */
+        const val CANCEL = "cancel"
+        /** How long a hand on a seat waits for its operation's result before it answers Bora without it. */
+        const val HAND_WAIT_MILLIS = 15_000L
+        const val HAND_POLL_MILLIS = 200L
         const val OUTCOME = "outcome"
         /** A word `kp rule` carries as an arg: a name as the rules write an arg's, `=`, and its value. */
         val KEY_VALUE = Regex("^[a-z][a-z_]*=.+$")
@@ -239,6 +318,10 @@ class KpCommands(
             "sudo kp reverse <digest item> minor|serious",
             "sudo kp queue <stage>…             queue-approval for the current wave",
             "sudo kp away",
+            "sudo kp tell <seat> <text…>        Bora's word to a seat: an idle one reads it now, one in a turn when it ends",
+            "sudo kp break <seat> [text…]       the seat's turn in flight cancelled now; the seat stays",
+            "sudo kp reseat <seat> [text…]      the seat's session ended, and the seat re-seated",
+            "sudo kp remove <seat> [text…]      the seat's session ended and the seat retired; its home is kept",
         )
     }
 }

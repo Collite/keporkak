@@ -188,6 +188,11 @@ class Seats(
         @Volatile var busy = false
         @Volatile var gone = false
         @Volatile var ending = false
+        /**
+         * S4.30 T4: set when Bora's `break` cancels the turn in flight — the `tell`s the seat held unread then — and taken when
+         * that turn ends: null, no break waits for a turn's end.
+         */
+        val broken = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
     }
 
     /**
@@ -214,13 +219,45 @@ class Seats(
 
     /** [seat] prompted with [message]: `ok` once the prompt is on its way; the seat is busy until its turn ends. */
     override fun prompt(seat: String, message: Message): OperationResult {
-        val session = held[seat] ?: return OperationResult.Failed("seat $seat has no session")
+        // S4.30 T4 (Amendment 111): Bora's `break` is no prompt — the seat stays as the break left it. It is marked read here, so
+        // that it never stands as the oldest mail an idle seat is woken with; its text stays on the log.
+        if (boras(message, BREAK)) {
+            runCatching { office?.read(seat, listOf(message.id.value)) }
+            return OperationResult.Failed("Bora's break wakes no seat: $seat stays as the break left it, the break marked read")
+        }
+        val gone = "seat $seat has no session" + (if (boras(message, TELL)) ": Bora's tell is kept, and read when it is back" else "")
+        val session = held[seat] ?: return OperationResult.Failed(gone)
         synchronized(session) {
-            if (session.busy || session.gone || session.ending) return OperationResult.Failed("seat $seat is not idle: a turn is in flight")
+            if (boras(message, TELL) && (session.gone || session.ending)) return OperationResult.Failed(gone)
+            if (session.busy || session.gone || session.ending) return OperationResult.Failed(
+                if (boras(message, TELL)) "seat $seat is in a turn: Bora's tell is kept, and read when the turn ends, before other mail" else "seat $seat is not idle: a turn is in flight")
             session.busy = true
         }
         return turn(seat, session, mail(message), cause = message.id.value)
     }
+
+    /** Whether [message] is Bora's own of [kind] — one of his hands on a seat (Amendment 111). */
+    private fun boras(message: Message, kind: String): Boolean = message.kind == kind && message.from.value == BORA
+
+    /**
+     * [seat] is idle after a turn: the oldest of Bora's `tell`s it has not read is its next prompt — before a robot's kept wake
+     * and the mailroom's oldest mail (S4.30 T3, Amendment 111) — the seat busy at once, the tell marked read once it is sent.
+     * Those it held unread when a `break` cancelled the turn that ends now are not handed by the break ([skipped]). False when
+     * none waits, or the seat cannot take it now.
+     */
+    private fun keptTell(seat: String, session: Held, skipped: Set<String> = emptySet()): Boolean {
+        val office = office ?: return false
+        val tell = office.unread(seat).firstOrNull { boras(it, TELL) && it.id.value !in skipped } ?: return false
+        if (!synchronized(session) { if (session.busy || session.gone || session.ending) false else true.also { session.busy = true } }) return false
+        work.execute {
+            val sent = turn(seat, session, mail(tell), cause = tell.id.value, onSent = { runCatching { office.read(seat, listOf(tell.id.value)) } })
+            if (sent is OperationResult.Failed) say("seats: Bora's tell ${tell.id.value} to $seat was not sent: ${sent.reason}")
+        }
+        return true
+    }
+
+    /** Bora's `tell`s [seat] holds unread now: those a `break` leaves where they are ([keptTell]). */
+    private fun unreadTells(seat: String): Set<String> = office?.unread(seat).orEmpty().filter { boras(it, TELL) }.map { it.id.value }.toSet()
 
     /**
      * One turn of [seat] on [text], `ok` once the prompt is sent. When the turn ends the seat is idle again: a compaction
@@ -271,9 +308,14 @@ class Seats(
             return
         }
         waiting?.forEach { it(OperationResult.Failed("seat $seat has no session")) }
+        // S4.30 T4: the turn a `break` cancelled has ended — the seat stays idle, and what it held unread then is not handed to it.
+        val broken = session.broken.getAndSet(null)
         session.busy = false
-        // A robot's wake kept for the seat is performed first (Amendment 71); its turn's end tells the mailroom in turn.
         if (closing || session.gone || session.ending) return
+        // Bora's `tell` kept for the seat is read first (S4.30 T3); then a robot's wake kept for it (Amendment 71); each turn's
+        // end tells the mailroom in turn.
+        if (turned && keptTell(seat, session, broken.orEmpty())) return
+        if (broken != null) return
         if (keptWake(seat, session)) return
         if (turned) office?.idle(seat)
     }
@@ -315,8 +357,8 @@ class Seats(
         ((driver.observe(SeatId(seat), SeatFacts.USAGE, UsageWindow.TURN) as? Outcome.Ok)?.value?.value as? JsonPrimitive)?.content?.toLongOrNull()
 
     /** A message as the prompt that wakes a seat with it (contracts.md §4.4: the prompt is that message). */
-    private fun mail(message: Message): String = "Mail ${message.id.value}: ${message.kind} from ${message.from.value}" +
-        (message.stage?.let { " about ${it.value}" } ?: "") + ".\n" + message.json
+    private fun mail(message: Message): String = (if (message.from.value == BORA) HANDS[message.kind]?.let { "$it\n" }.orEmpty() else "") +
+        "Mail ${message.id.value}: ${message.kind} from ${message.from.value}" + (message.stage?.let { " about ${it.value}" } ?: "") + ".\n" + message.json
 
     // ---- the operations (contracts.md §4.4)
 
@@ -349,7 +391,7 @@ class Seats(
                             // S4.27 T3: each re-seat's own journal line, with its seconds — at a start, the start's seats one by one.
                             opening(seat) { reseat(seat) { then = it } }.also { say("seats: $seat re-seated in ${kp.daemon.Journal.took(from)} s — ${if (it is OperationResult.Ok) "ok" else "failed"}") }
                         }
-                        CANCEL -> cancel(seat)
+                        CANCEL -> if (brokenBy(request.cause)) breaking(seat) else cancel(seat)
                         KILL -> kill(seat)
                         RETIRE -> retire(seat)
                         else -> null.also { compact(seat, done) }
@@ -609,8 +651,10 @@ class Seats(
             append("Your list: ${layout.list?.let { "project:${project.relativize(it)}" } ?: "none found for ${binding.stage ?: "your work"}"}. ")
             append("STATUS: ${layout.status?.let { "project:${project.relativize(it)}" } ?: "none found"}. ")
             if (unread.isEmpty()) append("You have no unread mail.") else {
-                append("Your unread mail, oldest first:")
-                unread.forEach { append("\n").append(mail(it)) }
+                // Bora's `tell`s first, in the order sent (S4.30 T3); then the rest, oldest first.
+                val (tells, rest) = unread.partition { boras(it, TELL) }
+                append(if (tells.isEmpty()) "Your unread mail, oldest first:" else "Your unread mail, Bora's word first, then oldest first:")
+                (tells + rest).forEach { append("\n").append(mail(it)) }
             }
         }
     }
@@ -699,6 +743,21 @@ class Seats(
     private fun cancel(seat: String): OperationResult = when (val cancelled = blocking { driver.cancel(SeatId(seat)) }) {
         is Outcome.Ok -> OperationResult.Ok(Datum.Fields(mapOf(CANCEL_RESULT to Datum.Text(if (cancelled.value == Cancel.SENT) "sent" else "nothing in flight"))))
         is Outcome.Failed -> OperationResult.Failed(cancelled.reason)
+    }
+
+    /** Whether [cause] — a request's cause — is a `break` of Bora's (Amendment 111). */
+    private fun brokenBy(cause: String): Boolean = office?.state?.delivered?.get(cause)?.let { it.kind == BREAK && it.from == BORA } == true
+
+    /**
+     * `seat.cancel` for Bora's `break` (S4.30 T4): as any cancel, and the turn it cancels ends with the seat idle — nothing it
+     * held unread then is handed to it at that end ([Held.broken]). With nothing in flight, no turn's end is waited for.
+     */
+    private fun breaking(seat: String): OperationResult {
+        val session = held[seat] ?: return cancel(seat)
+        session.broken.set(unreadTells(seat))
+        return cancel(seat).also { result ->
+            if (result !is OperationResult.Ok || result.result.fields[CANCEL_RESULT] != Datum.Text(SENT)) session.broken.set(null)
+        }
     }
 
     /** `seat.kill` (contracts.md §4.4): the agent's input closed, a grace, then its process tree by force; its end is reported as it happens. */
@@ -1093,6 +1152,23 @@ class Seats(
         private const val SESSION = "session"
         private const val WINDOW = "window"
         private const val CANCEL_RESULT = "cancel"
+        /** What `seat.cancel`'s result names when a turn was in flight (contracts.md §4.4). */
+        private const val SENT = "sent"
+        /** Bora, and his hands on a seat that the seats read (S4.30, Amendment 111). */
+        private const val BORA = "bora"
+        private const val TELL = "tell"
+        private const val BREAK = "break"
+        private const val RESEAT_KIND = "reseat"
+        /**
+         * What a seat reads first, before the mail's own lines, of each of Bora's hands that it reads (S4.30 T3, T5): a `tell` is
+         * his word and outranks what the seat was doing; a `reseat` says once what happened; a `break`, read at a later wake, what
+         * ended its turn.
+         */
+        private val HANDS = mapOf(
+            TELL to "Bora's word to you (sudo kp tell): it outranks what you were doing — read it and act on it before anything else.",
+            RESEAT_KIND to "Bora re-seated you (sudo kp reseat): your session was ended at his word and given back to you.",
+            BREAK to "Bora broke your turn (sudo kp break): the turn you were in was cancelled at his word.",
+        )
         private const val ZERO = "0s"
         private const val END_TURN = "end_turn"
         private const val CANCELLED = "cancelled"
