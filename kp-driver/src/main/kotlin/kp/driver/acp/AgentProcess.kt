@@ -8,7 +8,10 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.Callable
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -88,7 +91,17 @@ internal class AgentProcess private constructor(private val process: Process) {
             val builder = ProcessBuilder(command).directory(directory.toFile())
             builder.environment().clear()
             builder.environment().putAll(environment)
-            return AgentProcess(builder.start())
+            return AgentProcess(STARTER.submit(Callable { builder.start() }).let { started ->
+                try { started.get() } catch (error: ExecutionException) { throw error.cause ?: error }
+            })
         }
+
+        /**
+         * The one thread every agent's process is started from, and it never ends. A process that asks to end with its
+         * parent — `bwrap --die-with-parent`, a seat behind the fence (S4.29) — is ended by Linux when the **thread**
+         * that started it ends, not the process (prctl(2), PR_SET_PDEATHSIG). Started from a pooled thread that retires
+         * when idle, every fenced seat was killed (exit 137) a minute after its start: dsk, 17 December 2026 (D-305).
+         */
+        private val STARTER = Executors.newSingleThreadExecutor { Thread(it, "kp-driver-starter").apply { isDaemon = true } }
     }
 }
