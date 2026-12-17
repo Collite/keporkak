@@ -99,8 +99,9 @@ internal class AgentProcess private constructor(private val process: Process) {
         /**
          * The one thread every agent's process is started from, and it never ends. A process that asks to end with its
          * parent — `bwrap --die-with-parent`, a seat behind the fence (S4.29) — is ended by Linux when the **thread**
-         * that started it ends, not the process (prctl(2), PR_SET_PDEATHSIG). Started from a pooled thread that retires
-         * when idle, every fenced seat was killed (exit 137) a minute after its start: dsk, 17 December 2026 (D-305).
+         * that started it ends, not the process (prctl(2), PR_SET_PDEATHSIG). Started from a pooled thread, which retires
+         * once it has had no work for a minute, every fenced seat was killed (exit 137) a minute after its start: dsk,
+         * 17 December 2026 (D-305).
          */
         private val STARTER = Executors.newSingleThreadExecutor { Thread(it, "kp-driver-starter").apply { isDaemon = true } }
     }
