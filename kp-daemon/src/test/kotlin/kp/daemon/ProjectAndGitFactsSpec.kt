@@ -69,7 +69,14 @@ class ProjectAndGitFactsSpec : FreeSpec({
 
             office.send("teamlead", """{"kind": "stage-exit", "stage": "KP/P3/S3.1", "subject": "S3.1 exits"}""").status shouldBe Status.DELIVERED
             office.observedOf("stage-exit").filterKeys { it.startsWith("status.") } shouldBe mapOf("status.entry_present" to "true", "status.entries" to "2")
-            office.journal.shouldBeEmpty()
+            // The exit goes on after its answer: its three operations end and T-45 fires, whose `office.build` asks
+            // `stage.builds_the_office` (S4.26) — unknown on this fixture, a daemon that names no checkout of its own, and
+            // said in the journal. Whether that line is there yet when the journal is read here was a race (D-294, D-302:
+            // runs 49629486500 and 49848893106). So the exit is waited for, and that one line is the exit's, not this case's.
+            val settled = System.nanoTime() + 30_000_000_000
+            while (office.office.state.machine("stage", "KP/P3/S3.1")?.state != "exited" && System.nanoTime() < settled) Thread.sleep(20)
+            office.office.state.machine("stage", "KP/P3/S3.1")?.state shouldBe "exited"
+            office.journal.filterNot { it.startsWith("facts: stage.builds_the_office for KP/P3/S3.1 is unknown") }.shouldBeEmpty()
         }
         FactsOffice(beside = walk, states = mapOf("KP/P3/S3.1" to "exited")).use { office ->
             office.edit(office.project, "plan.md") { it.replace("S3.1[S3.1 Facts]", "S3.1[S3.1 Facts — exited]") }
