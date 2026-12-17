@@ -1,0 +1,154 @@
+# D-295: "no autopilot can refuse the pilot to take the steering back." On 15 December a coder ended its turn with
+# its stage done and nothing it could send, and Bora could reach no seat: his kinds answered tickets only, and no
+# ticket was open. Four kinds of his name a seat and need nothing else — `tell`, `break`, `reseat`, `remove` — in
+# any state of the seat, with a cap no hand reaches (D-301: `max_fires: null` is the default of 3, and a fourth `tell`
+# was refused — the last five steps here are that case). Unsigned, each is refused.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: bora-tells-breaks-reseats-and-removes-a-seat
+stage: S9.9
+initial: re_review
+final: re_review
+seats:
+  reviewer-1: reviewer
+seats_start: ready
+facts:
+  refusals.today: 2
+  bora.present: true
+steps:
+- who: bora
+  kind: tell
+  args:
+    seat: reviewer-1
+  expect:
+    refused: true
+    refused_by: tell
+- id: tell-1
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-48
+    rules: []
+    sends: []
+- operation: seat.wake
+  request: tell-1
+- id: break-1
+  who: bora
+  kind: break
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-54
+- operation: seat.cancel
+  request: break-1
+- id: reseat-1
+  who: bora
+  kind: reseat
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-60
+- operation: seat.kill
+  request: reseat-1
+- id: remove-1
+  who: bora
+  kind: remove
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-65
+    seats:
+      reviewer-1: retired
+- operation: seat.retire
+  request: remove-1
+- id: tell-2
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-2
+  result: failed
+- id: tell-3
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-3
+  result: failed
+- id: tell-4
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-4
+  result: failed
+- id: tell-5
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-5
+  result: failed
+- id: tell-6
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-6
+  result: failed
+- id: tell-7
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: reviewer-1
+  expect:
+    state: re_review
+    transitions:
+    - SEAT-52
+- operation: seat.wake
+  request: tell-7
+  result: failed

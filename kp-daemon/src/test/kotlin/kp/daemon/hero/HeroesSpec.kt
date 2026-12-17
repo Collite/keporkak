@@ -311,6 +311,9 @@ class HeroesSpec : FreeSpec({
             "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
             "2 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
+            // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
+            "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +
+                "tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",
         )
         // A case is swept only when the refusal names the requirement's owner as well as its form (review-018 B1): a
         // transition's copy of its kind's requirement is refused under the kind's name, and one of T-21's under T-21's.

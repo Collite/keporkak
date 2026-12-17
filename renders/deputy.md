@@ -92,4 +92,4 @@ Named thresholds: flap_events = 2 · flap_window = 1h · median_factor = 2
 - **DEP-8** on presence turns present: when presence turns present → send digest to bora
 
 ## Messages that reach you
-`qa-report`, `ruling`, `reverse`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

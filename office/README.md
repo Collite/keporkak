@@ -1342,3 +1342,40 @@ does not start, or when its shell sees either.
 
 **What you do.** Nothing new before the swap. After it, the standing seats are re-seated behind the fence; the live check of
 the stage's exit counts, in one seat's own shell, the secrets folder and the other seats' homes — not there.
+
+## 17. Bora's hand on a seat (S4.30)
+
+**What it is** (contracts.md §6 "For S4.30", Amendment 111; your words of 2026-12-15, D-295, D-296: "no autopilot can refuse
+the pilot to take the steering back"). Four commands that name a seat and need nothing else — no ticket, no message id:
+
+| command | what it does to the seat | to a seat in a turn |
+|---|---|---|
+| `sudo kp tell <seat> <text…>` | your text, delivered as your word: what the seat reads says first that it is your word and outranks what it was doing; an idle seat is woken with it at once | kept: read when the turn ends, before any other mail kept for it; several in the order sent |
+| `sudo kp break <seat> [text…]` | the turn in flight cancelled now; the seat stays, idle | cancelled now; what it held unread is not handed to it by the break |
+| `sudo kp reseat <seat> [text…]` | its session ended; the end is reported and the seat re-seated as any seat that is gone, with its home, and told once what happened | ended now |
+| `sudo kp remove <seat> [text…]` | its session ended and the seat retired; its home kept, its stage not moved | ended now |
+
+Each is a message of yours, signed, on the log as any other — `kp show <message id>` prints it — about the seat's stage, or
+about none for a standing seat. No state of the seat or of its stage refuses one, you away or present — but one: a `remove`
+of a seat already retired is refused by SEAT-65 and answered in one line, `kp: <seat> is already retired; nothing
+changes` (your ruling B, 16 December). Unsigned, a command
+is refused to you with the `sudo` line and sends nothing; a seat the office does not hold sends nothing, and the answer
+names `kp status`. The answer says what the seat's operation gave: `break` says `seat.cancel: sent` or `seat.cancel: nothing
+in flight`; a `tell` to a retired seat says it is retired and cannot read it. A seat that is gone, or mid-re-seat, reads a
+`tell` when it is back: Bora's word first in its re-seat's prompt.
+
+**Pause and resume.** A seat's machine has no paused state: a seat's pause is `break`, and its resume a `tell`. The words
+after the seat of a `break` are kept on the log; the seat does not read them — say what it is to do with a `tell`.
+
+**What next wakes a broken seat.** Nothing of the break's: the next message delivered to it, or your `tell`, which it reads
+at once.
+
+**What `reseat` counts.** As any seat's death: past `seat_gone_events_per_stage` the Pool Manager asks you before it
+re-seats, and your ruling `reseat` there brings the seat back. A `remove` may leave a stage with no coder or no reviewer:
+`kp status` shows the stage without the seat, and that is yours to mend.
+
+**Where you see them.** Under every seat `kp inbox`, `kp show <ticket>` and `kp status <seat>` print — under a ticket of
+any kind: `sudo kp tell <seat> <text>` and `sudo kp break <seat>`. They answer no ticket and close none.
+
+**The windows only show.** The seats' windows tail their transcripts and take no word typed into them: these four are your
+hand on a seat.

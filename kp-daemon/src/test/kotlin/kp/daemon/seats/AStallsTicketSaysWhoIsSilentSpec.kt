@@ -43,7 +43,9 @@ class AStallsTicketSaysWhoIsSilentSpec : StringSpec({
             // S4.18 T3: `kp show` gives each seat's last whole text too — none here: the fake agents' turns write no `agent:` line.
             seats shouldBe listOf("seats of $S1 in use:") + listOf("coder-1", "reviewer-1").flatMap { seat ->
                 listOf("   $seat · ${office.office.state.machine("seat", seat)!!.state} · its agent has written nothing for 25m · last: ${last(transcripts, seat)}",
-                    "      its last text: none on its transcript", "      sudo kp rule $ticket cleared seat=$seat")
+                    "      its last text: none on its transcript", "      sudo kp rule $ticket cleared seat=$seat",
+                    // S4.30 T7: Bora's hand on the seat, under it (Amendment 111).
+                    "      sudo kp tell $seat <text>", "      sudo kp break $seat")
             }
             shown.joinToString("\n") shouldNotContain "coder-2"
 

@@ -136,7 +136,9 @@ data class World(
         val addressee = to ?: when (val destination = declared?.to) {
             is Destination.Parties -> destination.names.first()
             is Destination.Reply -> reSent?.from
-            Destination.AnySeat -> (args["seat"] as? Datum.Text)?.value
+            // S4.30: a seat kind whose `seat` the sweep empties to break `{arg: seat}` names no addressee — `mailroom`, as the
+            // mailroom writes a seat kind with no seat (contracts.md §3).
+            Destination.AnySeat -> (args["seat"] as? Datum.Text)?.value?.takeIf { it.isNotEmpty() }
             null -> null
         } ?: "mailroom"
         val json = buildJsonObject {

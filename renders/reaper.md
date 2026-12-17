@@ -67,4 +67,4 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** triage-issues
 
 ## Messages that reach you
-`qa-report`, `ruling`, `reverse`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

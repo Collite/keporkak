@@ -69,6 +69,6 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** review
 
 ## Messages that reach you
-`qa-report`, `review-bind`, `repair-done`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `review-bind`, `repair-done`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `grant-request`, `stage-exit`.

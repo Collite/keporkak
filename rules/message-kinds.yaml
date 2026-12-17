@@ -1624,6 +1624,123 @@ kinds:
     window: stage
     require: []
     expiry: []
+  # ---- Bora's hand on a seat (D-295): no ticket, a cap no hand reaches, no state of the seat or its stage refuses them
+  tell:
+    from: bora
+    to: a seat
+    fires: '-'
+    guard: signed by Bora's CLI · names a seat
+    class:
+      default: B
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: his text, delivered to the seat as his word; an idle seat is woken with it, a seat in a turn reads it when the turn ends (D-295)
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      seat:
+        type: string
+        required: true
+    window: stage
+    require:
+    - signed: bora
+    - arg: seat
+    expiry: []
+  break:
+    from: bora
+    to: a seat
+    fires: '-'
+    guard: signed by Bora's CLI · names a seat
+    class:
+      default: B
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: the seat's turn in flight is cancelled now; the seat stays and waits — with none in flight nothing is cancelled, and the result says so (D-295)
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      seat:
+        type: string
+        required: true
+    window: stage
+    require:
+    - signed: bora
+    - arg: seat
+    expiry: []
+  reseat:
+    from: bora
+    to: a seat
+    fires: seat *→gone
+    guard: signed by Bora's CLI · names a seat
+    class:
+      default: B
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: the seat's session is ended now; its end is reported and the seat re-seated as any seat that is gone (D-295)
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      seat:
+        type: string
+        required: true
+    window: stage
+    require:
+    - signed: bora
+    - arg: seat
+    expiry: []
+  remove:
+    from: bora
+    to: a seat
+    fires: seat *→retired
+    guard: signed by Bora's CLI · names a seat
+    class:
+      default: B
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: the seat's session is ended and the seat retired, whatever it was doing; its home is kept (D-295)
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      seat:
+        type: string
+        required: true
+    window: stage
+    require:
+    - signed: bora
+    - arg: seat
+    expiry: []
   # ---- absent mode: the Deputy's kinds (D-28, D-33, D-35; rules in robots/deputy.yaml)
   hold:
     from: deputy

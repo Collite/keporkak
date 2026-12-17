@@ -79,4 +79,4 @@ Named thresholds: stage_exit_cadence = 5
 - **RET-3** on project.commit_push is ok: when the last stage of a phase exits; if stage.state = exited and plan.last_stage_exited → wake your phase-retro mode
 
 ## Messages that reach you
-`qa-report`, `stage-exit`, `ruling`, `reverse`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

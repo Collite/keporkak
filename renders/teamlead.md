@@ -113,6 +113,6 @@ Executable rules run under your name. Rules marked persona are your instructions
 - **TL-1** on plan.proposable changes: when the plan holds a stage that can be proposed, where it held none or fewer, and no install of the office is owed; if plan.proposable > 0 and not (office.install_owed) → wake your propose mode
 
 ## Messages that reach you
-`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
+`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `stop`, `seat-gone`, `re-seated`, `pause`, `resume`, `kill`, `retire`, `budget-warning`.

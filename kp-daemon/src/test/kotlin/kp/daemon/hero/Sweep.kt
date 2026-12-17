@@ -120,7 +120,14 @@ class Sweep internal constructor(
             "another machine moves on the same message from any state: it is delivered",
             "judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing",
             "breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused",
+            NO_ADDRESSEE,
         )
+
+        /**
+         * S4.30 (Amendment 111): a kind `to: a seat` is addressed by its `seat` (contracts.md §3, §4.1) — breaking its `{arg: seat}`
+         * leaves the message no addressee, which every kind's check refuses before the kind's own requirements.
+         */
+        const val NO_ADDRESSEE = "the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`"
 
         /** Takes the transition [id] out of the copy of the rules at [root]: its item of `rules/stage-lifecycle.yaml`, every line of it. */
         fun withoutTransition(root: Path, id: String) {
@@ -320,6 +327,9 @@ private class Sweeper(private val root: Path) {
             if (elsewhere.isNotEmpty()) return "another machine moves on the same message from any state: it is delivered" to elsewhere.joinToString { it.id }
             return "it tells two candidates from the same state apart: breaking it fires the other" to others.joinToString()
         }
+        if (decision.outcome == Outcome.REFUSE && owned.requirement is Requirement.Arg && owned.requirement.name == "seat" &&
+            rules.kinds[owned.owner]?.to == Destination.AnySeat && decision.rule == owned.owner && decision.requirement == "to: a seat")
+            return Sweep.NO_ADDRESSEE to owned.owner
         return "refused, but naming another requirement" to "${decision.rule} ${decision.failed?.json() ?: decision.requirement}"
     }
 
