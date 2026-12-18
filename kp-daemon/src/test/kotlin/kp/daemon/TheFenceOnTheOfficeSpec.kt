@@ -74,7 +74,8 @@ private class Fenced : AutoCloseable {
         disk.tools.resolve("just").apply { writeText("#!/bin/sh\necho \"just \$*\" >> '$noted'\nexit 9\n"); toFile().setExecutable(true) }
         disk.office.close()
         merged(disk.project, git(disk.keporkak, "rev-parse", "HEAD"))
-        operations = OfficeOperations(disk.root, "panda", disk.project, api = disk.apps.api, own = OwnInstall(disk.keporkak, base.resolve("data")),
+        // S4.31: the fixture's remotes are folders, not the pool's addresses: a git that judges their keys alone.
+        operations = OfficeOperations(disk.root, "panda", disk.project, git = kp.ops.GitCommand(), api = disk.apps.api, own = OwnInstall(disk.keporkak, base.resolve("data")),
             environment = System.getenv() + ("PATH" to "$bin:${System.getenv("PATH")}")) { disk.journal += it }
         office = Office.start("panda", disk.project, disk.root, FactSource { _, _ -> null }, operations, NoSeats, Clock { Instant.parse(AT) }) { operations.reading(it) }
     }

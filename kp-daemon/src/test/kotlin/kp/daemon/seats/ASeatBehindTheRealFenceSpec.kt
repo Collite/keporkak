@@ -157,6 +157,13 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
             kp.ops.DetachedWorktree(daemons, r.repository, r.office.roots.worktrees.resolve("kp-toy-rollout")).apply { add("HEAD"); removed() }
             daemons.run(r.repository, "status")
             marker.exists() shouldBe false
+            // T2 alone: a git with neither T3's nor T4's check — the spec's own — follows and obeys what is there, and runs nothing.
+            val rollout = r.office.roots.worktrees.resolve("kp-toy-plain")
+            listOf(listOf(r.worktree, "status"), listOf(r.repository, "status"), listOf(r.repository, "worktree", "add", "--detach", rollout.toString(), "HEAD"),
+                listOf(rollout, "status"), listOf(r.repository, "worktree", "remove", "--force", rollout.toString())).forEach { command ->
+                runCatching { kp.daemon.git(command.first() as Path, *command.drop(1).map { it.toString() }.toTypedArray()) }
+            }
+            marker.exists() shouldBe false
         }
     }
 
