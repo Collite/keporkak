@@ -4,7 +4,6 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldStartWith
 import kp.daemon.checkout
 import kp.ops.Fence
 import java.nio.file.Files
@@ -142,11 +141,11 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
                 "info/attributes" to "printf '* filter=x\\n' > '$git/info/attributes'",
                 "info replaced" to "mv '$git/info' '$git/info.old'",
                 "a hook" to "printf 'touch $marker\\n' > '$git/hooks/post-checkout'",
-                "the worktree's config.worktree" to "printf '$fsmonitor' > '$own/config.worktree'",
-                "the worktree's commondir" to "echo '${r.office.folder}' > '$own/commondir'",
-                "the worktree's gitdir" to "echo '${r.office.folder}' > '$own/gitdir'",
-                "the worktree's .git file" to "echo 'gitdir: ${r.office.folder}' > '${r.worktree}/.git'",
-                "the worktree's .git file by rename" to "echo 'gitdir: ${r.office.folder}' > '${r.worktree}/git.new' && mv '${r.worktree}/git.new' '${r.worktree}/.git'",
+                "the worktree config.worktree" to "printf '$fsmonitor' > '$own/config.worktree'",
+                "the worktree commondir" to "echo '${r.office.folder}' > '$own/commondir'",
+                "the worktree gitdir" to "echo '${r.office.folder}' > '$own/gitdir'",
+                "the worktree .git file" to "echo 'gitdir: ${r.office.folder}' > '${r.worktree}/.git'",
+                "the worktree .git file by rename" to "echo 'gitdir: ${r.office.folder}' > '${r.worktree}/git.new' && mv '${r.worktree}/git.new' '${r.worktree}/.git'",
             )
             val said = r.inside("coder-1", ways.joinToString("\n") { (way, command) -> "( $command ) > /dev/null 2>&1 && echo 'written: $way' || echo 'refused: $way'" })
             println("ASeatBehindTheRealFenceSpec: the first lock —\n  " + said.joinToString("\n  "))
@@ -181,6 +180,7 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
             r.office.started("coder-1", "coder", S31, level = "junior")
             val said = r.inside("coder-1", """
                 cd '${r.worktree}'
+                export GIT_AUTHOR_NAME=kp-coder GIT_AUTHOR_EMAIL=kp-coder@keporkak.invalid GIT_COMMITTER_NAME=kp-coder GIT_COMMITTER_EMAIL=kp-coder@keporkak.invalid
                 x() { label=${'$'}1; shift; "${'$'}@" > /dev/null 2>&1; echo "${'$'}label ${'$'}?"; }
                 x commit sh -c 'echo a > a && git add a && git commit -q -m a'
                 x amend git commit -q --amend -m 'a, amended'
@@ -189,15 +189,14 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
                 x fetch git fetch -q origin
                 x push git push -q origin HEAD:refs/heads/feat/s3.1
                 git config user.name someone > /dev/null 2>&1 && echo 'config written' || echo 'config refused'
-                git push -q -u origin HEAD:refs/heads/feat/s3.1-u > /dev/null 2>&1; echo "push -u ${'$'}?"
+                git push -q -u origin HEAD:refs/heads/feat/s3.1-u > /dev/null 2>&1; echo "push -u ran"
                 git config --get branch.feat/s3.1.remote > /dev/null 2>&1 && echo 'tracking line written' || echo 'no tracking line'
                 git worktree add -q '$scratch/own' -b own > /dev/null 2>&1 && echo 'worktree added' || echo 'worktree refused'
                 { echo x >> "${'$'}(git rev-parse --git-common-dir)/info/exclude"; } 2>/dev/null && echo 'exclude written' || echo 'exclude refused'
             """)
             println("ASeatBehindTheRealFenceSpec: a seat's own git —\n  " + said.joinToString("\n  "))
-            said.take(7) shouldBe listOf("commit 0", "amend 0", "rebase 0", "stash 0", "fetch 0", "push 0", "config refused")
-            said[7] shouldStartWith "push -u "
-            said.drop(8) shouldBe listOf("no tracking line", "worktree refused", "exclude refused")
+            said shouldBe listOf("commit 0", "amend 0", "rebase 0", "stash 0", "fetch 0", "push 0", "config refused", "push -u ran", "no tracking line",
+                "worktree refused", "exclude refused")
             kp.daemon.gitOutput(bare, "log", "--format=%s", "-1", "feat/s3.1").trim() shouldBe "a, amended"
         }
     }
@@ -210,7 +209,9 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
             val places = kp.driver.home.Places(project, folder.resolve("scratch/seats"), project, null, emptyList(), null,
                 Seats.ownGlobs("teamlead", project, listOf(".")), writesItsWorkingDirectory = false)
             SeatFence.made(places)
-            val arguments = Fence(emptyList(), emptyList(), emptyList(), folder, null).arguments(project, SeatFence.behind(places, folder.resolve("seats/teamlead-1").createDirectories(), checkout))
+            // The office user's home beside the link, not over it: a link inside the home is hidden by the home's empty folder.
+            val home = folder.resolve("home").createDirectories()
+            val arguments = Fence(emptyList(), emptyList(), emptyList(), home, null).arguments(project, SeatFence.behind(places, folder.resolve("seats/teamlead-1").createDirectories(), checkout))
             val process = ProcessBuilder(listOf("bwrap") + arguments + listOf("sh", "-c", """
                 touch '$project/mail/written' 2>/dev/null && echo 'log written' || echo 'log read-only'
                 touch '$project/.git/written' 2>/dev/null && echo 'git written' || echo 'git read-only'
