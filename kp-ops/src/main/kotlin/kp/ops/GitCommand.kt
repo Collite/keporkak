@@ -27,22 +27,34 @@ class GitCommand(
     private val limit: Duration = LIMIT,
     /** The addresses the pool names for a repository, by its main checkout: what its `remote.origin.url` may be. */
     private val addresses: () -> Map<Path, Set<String>> = { emptyMap() },
+    /** What happens to [run]'s folder after its check and before its command: nothing — a spec's seam for a seat writing at that moment. */
+    private val between: (Path) -> Unit = {},
 ) {
     /**
      * `git -C <dir> <args>`, with [more] added to its environment — a secret among them, which nothing here prints. [main]: the
      * main checkout whose linked worktree [dir] is, as the daemon's own record names it; null when [dir] is no linked worktree.
      */
     fun run(dir: Path, vararg args: String, more: Map<String, String> = emptyMap(), main: Path? = null): Ran {
-        refused(dir, main)?.let { return Ran(REFUSED, it) }
-        return runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS") + args, limit) { adjust(it, more) }
+        val led = GitPointers.led(dir, main)
+        refusal(dir, led)?.let { return Ran(REFUSED, it) }
+        between(dir)
+        // What a seat could write after the check holds nothing here (Amendment 114, review-071 F2): the common folder is the one
+        // judged, named to git — a `commondir` written in the main checkout's git folder is not followed — and no nested repository is entered.
+        val common = (led as? GitPointers.Led.To)?.common
+        return runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS") + NO_SUBMODULES + args, limit) { environment ->
+            adjust(environment, more)
+            common?.let { environment[COMMON_DIR] = it.toAbsolutePath().normalize().toString() }
+        }
     }
 
     /** What `git -C <dir> <args>` printed when it succeeded; null when it failed. */
     fun read(dir: Path, vararg args: String, main: Path? = null): String? = run(dir, *args, main = main).takeIf { it.ok }?.output?.trim()
 
     /** Why the daemon's git does not run in [dir], one line that names a file and a key and no value; null when it may. */
-    fun refused(dir: Path, main: Path? = null): String? {
-        val folders = when (val led = GitPointers.led(dir, main)) {
+    fun refused(dir: Path, main: Path? = null): String? = refusal(dir, GitPointers.led(dir, main))
+
+    private fun refusal(dir: Path, led: GitPointers.Led): String? {
+        val folders = when (led) {
             is GitPointers.Led.Refused -> return led.why
             is GitPointers.Led.None -> return null
             is GitPointers.Led.To -> led
@@ -114,6 +126,12 @@ class GitCommand(
         /** The addresses of GitHub's repository [repository] — `<organization>/<name>` — as a clone may write it. */
         fun github(repository: String): Set<String> = listOf("https://github.com/", "git@github.com:", "ssh://git@github.com/")
             .flatMap { listOf("$it$repository", "$it$repository.git") }.toSet()
+
+        /** What has the daemon's git enter no nested repository: a status, a diff, a fetch or a checkout leave them alone. */
+        private val NO_SUBMODULES = listOf("-c", "diff.ignoreSubmodules=all", "-c", "submodule.recurse=false", "-c", "fetch.recurseSubmodules=false")
+
+        /** The variable that names the common git folder to git, which then reads no `commondir`. */
+        private const val COMMON_DIR = "GIT_COMMON_DIR"
 
         private const val ORIGIN = "origin"
         /** How `ls-files --stage` begins the line of a gitlink: a nested repository's mode. */

@@ -2,6 +2,7 @@ package kp.ops
 
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -28,13 +29,38 @@ class TheWaysOutSpec : FreeSpec({
             OPERATIONS.forEach { (operation, run) ->
                 seat.marker.deleteIfExists()
                 tried++
-                runCatching { run(seat) }
+                runCatching { run(seat, seat.daemons()) }
                 if (seat.marker.exists()) obeyed += "${way.name} — $operation: its command ran"
                 if (seat.reachedTheOther()) obeyed += "${way.name} — $operation: the other repository was fetched"
             }
         }
         println("TheWaysOutSpec: tried ${WAYS.size} ways × ${OPERATIONS.size} operations = $tried; obeyed ${obeyed.size}" +
             obeyed.joinToString("") { "\n  obeyed: $it" })
+        obeyed.shouldBeEmpty()
+    }
+
+    "the second lock's ways, written by the seat between the daemon's check and one of its commands — through the seam, before each command in turn: none obeys (Amendment 114)" {
+        val obeyed = ArrayList<String>()
+        val second = WAYS.filter { it.second }
+        var tried = 0
+        second.forEach { way ->
+            OPERATIONS.forEach { (operation, run) ->
+                // How many commands the operation runs on a clean repository: the way is written before the n-th, for each n.
+                var commands = 0
+                Seat().let { clean -> runCatching { run(clean, clean.daemons { commands++ }) } }
+                (1..commands).forEach { n ->
+                    val seat = Seat()
+                    var reached = 0
+                    runCatching { run(seat, seat.daemons { if (++reached == n) way.write(seat) }) }
+                    tried++
+                    if (reached < n) obeyed += "${way.name} — $operation, command $n: the seam was not reached"
+                    if (seat.marker.exists()) obeyed += "${way.name} — $operation, before command $n: its command ran"
+                }
+            }
+        }
+        println("TheWaysOutSpec: the second lock's ${second.size} ways, each written before one command of an operation = $tried; obeyed ${obeyed.size}" +
+            obeyed.joinToString("") { "\n  obeyed: $it" })
+        second.size shouldBe 2
         obeyed.shouldBeEmpty()
     }
 })
@@ -79,11 +105,13 @@ private class Seat {
     /** `info/attributes` of the common folder, as a seat's shell would write it. */
     fun attributes(line: String) = write(git, "info/attributes", "$line\n")
 
-    /** A git folder in the seat's scratch whose `config` runs [command] at a status. */
+    /** A git folder in the seat's scratch whose `config` runs [command] at a status, and at a fetch from the seat's [remote]. */
     fun evil(): Path {
         val evil = scratch.resolve("evil")
         git(scratch, "init", "--quiet", evil.toString())
         config("core.fsmonitor", command, evil.resolve(".git/config"))
+        config("remote.origin.url", remote.dir.toString(), evil.resolve(".git/config"))
+        config("remote.origin.uploadpack", "$command; git-upload-pack", evil.resolve(".git/config"))
         return evil.resolve(".git")
     }
 
@@ -103,7 +131,7 @@ private class Seat {
     }
 
     /** The daemon's git, as it runs on this repository: the address its pool names is the [remote]'s. */
-    fun daemons(): GitCommand = GitCommand(addresses = { mapOf(main to setOf(remote.dir.toString())) })
+    fun daemons(between: (Path) -> Unit = {}): GitCommand = GitCommand(addresses = { mapOf(main to setOf(remote.dir.toString())) }, between = between)
 
     /** Whether the [other] repository's commit is among the seat's repository's objects. */
     fun reachedTheOther(): Boolean = other.head().let { sha -> git.resolve("objects/${sha.take(2)}/${sha.drop(2)}").exists() }
@@ -111,8 +139,11 @@ private class Seat {
     private fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
 
-/** A way out: [name], and what a seat writes for it in [write]. */
-private class Way(val name: String, val write: (Seat) -> Unit)
+/**
+ * A way out: [name], and what a seat writes for it in [write]. [second]: a way the second lock alone holds (Amendment 114) — a
+ * file the first lock keeps none of, as no bind can: it is not there to bind, or it is in the worktree.
+ */
+private class Way(val name: String, val second: Boolean = false, val write: (Seat) -> Unit)
 
 /** The ways, as `git help config` names a command or an address in a repository's own configuration, and the pointers. */
 private val WAYS: List<Way> = listOf(
@@ -171,22 +202,22 @@ private val WAYS: List<Way> = listOf(
     },
     Way("the worktree's .git file led to a git folder in the scratch") { it.worktree.resolve(".git").writeText("gitdir: ${it.evil()}\n") },
     Way("the worktree's commondir led to a git folder in the scratch") { it.own.resolve("commondir").writeText("${it.evil()}\n") },
-    Way("a commondir in the main checkout's git folder, led to a git folder in the scratch") { it.git.resolve("commondir").writeText("${it.evil()}\n") },
-    Way("a nested repository in the worktree committed as a gitlink, its own .git/config naming a command (review-071 B1)") { it.nested(added = true) },
+    Way("a commondir in the main checkout's git folder, led to a git folder in the scratch", second = true) { it.git.resolve("commondir").writeText("${it.evil()}\n") },
+    Way("a nested repository in the worktree committed as a gitlink, its own .git/config naming a command (review-071 B1)", second = true) { it.nested(added = true) },
     Way("a nested repository in the worktree, untracked, its own .git/config naming a command") { it.nested(added = false) },
 )
 
 
 
 /** Each git operation the daemon runs on a seat's repository, by what it is. */
-private val OPERATIONS: List<Pair<String, (Seat) -> Unit>> = listOf(
-    "the stage's fetch, rev-parse and worktree add (worktree.create)" to { seat -> Worktrees(seat.daemons()).create(seat.stage("kp-p9-s9.2", "feat/s9.2")) },
-    "the worktree's rev-parse, branch and status (describe)" to { seat -> Worktrees(seat.daemons()).describe(seat.worktree, seat.main) },
-    "the rollout's detached worktree: add, rev-parse, remove" to { seat ->
-        val rollout = DetachedWorktree(seat.daemons(), seat.main, seat.stage("kp-p9-s9.1-rollout").worktree)
+private val OPERATIONS: List<Pair<String, (Seat, GitCommand) -> Unit>> = listOf(
+    "the stage's fetch, rev-parse and worktree add (worktree.create)" to { seat, git -> Worktrees(git).create(seat.stage("kp-p9-s9.2", "feat/s9.2")) },
+    "the worktree's rev-parse, branch and status (describe)" to { seat, git -> Worktrees(git).describe(seat.worktree, seat.main) },
+    "the rollout's detached worktree: add, rev-parse, remove" to { seat, git ->
+        val rollout = DetachedWorktree(git, seat.main, seat.stage("kp-p9-s9.1-rollout").worktree)
         rollout.add("origin/master")
-        seat.daemons().read(rollout.path, "rev-parse", "HEAD", main = seat.main)
+        git.read(rollout.path, "rev-parse", "HEAD", main = seat.main)
         rollout.removed()
     },
-    "worktree.remove's list, status and remove" to { seat -> Worktrees(seat.daemons()).remove(seat.stage()) },
+    "worktree.remove's list, status and remove" to { seat, git -> Worktrees(git).remove(seat.stage()) },
 )

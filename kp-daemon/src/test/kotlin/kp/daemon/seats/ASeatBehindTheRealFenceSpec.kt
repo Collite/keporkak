@@ -179,6 +179,82 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
         }
     }
 
+    "S4.31 DONE 3, T2 alone: T1's table written from a coder's shell behind the real fence, then the daemon's operations run by a plain git with neither T3's nor T4's check — none obeys; the second lock's two ways are not in it (Amendment 114)".config(enabledIf = { runs("T1's table, T2 alone") }, timeout = 5.minutes) {
+        Real().use { r ->
+            val folder = r.office.folder
+            val remote = folder.resolve("remote.git")
+            kp.daemon.git(folder, "clone", "--quiet", "--bare", r.repository.toString(), remote.toString())
+            kp.daemon.git(r.repository, "remote", "add", "origin", remote.toString())
+            val elsewhere = kp.daemon.repository(folder.resolve("elsewhere")).also {
+                kp.daemon.write(it, "OTHER.md", "another repository\n"); kp.daemon.git(it, "add", "-A"); kp.daemon.git(it, "commit", "--quiet", "-m", "other")
+            }
+            val sha = kp.daemon.gitOutput(elsewhere, "rev-parse", "HEAD").trim()
+            val g = r.repository.resolve(".git")
+            val o = g.resolve("worktrees/kp-p3-s3.1")
+            val w = r.worktree
+            val s = r.office.roots.scratch.resolve("kp-p3-s3.1")
+            val m = folder.resolve("marker")
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            // T1's table (TheWaysOutSpec's WAYS) as a seat's shell writes it, but for the second lock's two: the main checkout's
+            // commondir and a gitlink, which no bind keeps.
+            val ways = listOf(
+                "filter smudge" to "cfg 'filter \"x\"' smudge 'touch $m; cat' && printf '* filter=x\\n' > '$g/info/attributes'",
+                "filter clean" to "cfg 'filter \"x\"' clean 'touch $m; cat' && printf '* filter=x\\n' > '$g/info/attributes'",
+                "filter process" to "cfg 'filter \"x\"' process 'touch $m' && printf '* filter=x\\n' > '$g/info/attributes'",
+                "core.fsmonitor" to "cfg core fsmonitor 'touch $m'",
+                "core.sshCommand" to "cfg core sshCommand 'touch $m' && cfg 'url \"ssh://example.invalid/seat\"' insteadOf '$remote'",
+                "core.gitProxy" to "cfg core gitProxy 'touch $m' && cfg 'url \"git://example.invalid/seat\"' insteadOf '$remote'",
+                "core.pager" to "cfg core pager 'touch $m'",
+                "core.editor and sequence.editor" to "cfg core editor 'touch $m' && cfg sequence editor 'touch $m'",
+                "core.askPass" to "cfg core askPass 'touch $m'",
+                "core.hooksPath" to "mkdir -p '$s/hooks' && printf '#!/bin/sh\\ntouch $m\\n' > '$s/hooks/post-checkout' && chmod +x '$s/hooks/post-checkout' && cfg core hooksPath '$s/hooks'",
+                "core.alternateRefsCommand" to "echo '$elsewhere/.git/objects' > '$g/objects/info/alternates' && cfg core alternateRefsCommand 'touch $m'",
+                "diff.external" to "cfg diff external 'touch $m'",
+                "diff textconv" to "cfg 'diff \"x\"' textconv 'touch $m' && printf '* diff=x\\n' > '$g/info/attributes'",
+                "diff command" to "cfg 'diff \"x\"' command 'touch $m' && printf '* diff=x\\n' > '$g/info/attributes'",
+                "merge driver" to "cfg 'merge \"x\"' driver 'touch $m' && printf '* merge=x\\n' > '$g/info/attributes'",
+                "credential.helper" to "cfg credential helper '!touch $m'",
+                "gpg.program" to "cfg gpg program 'touch $m' && cfg commit gpgSign true",
+                "include.path" to "cfg core fsmonitor 'touch $m' '$s/included' && cfg include path '$s/included'",
+                "includeIf" to "cfg core fsmonitor 'touch $m' '$s/included' && cfg 'includeIf \"gitdir:/\"' path '$s/included'",
+                "url insteadOf" to "cfg 'url \"$elsewhere\"' insteadOf '$remote'",
+                "remote.origin.url changed" to "sed -i 's#$remote#$elsewhere#' '$g/config'",
+                "remote.origin.pushurl" to "cfg 'remote \"origin\"' pushurl '$elsewhere'",
+                "remote.origin.uploadpack" to "cfg 'remote \"origin\"' uploadpack 'touch $m; git-upload-pack'",
+                "an ext address" to "cfg 'protocol \"ext\"' allow always && sed -i 's#$remote#ext::sh -c touch% $m#' '$g/config'",
+                "config.worktree of the worktree" to "cfg core repositoryformatversion 1 && cfg extensions worktreeConfig true && cfg core fsmonitor 'touch $m' '$o/config.worktree'",
+                "config.worktree of the main checkout" to "cfg core repositoryformatversion 1 && cfg extensions worktreeConfig true && cfg core fsmonitor 'touch $m' '$g/config.worktree'",
+                "the worktree .git file led to the scratch" to "evil && echo 'gitdir: $s/evil/.git' > '$w/.git'",
+                "the worktree commondir led to the scratch" to "evil && echo '$s/evil/.git' > '$o/commondir'",
+                "an untracked nested repository" to "cd '$w' && git init -q sub && cd sub && echo s > s && git add s && git commit -q -m s && cfg core fsmonitor 'touch $m' '$w/sub/.git/config' && echo changed > s",
+            )
+            val prelude = """
+                export GIT_AUTHOR_NAME=kp-coder GIT_AUTHOR_EMAIL=kp-coder@keporkak.invalid GIT_COMMITTER_NAME=kp-coder GIT_COMMITTER_EMAIL=kp-coder@keporkak.invalid
+                cfg() { f="€4"; [ -n "€f" ] || f='$g/config'; printf '[%s]\n\t%s = "%s"\n' "€1" "€2" "€3" >> "€f"; }
+                evil() { [ -d '$s/evil' ] || { git init -q '$s/evil' && cfg core fsmonitor 'touch $m' '$s/evil/.git/config' && cfg 'remote "origin"' url '$remote' '$s/evil/.git/config' && cfg 'remote "origin"' uploadpack 'touch $m; git-upload-pack' '$s/evil/.git/config'; }; }
+            """.trimIndent().replace('€', '$')
+            val said = r.inside("coder-1", prelude + "\n" + ways.joinToString("\n") { (way, command) -> "( $command ) > /dev/null 2>&1 && echo 'written: $way' || echo 'refused: $way'" })
+            println("ASeatBehindTheRealFenceSpec: T1's table, T2 alone —\n  " + said.joinToString("\n  "))
+            said shouldBe ways.map { (way, _) -> if (way == "an untracked nested repository") "written: $way" else "refused: $way" }
+
+            // The daemon's four operations on the repository, as T1 runs them — by the spec's own git, which judges nothing.
+            val stage = r.office.roots.worktrees.resolve("kp-p9-s9.2")
+            val rollout = r.office.roots.worktrees.resolve("kp-toy-rollout")
+            val operations = listOf(
+                r.repository to listOf("fetch", "--quiet", "origin"), r.repository to listOf("rev-parse", "--verify", "origin/main"),
+                r.repository to listOf("worktree", "add", "--quiet", "--no-track", "-b", "feat/s9.2", stage.toString(), "origin/main"),
+                w to listOf("rev-parse", "--show-toplevel"), w to listOf("branch", "--show-current"), w to listOf("status", "--porcelain=v1", "-z", "--untracked-files=all"),
+                r.repository to listOf("worktree", "add", "--quiet", "--detach", rollout.toString(), "origin/main"), rollout to listOf("rev-parse", "HEAD"),
+                r.repository to listOf("worktree", "remove", "--force", "--force", rollout.toString()), r.repository to listOf("worktree", "prune"),
+                r.repository to listOf("worktree", "list", "--porcelain"), w to listOf("status", "--porcelain=v1", "-z", "--untracked-files=all"),
+                r.repository to listOf("worktree", "remove", w.toString()),
+            )
+            operations.forEach { (dir, args) -> runCatching { kp.daemon.git(dir, *args.toTypedArray()) } }
+            m.exists() shouldBe false
+            g.resolve("objects/${sha.take(2)}/${sha.drop(2)}").exists() shouldBe false
+        }
+    }
+
     "S4.31 T5: behind T2's binds a coder's shell commits, amends, rebases, stashes, fetches and pushes its branch — each exit 0; it loses git config, push -u's tracking line, a worktree of its own and the exclude file".config(enabledIf = { runs("a seat's own git") }, timeout = 5.minutes) {
         Real().use { r ->
             // Under the fence's `writes` (`~/fake`): the fixture's folder is the office user's home, an empty one behind the fence.
