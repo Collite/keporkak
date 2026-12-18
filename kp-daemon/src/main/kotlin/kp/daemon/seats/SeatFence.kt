@@ -2,12 +2,12 @@ package kp.daemon.seats
 
 import kp.driver.home.Places
 import kp.ops.Behind
+import kp.ops.GitPointers
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
-import kotlin.io.path.isRegularFile
 
 /**
  * What a seat's session names behind the office's fence (contracts.md §7 "For S4.29", Amendment 109; D-290), as a [Behind]
@@ -72,21 +72,10 @@ object SeatFence {
      * a folder the seat names. The worktree's `.git` file and the `commondir` it leads to are the seat's to write, so they may
      * only confirm it (review-067 B1, its re-review): when they lead elsewhere — another repository of the office's, the
      * secrets folder — or when the log holds no record, no `.git` is given; the seat starts, and its commits fail. Null too when
-     * [worktree] is no linked worktree: a `.git` folder of its own is written with it.
+     * [worktree] is no linked worktree: a `.git` folder of its own is written with it. The pointers are read by [GitPointers], the
+     * lines the daemon's own git reads them by (contracts.md §7 "For S4.31").
      */
-    fun gitFolder(worktree: Path, repository: Path?): Path? {
-        val named = linkedGitFolder(worktree) ?: return null
-        return repository?.resolve(".git")?.toAbsolutePath()?.normalize()?.takeIf { it.isDirectory() && Files.isSameFile(it, named) }
-    }
-
-    /** The common `.git` folder [worktree]'s own `.git` file and its `commondir` lead to, as they are written. */
-    private fun linkedGitFolder(worktree: Path): Path? {
-        val link = worktree.resolve(".git").takeIf { it.isRegularFile() } ?: return null
-        val gitdir = Files.readAllLines(link).firstOrNull { it.startsWith(GITDIR) }?.removePrefix(GITDIR)?.trim() ?: return null
-        val own = worktree.resolve(gitdir).normalize()
-        val common = own.resolve("commondir").takeIf { it.isRegularFile() }?.let { own.resolve(Files.readString(it).trim()).normalize() } ?: own
-        return common.takeIf { it.isDirectory() }
-    }
+    fun gitFolder(worktree: Path, repository: Path?): Path? = repository?.let { GitPointers.common(worktree, it) }?.takeIf { it.isDirectory() }
 
     private fun wildcard(text: String) = text.any { it in WILDCARDS }
 
@@ -98,6 +87,5 @@ object SeatFence {
 
     /** The project's log (contracts.md §3): `mail/`. */
     private const val MAIL = "mail"
-    private const val GITDIR = "gitdir:"
     private const val WILDCARDS = "*?[{"
 }

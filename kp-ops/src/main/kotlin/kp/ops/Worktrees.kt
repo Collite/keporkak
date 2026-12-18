@@ -32,7 +32,7 @@ class Worktrees(private val git: GitCommand = GitCommand()) {
             if (!path.isDirectory()) return Performed.Failed("$path is a file, not a worktree")
             val branch = branchOf(stage.main, path) ?: return Performed.Failed("$path is there and is no worktree of ${stage.main}")
             if (branch != stage.branch) return Performed.Failed("$path is a worktree on ${if (branch.isEmpty()) "no branch" else "the branch $branch"}, not ${stage.branch}")
-            changes(path)?.let { return Performed.Failed("$path is a worktree on ${stage.branch} that holds a change in no commit: $it") }
+            changes(path, stage.main)?.let { return Performed.Failed("$path is a worktree on ${stage.branch} that holds a change in no commit: $it") }
             stage.scratch.createDirectories()
             return Performed.Ok()
         }
@@ -56,7 +56,7 @@ class Worktrees(private val git: GitCommand = GitCommand()) {
         val path = stage.worktree
         if (Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             if (!path.isDirectory() || branchOf(stage.main, path) == null) return Performed.Failed("$path is there and is no worktree of ${stage.main}")
-            changes(path)?.let { return Performed.Failed("$path holds a change in no commit: $it") }
+            changes(path, stage.main)?.let { return Performed.Failed("$path holds a change in no commit: $it") }
             val removed = git.run(stage.main, "worktree", "remove", path.toString())
             if (!removed.ok) return Performed.Failed("removing the worktree $path in ${stage.main} failed: ${removed.output}")
         }
@@ -64,15 +64,24 @@ class Worktrees(private val git: GitCommand = GitCommand()) {
         return Performed.Ok()
     }
 
-    /** What is at [path], as the journal says it after an interruption: read only, nothing touched. */
-    fun describe(path: Path): String = when {
+    /**
+     * What is at [path], as the journal says it after an interruption: read only, nothing touched. [main]: the main checkout the
+     * stage's record names, whose worktree [path] is to be (contracts.md §7 "For S4.31"): a worktree whose pointers lead elsewhere
+     * is not read by the daemon's git, and is said so.
+     */
+    fun describe(path: Path, main: Path): String {
+        if (Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) && path.isDirectory()) git.refused(path, main)?.let { return "$path is there, and $it" }
+        return described(path, main)
+    }
+
+    private fun described(path: Path, main: Path): String = when {
         !Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) -> "nothing is at $path"
         !path.isDirectory() -> "$path is a file"
-        git.read(path, "rev-parse", "--show-toplevel")?.let { Path.of(it).toRealPath() == path.toRealPath() } != true -> "$path is a folder that is no git worktree"
+        git.read(path, "rev-parse", "--show-toplevel", main = main)?.let { Path.of(it).toRealPath() == path.toRealPath() } != true -> "$path is a folder that is no git worktree"
         else -> {
-            val branch = git.read(path, "branch", "--show-current").orEmpty()
+            val branch = git.read(path, "branch", "--show-current", main = main).orEmpty()
             "$path is a worktree on ${if (branch.isEmpty()) "no branch" else "the branch $branch"}" +
-                (changes(path)?.let { ", holding a change in no commit: $it" } ?: ", with no change in it")
+                (changes(path, main)?.let { ", holding a change in no commit: $it" } ?: ", with no change in it")
         }
     }
 
@@ -86,9 +95,9 @@ class Worktrees(private val git: GitCommand = GitCommand()) {
         return entry.firstOrNull { it.startsWith("branch ") }?.removePrefix("branch refs/heads/") ?: ""
     }
 
-    /** The changes in no commit in the worktree at [path], each a file and what it is, or null when there is none. */
-    private fun changes(path: Path): String? {
-        val status = git.run(path, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    /** The changes in no commit in the worktree at [path] of [main], each a file and what it is, or null when there is none. */
+    private fun changes(path: Path, main: Path): String? {
+        val status = git.run(path, "status", "--porcelain=v1", "-z", "--untracked-files=all", main = main)
         if (!status.ok) return "its status could not be read: ${status.output}"
         return changed(status.output).takeIf { it.isNotEmpty() }?.joinToString(", ")
     }

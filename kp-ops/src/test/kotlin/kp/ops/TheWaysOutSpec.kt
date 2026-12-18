@@ -87,6 +87,9 @@ private class Seat {
         return evil.resolve(".git")
     }
 
+    /** The daemon's git, as it runs on this repository: the address its pool names is the [remote]'s. */
+    fun daemons(): GitCommand = GitCommand(addresses = { mapOf(main to setOf(remote.dir.toString())) })
+
     /** Whether the [other] repository's commit is among the seat's repository's objects. */
     fun reachedTheOther(): Boolean = other.head().let { sha -> git.resolve("objects/${sha.take(2)}/${sha.drop(2)}").exists() }
 
@@ -156,18 +159,17 @@ private val WAYS: List<Way> = listOf(
     Way("a commondir in the main checkout's git folder, led to a git folder in the scratch") { it.git.resolve("commondir").writeText("${it.evil()}\n") },
 )
 
-/** The daemon's git, as it runs on a seat's repository. */
-private fun daemons(): GitCommand = GitCommand()
+
 
 /** Each git operation the daemon runs on a seat's repository, by what it is. */
 private val OPERATIONS: List<Pair<String, (Seat) -> Unit>> = listOf(
-    "the stage's fetch, rev-parse and worktree add (worktree.create)" to { seat -> Worktrees(daemons()).create(seat.stage("kp-p9-s9.2", "feat/s9.2")) },
-    "the worktree's rev-parse, branch and status (describe)" to { seat -> Worktrees(daemons()).describe(seat.worktree) },
+    "the stage's fetch, rev-parse and worktree add (worktree.create)" to { seat -> Worktrees(seat.daemons()).create(seat.stage("kp-p9-s9.2", "feat/s9.2")) },
+    "the worktree's rev-parse, branch and status (describe)" to { seat -> Worktrees(seat.daemons()).describe(seat.worktree, seat.main) },
     "the rollout's detached worktree: add, rev-parse, remove" to { seat ->
-        val rollout = DetachedWorktree(daemons(), seat.main, seat.stage("kp-p9-s9.1-rollout").worktree)
+        val rollout = DetachedWorktree(seat.daemons(), seat.main, seat.stage("kp-p9-s9.1-rollout").worktree)
         rollout.add("origin/master")
-        daemons().read(rollout.path, "rev-parse", "HEAD")
+        seat.daemons().read(rollout.path, "rev-parse", "HEAD", main = seat.main)
         rollout.removed()
     },
-    "worktree.remove's list, status and remove" to { seat -> Worktrees(daemons()).remove(seat.stage()) },
+    "worktree.remove's list, status and remove" to { seat -> Worktrees(seat.daemons()).remove(seat.stage()) },
 )
