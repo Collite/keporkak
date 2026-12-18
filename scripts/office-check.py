@@ -714,17 +714,28 @@ def acp_turn(process, cwd, deadline):
     turn's stop reason and the text of its tool calls' results, or raises on a broken exchange."""
     import select, time
     said = []
+    # The agent's lines are read from the pipe itself and kept here until each is whole. A buffered reader takes every line
+    # that came in one write and hands out the first; `select` sees only the pipe, now empty, and would wait to the deadline
+    # for an answer already read (D-303, D-309: the case that failed by chance in CI).
+    pipe, kept = process.stdout.fileno(), bytearray()
+    def line(method):
+        while b"\n" not in kept:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([pipe], [], [], left)[0]:
+                raise TimeoutError(f"no answer to {method}")
+            more = os.read(pipe, 65536)
+            if not more:
+                raise EOFError(f"the agent ended before it answered {method}")
+            kept.extend(more)
+        end = kept.index(b"\n")
+        whole = bytes(kept[:end]).decode("utf-8")
+        del kept[:end + 1]
+        return whole
     def ask(number, method, params):
         process.stdin.write(json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}) + "\n")
         process.stdin.flush()
         while True:
-            left = deadline - time.monotonic()
-            if left <= 0 or not select.select([process.stdout], [], [], left)[0]:
-                raise TimeoutError(f"no answer to {method}")
-            line = process.stdout.readline()
-            if not line:
-                raise EOFError(f"the agent ended before it answered {method}")
-            message = json.loads(line)
+            message = json.loads(line(method))
             update = (message.get("params") or {}).get("update") or {}
             content = update.get("content")
             # A tool call's result: a list of contents, each a text — what its shell said.
