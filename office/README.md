@@ -1407,7 +1407,8 @@ main checkout the record names. Before one runs in a repository, its own configu
 `core.precomposeunicode`, `core.symlinks`, `remote.origin.url`, `remote.origin.fetch`, `branch.<name>.remote` (`origin`
 only) and `branch.<name>.merge` — what git writes itself at a clone, a `worktree add` and a `push -u`. And `remote.origin.url`
 must be the address the pool names: `github.com/<organization>/<its key in repos:>`, over https or ssh, with or without
-`.git`.
+`.git`. And its index must hold no nested repository (a gitlink): git would read that repository's own configuration at a
+`status`, and a seat writes its worktree. A seat's untracked nested repository git does not enter.
 
 **What a refused operation says.** One line, and nothing is run; the operation fails with it, as any failed operation
 does. It names the folder, the file and the key — never a value:
@@ -1418,6 +1419,8 @@ does. It names the folder, the file and the key — never a value:
 - `… <file> is read as its configuration (the key <key>) and is not in its git folder <folder>` — an included file
 - `… <worktree>/.git leads to <folder>, not to a worktree's folder in <checkout>/.git`, and the same for `commondir` and
   `gitdir`; `… <checkout>/.git/commondir is there, and a main checkout's git folder holds none`
+- `… its index holds <worktree>/<path>, a nested repository whose configuration is not in its git folder <folder>` — the
+  seat committed a repository inside its worktree; the stage's branch has to lose it before the daemon works there again
 
 **What you do when it names a key on a checkout of yours.** The checkouts the pool names under `repos:` are yours; a seat
 cannot write their configuration any more, so a key the line names was put there by you or a tool of yours:

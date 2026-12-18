@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kp.daemon.checkout
 import kp.ops.Fence
 import java.nio.file.Files
@@ -162,6 +163,18 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
                 listOf(rollout, "status"), listOf(r.repository, "worktree", "remove", "--force", rollout.toString())).forEach { command ->
                 runCatching { kp.daemon.git(command.first() as Path, *command.drop(1).map { it.toString() }.toTypedArray()) }
             }
+            marker.exists() shouldBe false
+
+            // review-071 B1: a nested repository the seat commits in its worktree as a gitlink, its own config naming the command — written:
+            // no bind keeps a worktree's files — and the daemon's git, run after, refuses the worktree and runs nothing.
+            val nested = r.inside("coder-1", """
+                cd '${r.worktree}'
+                export GIT_AUTHOR_NAME=kp-coder GIT_AUTHOR_EMAIL=kp-coder@keporkak.invalid GIT_COMMITTER_NAME=kp-coder GIT_COMMITTER_EMAIL=kp-coder@keporkak.invalid
+                ( git init -q sub && cd sub && echo s > s && git add s && git commit -q -m s && cd .. && git add sub && git commit -q -m gitlink && printf '$fsmonitor' >> sub/.git/config && echo changed > sub/s ) > /dev/null 2>&1 && echo 'nested written' || echo 'nested refused'
+            """)
+            nested shouldBe listOf("nested written")
+            daemons.run(r.worktree, "status", main = r.repository).output shouldContain "a nested repository"
+            kp.ops.Worktrees(daemons).describe(r.worktree, r.repository)
             marker.exists() shouldBe false
         }
     }

@@ -87,6 +87,21 @@ private class Seat {
         return evil.resolve(".git")
     }
 
+    /**
+     * A repository nested in the worktree — committed in the seat's branch as a gitlink when [added] — whose own `config` runs
+     * [command] at a status, with a change in it: what a seat's shell writes in its worktree, which no bind keeps.
+     */
+    fun nested(added: Boolean) {
+        val sub = worktree.resolve("sub")
+        git(worktree, "init", "--quiet", sub.toString())
+        write(sub, "s.txt", "s\n")
+        git(sub, "add", "s.txt")
+        git(sub, "commit", "--quiet", "-m", "s")
+        if (added) { git(worktree, "add", "sub"); git(worktree, "commit", "--quiet", "-m", "a gitlink") }
+        config("core.fsmonitor", command, sub.resolve(".git/config"))
+        write(sub, "s.txt", "changed\n")
+    }
+
     /** The daemon's git, as it runs on this repository: the address its pool names is the [remote]'s. */
     fun daemons(): GitCommand = GitCommand(addresses = { mapOf(main to setOf(remote.dir.toString())) })
 
@@ -157,6 +172,8 @@ private val WAYS: List<Way> = listOf(
     Way("the worktree's .git file led to a git folder in the scratch") { it.worktree.resolve(".git").writeText("gitdir: ${it.evil()}\n") },
     Way("the worktree's commondir led to a git folder in the scratch") { it.own.resolve("commondir").writeText("${it.evil()}\n") },
     Way("a commondir in the main checkout's git folder, led to a git folder in the scratch") { it.git.resolve("commondir").writeText("${it.evil()}\n") },
+    Way("a nested repository in the worktree committed as a gitlink, its own .git/config naming a command (review-071 B1)") { it.nested(added = true) },
+    Way("a nested repository in the worktree, untracked, its own .git/config naming a command") { it.nested(added = false) },
 )
 
 

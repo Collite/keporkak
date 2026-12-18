@@ -18,7 +18,8 @@ import java.time.Duration
  * `commondir` must lead to the git folder of the main checkout the caller names ([GitPointers]); the repository's local
  * configuration — the common `config`, the worktree's `config.worktree`, what they include — must hold only keys of [KEPT],
  * each read from a file inside that git folder, with `remote.origin.url` the address the pool names for the main checkout,
- * when [addresses] names one, and a branch's `remote` `origin`. A refusal names the key and the file, never a value.
+ * when [addresses] names one, and a branch's `remote` `origin`; and its index must hold no nested repository, whose own
+ * configuration git would read outside that folder. A refusal names the key and the file, never a value.
  */
 class GitCommand(
     val executable: String = "git",
@@ -64,7 +65,18 @@ class GitCommand(
                     return "$REFUSAL $dir: $file holds the key $key, and it names another remote than $ORIGIN"
             }
         }
-        return null
+        return nested(dir, folders.common)
+    }
+
+    /**
+     * A nested repository in [dir]'s index — a gitlink — whose own configuration git would read at a `status`, outside [common]
+     * (review-071 B1): one line that names its path; null when the index holds none. An untracked nested repository git does not enter.
+     */
+    private fun nested(dir: Path, common: Path): String? {
+        val staged = runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS", "ls-files", "--stage", "-z"), limit) { adjust(it, emptyMap()) }
+        if (!staged.ok) return "$REFUSAL $dir: its index could not be read: ${staged.output.lineSequence().firstOrNull().orEmpty()}"
+        val link = staged.output.split('\u0000').firstOrNull { it.startsWith(GITLINK) } ?: return null
+        return "$REFUSAL $dir: its index holds ${dir.resolve(link.substringAfter('\t'))}, a nested repository whose configuration is not in its git folder $common"
     }
 
     private fun adjust(environment: MutableMap<String, String>, more: Map<String, String>) {
@@ -104,6 +116,8 @@ class GitCommand(
             .flatMap { listOf("$it$repository", "$it$repository.git") }.toSet()
 
         private const val ORIGIN = "origin"
+        /** How `ls-files --stage` begins the line of a gitlink: a nested repository's mode. */
+        private const val GITLINK = "160000 "
         private val LOCAL = setOf("local", "worktree")
 
         /** Whether [key], lower-cased, is one of [KEPT]. */

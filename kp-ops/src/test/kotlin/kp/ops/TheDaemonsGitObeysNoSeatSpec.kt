@@ -113,6 +113,22 @@ class TheDaemonsGitObeysNoSeatSpec : FreeSpec({
         println("TheDaemonsGitObeysNoSeatSpec: the daemon's list — ${GitCommand.KEPT.joinToString(", ")}")
     }
 
+    "review-071 B1: a worktree whose index holds a nested repository is not run in — one line names its path; an untracked one is run in, and git does not enter it" {
+        val r = Repo()
+        val sub = r.worktree.resolve("sub")
+        git(r.worktree, "init", "--quiet", sub.toString())
+        write(sub, "s.txt", "s\n"); git(sub, "add", "s.txt"); git(sub, "commit", "--quiet", "-m", "s")
+        r.config("core.fsmonitor", r.command, sub.resolve(".git/config"))
+        write(sub, "s.txt", "changed\n")
+
+        r.git.run(r.worktree, "status", main = r.main).ok shouldBe true
+        r.marker.exists() shouldBe false
+        git(r.worktree, "add", "sub")
+        r.git.run(r.worktree, "status", main = r.main).output shouldContain
+            "${GitCommand.REFUSAL} ${r.worktree}: its index holds $sub, a nested repository whose configuration is not in its git folder "
+        r.marker.exists() shouldBe false
+    }
+
     "a folder in no repository is run in as before: check-ref-format at /" {
         GitCommand().run(Path.of("/"), "check-ref-format", "refs/heads/feat/a").ok shouldBe true
     }
