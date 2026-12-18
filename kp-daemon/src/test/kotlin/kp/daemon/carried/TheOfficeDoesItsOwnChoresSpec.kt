@@ -298,7 +298,7 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             s.until("the ruling-request delivered") { s.lines().any { it is kp.model.Delivered && it.id == asked } }
 
             val said = java.util.concurrent.CopyOnWriteArrayList<String>()
-            val beside = kp.daemon.OfficeOperations(c.office.root, FIXTURE_OFFICE, c.office.project, api = java.net.URI("http://127.0.0.1:9"), own = c.own) { said += it }
+            val beside = kp.daemon.OfficeOperations(c.office.root, FIXTURE_OFFICE, c.office.project, git = kp.ops.GitCommand(), api = java.net.URI("http://127.0.0.1:9"), own = c.own) { said += it }
                 .also { it.reading(s.running!!.office) }
             s.fold().operations.any { it.op == "project.commit_push" } shouldBe true
             val asking = Thread { beside.pushAsked() }.apply { isDaemon = true; start() }

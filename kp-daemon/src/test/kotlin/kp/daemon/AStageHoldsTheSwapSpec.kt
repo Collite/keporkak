@@ -86,7 +86,7 @@ private class Swapping(state: String) : AutoCloseable {
     }
 
     fun operations(wait: Duration): OfficeOperations =
-        OfficeOperations(disk.root, "panda", disk.project, own = own, environment = mapOf("PATH" to "$bin:/usr/bin:/bin"), swapWait = wait) { disk.journal += it }
+        OfficeOperations(disk.root, "panda", disk.project, git = kp.ops.GitCommand(), own = own, environment = mapOf("PATH" to "$bin:/usr/bin:/bin"), swapWait = wait) { disk.journal += it }
             .also { it.reading(disk.office); it.ending = { ended = true } }
 
     /** The swap performed to its answer, waiting at most [wait]: its result, or null when it gave none — the daemon ends. */
