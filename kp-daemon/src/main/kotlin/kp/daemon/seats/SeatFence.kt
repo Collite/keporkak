@@ -36,9 +36,14 @@ object SeatFence {
             folders).map { it.toAbsolutePath().normalize() }.distinct()
         // Nothing bound alone inside a folder already written: a glob that names one file of its effort's folder, say.
         val written = named.filterNot { path -> named.any { folder -> path.startsWith(folder) && folder != path } }
-        val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git"))
-            .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } } +
-            ofGit(places, repository).map { it.first }.filter { it.exists() }
+        // S4.29 T7's follow-up (S4.31 T6): what is kept is compared with what is written as the same kind of path — each as the
+        // file system names it, a link followed and a `/.` gone — and shown under the written folder that holds it, as that
+        // folder is bound: a project reached through a link, or named with a trailing `/.`, still has its log and git folder
+        // shown read over a written top folder.
+        val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git")).filter { it.exists() }.mapNotNull { path ->
+            val real = canonical(path)
+            written.firstOrNull { folder -> canonical(folder).let { real.startsWith(it) && real != it } }?.let { folder -> folder.resolve(canonical(folder).relativize(real)) }
+        } + ofGit(places, repository).map { it.first }.filter { it.exists() }
         return Behind(
             reads = (listOf(places.project, keporkak) + places.codeRepos).map { it.toAbsolutePath().normalize() }.distinct().filter { it.exists() },
             handed = handed.filter { it.exists() },
@@ -110,6 +115,9 @@ object SeatFence {
      * lines the daemon's own git reads them by (contracts.md §7 "For S4.31").
      */
     fun gitFolder(worktree: Path, repository: Path?): Path? = repository?.let { GitPointers.common(worktree, it) }?.takeIf { it.isDirectory() }
+
+    /** [path] as the file system names it when it is there — a link followed — else absolute and normalized. */
+    private fun canonical(path: Path): Path = runCatching { path.toRealPath() }.getOrElse { path.toAbsolutePath().normalize() }
 
     private fun wildcard(text: String) = text.any { it in WILDCARDS }
 

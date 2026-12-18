@@ -1331,8 +1331,8 @@ start their daemons inside it; they end with the seat, so a seat's first build a
 **Never unfenced.** A `bwrap` that is not there, or refuses, fails the seat's start with that reason, as any failed start
 does, and the re-seat ladder takes it (`POOL-22`). An office without the key starts its seats as before.
 
-**What it still trusts.** The network — the seat API, the hooks and GitHub are reached over it; the `.git` folders a seat
-writes, bounded by GitHub's rulesets; the kernel. Docker's socket is hidden: a repository whose checks need Docker fails
+**What it still trusts.** The network — the seat API, the hooks and GitHub are reached over it; the refs and objects a seat
+writes, bounded by GitHub's rulesets — what configures git is §18's (Amendment 113); the kernel. Docker's socket is hidden: a repository whose checks need Docker fails
 behind the fence. A seat cannot make a namespace behind it, so the fence's own real cases no longer run in a seat: CI runs
 them, and a case skipped there fails the job.
 
@@ -1379,3 +1379,52 @@ any kind: `sudo kp tell <seat> <text>` and `sudo kp break <seat>`. They answer n
 
 **The windows only show.** The seats' windows tail their transcripts and take no word typed into them: these four are your
 hand on a seat.
+
+## 18. What a seat's git may do (S4.31)
+
+**Why** (contracts.md §7 "For S4.31", Amendment 113; reviewer-23's m-dsk-011621, D-297, D-308). A fenced coder writes its
+repository's `.git`. Before this stage it could write there a command — a filter's, `core.fsmonitor`, an included file — or
+another address, and the daemon's own git, which is not fenced, ran that command as you, or fetched from that address, at
+the next `worktree add`. **No file a fenced seat can write decides what command the daemon's git runs, or where it sends a
+token.** Two locks, each enough alone.
+
+**The first lock: the seat cannot write it.** Of the `.git` a stage's seat writes, these are shown read-only to it: the
+common folder's `config` and its folders `info` and `hooks`; of its worktree's own git folder `commondir`, `gitdir` and
+`config.worktree`; its worktree's `.git` file. Each is named from the stage's `worktree.create` record, never from what the
+seat writes; the daemon makes each that is missing before the start. A seat whose stage has no record, or whose worktree's
+pointers lead elsewhere, starts with no `.git` written, and the journal says `seats: <seat> starts behind the fence without
+its repository's .git: …`.
+
+**What a seat's own git keeps and loses.** It keeps commit, amend, rebase, stash, fetch and push of its branch. It loses
+`git config` in its repository, the tracking line `push -u` would write, a worktree of its own, and the `exclude` file.
+
+**The second lock: the daemon's git does not obey it — on every office, with a fence or without.** Before a command of the
+daemon's runs in a worktree, the worktree's `.git` file, its `commondir` and its `gitdir` must lead to the git folder of the
+main checkout the record names. Before one runs in a repository, its own configuration — `.git/config`, a
+`config.worktree`, what they include — must hold only these keys, each in a file inside that git folder:
+`core.repositoryformatversion`, `core.filemode`, `core.bare`, `core.logallrefupdates`, `core.ignorecase`,
+`core.precomposeunicode`, `core.symlinks`, `remote.origin.url`, `remote.origin.fetch`, `branch.<name>.remote` (`origin`
+only) and `branch.<name>.merge` — what git writes itself at a clone, a `worktree add` and a `push -u`. And `remote.origin.url`
+must be the address the pool names: `github.com/<organization>/<its key in repos:>`, over https or ssh, with or without
+`.git`.
+
+**What a refused operation says.** One line, and nothing is run; the operation fails with it, as any failed operation
+does. It names the folder, the file and the key — never a value:
+- `the daemon's git does not run in <checkout>: <checkout>/.git/config holds the key pull.rebase, which is not one of its
+  list (contracts.md §7 "For S4.31")`
+- `… holds the key remote.origin.url, and it is not the address the pool names for <checkout>`
+- `… holds the key branch.<name>.remote, and it names another remote than origin`
+- `… <file> is read as its configuration (the key <key>) and is not in its git folder <folder>` — an included file
+- `… <worktree>/.git leads to <folder>, not to a worktree's folder in <checkout>/.git`, and the same for `commondir` and
+  `gitdir`; `… <checkout>/.git/commondir is there, and a main checkout's git folder holds none`
+
+**What you do when it names a key on a checkout of yours.** The checkouts the pool names under `repos:` are yours; a seat
+cannot write their configuration any more, so a key the line names was put there by you or a tool of yours:
+1. Read it: `git -C <checkout> config --local --show-origin --get-all <key>`.
+2. If you want it, keep it in your own `~/.gitconfig` instead: the daemon's git obeys none of a repository's own keys but
+   these, and your global file is yours, not a seat's.
+3. Remove it from the checkout: `git -C <checkout> config --local --unset-all <key>` (a whole section: `--remove-section`).
+4. Ask the operation again: the refused operation failed as any failed operation does, and is asked again as one is.
+
+**On dsk today** (read on 2026-12-18, names only): `keporkak` holds `pull.rebase` beside a clone's keys — the next
+`worktree.create` of a KP stage is refused until it is removed (step 3); `kp-toy` and `project` hold a clone's keys only.

@@ -141,6 +141,21 @@ class ASeatsFenceSpec : StringSpec({
         bound(arguments, "--ro-bind").take(2) shouldBe listOf("/", project.toString())
     }
 
+    "S4.31 T6: kept and written are the same kind of path — a project through a link, one with a trailing /., or its own file named by the real path, keeps mail/ and .git read under the folder written" {
+        val folder = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "same-kind-")
+        val real = kp.daemon.repository(folder.resolve("project")).also { it.resolve("mail").createDirectories() }
+        val link = Files.createSymbolicLink(folder.resolve("link"), real)
+        listOf(link to link, Path.of("$real/.") to real, link to real).forEach { (project, own) ->
+            val places = kp.driver.home.Places(project, folder.resolve("scratch/seats"), project, own.resolve("tasks-p3-s3.1-a-stage.md"), emptyList(), null,
+                emptyList(), writesItsWorkingDirectory = false)
+            SeatFence.made(places)
+            val behind = SeatFence.behind(places, folder.resolve("seats/coder-1"), checkout)
+            val top = own.toAbsolutePath().normalize()
+            behind.written shouldContain top
+            behind.kept shouldBe listOf(top.resolve("mail"), top.resolve(".git"))
+        }
+    }
+
     "T2: a QA seat is handed the pool's kubeconfig, read, and its fixtures folder is made and written; a reviewer's record is made and written" {
         Fenced(Fake.KEEPS).use { f ->
             f.office.started("qa-1", "qa", S31)

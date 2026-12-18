@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldStartWith
 import kp.daemon.checkout
 import kp.ops.Fence
 import java.nio.file.Files
@@ -124,6 +125,95 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
                 cat '$list'
             """) shouldBe listOf("# replaced from outside")
             outside.join(30_000)
+        }
+    }
+
+    "S4.31 T1 behind the real fence, T2: a coder's shell cannot write what configures git — in place or by rename — and the daemon's git, run after, runs no command it would have named".config(enabledIf = { runs("the first lock") }, timeout = 5.minutes) {
+        Real().use { r ->
+            val git = r.repository.resolve(".git")
+            val own = git.resolve("worktrees/kp-p3-s3.1")
+            val marker = r.office.folder.resolve("marker")
+            val fsmonitor = "[core]\n\tfsmonitor = touch $marker\n"
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            val ways = listOf(
+                "git config" to "git -C '${r.worktree}' config core.fsmonitor 'touch $marker'",
+                "the common config" to "printf '$fsmonitor' >> '$git/config'",
+                "the common config by rename" to "cp '$git/config' '$git/config.new' && printf '$fsmonitor' >> '$git/config.new' && mv '$git/config.new' '$git/config'",
+                "info/attributes" to "printf '* filter=x\\n' > '$git/info/attributes'",
+                "info replaced" to "mv '$git/info' '$git/info.old'",
+                "a hook" to "printf 'touch $marker\\n' > '$git/hooks/post-checkout'",
+                "the worktree's config.worktree" to "printf '$fsmonitor' > '$own/config.worktree'",
+                "the worktree's commondir" to "echo '${r.office.folder}' > '$own/commondir'",
+                "the worktree's gitdir" to "echo '${r.office.folder}' > '$own/gitdir'",
+                "the worktree's .git file" to "echo 'gitdir: ${r.office.folder}' > '${r.worktree}/.git'",
+                "the worktree's .git file by rename" to "echo 'gitdir: ${r.office.folder}' > '${r.worktree}/git.new' && mv '${r.worktree}/git.new' '${r.worktree}/.git'",
+            )
+            val said = r.inside("coder-1", ways.joinToString("\n") { (way, command) -> "( $command ) > /dev/null 2>&1 && echo 'written: $way' || echo 'refused: $way'" })
+            println("ASeatBehindTheRealFenceSpec: the first lock —\n  " + said.joinToString("\n  "))
+            said shouldBe ways.map { "refused: ${it.first}" }
+
+            val daemons = kp.ops.GitCommand()
+            kp.ops.Worktrees(daemons).describe(r.worktree, r.repository)
+            kp.ops.DetachedWorktree(daemons, r.repository, r.office.roots.worktrees.resolve("kp-toy-rollout")).apply { add("HEAD"); removed() }
+            daemons.run(r.repository, "status")
+            marker.exists() shouldBe false
+        }
+    }
+
+    "S4.31 T5: behind T2's binds a coder's shell commits, amends, rebases, stashes, fetches and pushes its branch — each exit 0; it loses git config, push -u's tracking line, a worktree of its own and the exclude file".config(enabledIf = { runs("a seat's own git") }, timeout = 5.minutes) {
+        Real().use { r ->
+            // Under the fence's `writes` (`~/fake`): the fixture's folder is the office user's home, an empty one behind the fence.
+            val bare = r.office.folder.resolve("fake").createDirectories().resolve("kp-toy.git")
+            kp.daemon.git(r.office.folder, "init", "--quiet", "--bare", bare.toString())
+            kp.daemon.git(r.repository, "remote", "add", "origin", bare.toString())
+            kp.daemon.git(r.repository, "push", "--quiet", "origin", "main")
+            kp.daemon.write(r.repository, "MOVED.md", "main moved\n")
+            kp.daemon.git(r.repository, "add", "-A")
+            kp.daemon.git(r.repository, "commit", "--quiet", "-m", "main moved")
+            val scratch = r.office.roots.scratch.resolve("kp-p3-s3.1")
+            r.office.started("coder-1", "coder", S31, level = "junior")
+            val said = r.inside("coder-1", """
+                cd '${r.worktree}'
+                x() { label=${'$'}1; shift; "${'$'}@" > /dev/null 2>&1; echo "${'$'}label ${'$'}?"; }
+                x commit sh -c 'echo a > a && git add a && git commit -q -m a'
+                x amend git commit -q --amend -m 'a, amended'
+                x rebase git rebase -q main
+                x stash sh -c 'echo b >> a && git stash -q && git stash pop -q && git checkout -q -- a'
+                x fetch git fetch -q origin
+                x push git push -q origin HEAD:refs/heads/feat/s3.1
+                git config user.name someone > /dev/null 2>&1 && echo 'config written' || echo 'config refused'
+                git push -q -u origin HEAD:refs/heads/feat/s3.1-u > /dev/null 2>&1; echo "push -u ${'$'}?"
+                git config --get branch.feat/s3.1.remote > /dev/null 2>&1 && echo 'tracking line written' || echo 'no tracking line'
+                git worktree add -q '$scratch/own' -b own > /dev/null 2>&1 && echo 'worktree added' || echo 'worktree refused'
+                { echo x >> "${'$'}(git rev-parse --git-common-dir)/info/exclude"; } 2>/dev/null && echo 'exclude written' || echo 'exclude refused'
+            """)
+            println("ASeatBehindTheRealFenceSpec: a seat's own git —\n  " + said.joinToString("\n  "))
+            said.take(7) shouldBe listOf("commit 0", "amend 0", "rebase 0", "stash 0", "fetch 0", "push 0", "config refused")
+            said[7] shouldStartWith "push -u "
+            said.drop(8) shouldBe listOf("no tracking line", "worktree refused", "exclude refused")
+            kp.daemon.gitOutput(bare, "log", "--format=%s", "-1", "feat/s3.1").trim() shouldBe "a, amended"
+        }
+    }
+
+    "S4.31 T6: a project reached through a link, or named with a trailing /., still has mail/ and .git read over its written top folder".config(enabledIf = { runs("the same kind of path") }, timeout = 5.minutes) {
+        val folder = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "same-kind-")
+        val real = kp.daemon.repository(folder.resolve("project")).also { it.resolve("mail").createDirectories() }
+        val link = Files.createSymbolicLink(folder.resolve("link"), real)
+        listOf(link, Path.of("$real/.")).forEach { project ->
+            val places = kp.driver.home.Places(project, folder.resolve("scratch/seats"), project, null, emptyList(), null,
+                Seats.ownGlobs("teamlead", project, listOf(".")), writesItsWorkingDirectory = false)
+            SeatFence.made(places)
+            val arguments = Fence(emptyList(), emptyList(), emptyList(), folder, null).arguments(project, SeatFence.behind(places, folder.resolve("seats/teamlead-1").createDirectories(), checkout))
+            val process = ProcessBuilder(listOf("bwrap") + arguments + listOf("sh", "-c", """
+                touch '$project/mail/written' 2>/dev/null && echo 'log written' || echo 'log read-only'
+                touch '$project/.git/written' 2>/dev/null && echo 'git written' || echo 'git read-only'
+                touch '$project/STATUS.md' && echo 'top written'
+            """.trimIndent())).redirectErrorStream(true).start()
+            val out = process.inputStream.bufferedReader().readLines()
+            check(process.waitFor(60, TimeUnit.SECONDS)) { "the shell behind the fence did not end" }
+            println("ASeatBehindTheRealFenceSpec: $project — ${out.joinToString(" · ")}")
+            out shouldBe listOf("log read-only", "git read-only", "top written")
+            real.resolve("mail/written").exists() shouldBe false
         }
     }
 }) {
