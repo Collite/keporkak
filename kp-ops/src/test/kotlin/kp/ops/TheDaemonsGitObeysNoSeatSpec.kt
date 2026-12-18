@@ -43,6 +43,17 @@ class TheDaemonsGitObeysNoSeatSpec : FreeSpec({
         listOf(led, common).forEach { it.marker.exists() shouldBe false }
     }
 
+    "T3: a worktree whose .git file leads to another worktree's own folder of the same repository is refused by that folder's gitdir" {
+        val r = Repo()
+        val second = r.scratch.resolve("second")
+        git(r.main, "worktree", "add", "--quiet", "-b", "feat/second", second.toString())
+        val others = r.main.resolve(".git/worktrees/second")
+        r.worktree.resolve(".git").writeText("gitdir: $others\n")
+
+        r.git.run(r.worktree, "status", main = r.main).output shouldBe
+            "${GitCommand.REFUSAL} ${r.worktree}: ${others.resolve("gitdir")} leads to ${second.resolve(".git")}, not to ${r.worktree.resolve(".git")}"
+    }
+
     "T3: a worktree of another main checkout than the one named is refused; its own main's is run in" {
         val r = Repo()
         val another = Repo()
