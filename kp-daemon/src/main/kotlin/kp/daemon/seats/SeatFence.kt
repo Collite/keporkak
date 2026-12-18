@@ -37,7 +37,8 @@ object SeatFence {
         // Nothing bound alone inside a folder already written: a glob that names one file of its effort's folder, say.
         val written = named.filterNot { path -> named.any { folder -> path.startsWith(folder) && folder != path } }
         val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git"))
-            .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } }
+            .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } } +
+            ofGit(places, repository).map { it.first }.filter { it.exists() }
         return Behind(
             reads = (listOf(places.project, keporkak) + places.codeRepos).map { it.toAbsolutePath().normalize() }.distinct().filter { it.exists() },
             handed = handed.filter { it.exists() },
@@ -51,10 +52,43 @@ object SeatFence {
      * What the daemon makes before the start (Amendment 109), each only when it is not there: the seat's scratch, its own file,
      * and the folder of each of its own globs — or, for a glob that names one file, that file. `bwrap` binds only what is there.
      */
-    fun made(places: Places) {
+    fun made(places: Places, repository: Path? = null) {
         places.scratch.createDirectories()
         places.ownFile?.let(::file)
         places.ownGlobs.forEach { glob -> folderOf(glob).let { if (wildcard(glob)) it.createDirectories() else file(it) } }
+        ofGit(places, repository).forEach { (path, folder) -> if (!path.exists()) { if (folder) path.createDirectories() else file(path) } }
+    }
+
+    /**
+     * What a stage's seat lacks behind the fence, said at its start, or null: its repository's `.git` is not written when the log
+     * holds no `worktree.create` record for its stage, or when its worktree's pointers do not lead to the `.git` that record names.
+     */
+    fun lacks(places: Places, repository: Path?): String? = when {
+        !places.writesItsWorkingDirectory -> null
+        repository == null -> "no worktree.create record names its stage's repository: no .git is written, and its commits fail"
+        gitFolder(places.worktree, repository) == null ->
+            "the pointers of ${places.worktree} do not lead to ${repository.resolve(".git")}, the record's: no .git is written, and its commits fail"
+        else -> null
+    }
+
+    /**
+     * The first lock (contracts.md §7 "For S4.31", Amendment 113): what configures the daemon's git, of the `.git` a stage's seat
+     * writes, each shown read over it — the common folder's `config` and its folders `info` and `hooks`; of the worktree's own git
+     * folder `commondir`, `gitdir` and `config.worktree`; the worktree's `.git` file — with whether it is a folder. All named from
+     * the record's repository and the worktree the daemon placed, through [GitPointers], which holds the worktree's own folder to
+     * one of that `.git`'s `worktrees/` whose `gitdir` leads back; none when no `.git` is written.
+     */
+    private fun ofGit(places: Places, repository: Path?): List<Pair<Path, Boolean>> {
+        if (!places.writesItsWorkingDirectory || repository == null) return emptyList()
+        val worktree = places.worktree.toAbsolutePath().normalize()
+        val led = GitPointers.led(worktree, repository) as? GitPointers.Led.To ?: return emptyList()
+        val own = led.own?.toAbsolutePath()?.normalize() ?: return emptyList()
+        val common = gitFolder(worktree, repository) ?: return emptyList()
+        return listOf(
+            common.resolve("config") to false, common.resolve("info") to true, common.resolve("hooks") to true,
+            own.resolve("commondir") to false, own.resolve("gitdir") to false, own.resolve("config.worktree") to false,
+            worktree.resolve(".git") to false,
+        )
     }
 
     /**

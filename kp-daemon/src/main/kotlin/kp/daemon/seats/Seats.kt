@@ -694,14 +694,16 @@ class Seats(
         val fence = fenceOf(entry)
         val (command, given) = if (fence == null) agent.command(seat, binding.role) to environment else {
             val handed = listOfNotNull(entry?.qaKubeconfig?.takeIf { binding.role == SeatEnvironment.QA_ROLE }?.let(::home))
-            try {
-                SeatFence.made(places)
-            } catch (error: java.io.IOException) {
-                return OperationResult.Failed("$seat was not started: what its fence names cannot be made (${error.message})")
-            }
             // The repository whose .git a stage's seat writes: the one its `worktree.create` record names (review-067 B1).
             val made = binding.stage?.let { stage -> office?.let { kp.daemon.worktreeOf(it.counted(), stage) } }
             val repository = made?.let { entry?.repos?.get(it.repository) }?.let(::home)
+            try {
+                // S4.31 (Amendment 113): with what configures its repository's git, each made when missing — bwrap binds only what is there.
+                SeatFence.made(places, repository)
+            } catch (error: java.io.IOException) {
+                return OperationResult.Failed("$seat was not started: what its fence names cannot be made (${error.message})")
+            }
+            SeatFence.lacks(places, repository)?.let { say("seats: $seat starts behind the fence without its repository's .git: $it") }
             val behind = SeatFence.behind(places, home.path, keporkak, handed, repository)
             val seated = Fence.forASeat(environment)
             when (val tried = fence.tried(fence.arguments(workingDirectory, behind), agent.command(seat, binding.role), workingDirectory, this.environment)) {

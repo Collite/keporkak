@@ -168,6 +168,10 @@ object GitPointers {
         val commondir = own.resolve(COMMONDIR)
         val back = pointer(commondir, "")?.let { own.resolve(it).normalize() }
         if (back == null || !Files.isDirectory(back) || !same(back, common)) return Led.Refused("$REFUSAL $dir: $commondir leads to ${back ?: "nothing"}, not to $common")
+        // The worktree's own folder is its own: its `gitdir` leads back to the `.git` file that led there, not another worktree's.
+        val gitdir = own.resolve(GITDIR_FILE)
+        val home = pointer(gitdir, "")?.let { own.resolve(it).normalize() }
+        if (home == null || !same(home, git)) return Led.Refused("$REFUSAL $dir: $gitdir leads to ${home ?: "nothing"}, not to $git")
         return Led.To(main, common, own)
     }
 
@@ -187,5 +191,6 @@ object GitPointers {
     private const val GIT = ".git"
     private const val GITDIR = "gitdir:"
     private const val COMMONDIR = "commondir"
+    private const val GITDIR_FILE = "gitdir"
     private const val WORKTREES = "worktrees"
 }

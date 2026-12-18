@@ -48,7 +48,7 @@ class ASeatsFenceSpec : StringSpec({
                 f.office.project).map(Path::toString)
             val mail = f.office.project.resolve("mail").toString()
             val git = f.office.project.resolve(".git").toString()
-            arguments.dropLast(4).takeLast(6) shouldBe listOf("--ro-bind", mail, mail, "--ro-bind", git, git)
+            arguments.dropLast(4).takeLast(27).take(6) shouldBe listOf("--ro-bind", mail, mail, "--ro-bind", git, git)
             bound(arguments, "--ro-bind").shouldContainAll(f.office.project.toString(), f.office.root.toString())
             bound(arguments).filter { it.startsWith(f.office.roots.secrets.toString()) || it.startsWith(f.folder.resolve("seats/coder-2").toString()) }.shouldBeEmpty()
             arguments.take(11) shouldBe listOf("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", f.folder.toString())
@@ -75,6 +75,41 @@ class ASeatsFenceSpec : StringSpec({
                 bound(arguments, "--bind") shouldBe listOf(f.worktree, f.folder.resolve("seats/coder-1"), f.folder.resolve("scratch/kp-p3-s3.1"),
                     f.office.project).map(Path::toString)
             }
+        }
+    }
+
+    "S4.31 T2: what configures git is shown read over the written .git, last — the common config, info and hooks; the worktree's commondir, gitdir and config.worktree; its .git file — each named from the record, each made before the start when missing" {
+        Fenced(Fake.KEEPS).use { f ->
+            val git = f.repository.resolve(".git")
+            val own = git.resolve("worktrees/kp-p3-s3.1")
+            // A repository with no info, no hooks and no config.worktree: each is made, so that bwrap has a source to bind.
+            listOf(git.resolve("info"), git.resolve("hooks")).forEach { it.toFile().deleteRecursively() }
+            own.resolve("config.worktree").exists() shouldBe false
+            f.office.started("coder-1", "coder", S31, level = "junior")
+            val arguments = f.calls().last().substringBefore(" -- ").split(' ')
+            val kept = listOf(git.resolve("config"), git.resolve("info"), git.resolve("hooks"), own.resolve("commondir"), own.resolve("gitdir"),
+                own.resolve("config.worktree"), f.worktree.resolve(".git")).map(Path::toString)
+            arguments.dropLast(4).takeLast(21) shouldBe kept.flatMap { listOf("--ro-bind", it, it) }
+            bound(arguments, "--bind") shouldContain git.toString()
+            git.resolve("info").isDirectory() shouldBe true
+            git.resolve("hooks").isDirectory() shouldBe true
+            own.resolve("config.worktree").exists() shouldBe true
+            f.office.journal.filter { "without its repository's .git" in it }.shouldBeEmpty()
+        }
+    }
+
+    "S4.31 T2: a stage's seat whose worktree has no worktree.create record, or whose pointers lead from it, starts — no .git written, nothing of git kept — and says what it lacks" {
+        Fenced(Fake.KEEPS, made = false).use { f ->
+            f.office.started("coder-1", "coder", S31, level = "junior")
+            val arguments = f.calls().last().substringBefore(" -- ").split(' ')
+            bound(arguments).filter { it.startsWith(f.repository.resolve(".git").toString()) || it == f.worktree.resolve(".git").toString() }.shouldBeEmpty()
+            f.office.journal.single { "without its repository's .git" in it } shouldBe
+                "seats: coder-1 starts behind the fence without its repository's .git: no worktree.create record names its stage's repository: no .git is written, and its commits fail"
+        }
+        Fenced(Fake.KEEPS).use { f ->
+            f.worktree.resolve(".git").writeText("gitdir: ${f.office.roots.secrets}\n")
+            f.office.started("coder-1", "coder", S31, level = "junior")
+            f.office.journal.single { "without its repository's .git" in it } shouldContain "the pointers of ${f.worktree} do not lead to ${f.repository.resolve(".git")}"
         }
     }
 
@@ -158,7 +193,7 @@ private enum class Fake { KEEPS, REFUSES, NONE }
  * spec's [Fake]; S3.1's worktree a linked worktree of a [repository] of the fixture's, and panda's `qa.kubeconfig` a file of
  * the fixture's. The agents carry a session's socket and runtime folder, which the fence does not pass on.
  */
-private class Fenced(fake: Fake, state: String = "assigned") : AutoCloseable {
+private class Fenced(fake: Fake, state: String = "assigned", made: Boolean = true) : AutoCloseable {
     private val bin: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "fake-bwrap-")
     val office: ServiceOffice = ServiceOffice(mapOf(S31 to state),
         fence = { folder -> Fence(reads = emptyList(), writes = listOf("~/fake"), tools = emptyList(), home = folder, runtime = null, program = bin.resolve(if (fake == Fake.NONE) "none" else "bwrap").toString()) },
@@ -167,7 +202,7 @@ private class Fenced(fake: Fake, state: String = "assigned") : AutoCloseable {
             .replaceFirst("repos: {keporkak: ~/Dev/keporkak/keporkak,", "repos: {keporkak: \"$folder/keporkak\",") },
         carried = mapOf("SSH_AUTH_SOCK" to "/run/user/1000/ssh", "XDG_RUNTIME_DIR" to "/run/user/1000", "DBUS_SESSION_BUS_ADDRESS" to "unix:path=/run/bus",
             "GPG_AGENT_INFO" to "/run/gpg", "KP_KEPT" to "kept", "HOME" to "/home/office"),
-        made = mapOf(S31 to "kp-toy"))
+        made = if (made) mapOf(S31 to "kp-toy") else emptyMap())
     val folder: Path get() = office.folder
     val worktree: Path = office.roots.worktrees.resolve("kp-p3-s3.1")
     val repository: Path = kp.daemon.repository(folder.resolve("kp-toy")).also { repository ->
