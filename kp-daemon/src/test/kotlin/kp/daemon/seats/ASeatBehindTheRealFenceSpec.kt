@@ -35,7 +35,8 @@ class ASeatBehindTheRealFenceSpec : StringSpec({
             val started = System.nanoTime()
             r.office.started("coder-1", "coder", S31, level = "junior")
             val fenced = (System.nanoTime() - started) / 1e9
-            r.office.send("teamlead", "assign", """{"seat": "coder-1"}""", S31)
+            val assign = r.office.send("teamlead", "assign", """{"seat": "coder-1"}""", S31)
+            r.office.delivered(assign.id).to shouldBe listOf("coder-1")
             val seen = r.seen()
             seen shouldBe listOf(
                 "hidden ${r.office.roots.secrets.resolve("claude-token")}", "hidden ${r.other}", "hidden ${r.unnamed}", "hidden ${r.kubeconfig}",
@@ -418,14 +419,15 @@ private class Real(state: String = "assigned") : AutoCloseable {
         """.trimIndent()
     }
 
-    /** What the coder's checks wrote, once they have: at most a minute. */
+    /**
+     * What the coder's checks wrote, once its agent has noted their shell's end — the thing itself (D-303), not a clock: the
+     * assign's wake, the prompt and the shell take what the runner gives them, and the case's own timeout is the only bound.
+     * The checks move `seen` into place as their last line, so a shell that ended with no `seen` failed, and says how.
+     */
     fun seen(): List<String> {
         val seen = scratch.resolve("seen")
-        val until = System.nanoTime() + 60_000_000_000
-        while (!seen.exists()) {
-            check(System.nanoTime() < until) { "the coder's checks wrote nothing in 60 s; its agent received: ${office.agents.received("coder-1")}" }
-            Thread.sleep(100)
-        }
+        while (office.agents.received("coder-1").none { (it["event"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "shell" }) Thread.sleep(100)
+        check(seen.exists()) { "the coder's checks ended and wrote nothing; its agent received: ${office.agents.received("coder-1")}" }
         return seen.readLines()
     }
 
