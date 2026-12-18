@@ -23,6 +23,11 @@ data class Behind(
     val reads: List<Path> = emptyList(),
     val kept: List<Path> = emptyList(),
     val writesItsFolder: Boolean = true,
+    /**
+     * S4.31 (Amendment 113): what is bound after [kept], in its order, each written (`true`) or read — a worktree's own git folder
+     * written again inside a folder kept, and its pointers kept over it.
+     */
+    val over: List<Pair<Path, Boolean>> = emptyList(),
 )
 
 /**
@@ -64,6 +69,7 @@ data class Fence(
         writes.map(::resolved).forEach { add("--bind-try"); add(it); add(it) }
         (listOfNotNull(worktree.takeIf { behind.writesItsFolder }) + behind.written).map(Path::toString).forEach { add("--bind"); add(it); add(it) }
         behind.kept.map(Path::toString).forEach { add("--ro-bind"); add(it); add(it) }
+        behind.over.forEach { (path, written) -> add(if (written) "--bind" else "--ro-bind"); add(path.toString()); add(path.toString()) }
         add("--chdir"); add(worktree.toString())
         add("--unshare-pid")
         add("--die-with-parent")

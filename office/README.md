@@ -1389,8 +1389,9 @@ the next `worktree add`. **No file a fenced seat can write decides what command 
 token.** Two locks, each enough alone.
 
 **The first lock: the seat cannot write it.** Of the `.git` a stage's seat writes, these are shown read-only to it: the
-common folder's `config` and its folders `info` and `hooks`; of its worktree's own git folder `commondir`, `gitdir` and
-`config.worktree`; its worktree's `.git` file. Each is named from the stage's `worktree.create` record, never from what the
+common folder's `config` and its folders `info`, `hooks` and `worktrees` — its worktree's own git folder written again
+inside the last; of that own folder `commondir`, `gitdir` and `config.worktree`; its worktree's `.git` file. Every path is
+bound as the file system names it, a link followed. Each is named from the stage's `worktree.create` record, never from what the
 seat writes; the daemon makes each that is missing before the start. A seat whose stage has no record, or whose worktree's
 pointers lead elsewhere, starts with no `.git` written, and the journal says `seats: <seat> starts behind the fence without
 its repository's .git: …`.

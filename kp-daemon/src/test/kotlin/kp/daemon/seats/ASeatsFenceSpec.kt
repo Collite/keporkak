@@ -45,10 +45,10 @@ class ASeatsFenceSpec : StringSpec({
             probe shouldBe session.substringBefore(" -- ") + " -- true"
             val written = bound(arguments, "--bind")
             written shouldBe listOf(f.worktree, f.folder.resolve("seats/coder-1"), f.folder.resolve("scratch/kp-p3-s3.1"), f.repository.resolve(".git"),
-                f.office.project).map(Path::toString)
+                f.office.project, f.repository.resolve(".git/worktrees/kp-p3-s3.1")).map(Path::toString)
             val mail = f.office.project.resolve("mail").toString()
             val git = f.office.project.resolve(".git").toString()
-            arguments.dropLast(4).takeLast(27).take(6) shouldBe listOf("--ro-bind", mail, mail, "--ro-bind", git, git)
+            arguments.dropLast(4).takeLast(33).take(6) shouldBe listOf("--ro-bind", mail, mail, "--ro-bind", git, git)
             bound(arguments, "--ro-bind").shouldContainAll(f.office.project.toString(), f.office.root.toString())
             bound(arguments).filter { it.startsWith(f.office.roots.secrets.toString()) || it.startsWith(f.folder.resolve("seats/coder-2").toString()) }.shouldBeEmpty()
             arguments.take(11) shouldBe listOf("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", f.folder.toString())
@@ -87,9 +87,11 @@ class ASeatsFenceSpec : StringSpec({
             own.resolve("config.worktree").exists() shouldBe false
             f.office.started("coder-1", "coder", S31, level = "junior")
             val arguments = f.calls().last().substringBefore(" -- ").split(' ')
-            val kept = listOf(git.resolve("config"), git.resolve("info"), git.resolve("hooks"), own.resolve("commondir"), own.resolve("gitdir"),
-                own.resolve("config.worktree"), f.worktree.resolve(".git")).map(Path::toString)
-            arguments.dropLast(4).takeLast(21) shouldBe kept.flatMap { listOf("--ro-bind", it, it) }
+            val kept = listOf(git.resolve("config"), git.resolve("info"), git.resolve("hooks"), git.resolve("worktrees"), f.worktree.resolve(".git")).map(Path::toString)
+            val pointers = listOf(own.resolve("commondir"), own.resolve("gitdir"), own.resolve("config.worktree")).map(Path::toString)
+            // The worktree's own folder written again over `worktrees`, kept: no worktree of the seat's own beside it.
+            arguments.dropLast(4).takeLast(27) shouldBe kept.flatMap { listOf("--ro-bind", it, it) } + listOf("--bind", "$own", "$own") +
+                pointers.flatMap { listOf("--ro-bind", it, it) }
             bound(arguments, "--bind") shouldContain git.toString()
             git.resolve("info").isDirectory() shouldBe true
             git.resolve("hooks").isDirectory() shouldBe true
@@ -150,7 +152,7 @@ class ASeatsFenceSpec : StringSpec({
                 emptyList(), writesItsWorkingDirectory = false)
             SeatFence.made(places)
             val behind = SeatFence.behind(places, folder.resolve("seats/coder-1"), checkout)
-            val top = own.toAbsolutePath().normalize()
+            val top = own.toRealPath()
             behind.written shouldContain top
             behind.kept shouldBe listOf(top.resolve("mail"), top.resolve(".git"))
         }

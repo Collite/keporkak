@@ -31,24 +31,26 @@ object SeatFence {
         // bound alone cannot be saved by rename (a temporary file beside it, then a rename onto it), and a file replaced on disk
         // from outside is not seen through it; within the folder the hook holds the tools to the seat's own files.
         val folders = places.ownGlobs.map(::folderOf) + listOfNotNull(places.ownFile?.parent)
+        // S4.31 T6: every path bound as the file system names it — a link followed, a `/.` gone — so that what is kept and what
+        // is written are compared as the same kind of path, and `bwrap`, which binds onto no link, binds each: a project reached
+        // through a link, or named with a trailing `/.`, still has its log and git folder shown read over a written top folder.
         val named = (listOf(home, places.scratch) +
             listOfNotNull(places.worktree.takeIf { places.writesItsWorkingDirectory }?.let { gitFolder(it, repository) }) +
-            folders).map { it.toAbsolutePath().normalize() }.distinct()
+            folders).map(::canonical).distinct()
         // Nothing bound alone inside a folder already written: a glob that names one file of its effort's folder, say.
         val written = named.filterNot { path -> named.any { folder -> path.startsWith(folder) && folder != path } }
-        // S4.29 T7's follow-up (S4.31 T6): what is kept is compared with what is written as the same kind of path — each as the
-        // file system names it, a link followed and a `/.` gone — and shown under the written folder that holds it, as that
-        // folder is bound: a project reached through a link, or named with a trailing `/.`, still has its log and git folder
-        // shown read over a written top folder.
-        val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git")).filter { it.exists() }.mapNotNull { path ->
-            val real = canonical(path)
-            written.firstOrNull { folder -> canonical(folder).let { real.startsWith(it) && real != it } }?.let { folder -> folder.resolve(canonical(folder).relativize(real)) }
-        } + ofGit(places, repository).map { it.first }.filter { it.exists() }
+        val git = ofGit(places, repository)
+        val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git")).map(::canonical)
+            .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } } + git?.kept.orEmpty().filter { it.exists() }.map(::canonical)
+        // The worktree's own folder written again over the `worktrees` folder kept, and its pointers kept over it: a seat's git
+        // writes its index, HEAD and the like there, and makes no worktree of its own beside it.
+        val over = git?.let { listOf(canonical(it.own) to true) + it.pointers.filter { pointer -> pointer.exists() }.map { pointer -> canonical(pointer) to false } }.orEmpty()
         return Behind(
-            reads = (listOf(places.project, keporkak) + places.codeRepos).map { it.toAbsolutePath().normalize() }.distinct().filter { it.exists() },
+            reads = (listOf(places.project, keporkak) + places.codeRepos).map(::canonical).distinct().filter { it.exists() },
             handed = handed.filter { it.exists() },
             written = written,
             kept = kept,
+            over = over,
             writesItsFolder = places.writesItsWorkingDirectory,
         )
     }
@@ -61,7 +63,7 @@ object SeatFence {
         places.scratch.createDirectories()
         places.ownFile?.let(::file)
         places.ownGlobs.forEach { glob -> folderOf(glob).let { if (wildcard(glob)) it.createDirectories() else file(it) } }
-        ofGit(places, repository).forEach { (path, folder) -> if (!path.exists()) { if (folder) path.createDirectories() else file(path) } }
+        ofGit(places, repository)?.made?.forEach { (path, folder) -> if (!path.exists()) { if (folder) path.createDirectories() else file(path) } }
     }
 
     /**
@@ -78,22 +80,30 @@ object SeatFence {
 
     /**
      * The first lock (contracts.md §7 "For S4.31", Amendment 113): what configures the daemon's git, of the `.git` a stage's seat
-     * writes, each shown read over it — the common folder's `config` and its folders `info` and `hooks`; of the worktree's own git
-     * folder `commondir`, `gitdir` and `config.worktree`; the worktree's `.git` file — with whether it is a folder. All named from
+     * writes, each shown read over it — the common folder's `config` and its folders `info`, `hooks` and `worktrees`, the
+     * worktree's own folder written again over the last; the worktree's `.git` file; of the worktree's own folder `commondir`,
+     * `gitdir` and `config.worktree` — with whether it is a folder. All named from
      * the record's repository and the worktree the daemon placed, through [GitPointers], which holds the worktree's own folder to
      * one of that `.git`'s `worktrees/` whose `gitdir` leads back; none when no `.git` is written.
      */
-    private fun ofGit(places: Places, repository: Path?): List<Pair<Path, Boolean>> {
-        if (!places.writesItsWorkingDirectory || repository == null) return emptyList()
+    private fun ofGit(places: Places, repository: Path?): OfGit? {
+        if (!places.writesItsWorkingDirectory || repository == null) return null
         val worktree = places.worktree.toAbsolutePath().normalize()
-        val led = GitPointers.led(worktree, repository) as? GitPointers.Led.To ?: return emptyList()
-        val own = led.own?.toAbsolutePath()?.normalize() ?: return emptyList()
-        val common = gitFolder(worktree, repository) ?: return emptyList()
-        return listOf(
-            common.resolve("config") to false, common.resolve("info") to true, common.resolve("hooks") to true,
-            own.resolve("commondir") to false, own.resolve("gitdir") to false, own.resolve("config.worktree") to false,
-            worktree.resolve(".git") to false,
+        val led = GitPointers.led(worktree, repository) as? GitPointers.Led.To ?: return null
+        val own = led.own?.toAbsolutePath()?.normalize() ?: return null
+        val common = gitFolder(worktree, repository) ?: return null
+        return OfGit(
+            kept = listOf(common.resolve("config"), common.resolve("info"), common.resolve("hooks"), common.resolve(WORKTREES), worktree.resolve(".git")),
+            own = own,
+            pointers = listOf(own.resolve("commondir"), own.resolve("gitdir"), own.resolve("config.worktree")),
+            folders = setOf(common.resolve("info"), common.resolve("hooks")),
         )
+    }
+
+    /** [ofGit]'s: what is [kept] over the written `.git`, the worktree's [own] folder written again, and its [pointers] kept over it. */
+    private class OfGit(val kept: List<Path>, val own: Path, val pointers: List<Path>, private val folders: Set<Path>) {
+        /** Each path to make when it is missing, and whether it is a folder. */
+        val made: List<Pair<Path, Boolean>> get() = (kept + pointers).map { it to (it in folders) }
     }
 
     /**
@@ -129,5 +139,6 @@ object SeatFence {
 
     /** The project's log (contracts.md §3): `mail/`. */
     private const val MAIL = "mail"
+    private const val WORKTREES = "worktrees"
     private const val WILDCARDS = "*?[{"
 }
