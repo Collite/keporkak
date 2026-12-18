@@ -49,7 +49,7 @@ class GitCommand(
         val listed = runOnce(listOf(executable, "-C", dir.toString(), "config", "--list", "--show-scope", "--show-origin", "-z"), limit) { adjust(it, emptyMap()) }
         if (!listed.ok) return "$REFUSAL $dir: its configuration could not be read: ${listed.output.lineSequence().firstOrNull().orEmpty()}"
         val address = addresses().entries.firstOrNull { (checkout, _) -> same(checkout, folders.main) }?.value
-        listed.output.split('\u0000').dropLast(1).chunked(3).filter { it.size == 3 && it[0] in LOCAL }.forEach { (_, origin, entry) ->
+        listed.output.split('\u0000').dropLast(1).windowed(3, 3).filter { it[0] in LOCAL }.forEach { (_, origin, entry) ->
             val file = dir.resolve(origin.removePrefix("file:")).normalize()
             val key = entry.substringBefore('\n')
             val value = entry.substringAfter('\n', "")
@@ -107,10 +107,10 @@ class GitCommand(
         private val LOCAL = setOf("local", "worktree")
 
         /** Whether [key], lower-cased, is one of [KEPT]. */
-        private fun kept(key: String): Boolean = KEPT.any { kept ->
-            if ('*' !in kept) kept == key else key.startsWith(kept.substringBefore('*')) && key.endsWith(kept.substringAfter('*')) &&
-                key.length > kept.length - 1
-        }
+        private fun kept(key: String): Boolean = PATTERNS.any { it.matches(key) }
+
+        /** [KEPT] as patterns: a `*` one or more characters — a branch's name may hold dots. */
+        private val PATTERNS: List<Regex> = KEPT.map { kept -> Regex(kept.split('*').joinToString(".+") { Regex.escape(it) }) }
 
         private fun inside(file: Path, folder: Path): Boolean = real(file).startsWith(real(folder))
         private fun same(a: Path, b: Path): Boolean = real(a) == real(b)
