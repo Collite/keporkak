@@ -2,6 +2,7 @@ package kp.daemon.seats
 
 import kp.driver.home.Places
 import kp.ops.Behind
+import kp.ops.Fence
 import kp.ops.GitPointers
 import java.nio.file.Files
 import java.nio.file.Path
@@ -137,8 +138,54 @@ object SeatFence {
         Files.createFile(path)
     }
 
+    /**
+     * The arguments `bwrap` is given before a seat's agent, as the daemon's seat start gives them: what it makes ([made]), then
+     * [Fence.arguments] of the seat's [behind] in its working directory — the one source of a seat's fence (S4.32 T6, #169).
+     */
+    fun arguments(fence: Fence, places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList(), repository: Path? = null): List<String> {
+        made(places, repository)
+        return fence.arguments(places.worktree, behind(places, home, keporkak, handed, repository))
+    }
+
+    /**
+     * The office check's seat (S4.32 T6, #169; contracts.md §12, Amendment 109): a stage's seat in a throwaway [folder] — its home,
+     * scratch and worktree there, the worktree a linked one of a repository there, whose pointers [GitPointers] follows as for a
+     * stage's seat, so that what configures that repository's git is kept as S4.31 keeps it — reading the [project], [keporkak]
+     * and the [codeRepos], with no own file and no own glob: the check writes nothing of the project. Its [arguments] behind [fence].
+     */
+    fun ofTheCheck(fence: Fence, folder: Path, project: Path, keporkak: Path, codeRepos: List<Path>): List<String> {
+        val repository = folder.resolve(CHECKED).createDirectories()
+        val worktree = folder.resolve(WORKTREE).createDirectories()
+        val own = repository.resolve(".git").resolve(WORKTREES).resolve(WORKTREE).createDirectories()
+        Files.writeString(worktree.resolve(".git"), "gitdir: $own\n")
+        Files.writeString(own.resolve("commondir"), "../..\n")
+        Files.writeString(own.resolve("gitdir"), "${worktree.resolve(".git")}\n")
+        val places = Places(worktree, folder.resolve("scratch"), project, null, codeRepos, null)
+        return arguments(fence, places, folder.resolve("home").createDirectories(), keporkak, repository = repository)
+    }
+
     /** The project's log (contracts.md §3): `mail/`. */
     private const val MAIL = "mail"
     private const val WORKTREES = "worktrees"
     private const val WILDCARDS = "*?[{"
+    /** The office check's seat: its repository's folder and its worktree's, in the check's folder. */
+    private const val CHECKED = "repository"
+    private const val WORKTREE = "worktree"
+}
+
+/**
+ * `java -cp <kp-daemon's classpath> kp.daemon.seats.SeatFenceKt …` (S4.32 T6, #169): what `scripts/office-check.py`'s line "a seat
+ * behind its fence" asks of the daemon — the arguments of `bwrap` before the agent, NUL-separated on stdout, for [SeatFence.ofTheCheck]
+ * in `--folder`. The office's values as the pool writes them: `--reads`, `--writes`, `--seat-path` each once a path, `~` the office
+ * user's `--home`; `--project`, `--keporkak`, and `--repo` once a code repository's checkout. The runtime folder as the daemon finds it.
+ */
+fun main(args: Array<String>) {
+    val given = args.toList().chunked(2).onEach { require(it.size == 2 && it[0].startsWith("--")) { "usage: --<name> <value> …, not ${it.joinToString(" ")}" } }
+        .groupBy({ it[0].removePrefix("--") }, { it[1] })
+    fun one(name: String): String = given[name]?.singleOrNull() ?: throw IllegalArgumentException("--$name is needed, once")
+    val home = Path.of(one("home"))
+    fun named(path: String): Path = if (path == "~" || path.startsWith("~/")) Path.of(home.toString() + path.removePrefix("~")) else Path.of(path)
+    val fence = Fence.of(given["reads"].orEmpty(), given["writes"].orEmpty(), given["seat-path"].orEmpty(), home, System.getenv())
+    val arguments = SeatFence.ofTheCheck(fence, Path.of(one("folder")), named(one("project")), named(one("keporkak")), given["repo"].orEmpty().map(::named))
+    print(arguments.joinToString("\u0000"))
 }

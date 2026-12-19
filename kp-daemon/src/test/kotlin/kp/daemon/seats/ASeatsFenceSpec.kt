@@ -190,6 +190,27 @@ class ASeatsFenceSpec : StringSpec({
             f.office.agents.received("coder-1").shouldBeEmpty()
         }
     }
+
+    // S4.32 T6 (#169): one source for a seat's fence — what the office check asks of the daemon is the function a seat's start gives.
+    "S4.32 T6: SeatFence.arguments, given a started coder's places, is to the byte the fence its start gave bwrap — and ofTheCheck binds S4.31's .git as it does" {
+        Fenced(Fake.KEEPS).use { f ->
+            f.office.started("coder-1", "coder", S31, level = "junior")
+            val session = f.calls().last().substringBefore(" -- ").split(' ')
+            val pool = InForceRules.of(RuleFiles(f.office.root).read()).first!!.ruleSet.pool.offices.getValue("panda")
+            val list = Files.list(f.office.project).use { files -> files.toList().single { it.fileName.toString().startsWith("tasks-p3-s3.1-") } }
+            val places = kp.driver.home.Places(f.worktree, f.folder.resolve("scratch/kp-p3-s3.1"), f.office.project, list,
+                pool.repos.values.map { Seats.home(it) }, null, Seats.ownGlobs("coder", f.office.project, pool.project.efforts.values))
+
+            SeatFence.arguments(f.fence, places, f.folder.resolve("seats/coder-1"), f.office.root, repository = f.repository).dropLast(1) shouldBe session
+
+            val check = f.folder.resolve("check").createDirectories()
+            val asked = SeatFence.ofTheCheck(f.fence, check, f.office.project, f.office.root, pool.repos.values.map { Seats.home(it) })
+            val git = check.resolve("repository/.git").toRealPath()
+            bound(asked, "--ro-bind").shouldContainAll(listOf("config", "info", "hooks", "worktrees").map { git.resolve(it).toString() })
+            bound(asked, "--bind").shouldContainAll(git.toString(), git.resolve("worktrees/worktree").toString(), check.resolve("worktree").toRealPath().toString())
+            asked.takeLast(5) shouldBe listOf("--chdir", check.resolve("worktree").toString(), "--unshare-pid", "--die-with-parent", "--")
+        }
+    }
 }) {
     companion object {
         /** The paths [arguments] binds, with [flag] or with any. */
@@ -212,8 +233,9 @@ private enum class Fake { KEEPS, REFUSES, NONE }
  */
 private class Fenced(fake: Fake, state: String = "assigned", made: Boolean = true) : AutoCloseable {
     private val bin: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "fake-bwrap-")
+    private val fenceOf: (Path) -> Fence = { folder -> Fence(reads = emptyList(), writes = listOf("~/fake"), tools = emptyList(), home = folder, runtime = null, program = bin.resolve(if (fake == Fake.NONE) "none" else "bwrap").toString()) }
     val office: ServiceOffice = ServiceOffice(mapOf(S31 to state),
-        fence = { folder -> Fence(reads = emptyList(), writes = listOf("~/fake"), tools = emptyList(), home = folder, runtime = null, program = bin.resolve(if (fake == Fake.NONE) "none" else "bwrap").toString()) },
+        fence = fenceOf,
         offices = { folder, text -> text.replace("    qa: {vendor: claude}\n", "    qa: {vendor: claude, kubeconfig: \"$folder/kube.yaml\"}\n")
             .replaceFirst("kp-toy: ~/Dev/keporkak/kp-toy}", "kp-toy: \"$folder/kp-toy\"}")
             .replaceFirst("repos: {keporkak: ~/Dev/keporkak/keporkak,", "repos: {keporkak: \"$folder/keporkak\",") },
@@ -221,6 +243,8 @@ private class Fenced(fake: Fake, state: String = "assigned", made: Boolean = tru
             "GPG_AGENT_INFO" to "/run/gpg", "KP_KEPT" to "kept", "HOME" to "/home/office"),
         made = if (made) mapOf(S31 to "kp-toy") else emptyMap())
     val folder: Path get() = office.folder
+    /** The fence the daemon was given: panda's, on the fixture's folder. */
+    val fence: Fence get() = fenceOf(folder)
     val worktree: Path = office.roots.worktrees.resolve("kp-p3-s3.1")
     val repository: Path = kp.daemon.repository(folder.resolve("kp-toy")).also { repository ->
         kp.daemon.write(repository, "README.md", "# kp-toy\n")
