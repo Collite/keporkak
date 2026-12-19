@@ -117,7 +117,9 @@ private class Seat {
 
     /**
      * A repository nested in the worktree — committed in the seat's branch as a gitlink when [added] — whose own `config` runs
-     * [command] at a status, with a change in it: what a seat's shell writes in its worktree, which no bind keeps.
+     * [command] at a status, with a change in it: what a seat's shell writes in its worktree, which no bind keeps. When [added], a
+     * `.gitmodules` beside it says `ignore = none` — which outweighs the daemon's `-c diff.ignoreSubmodules=all` (review-071 B1, the
+     * re-review) — and `recurse = true`; the gitlink is committed, the `.gitmodules` staged and not committed.
      */
     fun nested(added: Boolean) {
         val sub = worktree.resolve("sub")
@@ -125,7 +127,11 @@ private class Seat {
         write(sub, "s.txt", "s\n")
         git(sub, "add", "s.txt")
         git(sub, "commit", "--quiet", "-m", "s")
-        if (added) { git(worktree, "add", "sub"); git(worktree, "commit", "--quiet", "-m", "a gitlink") }
+        if (added) {
+            git(worktree, "add", "sub"); git(worktree, "commit", "--quiet", "-m", "a gitlink")
+            write(worktree, ".gitmodules", "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n\tignore = none\n\trecurse = true\n[submodule]\n\trecurse = true\n")
+            git(worktree, "add", ".gitmodules")
+        }
         config("core.fsmonitor", command, sub.resolve(".git/config"))
         write(sub, "s.txt", "changed\n")
     }

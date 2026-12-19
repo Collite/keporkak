@@ -36,14 +36,59 @@ class GitCommand(
      */
     fun run(dir: Path, vararg args: String, more: Map<String, String> = emptyMap(), main: Path? = null): Ran {
         val led = GitPointers.led(dir, main)
-        refusal(dir, led)?.let { return Ran(REFUSED, it) }
-        between(dir)
-        // What a seat could write after the check holds nothing here (Amendment 114, review-071 F2): the common folder is the one
-        // judged, named to git — a `commondir` written in the main checkout's git folder is not followed — and no nested repository is entered.
-        val common = (led as? GitPointers.Led.To)?.common
-        return runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS") + NO_SUBMODULES + args, limit) { environment ->
-            adjust(environment, more)
-            common?.let { environment[COMMON_DIR] = it.toAbsolutePath().normalize().toString() }
+        // A linked worktree's index — the one a seat stages in — is judged and used as a copy of the daemon's own (Amendment 114,
+        // review-071 B1 again): a gitlink staged after the check, with a `.gitmodules` that has git enter it, is not in what git reads.
+        val index = (led as? GitPointers.Led.To)?.own?.let { Index.of(it.resolve(INDEX)) }
+        try {
+            refusal(dir, led, index?.copy)?.let { return Ran(REFUSED, it) }
+            between(dir)
+            // What a seat could write after the check holds nothing here (Amendment 114, review-071 F2): the common folder is the one
+            // judged, named to git — a `commondir` written in the main checkout's git folder is not followed — and no nested repository is entered.
+            val common = (led as? GitPointers.Led.To)?.common
+            val ran = runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS") + NO_SUBMODULES + args, limit) { environment ->
+                adjust(environment, more)
+                common?.let { environment[COMMON_DIR] = it.toAbsolutePath().normalize().toString() }
+                index?.let { environment[INDEX_FILE] = it.copy.toString() }
+            }
+            index?.back()
+            return ran
+        } finally {
+            index?.close()
+        }
+    }
+
+    /**
+     * A copy of the index [real], in a folder of the daemon's own — a fenced seat's `/tmp` is its own — that git reads and writes
+     * in its place. What the command wrote is put [back] as git puts an index, through `index.lock`, and only when the index is
+     * as it was copied: a seat that staged meanwhile keeps what it staged, and the daemon's command's own index is lost.
+     */
+    private class Index(val real: Path, private val folder: Path, private val was: ByteArray?) : AutoCloseable {
+        val copy: Path = folder.resolve(INDEX)
+
+        fun back() {
+            val now = runCatching { Files.readAllBytes(copy) }.getOrNull() ?: return
+            if (was != null && now.contentEquals(was)) return
+            val lock = real.resolveSibling("$INDEX.lock")
+            runCatching { Files.write(lock, now, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE) }.getOrNull() ?: return
+            val current = runCatching { Files.readAllBytes(real) }.getOrNull()
+            if ((current == null && was == null) || (current != null && was != null && current.contentEquals(was))) {
+                Files.move(lock, real, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } else {
+                Files.deleteIfExists(lock)
+            }
+        }
+
+        override fun close() {
+            folder.toFile().deleteRecursively()
+        }
+
+        companion object {
+            fun of(real: Path): Index {
+                val folder = Files.createTempDirectory("kp-git-index-")
+                val was = runCatching { Files.readAllBytes(real) }.getOrNull()
+                was?.let { Files.write(folder.resolve(INDEX), it) }
+                return Index(real, folder, was)
+            }
         }
     }
 
@@ -51,9 +96,10 @@ class GitCommand(
     fun read(dir: Path, vararg args: String, main: Path? = null): String? = run(dir, *args, main = main).takeIf { it.ok }?.output?.trim()
 
     /** Why the daemon's git does not run in [dir], one line that names a file and a key and no value; null when it may. */
-    fun refused(dir: Path, main: Path? = null): String? = refusal(dir, GitPointers.led(dir, main))
+    fun refused(dir: Path, main: Path? = null): String? = refusal(dir, GitPointers.led(dir, main), null)
 
-    private fun refusal(dir: Path, led: GitPointers.Led): String? {
+    /** [index]: the index git reads in [dir] — the daemon's copy of a linked worktree's — or null, its own. */
+    private fun refusal(dir: Path, led: GitPointers.Led, index: Path?): String? {
         val folders = when (led) {
             is GitPointers.Led.Refused -> return led.why
             is GitPointers.Led.None -> return null
@@ -77,15 +123,18 @@ class GitCommand(
                     return "$REFUSAL $dir: $file holds the key $key, and it names another remote than $ORIGIN"
             }
         }
-        return nested(dir, folders.common)
+        return nested(dir, folders.common, index)
     }
 
     /**
      * A nested repository in [dir]'s index — a gitlink — whose own configuration git would read at a `status`, outside [common]
      * (review-071 B1): one line that names its path; null when the index holds none. An untracked nested repository git does not enter.
      */
-    private fun nested(dir: Path, common: Path): String? {
-        val staged = runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS", "ls-files", "--stage", "-z"), limit) { adjust(it, emptyMap()) }
+    private fun nested(dir: Path, common: Path, index: Path?): String? {
+        val staged = runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS", "ls-files", "--stage", "-z"), limit) { environment ->
+            adjust(environment, emptyMap())
+            index?.let { environment[INDEX_FILE] = it.toString() }
+        }
         if (!staged.ok) return "$REFUSAL $dir: its index could not be read: ${staged.output.lineSequence().firstOrNull().orEmpty()}"
         val link = staged.output.split('\u0000').firstOrNull { it.startsWith(GITLINK) } ?: return null
         return "$REFUSAL $dir: its index holds ${dir.resolve(link.substringAfter('\t'))}, a nested repository whose configuration is not in its git folder $common"
@@ -132,6 +181,10 @@ class GitCommand(
 
         /** The variable that names the common git folder to git, which then reads no `commondir`. */
         private const val COMMON_DIR = "GIT_COMMON_DIR"
+
+        /** The variable that names the index git reads and writes in place of the worktree's own. */
+        private const val INDEX_FILE = "GIT_INDEX_FILE"
+        private const val INDEX = "index"
 
         private const val ORIGIN = "origin"
         /** How `ls-files --stage` begins the line of a gitlink: a nested repository's mode. */

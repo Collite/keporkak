@@ -1413,8 +1413,12 @@ must be the address the pool names: `github.com/<organization>/<its key in repos
 **Two ways are the second lock's alone** (Amendment 114, Bora's ruling of 2026-12-18): a `commondir` a seat makes in the main
 checkout's `.git`, which the seat writes and no bind can keep because the file is not there, and a nested repository in the
 worktree. A seat writing either between the daemon's check and its command changes nothing: the daemon's git is told its
-common folder (`GIT_COMMON_DIR`, the one it judged), so it reads no `commondir`, and it enters no nested repository
-(`diff.ignoreSubmodules=all`, `submodule.recurse=false`, `fetch.recurseSubmodules=false`, given on its command line).
+common folder (`GIT_COMMON_DIR`, the one it judged), so it reads no `commondir`. In a linked worktree it reads and writes
+a copy of the index, the one it judged (`GIT_INDEX_FILE`, in the daemon's own `/tmp`). A gitlink the seat stages after the
+check, with a `.gitmodules` whose `ignore = none` would outweigh any setting, is not in what git reads, so git enters no
+nested repository. What the command wrote in the copy goes back through `index.lock`, and only when nothing else has
+written the index meanwhile. It also gives `diff.ignoreSubmodules=all`, `submodule.recurse=false` and
+`fetch.recurseSubmodules=false` on its command line.
 
 **What a refused operation says.** One line, and nothing is run; the operation fails with it, as any failed operation
 does. It names the folder, the file and the key — never a value:
