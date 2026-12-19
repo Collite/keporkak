@@ -10,6 +10,8 @@ dependencies {
     implementation(project(":kp-driver"))
     implementation(project(":kp-seat-api"))
     implementation(project(":kp-board"))
+    // S4.4 T7: the board's listener — the seat API's HTTP engine, the version the catalog pins already; no new dependency.
+    implementation(libs.ktor.server.cio)
     // The daemon wires the mailroom and re-judges logs through the engine (`kp check`, contracts.md §6).
     implementation(project(":kp-model"))
     implementation(project(":kp-rules"))

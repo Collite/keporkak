@@ -1052,10 +1052,10 @@ exceptions:
     reason: '`kp inbox` (S4.9, Amendment 66): the kind `kp rule` sends — printed under an item whose kind''s replies name
       it; which replies is the rules'''
   - shape: comparison
-    in: Views.status
+    in: Views.reading
     code: sorted()
-    line: 'add("open tickets: " + Engine(rules.ruleSet).tickets(state).keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })'
-    reason: '`kp status`: the open tickets in order'
+    line: openTickets = engine.tickets(state).keys.sorted(),
+    reason: '`kp status` and the board (S4.4 T1, one reading): the open tickets in order'
   - shape: comparison
     in: Views.shown
     code: isBefore(office.clock.now().minus(reach.within.toJavaDuration()))
@@ -1075,7 +1075,7 @@ exceptions:
   - shape: comparison
     in: Views.seats
     code: sorted()
-    line: val seats = kp.daemon.seats.SeatLog(office.counted()).known.filter { (seat, known) -> known.stage == stage && seat in inUse }.keys.sorted()
+    line: val seats = kp.daemon.seats.SeatLog(lines().counted().map { it.entry }).known.filter { (seat, known) -> known.stage == stage && seat in inUse }.keys.sorted()
     reason: '`kp show` and `kp inbox` under a ticket about a stage (S4.19 T4): its seats in use, in the order of their
       names'
   - shape: timer
@@ -1810,3 +1810,114 @@ exceptions:
     code: '"remove"'
     line: 'val removed = git.run(stage.main, "worktree", "remove", path.toString())'
     reason: 'git''s own subcommand `worktree remove`, run on a stage''s worktree (`worktree.remove`) — git''s word, not the kind `remove` S4.30 added (Amendment 111)'
+  kp-daemon/src/main/kotlin/kp/daemon/Board.kt:
+  - shape: timer
+    in: Board.close
+    code: 'join(JOIN_MILLIS)'
+    line: 'thread.join(JOIN_MILLIS)'
+    reason: 'the board''s thread joined at the daemon''s close, at most ten seconds, as the timers'' are (Daemon.close)'
+  - shape: timer
+    in: Board.loop
+    code: 'await(seen, WAIT_MILLIS)'
+    line: 'office.changes.await(seen, WAIT_MILLIS).also { idle = false; if (closed) return }'
+    reason: 'the board''s thread waits for the office''s next change (S4.4 T6), looking each minute whether it is closed: a wait, never a judgement'
+  - shape: timer
+    in: Board.run
+    code: 'nanoTime()'
+    line: 'val began = System.nanoTime()'
+    reason: 'how long a board''s run took (S4.4 T6''s DONE line): printed by a spec, read by nothing'
+  - shape: timer
+    in: Board.run
+    code: 'nanoTime()'
+    line: 'lastTook = (System.nanoTime() - began) / 1_000_000'
+    reason: 'how long a board''s run took (S4.4 T6''s DONE line): printed by a spec, read by nothing'
+  - shape: comparison
+    in: Board.efforts
+    code: 'sortedWith(compareBy<kp.board.Position> { it.ended }.thenByDescending { it.since })'
+    line: 'val stages = status.stages.filter { it.name.startsWith("$effort/") } .sortedWith(compareBy<kp.board.Position> { it.ended }.thenByDescending { it.since }) .map { position -> … }'
+    reason: 'the Board page (S4.4 T2): an effort''s stages in flight first, the ended below, newest first — an order to read, from the fold''s own ended'
+  - shape: comparison
+    in: Board.efforts
+    code: 'sorted()'
+    line: 'Stage(position, seats.known.filterValues { it.stage == position.name }.keys.sorted(), pullRequest(position.name, folder, observed))'
+    reason: 'the Board page (S4.4 T2): a stage''s seats in the order of their names'
+  - shape: comparison
+    in: Board.newest
+    code: 'it >= 0'
+    line: 'val first = lines.indexOfFirst { ENTRY.containsMatchIn(it) }.takeIf { it >= 0 } ?: return Known.Unknown("$relative/$STATUS: no dated entry")'
+    reason: 'the Board page (S4.4 T2): whether STATUS has a dated entry — an index found or not'
+  - shape: comparison
+    in: Board.chart
+    code: 'it >= 0'
+    line: 'val heading = lines.indexOfFirst { it.startsWith("## 3") }.takeIf { it >= 0 } ?: return Known.Unknown("$relative/$PLAN has no heading that begins ''## 3''")'
+    reason: 'the Board page (S4.4 T2): whether plan.md has its chart''s heading — an index found or not'
+  - shape: comparison
+    in: Board.chart
+    code: 'heading + 1 until lines.size'
+    line: 'val open = (heading + 1 until lines.size).firstOrNull { lines[it].trim() == "```mermaid" } ?: return Known.Unknown("$relative/$PLAN has no fenced mermaid block under ''## 3''")'
+    reason: 'the Board page (S4.4 T2): the lines after the chart''s heading, read for its fenced block'
+  - shape: comparison
+    in: Board.chart
+    code: 'open + 1 until lines.size'
+    line: 'val close = (open + 1 until lines.size).firstOrNull { lines[it].trim() == "```" } ?: return Known.Unknown("$relative/$PLAN: its mermaid block is not closed")'
+    reason: 'the Board page (S4.4 T2): the lines after the chart''s fence, read for its end'
+  - shape: timer
+    in: Board.seat
+    code: 'java.time.Duration.between(at, office.clock.now())'
+    line: 'val silent = java.time.Duration.between(at, office.clock.now()).coerceAtLeast(java.time.Duration.ZERO)'
+    reason: 'the Seats page (S4.4 T3): how long since a seat''s agent last wrote, as the inbox view says it — shown, read by no rule'
+  - shape: comparison
+    in: Board.seat
+    code: 'coerceAtLeast(java.time.Duration.ZERO)'
+    line: 'val silent = java.time.Duration.between(at, office.clock.now()).coerceAtLeast(java.time.Duration.ZERO)'
+    reason: 'the Seats page (S4.4 T3): a transcript''s time after the clock''s reads as none, as the inbox view''s'
+  - shape: comparison
+    in: Board.budgets
+    code: 'sorted()'
+    line: 'val consumption = pool.roster.vendors.keys.sorted().map { vendor -> … }'
+    reason: 'the Budgets page (S4.4 T3): the roster''s subscriptions in the order of their names'
+  - shape: comparison
+    in: Board.frontMatter
+    code: '1 until lines.size'
+    line: 'val end = (1 until lines.size).firstOrNull { lines[it].trim() == "---" } ?: return null'
+    reason: 'the Board page (S4.4 T2): the lines of STATUS''s head, read to its closing ---'
+  - shape: timer
+    in: Board.Companion.JOIN_MILLIS
+    code: 'private const val JOIN_MILLIS = 10_000L'
+    line: 'private const val JOIN_MILLIS = 10_000L'
+    reason: 'how long the daemon''s close waits for the board''s thread, as Daemon''s JOIN_MILLIS for the timers'''
+  - shape: timer
+    in: Board.Companion.WAIT_MILLIS
+    code: 'private const val WAIT_MILLIS = 60_000L'
+    line: 'private const val WAIT_MILLIS = 60_000L'
+    reason: 'how long the board''s thread waits for a change before it looks whether it is closed; a change ends the wait at once'
+  - shape: comparison
+    in: LogTail.read
+    code: 'size < at.offset'
+    line: 'if (size < at.offset) {'
+    reason: 'the board''s reading of the log (S4.4 T6): a file shorter than what was read of it is read again from its start'
+  - shape: comparison
+    in: LogTail.read
+    code: 'channel.read(bytes) >= 0'
+    line: 'while (bytes.hasRemaining() && channel.read(bytes) >= 0) Unit'
+    reason: 'the board''s reading of the log: read to the file''s end'
+  - shape: comparison
+    in: LogTail.read
+    code: '0 until bytes.position()'
+    line: 'for (index in 0 until bytes.position()) {'
+    reason: 'the board''s reading of the log: the bytes read, split at line ends'
+  - shape: comparison
+    in: LogTail.files
+    code: 'sortedBy { it.name }'
+    line: 'val stages = mail.listDirectoryEntries().filter { it.isDirectory() && EFFORT.matches(it.name) }.sortedBy { it.name } .flatMap { effort -> effort.listDirectoryEntries().filter { STAGE_FILE.matches(it.name) && it.isRegularFile() }.sortedBy { it.name } }'
+    reason: 'the board''s reading of the log: its files in the order the log''s reader takes them'
+  - shape: comparison
+    in: LogTail.files
+    code: 'sortedBy { it.name }'
+    line: '.flatMap { effort -> effort.listDirectoryEntries().filter { STAGE_FILE.matches(it.name) && it.isRegularFile() }.sortedBy { it.name } }'
+    reason: 'the board''s reading of the log: its files in the order the log''s reader takes them'
+  - shape: comparison
+    in: LogTail.files
+    code: 'sortedBy { it.name }'
+    line: 'val offices = mail.resolve("_office").takeIf { it.isDirectory() }?.listDirectoryEntries()?.filter { ownFile.matches(it.name) }?.sortedBy { it.name }.orEmpty()'
+    reason: 'the board''s reading of the log: its files in the order the log''s reader takes them'

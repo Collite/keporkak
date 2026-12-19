@@ -233,7 +233,14 @@ class Launched(project: Path, socket: Path, root: Path = checkout, environment: 
     val process: Process = ProcessBuilder(
         checkout.resolve("kp-daemon/build/install/kp-daemon/bin/kp-daemon").toString(), "run",
         "--root", root.toString(), "--office", "panda", "--project", project.toString(), "--socket", socket.toString(), "--listen", "127.0.0.1:0",
-    ).redirectErrorStream(true).apply { environment().putAll(environment) }.start().also { process ->
+    ).redirectErrorStream(true).apply {
+        // S4.4: the daemon writes its board under its data home — a folder of the spec's, never the machine's
+        // ~/.local/share/keporkak, which the installed daemon's board is in; a spec that gives its own keeps it.
+        environment()["XDG_DATA_HOME"] = Files.createTempDirectory("kp-launched-data-").toString()
+        // S4.4 (B1 of review-073): and it listens on a port the system gives — never the pool's listen.board, the office's own.
+        environment()[Service.BOARD_LISTEN] = "127.0.0.1:0"
+        environment().putAll(environment)
+    }.start().also { process ->
         Thread.ofVirtual().start { process.inputStream.bufferedReader().forEachLine { lines += it } }
     }
 

@@ -60,6 +60,13 @@ object Service {
          * pool's (Amendment 113). A fixture whose repositories' remotes are folders hands one that judges their keys alone.
          */
         git: kp.ops.GitCommand? = null,
+        /**
+         * S4.4: where the board listens — `listen.board` of the office, unless a spec gives its own: here, or as [BOARD_LISTEN] in
+         * [environment] (a launched daemon's, which `kp-daemon run` has no option for). Unset on an office.
+         */
+        board: String? = null,
+        /** S4.4: told on the board's thread as each run begins — a spec holds a run there. */
+        boardRunning: () -> Unit = {},
     ): Running {
         // S4.27 T3 (Amendment 106): one journal line a phase of the start, with its seconds — for the people who read the journal.
         val phases = StartPhases(say)
@@ -112,9 +119,46 @@ object Service {
         }
         say("seats: the seat API listens on ${seated.listen}; seats' homes under ${roots.seats}")
         starting.close()
-        val daemon = phases.timed("the socket open") { Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated), say = say, transcripts = roots.seats.resolve("_transcripts"), end = end) }
+        val transcripts = roots.seats.resolve("_transcripts")
+        // S4.4 T6, T7 (Amendment 117): the board — its runs and its listener — never what the office stands on: whatever of it
+        // fails says one line and leaves the start as it was. It is closed before the seats, as what runs beside the mailroom.
+        val shown = boardOf(seated.office, world.view, transcripts, own.keporkak.resolve("board"), board ?: environment[BOARD_LISTEN] ?: entry.listen["board"], say, boardRunning,
+            bound = { seat -> driving?.binding(seat)?.let { it.model to it.effort } }, reports = { driving?.reports().orEmpty() })
+        val daemon = phases.timed("the socket open") { Daemon.start(seated.office, world.view, socket, peers, beside = shown + listOf(seated), say = say, transcripts = transcripts, end = end) }
         phases.done()
         return Running(daemon, seated).also(swapEnding::started)
+    }
+
+    /**
+     * The office's board (S4.4 T6, T7): its runs on their own thread into [folder], and its listener on [listen]. A listener that
+     * cannot open — an address refused, its port taken — says one line, and the board is not served; `kp status` says so.
+     * Nothing of it throws out of the start. What is open is returned, to be closed with the daemon.
+     */
+    internal fun boardOf(
+        office: Office, world: kp.mailroom.FactSource, transcripts: Path, folder: Path, listen: String?, say: (String) -> Unit, running: () -> Unit,
+        bound: (String) -> Pair<String, String>?, reports: () -> List<kp.facts.VendorReport>,
+    ): List<AutoCloseable> {
+        val runs = try {
+            Board(office, folder, world, transcripts, say, bound, reports, running).start()
+        } catch (error: Exception) {
+            say("board: not written — ${error.javaClass.simpleName}: ${error.message ?: "no message"}")
+            null
+        }
+        val server = when (listen) {
+            null -> null.also { "not served — pool/offices.yaml gives office ${office.name} no listen.board".let { Boards.say(office, it); say("board: $it") } }
+            else -> try {
+                BoardServer.start(listen, folder).also { served ->
+                    Boards.say(office, "served on ${served.address.hostString}:${served.address.port}, from $folder")
+                    say("board: served on ${served.address.hostString}:${served.address.port}, from $folder")
+                }
+            } catch (error: Exception) {
+                val why = "not served — $listen: ${error.javaClass.simpleName}: ${error.message ?: "no message"}"
+                Boards.say(office, why)
+                say("board: $why; the office goes on without it")
+                null
+            }
+        }
+        return listOfNotNull(server, runs)
     }
 
     /**
@@ -185,4 +229,7 @@ object Service {
 
     /** What keeps the service from starting on the office as it is: the rules, or the office's entry in them. */
     class Refused(message: String) : RuntimeException(message)
+
+    /** S4.4 (B1 of review-073): the board's address a launched spec's daemon is given — a port the system gives, never the office's. */
+    const val BOARD_LISTEN = "KP_BOARD_LISTEN"
 }
