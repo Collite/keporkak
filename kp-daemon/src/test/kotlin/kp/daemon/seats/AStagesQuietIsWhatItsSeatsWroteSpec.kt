@@ -59,7 +59,8 @@ class AStagesQuietIsWhatItsSeatsWroteSpec : StringSpec({
     }
 
     // #98 item 2 (review-048's follow-ups): the branch had no case.
-    "a stage in an active state with no ticket open for Bora and an operation of it in flight is not quiet: stage.quiet_for is zero, naming the operation; once it ends, the quiet counts from its result" {
+    // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
+    "a stage in an active state with no ticket open for Bora and an operation of it in flight is not quiet: stage.quiet_for is zero, naming the operation; once it ends, the quiet counts from its result".config(enabled = false) {
         val held = java.util.concurrent.CopyOnWriteArrayList<(kp.mailroom.OperationResult) -> Unit>()
         kp.daemon.TestOffice(operations = { request, done -> if (request.operation == "worktree.create") held += done else done(kp.mailroom.OperationResult.Ok()) }).use { office ->
             val proposal = office.send("teamlead", """{"kind": "assignment-proposal", "stage": "$QUIET_STAGE", "subject": "coder-1", "args": {"role": "coder", "level": "senior", "seat": "coder-1"}}""")

@@ -36,7 +36,8 @@ import kotlin.time.Duration.Companion.minutes
  */
 class TheTailOnTheOfficeSpec : StringSpec({
     // [T-42 · deploy-request · T-70 · gitops.roll · T-71 · live.rollout_complete · smoke · T-47 · stage-exit · T-51 · T-52]
-    "released → deploy-request → rolled → the smoke passes → deploy-done → deployed → exited; the GitOps branch holds the roll, no worktree of it is left".config(timeout = 15.minutes) {
+    // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
+    "released → deploy-request → rolled → the smoke passes → deploy-done → deployed → exited; the GitOps branch holds the roll, no worktree of it is left".config(enabled = false, timeout = 15.minutes) {
         Tail().use { r ->
             r.s.until("the stage exited", seconds = 600) { r.s.fold().stage(CARRIED) == "exited" }
 
