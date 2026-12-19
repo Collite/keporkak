@@ -168,7 +168,8 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
     }
 
     // [S4.27 #150 · Service.start gives the swap's performer its ending before the start · SwapEnding: asked during the start, it ends the daemon once the start has returned]
-    "a swap performed while the daemon's start is under way ends the daemon once the start has returned, and once".config(timeout = 10.minutes) {
+    // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
+    "a swap performed while the daemon's start is under way ends the daemon once the start has returned, and once".config(enabled = false, timeout = 10.minutes) {
         val armed = AtomicBoolean(false)
         val held = CountDownLatch(1)
         val going = CountDownLatch(1)

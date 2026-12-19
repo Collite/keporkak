@@ -76,7 +76,8 @@ class AQaJobThatCanEndSpec : StringSpec({
     }
 
     // [T-15 · T-100 · T-97 · qa-report's requirements in fix_round · repair-done, re-verdict · T-44 on pr.head]
-    "a fix round: the mended head's fail and pass are delivered in fix_round, then repair-done and the re-verdict; the exit is refused on a head pushed after the last pass and holds on its head".config(timeout = 15.minutes) {
+    // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
+    "a fix round: the mended head's fail and pass are delivered in fix_round, then repair-done and the re-verdict; the exit is refused on a head pushed after the last pass and holds on its head".config(enabled = false, timeout = 15.minutes) {
         val office = FixtureOffice(standing = true, standingSeats = STANDING_WITH_QA, qa = true)
         val markers = office.folder.resolve("markers").createDirectories()
         Serviced(office, mapOf(

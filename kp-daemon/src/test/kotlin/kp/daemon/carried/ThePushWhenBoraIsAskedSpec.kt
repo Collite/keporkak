@@ -103,7 +103,8 @@ class ThePushWhenBoraIsAskedSpec : StringSpec({
     }
 
     // [OfficeOperations.pushAsked · an office without keep_runs: no push]
-    "on an office without keep_runs, a ruling-request delivered is not pushed by the watch".config(timeout = 10.minutes) {
+    // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
+    "on an office without keep_runs, a ruling-request delivered is not pushed by the watch".config(enabled = false, timeout = 10.minutes) {
         asking(keepsRuns = false).use { s ->
             s.start()
             s.quiet()

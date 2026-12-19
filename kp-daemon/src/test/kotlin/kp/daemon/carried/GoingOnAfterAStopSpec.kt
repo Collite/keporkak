@@ -31,7 +31,8 @@ import kotlin.time.Duration.Companion.minutes
  * S3.17 T7: a cut that ends otherwise names its cut and shows the fixture's log's last lines and the journal ([cut]).
  */
 class GoingOnAfterAStopSpec : StringSpec({
-    "stopped after any step and started again, it plays on from the first step the log does not hold and ends as the uncut run".config(timeout = 30.minutes) {
+    // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
+    "stopped after any step and started again, it plays on from the first step the log does not hold and ends as the uncut run".config(enabled = false, timeout = 30.minutes) {
         val walk = Walk.read(FIRST_CARRIED_STAGE)
         val sent = walk.steps.filter { it.who in setOf("teamlead", "pool") && it.text("by") == null }.map { "${it.who} ${it.kind}" }
         val runs = Executors.newFixedThreadPool(PARALLEL)

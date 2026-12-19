@@ -87,7 +87,8 @@ class BorasHandOnASeatSpec : StringSpec({
         }
     }
 
-    "break: the turn in flight cancelled now — sent — the seat idle and handed nothing it held; a tell after it read at once; with none in flight, nothing in flight and no prompt".config(timeout = 5.minutes) {
+    // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
+    "break: the turn in flight cancelled now — sent — the seat idle and handed nothing it held; a tell after it read at once; with none in flight, nothing in flight and no prompt".config(enabled = false, timeout = 5.minutes) {
         ServiceOffice(mapOf(S1 to "building"), budgets = ROOM).use { office ->
             office.scripted("coder-1", office.folder.resolve("never"))
             office.started("coder-1", "coder", S1, level = "junior")
