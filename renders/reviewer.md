@@ -58,7 +58,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
-| `verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha · optional: blockers (a list of objects, each with id), follow_ups (a list) | R5.2 shape · GitHub PR review on the same head sha (observed, R6.2) · FIX FIRST lists blockers: each an object with an id | A | 1 / stage | repair-done (if FIX FIRST) |
+| `verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha · optional: blockers (a list of objects, each with id), follow_ups (a list) | R5.2 shape · GitHub PR review on the same head sha (observed, R6.2) · FIX FIRST lists blockers: each an object with an id | A | 2 / stage | repair-done (if FIX FIRST) |
 | `re-verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha · blockers (a list of objects, each with id) · reviewed (a list of strings) · attest: introduced_by_fix, when it gives new_findings · optional: new_findings (a list), follow_ups (a list) | reviewed: the ids of the blockers open before it, as strings · blockers: only those still open, each an object with an id, so a pass carries blockers [] · a new finding only with introduced_by_fix (attested, logged) | A; C if not ((not (arg.verdict = FIX FIRST) or not (fix_rounds ≥ cap.fix_rounds_autonomous))) | 4 / stage | - |
 | `contract-flag` | principal | citation · optional: default | cites contracts.md § or a D-n | C | 2 / stage | - |
 | `classify-request` | bora | question · default | blocker-vs-follow-up question only (R5.4) | B | 3 / stage | ruling |
