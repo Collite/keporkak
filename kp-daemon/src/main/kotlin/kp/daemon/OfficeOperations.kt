@@ -60,7 +60,11 @@ class OfficeOperations(
     private val keporkak: Path,
     private val office: String,
     private val project: Path,
-    private val git: GitCommand = GitCommand(),
+    /**
+     * The daemon's git; null — the default — the office's own, which judges a repository's `remote.origin.url` against the address
+     * the pool names for it (contracts.md §7 "For S4.31", Amendment 113): `<organization>/<its key in repos:>` on GitHub.
+     */
+    git: GitCommand? = null,
     private val api: URI = GitHubApps.GITHUB,
     /** S4.26 (Amendment 104): the office's own install — its repository's checkout, the commit it runs, its data home. */
     private val own: OwnInstall = OwnInstall.of(keporkak),
@@ -76,6 +80,14 @@ class OfficeOperations(
     private val say: (String) -> Unit = Journal::say,
 ) : Operations {
     @Volatile private var reading: Office? = null
+
+    private val git: GitCommand = git ?: GitCommand(addresses = ::addresses)
+
+    /** The addresses the pool names for each repository of the office, by its main checkout (Amendment 113); none before the log is read. */
+    private fun addresses(): Map<Path, Set<String>> {
+        val organization = reading?.rules?.ruleSet?.pool?.github?.organization ?: return emptyMap()
+        return entry()?.repos.orEmpty().map { (name, checkout) -> Seats.home(checkout) to GitCommand.github("$organization/$name") }.toMap()
+    }
 
     /**
      * How the daemon ends once `office.swap` has started the helper's unit (Amendment 104): clean, so that its unit's
@@ -202,11 +214,11 @@ class OfficeOperations(
      */
     override fun left(request: OperationRequest): String? = when (request.operation) {
         WORKTREE_CREATE, WORKTREE_REMOVE -> stageOf(request)?.let { stage ->
-            val worktree = runCatching {
-                if (request.operation == WORKTREE_REMOVE) (recorded(stage) ?: return "${noWorktreeRecord(stage)}; nothing touches it").worktree.worktree
-                else place(stage).worktree.worktree
+            val placed = runCatching {
+                if (request.operation == WORKTREE_REMOVE) (recorded(stage) ?: return "${noWorktreeRecord(stage)}; nothing touches it").worktree
+                else place(stage).worktree
             }.getOrElse { return "${it.message}; nothing touches it" }
-            "${Worktrees(git).describe(worktree)}; nothing touches it"
+            "${Worktrees(git).describe(placed.worktree, placed.main)}; nothing touches it"
         }
         PROJECT_COMMIT_PUSH, RUN_KEEP -> "${ProjectPush(project, ::mint, git).describe()}; nothing touches it"
         RELEASE_BUILD -> stageOf(request)?.let { stage ->

@@ -112,7 +112,7 @@ class RecordedOffice(made: WorktreeMade = WorktreeMade.OK) : AutoCloseable {
     val journal = CopyOnWriteArrayList<String>()
     private val rules = InForceRules.of(RuleFiles(root).read()).let { (rules, load) -> rules ?: error("the rules do not load: ${load.problems.joinToString("; ")}") }
     val world = ServiceWorld(ProjectWorld.of(rules, "panda", project) { journal += it }, GitHubWorld.of("panda", project, github.api) { journal += it })
-    private val onTheOffice = OfficeOperations(root, "panda", project, api = github.api) { journal += it }
+    private val onTheOffice = OfficeOperations(root, "panda", project, git = kp.ops.GitCommand(), api = github.api) { journal += it }
     private val operations = GitHubOperations.of("panda", onTheOffice, github.api) { journal += it }
     val office: Office
     val identity: GitHubIdentity

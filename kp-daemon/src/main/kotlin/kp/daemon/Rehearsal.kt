@@ -285,7 +285,10 @@ class Rehearsal private constructor(
          */
         fun onTheOffice(
             root: Path, walk: Path, office: String, project: Path, socket: Path, peers: PeerReader, seating: LiveSeating,
-            api: java.net.URI = kp.ops.GitHubApps.GITHUB, listen: String? = null, clock: Clock = serviceClock, cutAfter: Int? = null, out: (String) -> Unit,
+            api: java.net.URI = kp.ops.GitHubApps.GITHUB, listen: String? = null, clock: Clock = serviceClock, cutAfter: Int? = null,
+            /** S4.31: the performers' git; null — the office's own, which judges a repository's address against the pool's (Amendment 113). */
+            git: kp.ops.GitCommand? = null,
+            out: (String) -> Unit,
         ): Rehearsal {
             val played = Walk.read(walk)
             OnTheOffice.supplied(played).takeIf { it.isNotEmpty() }?.let { supplied ->
@@ -306,7 +309,7 @@ class Rehearsal private constructor(
             val live = played.claudeSeats!!.seats.filter { seat -> folded.machine("seat", seat)?.state in LIVE }.toSet()
             val missing = OnTheOffice.missing(inForce, office, project, socket, played.stage, again = held.isNotEmpty() || lines.any { it is kp.model.Message && it.stage?.value == played.stage }, walk = played)
             if (missing.isNotEmpty()) throw OnTheOffice.Refusal("nothing is started: " + missing.joinToString("; "))
-            val (seated, agent, world) = seating.onTheOffice(root, script, project, office, api, listen, clock, out)
+            val (seated, agent, world) = seating.onTheOffice(root, script, project, office, api, listen, clock, git, out)
             val daemon = try {
                 Daemon.start(seated.office, world.view, socket, peers, beside = listOf(seated))
             } catch (error: Exception) {
@@ -399,13 +402,13 @@ sealed class LiveSeating(val tmux: String, val panes: String, val profile: Strin
      * asks for its seats and starts them as the rules do. The Claude seats play their own steps ([SeatsAtPlay]); the
      * record goes to [evidence], else the office's scratch root, `rehearsals/`.
      */
-    internal fun onTheOffice(root: Path, script: Script, project: Path, office: String, api: java.net.URI, listen: String?, clock: Clock, out: (String) -> Unit): Triple<Seated, Agent, ServiceWorld> {
+    internal fun onTheOffice(root: Path, script: Script, project: Path, office: String, api: java.net.URI, listen: String?, clock: Clock, git: kp.ops.GitCommand?, out: (String) -> Unit): Triple<Seated, Agent, ServiceWorld> {
         val rules = InForceRules.of(RuleFiles(root).read()).first ?: throw OnTheOffice.Refusal("the rules are not valid")
         val entry = rules.ruleSet.pool.offices[office] ?: throw OnTheOffice.Refusal("pool/offices.yaml names no office '$office'")
         val roots = Roots.of(entry.roots)
         if (this is FakeSeating) given(script.walk)
         val agent = agent(root, roots.scratch.resolve("rehearsals").resolve("${script.walk.name}-agents"))
-        val performers = OfficeOperations(root, office, project, api = api)
+        val performers = OfficeOperations(root, office, project, git = git, api = api)
         val github = GitHubOperations.of(office, performers, api)
         val pool = kp.daemon.seats.PoolFacts(office)
         val world = ServiceWorld(ProjectWorld.of(rules, office, project), GitHubWorld.of(office, project, api), pool)

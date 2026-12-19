@@ -86,7 +86,10 @@ class Serviced(
         return Service.start(office.root, FIXTURE_OFFICE, office.project, office.socket, agent = agents, api = office.apps.api, clock = clock,
             panes = Panes(office.tmux.toString(), "kp-serviced") { said += it }, peers = peers, say = { said += it; heard(it) }, hold = hold,
             // S4.18 T4: a service whose log's writer is spent ends its process; the fixture's ends, never the JVM that runs it.
-            end = { code -> said += "the service ended, exit $code" }, own = own, environment = environment, swapWait = swapWait)
+            end = { code -> said += "the service ended, exit $code" }, own = own, environment = environment, swapWait = swapWait,
+            // S4.31: the fixture's repositories' remotes are folders, not the pool's GitHub addresses — their keys are judged, not
+            // their address (TheDaemonsGitObeysNoSeatSpec and OperationsOnTheOfficeSpec's launched daemon judge that).
+            git = kp.ops.GitCommand())
             .also { running = it; bora(it) }
     }
 

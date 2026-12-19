@@ -167,6 +167,19 @@ class OperationsOnTheOfficeSpec : FreeSpec({
         }
     }
 
+    // S4.31 T4 (Amendment 113): the office's own git — the performers' default — takes the pool's addresses.
+    "the office's own git judges a checkout's address against the pool's: a remote not github.com/<organization>/<repo> refuses worktree.create, naming the key and the file, not the address; nothing is made" {
+        OfficeOnDisk(mapOf(OFFICE_STAGE to "assigned")).use { office ->
+            val own = OfficeOperations(office.root, "panda", office.project).also { it.reading(office.office) }
+            val answered = java.util.concurrent.CompletableFuture<OperationResult>()
+            own.perform(OperationRequest("worktree.create", "m-panda-000001", Datum.Fields(mapOf("stage" to Datum.Text(OFFICE_STAGE))))) { answered.complete(it) }
+            val reason = (answered.get(60, TimeUnit.SECONDS) as OperationResult.Failed).reason
+            reason shouldContain "the daemon's git does not run in ${office.keporkak}: ${office.keporkak.resolve(".git/config")} holds the key remote.origin.url, and it is not the address the pool names for ${office.keporkak}"
+            (office.keporkakRemote.dir.toString() in reason) shouldBe false
+            office.worktrees.toFile().list().orEmpty().toList() shouldBe emptyList()
+        }
+    }
+
     "a daemon killed while its worktree.create runs records it failed, interrupted, at its next start, performs nothing again, and its journal says what was left at the worktree's path" {
         val office = OfficeOnDisk(mapOf(OFFICE_STAGE to "proposed"), performs = false)
         val held = office.worktrees.resolveSibling("held")
@@ -176,17 +189,23 @@ class OperationsOnTheOfficeSpec : FreeSpec({
             writeText("#!/bin/sh\n${realGit()} \"\$@\"\nstatus=\$?\ncase \" \$* \" in *' worktree add '*) touch '$held'; while [ -e '$hold' ]; do sleep 0.1; done;; esac\nexit \$status\n")
             toFile().setExecutable(true)
         }
+        // S4.31 (Amendment 113): the launched daemon is the office's own, which judges the checkout's address against the pool's —
+        // so the checkout's remote is the pool's GitHub address, and the daemon's environment leads that address to the fixture's
+        // folder: configuration of the command's, which no seat writes and the daemon's check does not judge.
+        val address = "https://github.com/${office.rules.ruleSet.pool.github!!.organization}/keporkak"
+        kp.ops.git(office.keporkak, "remote", "set-url", "origin", address)
+        val led = mapOf("GIT_CONFIG_COUNT" to "1", "GIT_CONFIG_KEY_0" to "url.${office.keporkakRemote.dir}.insteadOf", "GIT_CONFIG_VALUE_0" to address)
         val approval = office.bora(APPROVAL)
         office.close()
         val cut = office.office.lines().map { it.entry }.filterIsInstance<Message>().single { it.id.value == approval.id }.seq.toLong()
         keepLines(office.project) { it <= cut }
         val socket = Files.createTempDirectory("kp-").resolve("kp.sock")
         try {
-            val first = Launched(office.project, socket, office.root, mapOf("PATH" to "$bin:${System.getenv("PATH")}"))
+            val first = Launched(office.project, socket, office.root, led + ("PATH" to "$bin:${System.getenv("PATH")}"))
             first.awaitLine("started: office panda")
             awaitFile(held)
             first.process.destroyForcibly().waitFor(60, TimeUnit.SECONDS)
-            val again = Launched(office.project, socket, office.root)
+            val again = Launched(office.project, socket, office.root, led)
             again.awaitLine("started: office panda")
             again.process.toHandle().destroy()
             val journal = again.journal()

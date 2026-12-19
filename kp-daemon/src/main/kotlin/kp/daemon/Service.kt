@@ -55,12 +55,17 @@ object Service {
         environment: Map<String, String> = System.getenv(),
         /** S4.26: how long `office.swap` waits for nothing in flight — an hour; a fixture's shorter. */
         swapWait: java.time.Duration = kp.ops.OfficeSwap.WAIT,
+        /**
+         * S4.31: the git the office's performers run; null — the office's own, which judges a repository's address against the
+         * pool's (Amendment 113). A fixture whose repositories' remotes are folders hands one that judges their keys alone.
+         */
+        git: kp.ops.GitCommand? = null,
     ): Running {
         // S4.27 T3 (Amendment 106): one journal line a phase of the start, with its seconds — for the people who read the journal.
         val phases = StartPhases(say)
         // S4.27 T7: while the daemon starts, `kp` is told that the office is starting and since when, not that no daemon answers.
         val starting = Starting.open(office, socket, peers, clock)
-        val performers = OfficeOperations(root, office, project, api = api, say = say, own = own, socket = socket, environment = environment, swapWait = swapWait)
+        val performers = OfficeOperations(root, office, project, git = git, api = api, say = say, own = own, socket = socket, environment = environment, swapWait = swapWait)
         // S4.27 (#150): how the daemon ends once office.swap has started the helper's unit — given before the start, so that a
         // swap performed while the start is under way waits for it, and then ends the daemon as any other.
         val swapEnding = SwapEnding(end).also { performers.ending = it::ask }

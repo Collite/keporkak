@@ -45,10 +45,10 @@ class GitOps(private val mint: (repository: String) -> Minted, private val git: 
                 ran.exit == null -> return@inWorktree Performed.Failed("$what did not end within ${roll.limit} in ${roll.worktree}: it and what it started were ended — ${ran.last}")
                 ran.exit != 0 -> return@inWorktree Performed.Failed("$what exited ${ran.exit} in ${roll.worktree} — ${ran.last}")
             }
-            val added = run(worktree.path, "add", "--all", ".")
+            val added = run(worktree, "add", "--all", ".")
             if (!added.ok) return@inWorktree Performed.Failed("git add in ${roll.worktree} failed: ${added.output.trim()}")
-            if (run(worktree.path, "diff", "--cached", "--quiet").ok) return@inWorktree Performed.Failed("$what changed nothing in ${roll.worktree} — nothing to commit — ${ran.last}")
-            val committed = run(worktree.path, "commit", "--quiet", "--message", "gitops: ${roll.stage} rolls ${roll.rolls} to ${roll.pin} on ${roll.target}")
+            if (run(worktree, "diff", "--cached", "--quiet").ok) return@inWorktree Performed.Failed("$what changed nothing in ${roll.worktree} — nothing to commit — ${ran.last}")
+            val committed = run(worktree, "commit", "--quiet", "--message", "gitops: ${roll.stage} rolls ${roll.rolls} to ${roll.pin} on ${roll.target}")
             if (!committed.ok) return@inWorktree Performed.Failed("the roll's commit failed: ${committed.output.trim()}")
             pushed(worktree, roll.repository, roll.branch, reaching)?.let { return@inWorktree it }
             Performed.Ok(mapOf(SHA to head(worktree), TARGET to roll.target, PIN_FIELD to roll.pin, REPOSITORY to roll.repository, BRANCH to roll.branch))
@@ -58,17 +58,17 @@ class GitOps(private val mint: (repository: String) -> Minted, private val git: 
     fun revert(revert: StageRevert): Performed {
         val commit = revert.commit ?: return nothingToRevert(revert.stage)
         return inWorktree(revert.repository, revert.main, revert.branch, revert.worktree) { worktree, reaching ->
-            val reverted = run(worktree.path, "revert", "--no-edit", "--no-commit", commit)
+            val reverted = run(worktree, "revert", "--no-edit", "--no-commit", commit)
             if (!reverted.ok) {
-                val conflicted = git.read(worktree.path, "diff", "--name-only", "--diff-filter=U").orEmpty().lines().filter { it.isNotBlank() }
-                run(worktree.path, "revert", "--abort")
+                val conflicted = git.read(worktree.path, "diff", "--name-only", "--diff-filter=U", main = worktree.main).orEmpty().lines().filter { it.isNotBlank() }
+                run(worktree, "revert", "--abort")
                 return@inWorktree Performed.Failed(
                     if (conflicted.isNotEmpty()) "the revert of $commit conflicts on ${revert.branch} of ${revert.repository}: ${conflicted.joinToString(", ")} — nothing was pushed"
                     else "the revert of $commit on ${revert.branch} of ${revert.repository} failed: ${reverted.output.trim()} — nothing was pushed",
                 )
             }
-            if (run(worktree.path, "diff", "--cached", "--quiet").ok) return@inWorktree Performed.Failed("the revert of $commit changes nothing on ${revert.branch} of ${revert.repository} — nothing was pushed")
-            val committed = run(worktree.path, "commit", "--quiet", "--message", "gitops: ${revert.stage} reverts its roll ${commit.take(12)}\n\nThis reverts commit $commit.")
+            if (run(worktree, "diff", "--cached", "--quiet").ok) return@inWorktree Performed.Failed("the revert of $commit changes nothing on ${revert.branch} of ${revert.repository} — nothing was pushed")
+            val committed = run(worktree, "commit", "--quiet", "--message", "gitops: ${revert.stage} reverts its roll ${commit.take(12)}\n\nThis reverts commit $commit.")
             if (!committed.ok) return@inWorktree Performed.Failed("the revert's commit failed: ${committed.output.trim()}")
             pushed(worktree, revert.repository, revert.branch, reaching)?.let { return@inWorktree it }
             Performed.Ok(mapOf(SHA to head(worktree), REVERTED to commit))
@@ -99,11 +99,15 @@ class GitOps(private val mint: (repository: String) -> Minted, private val git: 
 
     /** The worktree's head pushed to [branch]; null, or why not — a branch that moved is refused, and nothing is merged in. */
     private fun pushed(worktree: DetachedWorktree, repository: String, branch: String, reaching: Map<String, String>): Performed.Failed? {
-        val pushed = run(worktree.path, "push", "--porcelain", ORIGIN, "HEAD:$HEADS$branch", more = reaching)
+        val pushed = run(worktree, "push", "--porcelain", ORIGIN, "HEAD:$HEADS$branch", more = reaching)
         return if (pushed.ok) null else Performed.Failed("the push to $branch of $repository was refused: ${pushed.output.trim()}")
     }
 
-    private fun head(worktree: DetachedWorktree): String = git.read(worktree.path, "rev-parse", "HEAD").orEmpty()
+    private fun head(worktree: DetachedWorktree): String = git.read(worktree.path, "rev-parse", "HEAD", main = worktree.main).orEmpty()
+
+    /** In [worktree]'s folder: its main checkout named, as the daemon made it (contracts.md §7 "For S4.31"). */
+    private fun run(worktree: DetachedWorktree, vararg args: String, more: Map<String, String> = emptyMap()): Ran =
+        git.run(worktree.path, *args, more = Merger.ISOLATED + more, main = worktree.main)
 
     private fun run(dir: Path, vararg args: String, more: Map<String, String> = emptyMap()): Ran = git.run(dir, *args, more = Merger.ISOLATED + more)
 

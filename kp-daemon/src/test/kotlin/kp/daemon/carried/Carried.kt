@@ -60,7 +60,9 @@ class Carried(
     /** One run of the command on the office, cut after [cutAfter] when the spec says; Bora answers each step of his. */
     fun start(cutAfter: Int? = null): Rehearsal {
         val seating = FakeSeating(System.getProperty("kp.driver.fake.classpath"), tmux = office.tmux.toString(), panes = "kp-carried", scripts = scripts, evidence = evidence, hold = hold)
-        return Rehearsal.onTheOffice(office.root, walk, FIXTURE_OFFICE, office.project, office.socket, peers, seating, api = office.apps.api, clock = clock, cutAfter = cutAfter) { said += it }
+        return Rehearsal.onTheOffice(office.root, walk, FIXTURE_OFFICE, office.project, office.socket, peers, seating, api = office.apps.api, clock = clock, cutAfter = cutAfter,
+            // S4.31: the fixture's repositories' remotes are folders, not the pool's GitHub addresses — their keys are judged alone.
+            git = kp.ops.GitCommand()) { said += it }
             .also { started += it; bora(it) }
     }
 
