@@ -4,7 +4,10 @@ import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
@@ -127,6 +130,19 @@ class TheDaemonsGitObeysNoSeatSpec : FreeSpec({
         r.git.run(r.worktree, "status", main = r.main).output shouldContain
             "${GitCommand.REFUSAL} ${r.worktree}: its index holds $sub, a nested repository whose configuration is not in its git folder "
         r.marker.exists() shouldBe false
+    }
+
+    // CI run 50464432195: a roll's `just pin` rewrote a file at its size in the second `worktree add` wrote the index; the copy,
+    // made a second later, told git the entry was not racy, and `add --all` staged nothing — "changed nothing, nothing to commit".
+    "the daemon's copy of a worktree's index keeps its times: a file rewritten at its size in the second the index was written is staged by its add" {
+        val (r, second) = generateSequence { Repo() }.take(5).map { r ->
+            write(r.worktree, "README.md", "a repositorY\n")
+            r to listOf(r.own.resolve("index"), r.worktree.resolve("README.md")).map { Files.getLastModifiedTime(it).to(TimeUnit.SECONDS) }
+        }.first { (_, seconds) -> seconds.distinct().size == 1 }.let { (r, seconds) -> r to seconds.first() }
+        // The copy is made in a later second than the file was written: what the roll's operation met.
+        while (Instant.now().epochSecond <= second) Thread.sleep(20)
+        r.git.run(r.worktree, "add", "--all", ".", main = r.main).ok shouldBe true
+        r.git.run(r.worktree, "diff", "--cached", "--quiet", main = r.main).ok shouldBe false
     }
 
     "a folder in no repository is run in as before: check-ref-format at /" {

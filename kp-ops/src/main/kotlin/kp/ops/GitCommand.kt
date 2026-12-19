@@ -70,11 +70,17 @@ class GitCommand(
             if (was != null && now.contentEquals(was)) return
             val lock = real.resolveSibling("$INDEX.lock")
             runCatching { Files.write(lock, now, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE) }.getOrNull() ?: return
-            val current = runCatching { Files.readAllBytes(real) }.getOrNull()
-            if ((current == null && was == null) || (current != null && was != null && current.contentEquals(was))) {
-                Files.move(lock, real, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-            } else {
-                Files.deleteIfExists(lock)
+            var moved = false
+            try {
+                Files.setLastModifiedTime(lock, Files.getLastModifiedTime(copy))
+                val current = runCatching { Files.readAllBytes(real) }.getOrNull()
+                if ((current == null && was == null) || (current != null && was != null && current.contentEquals(was))) {
+                    Files.move(lock, real, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                    moved = true
+                }
+            } finally {
+                // The lock is the daemon's until it is moved: once moved, a lock there is another git's.
+                if (!moved) Files.deleteIfExists(lock)
             }
         }
 
@@ -83,10 +89,14 @@ class GitCommand(
         }
 
         companion object {
+            /**
+             * The copy keeps the index's times: git takes an entry whose file was written in the second the index was as possibly
+             * changed — racy — and a copy a second younger would have it trust the file's size and times (CI run 50464432195).
+             */
             fun of(real: Path): Index {
                 val folder = Files.createTempDirectory("kp-git-index-")
-                val was = runCatching { Files.readAllBytes(real) }.getOrNull()
-                was?.let { Files.write(folder.resolve(INDEX), it) }
+                val copy = folder.resolve(INDEX)
+                val was = runCatching { Files.copy(real, copy, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES); Files.readAllBytes(copy) }.getOrNull()
                 return Index(real, folder, was)
             }
         }
