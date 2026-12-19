@@ -18,7 +18,7 @@ import java.time.Duration
  * `commondir` must lead to the git folder of the main checkout the caller names ([GitPointers]); the repository's local
  * configuration — the common `config`, the worktree's `config.worktree`, what they include — must hold only keys of [KEPT],
  * each read from a file inside that git folder, with `remote.origin.url` the address the pool names for the main checkout,
- * when [addresses] names one, and a branch's `remote` `origin`; and its index must hold no nested repository, whose own
+ * when [addresses] names one — or, for the project's, GitHub's in the organization [organizations] names (S4.32) — and a branch's `remote` `origin`; and its index must hold no nested repository, whose own
  * configuration git would read outside that folder. A refusal names the key and the file, never a value.
  */
 class GitCommand(
@@ -27,6 +27,11 @@ class GitCommand(
     private val limit: Duration = LIMIT,
     /** The addresses the pool names for a repository, by its main checkout: what its `remote.origin.url` may be. */
     private val addresses: () -> Map<Path, Set<String>> = { emptyMap() },
+    /**
+     * The GitHub organization the pool names, by the main checkout whose `remote.origin.url` must be GitHub's `<organization>/<name>`,
+     * `<name>` the repository the address itself names — the project's (contracts.md §7 "For S4.32", Amendment 116; #177).
+     */
+    private val organizations: () -> Map<Path, String> = { emptyMap() },
     /** What happens to [run]'s folder after its check and before its command: nothing — a spec's seam for a seat writing at that moment. */
     private val between: (Path) -> Unit = {},
 ) {
@@ -118,6 +123,7 @@ class GitCommand(
         val listed = runOnce(listOf(executable, "-C", dir.toString(), "config", "--list", "--show-scope", "--show-origin", "-z"), limit) { adjust(it, emptyMap()) }
         if (!listed.ok) return "$REFUSAL $dir: its configuration could not be read: ${listed.output.lineSequence().firstOrNull().orEmpty()}"
         val address = addresses().entries.firstOrNull { (checkout, _) -> same(checkout, folders.main) }?.value
+        val organization = organizations().entries.firstOrNull { (checkout, _) -> same(checkout, folders.main) }?.value
         listed.output.split('\u0000').dropLast(1).windowed(3, 3).filter { it[0] in LOCAL }.forEach { (_, origin, entry) ->
             val file = dir.resolve(origin.removePrefix("file:")).normalize()
             val key = entry.substringBefore('\n')
@@ -128,6 +134,8 @@ class GitCommand(
                 !within -> return "$REFUSAL $dir: $file is read as its configuration (the key $key) and is not in its git folder ${folders.common}"
                 !kept(lower) -> return "$REFUSAL $dir: $file holds the key $key, which is not one of its list (contracts.md §7 \"For S4.31\")"
                 lower == "remote.origin.url" && address != null && value !in address ->
+                    return "$REFUSAL $dir: $file holds the key $key, and it is not the address the pool names for ${folders.main}"
+                lower == "remote.origin.url" && organization != null && value !in github("$organization/${ProjectPush.repository(value)}") ->
                     return "$REFUSAL $dir: $file holds the key $key, and it is not the address the pool names for ${folders.main}"
                 lower.startsWith("branch.") && lower.endsWith(".remote") && value != ORIGIN ->
                     return "$REFUSAL $dir: $file holds the key $key, and it names another remote than $ORIGIN"
