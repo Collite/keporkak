@@ -45,7 +45,7 @@ class GitCommand(
             // What a seat could write after the check holds nothing here (Amendment 114, review-071 F2): the common folder is the one
             // judged, named to git — a `commondir` written in the main checkout's git folder is not followed — and no nested repository is entered.
             val common = (led as? GitPointers.Led.To)?.common
-            val ran = runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS") + NO_SUBMODULES + args, limit) { environment ->
+            val ran = runOnce(listOf(executable, "-C", dir.toString(), "-c", "core.hooksPath=$NO_HOOKS") + NO_SUBMODULES + fetching(args), limit) { environment ->
                 adjust(environment, more)
                 common?.let { environment[COMMON_DIR] = it.toAbsolutePath().normalize().toString() }
                 index?.let { environment[INDEX_FILE] = it.copy.toString() }
@@ -188,6 +188,18 @@ class GitCommand(
 
         /** What has the daemon's git enter no nested repository: a status, a diff, a fetch or a checkout leave them alone. */
         private val NO_SUBMODULES = listOf("-c", "diff.ignoreSubmodules=all", "-c", "submodule.recurse=false", "-c", "fetch.recurseSubmodules=false")
+
+        /** A fetch's own no to a nested repository, on its command line: what outweighs every file's say (gitmodules(5); #184). */
+        const val NO_RECURSION = "--no-recurse-submodules"
+
+        /**
+         * [args], with [NO_RECURSION] after `fetch` when they are a fetch (contracts.md §7 "For S4.32", Amendment 115): every fetch of the
+         * daemon's says on its command line that git enters no nested repository, beside [NO_SUBMODULES], whatever a `.gitmodules` asks.
+         */
+        internal fun fetching(args: Array<out String>): List<String> =
+            if (args.firstOrNull() == FETCH) listOf(FETCH, NO_RECURSION) + args.drop(1) else args.toList()
+
+        private const val FETCH = "fetch"
 
         /** The variable that names the common git folder to git, which then reads no `commondir`. */
         private const val COMMON_DIR = "GIT_COMMON_DIR"
