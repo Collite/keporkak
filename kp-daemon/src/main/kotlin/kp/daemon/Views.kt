@@ -7,6 +7,7 @@ import kp.engine.MachineState
 import kp.engine.State
 import kp.engine.Ticket
 import kp.log.LogLine
+import kp.log.counted
 import kp.mailroom.FactSource
 import kp.model.Delivered
 import kp.model.Envelope
@@ -22,7 +23,11 @@ import kotlin.time.toJavaDuration
  * not keep (an item's class when an expiry reported it, its message's `args.default`), from the line the ticket's
  * number is the `seq` of. A ticket is that `seq`: issued once, never renumbered (contracts.md §1, Amendment 15).
  */
-internal class Views(private val office: Office, private val world: FactSource, private val transcripts: java.nio.file.Path? = null) {
+internal class Views(
+    private val office: Office, private val world: FactSource, private val transcripts: java.nio.file.Path? = null,
+    /** S4.4: the log's lines as a view reads them — the office's files read again, or what the board has read of them already. */
+    private val lines: () -> List<LogLine> = { office.lines() },
+) {
     /**
      * Bora's inbox: the open tickets — with [all], the answered ones and those its stage's end closed too — each with its
      * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).
@@ -34,7 +39,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
         val tickets = state.tickets.filter { (number, _) -> all || number in open }.toSortedMap()
         val told = told(state)
         if (tickets.isEmpty() && told.isEmpty()) return listOf(if (all) "no ticket has been issued" else "nothing waits for Bora")
-        val lines = Index(office.lines())
+        val lines = Index(lines())
         return tickets.flatMap { (number, ticket) -> item(number, ticket, lines, open = number in open) } + told(told, lines)
     }
 
@@ -55,7 +60,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
      * report's three parts, and the two commands that answer it (Amendment 66): a ruling on it, or marking it seen; then
      * `kp show <id>`, which prints it (Amendment 68).
      */
-    fun told(ids: Collection<String>, lines: Index = Index(office.lines())): List<String> = ids.flatMap { id ->
+    fun told(ids: Collection<String>, lines: Index = Index(lines())): List<String> = ids.flatMap { id ->
         val message = lines.message(id) ?: return@flatMap listOf("$id · ? · not on the log")
         val stage = message.stage?.value
         val head = listOf(id, message.kind, stage ?: "no stage", "from ${message.from.value}").joinToString(" · ")
@@ -68,7 +73,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
     /** The items of [numbers] — those `--follow` has not shown yet. */
     fun items(numbers: Collection<Long>): List<String> {
         val tickets = office.state.tickets
-        val lines = Index(office.lines())
+        val lines = Index(lines())
         val open = Engine(office.rules.ruleSet).tickets(office.state)
         return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }.orEmpty() }
     }
@@ -125,7 +130,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
     fun show(named: String): List<String>? {
         val number = named.removePrefix("#").toLongOrNull()
         val id = if (number != null) office.state.tickets[number]?.item ?: return null else named
-        val message = Index(office.lines()).message(id) ?: return null
+        val message = Index(lines()).message(id) ?: return null
         val head = listOfNotNull(message.id.value, message.kind, message.stage?.value ?: "no stage", "from ${message.from.value}",
             "to ${(listOf(message.to.value) + message.cc.orEmpty().map { "cc ${it.value}" }).joinToString(", ")}", message.at.value,
             message.re?.let { "re ${it.value}" }).joinToString(" · ") { printable(it) }
@@ -153,7 +158,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
     private fun seats(number: Long, stage: String, wakes: Boolean, texts: Boolean = false): List<String> {
         val state = office.state
         val inUse = PoolFacts.inUse(state)
-        val seats = kp.daemon.seats.SeatLog(office.counted()).known.filter { (seat, known) -> known.stage == stage && seat in inUse }.keys.sorted()
+        val seats = kp.daemon.seats.SeatLog(lines().counted().map { it.entry }).known.filter { (seat, known) -> known.stage == stage && seat in inUse }.keys.sorted()
         if (seats.isEmpty()) return emptyList()
         return listOf("seats of $stage in use:") + seats.flatMap { seat ->
             listOf("   $seat · ${inUse.getValue(seat).state} · ${wrote(seat)}") + (if (texts) said(seat) else emptyList()) +
@@ -208,39 +213,64 @@ internal class Views(private val office: Office, private val world: FactSource, 
      * is shown whether it has ended or not; one line after them counts what was left out.
      */
     fun status(filter: String?, reach: Reach = Reach.Full): List<String> {
-        val state = office.state
+        val status = reading(filter, reach) ?: return listOf("nothing on the log is '$filter': an effort, a stage or a seat")
+        return buildList {
+            add(status.head)
+            add("Bora: ${status.presence}")
+            status.stages.forEach { add("stage ${it.name}: ${it.state}" + counters(it)) }
+            status.seats.forEach { seat ->
+                add("seat ${seat.name}: ${seat.state}" + counters(seat))
+                // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
+                if (seat.name == filter) hands(seat.name).forEach { add("   $it") }
+            }
+            status.leftOut?.let(::add)
+            add("held: " + status.held.joinToString("; ").ifEmpty { "none" })
+            add("waiting: " + status.waiting.joinToString("; ").ifEmpty { "none" })
+            add(IN_FLIGHT + status.inFlight.joinToString("; ").ifEmpty { "none" })
+            add("open tickets: " + status.openTickets.joinToString(", ") { "#$it" }.ifEmpty { "none" })
+            add("budgets: ${status.budgets}")
+            addAll(status.reload)
+            // S4.4 T7 (Amendment 117): whether the office's board is served — said only by a daemon that has one.
+            status.board?.let { add("board: $it") }
+        }
+    }
+
+    /**
+     * What `kp status` prints, as one reading (S4.4 T1; contracts.md §13 "For S4.4", Amendment 117): what [status] prints and
+     * the board shows, from [state] — the one fold both read. Null when [filter] names nothing on the log.
+     */
+    fun reading(filter: String?, reach: Reach = Reach.Full, state: State = office.state): kp.board.Status? {
         val rules = office.rules
         val engine = Engine(rules.ruleSet)
         val stages = state.machines[STAGE].orEmpty().filterKeys { filter == null || it == filter || it.startsWith("$filter/") }
         val seats = state.machines[SEAT].orEmpty().filterKeys { filter == null || it == filter }
-        if (filter != null && stages.isEmpty() && seats.isEmpty()) return listOf("nothing on the log is '$filter': an effort, a stage or a seat")
+        if (filter != null && stages.isEmpty() && seats.isEmpty()) return null
         val inUse = PoolFacts.inUse(state).keys
-        val shownStages = stages.filter { (stage, machine) -> stage == filter || shown(reach, engine.ended(state, stage), machine) }
+        val stageEnded = stages.mapValues { (stage, _) -> engine.ended(state, stage) }
+        val shownStages = stages.filter { (stage, machine) -> stage == filter || shown(reach, stageEnded.getValue(stage), machine) }
         val shownSeats = seats.filter { (seat, machine) -> seat == filter || shown(reach, seat !in inUse, machine) }
         val presence = state.presence(BORA) ?: rules.ruleSet.lifecycle.machines[PRESENCE]?.states?.keys?.firstOrNull() ?: "unknown"
         val inScope = { stage: String? -> filter == null || stage in stages }
         val slots = rules.ruleSet.pool.budgets.slots
-        return buildList {
-            add("office ${office.name} · rules ${rules.hash.take(HASH)} · log at seq ${state.seq}")
-            add("Bora: $presence")
-            shownStages.toSortedMap().forEach { (stage, machine) -> add("stage $stage: ${machine.state}" + counters(state, stage)) }
-            shownSeats.toSortedMap().forEach { (seat, machine) ->
-                add("seat $seat: ${machine.state}" + counters(state, seat))
-                // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
-                if (seat == filter) hands(seat).forEach { add("   $it") }
-            }
-            leftOut(stages.size - shownStages.size, seats.size - shownSeats.size)?.let(::add)
-            add("held: " + state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.joinToString("; ") { (id, hold) -> "$id by ${hold.by} until ${hold.until}" }.ifEmpty { "none" })
-            add("waiting: " + Engine(rules.ruleSet).waits(state).filterValues { inScope(it.stage) }.entries.joinToString("; ") { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" }.ifEmpty { "none" })
-            add(IN_FLIGHT + state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.joinToString("; ") { "${it.op} for ${it.cause} since ${it.since}" }.ifEmpty { "none" })
-            add("open tickets: " + Engine(rules.ruleSet).tickets(state).keys.sorted().joinToString(", ") { "#$it" }.ifEmpty { "none" })
-            add("budgets: ${slots.total} slots · per subscription ${slots.perSubscription.entries.joinToString(", ") { "${it.key} ${it.value}" }}" +
-                " · per office ${slots.perOffice.entries.joinToString(", ") { "${it.key} ${it.value}" }} · ${slots.stagesInFlightPerEffort} stages in flight per effort")
-            office.refusedReload?.let { refused ->
-                add("reload refused at ${refused.at} — the rules ${rules.hash.take(HASH)} stay in force:")
-                refused.problems.forEach { add("   $it") }
-            }
-        }
+        fun position(name: String, machine: MachineState, ended: Boolean) =
+            kp.board.Position(name, machine.state, machine.since, state.counters[name].orEmpty().entries.map { it.key to it.value }, ended)
+        return kp.board.Status(
+            head = "office ${office.name} · rules ${rules.hash.take(HASH)} · log at seq ${state.seq}",
+            presence = presence,
+            stages = shownStages.toSortedMap().map { (stage, machine) -> position(stage, machine, stageEnded.getValue(stage)) },
+            seats = shownSeats.toSortedMap().map { (seat, machine) -> position(seat, machine, seat !in inUse) },
+            leftOut = leftOut(stages.size - shownStages.size, seats.size - shownSeats.size),
+            held = state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.map { (id, hold) -> "$id by ${hold.by} until ${hold.until}" },
+            waiting = engine.waits(state).filterValues { inScope(it.stage) }.entries.map { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" },
+            inFlight = state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.map { "${it.op} for ${it.cause} since ${it.since}" },
+            openTickets = engine.tickets(state).keys.sorted(),
+            budgets = "${slots.total} slots · per subscription ${slots.perSubscription.entries.joinToString(", ") { "${it.key} ${it.value}" }}" +
+                " · per office ${slots.perOffice.entries.joinToString(", ") { "${it.key} ${it.value}" }} · ${slots.stagesInFlightPerEffort} stages in flight per effort",
+            reload = office.refusedReload?.let { refused ->
+                listOf("reload refused at ${refused.at} — the rules ${rules.hash.take(HASH)} stay in force:") + refused.problems.map { "   $it" }
+            }.orEmpty(),
+            board = Boards.said(office),
+        )
     }
 
     /**
@@ -259,8 +289,7 @@ internal class Views(private val office: Office, private val world: FactSource, 
         return parts.takeIf { it.isNotEmpty() }?.let { "left out as ended: ${it.joinToString(" · ")} — kp status --full shows them, kp status --since <duration> those ended within it" }
     }
 
-    private fun counters(state: State, subject: String): String =
-        state.counters[subject].orEmpty().entries.joinToString("") { " · ${it.key} ${it.value}" }
+    private fun counters(position: kp.board.Position): String = position.counters.joinToString("") { " · ${it.first} ${it.second}" }
 
     /** The lines of the log by `seq`, and its messages by id. */
     class Index(lines: List<LogLine>) {
