@@ -688,7 +688,7 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: 1
+    max_fires: 2
     deadline: null
     on_expiry: '-'
     reply: repair-done (if FIX FIRST)

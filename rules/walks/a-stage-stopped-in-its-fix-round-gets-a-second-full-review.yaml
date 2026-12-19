@@ -1,0 +1,105 @@
+# D-311: S4.31 stopped in its fix round (SC-2), was resumed — a resume goes to `building` — and asked a review again.
+# The second bind took it to `in_review`, where only a `verdict` leads on; `verdict` was capped at one a stage, so the
+# reviewer's word was refused and the stage stood still a night. A stage may be bound twice (`review-bind`, 2): each
+# bind now has its verdict.
+# Supplied observations; this walk never runs external actions.
+name: a-stage-stopped-in-its-fix-round-gets-a-second-full-review
+stage: S9.9
+initial: in_review
+final: fix_round
+note: 'D-311: FIX FIRST, a stop in the fix round, the resume to building, a second review-request and bind — the second
+  verdict is delivered (T-20) where its cap of one a stage refused it.'
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+facts:
+  list.tasks_total: 8
+  list.tasks_open: 0
+  list.stop_conditions:
+  - SC-2
+  list.sections_changed:
+  - Found while doing
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+    reviewer-1: reviewer-1
+    pool: pool-1
+  roster.rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.model_rank:
+    coder: 1
+    reviewer: 2
+    reviewer-1: 2
+  roster.floor_rank: 2
+  pr.ready: true
+  ci.state: green
+  pr.head: head-1
+  pr.review_on: changes_requested
+steps:
+- id: first-verdict
+  who: reviewer-1
+  kind: verdict
+  args:
+    verdict: FIX FIRST
+    sha: head-1
+    blockers:
+    - id: B1
+    - id: B2
+    follow_ups: []
+  expect:
+    state: fix_round
+    transitions:
+    - T-20
+- id: stop
+  who: coder-1
+  kind: stop
+  args:
+    sc: SC-2
+  expect:
+    state: stopped
+- who: principal
+  kind: triage
+  re: stop
+  args:
+    outcome: resume
+    found: the-contract-cannot-be-built-as-written
+    since: stop
+  expect:
+    state: building
+- id: second-request
+  who: coder-1
+  kind: review-request
+  args:
+    attest:
+    - done_lines_hold
+  facts:
+    pr.head: head-2
+  expect:
+    state: ready_for_review
+- id: second-bind
+  who: teamlead
+  kind: review-bind
+  re: second-request
+  args:
+    reviewer: reviewer-1
+  expect:
+    state: in_review
+- id: second-verdict
+  who: reviewer-1
+  kind: verdict
+  re: second-bind
+  args:
+    verdict: FIX FIRST
+    sha: head-2
+    blockers:
+    - id: B1
+    follow_ups: []
+  expect:
+    state: fix_round
+    transitions:
+    - T-20
