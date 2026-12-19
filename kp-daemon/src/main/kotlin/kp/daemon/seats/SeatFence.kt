@@ -180,8 +180,7 @@ object SeatFence {
  * user's `--home`; `--project`, `--keporkak`, and `--repo` once a code repository's checkout. The runtime folder as the daemon finds it.
  */
 fun main(args: Array<String>) {
-    val given = args.toList().chunked(2).onEach { require(it.size == 2 && it[0].startsWith("--")) { "usage: --<name> <value> …, not ${it.joinToString(" ")}" } }
-        .groupBy({ it[0].removePrefix("--") }, { it[1] })
+    val given = args.toList().chunked(2).groupBy({ it.first().removePrefix("--") }, { it.last() })
     fun one(name: String): String = given[name]?.singleOrNull() ?: throw IllegalArgumentException("--$name is needed, once")
     val home = Path.of(one("home"))
     fun named(path: String): Path = if (path == "~" || path.startsWith("~/")) Path.of(home.toString() + path.removePrefix("~")) else Path.of(path)

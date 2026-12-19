@@ -171,10 +171,10 @@ internal class PermissionTable private constructor(
             val rules = table.getValue("rules").jsonArray.map { item ->
                 val rule = item.jsonObject
                 fun text(key: String) = (rule[key] as? JsonPrimitive)?.contentOrNull
-                fun regex(key: String) = text(key)?.let(::Regex)
-                // A command is matched with Unicode's classes, as hooks/deny's jq matches it (S4.32 T2): its `\s` is every blank of
-                // Unicode's: a no-break space after a word is a blank to both (TheLiveTargetWordsSpec).
-                Rule((rule.getValue("border") as JsonPrimitive).content, regex("tool")!!, text("command")?.let { Regex(UNICODE + it) }, regex("path"), regex("except"))
+                // A rule is matched with Unicode's classes, as hooks/deny's jq matches each of its fields (S4.32 T2): a command's `\s` is
+                // every blank of Unicode's — a no-break space after a word is a blank to both (TheLiveTargetWordsSpec).
+                fun regex(key: String) = text(key)?.let { Regex(UNICODE + it) }
+                Rule((rule.getValue("border") as JsonPrimitive).content, regex("tool")!!, regex("command"), regex("path"), regex("except"))
             }
             val directory = text("working_directory").trimEnd('/').ifEmpty { "/" }
             val paths = table.getValue("paths").jsonArray.map { (it as JsonPrimitive).also { field -> check(field.isString) }.content }

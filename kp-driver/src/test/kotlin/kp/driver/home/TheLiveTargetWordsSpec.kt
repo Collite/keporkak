@@ -47,8 +47,8 @@ object LiveTargetWords {
     private const val DENIED = "deny live-target"
     private const val ALLOWED = "allow"
 
-    /** Refused: the word as a command, and wherever a shell text may hide it. */
-    private val REFUSED = listOf(
+    /** Denied: the word as a command, and wherever a shell text may hide it. */
+    private val DENYING = listOf(
         "%s version",
         "%s",
         "/usr/local/bin/%s version",
@@ -109,7 +109,7 @@ object LiveTargetWords {
     )
 
     fun rows(): List<Pair<String, String>> =
-        REFUSED.flatMap { shape -> WORDS.map { shape.format(it) to DENIED } } +
+        DENYING.flatMap { shape -> WORDS.map { shape.format(it) to DENIED } } +
             PASSED.flatMap { shape -> WORDS.map { shape.format(it) to ALLOWED } } +
             BLANKS.flatMap { (shape, expected) -> WORDS.map { shape.format(it) to expected } } +
             JUST
