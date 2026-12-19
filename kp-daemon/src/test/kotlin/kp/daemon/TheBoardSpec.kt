@@ -170,15 +170,19 @@ class TheBoardSpec : StringSpec({
 
     "T6: a board that hangs keeps no delivery waiting" {
         positioned().use { office ->
-            val gate = Gate()
+            val gate = Gate(sticky = true)
             val board = office.board(running = gate::enter).start()
             office.until("the first run") { board.shows == office.office.state.seq }
             gate.arm()
             office.office.recorded(FactRef("seat.context_used", mapOf("seat" to Datum.Text("coder-1"))), Datum.of(1))
             gate.entered.await(60, TimeUnit.SECONDS) shouldBe true
-            // The board's run is held for good; a message is judged and delivered all the same, on the spec's thread.
+            // Every run of the board now hangs; a message is judged all the same — sent on a thread of the spec's, its
+            // answer waited for with a bound of its own, so that a delivery the board held would fail here, not hang.
             val before = office.office.state.seq
-            office.send("coder-1", """{"kind": "started", "stage": "KP/P2/S2.1", "subject": "while the board hangs"}""")
+            val sent = java.util.concurrent.CompletableFuture.supplyAsync {
+                office.send("coder-1", """{"kind": "started", "stage": "KP/P2/S2.1", "subject": "while the board hangs"}""")
+            }
+            runCatching { sent.get(60, TimeUnit.SECONDS) }.isSuccess shouldBe true
             (office.office.state.seq > before) shouldBe true
             // Judged — delivered or refused — while the board's run still hangs.
             office.office.state.pending.containsKey(office.messages().single { m -> m.subject == "while the board hangs" }.id.value) shouldBe false
@@ -278,7 +282,7 @@ private class BoardOffice(val project: Path, operations: Operations) : AutoClose
 private const val LOOK_MILLIS = 20L
 
 /** A run held where it begins: armed, the next run waits there until released — or, with [fail], throws once. */
-private class Gate(private val fail: Boolean = false) {
+private class Gate(private val fail: Boolean = false, private val sticky: Boolean = false) {
     @Volatile private var armed = false
     val entered = CountDownLatch(1)
     private val released = CountDownLatch(1)
@@ -291,7 +295,7 @@ private class Gate(private val fail: Boolean = false) {
     fun enter() {
         threads += Thread.currentThread().name
         if (!armed) return
-        armed = false
+        if (!sticky) armed = false
         entered.countDown()
         if (fail) error("the spec's board fails this run")
         inRun = true

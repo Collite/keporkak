@@ -104,3 +104,26 @@ kp-daemon/src/test/kotlin/kp/daemon/carried/WhatStopsAStallSpec.kt:
   - line: 'private fun Serviced.judged(message: Message): Boolean = lines().any { (it is Delivered && it.id == message.id.value) || (it is Refused && it.id == message.id.value) }'
     reason: >-
       a helper the spec waits on: whether a message was judged, delivered or refused; the spec asserts its delivery
+kp-board/src/test/kotlin/kp/board/PagesSpec.kt:
+  - line: 'worst, worst, listOf(worst), """{"x":"$worst"}""", Outcome.Refused("SEAT-1", worst))'
+    reason: >-
+      a reading the spec makes for the board's pages (S4.4 T5): a message the board shows as refused, its rule and
+      requirement the worst text a seat could write — nothing is judged, so no rule refuses anything
+kp-daemon/src/test/kotlin/kp/daemon/TheBoardServedSpec.kt:
+  - line: 'shouldThrow<BoardServer.Companion.Refused> { BoardServer.start(listen, folder) }'
+    reason: >-
+      the board's listener refuses an address that is not loopback at its start (S4.4 T7) — an exception of the
+      listener's, no message and no rule
+kp-daemon/src/test/kotlin/kp/daemon/TheBoardSpec.kt:
+  - line: 'val record = office.office.lines().map { it.entry }.filterIsInstance<kp.model.Refused>().single { it.id == refused.id.value }'
+    reason: >-
+      reads the refusal of a message from a seat the pool does not name, to assert the board's Messages page marks it
+      with the rule its record names (S4.4 T4) — the rule is the record's, and the next line asserts the page shows it
+  - line: 'messages shouldContain "REFUSED by ${Html.text(record.rule)}"'
+    reason: >-
+      the board's mark of a refusal on its Messages page, with the rule the record names (S4.4 T4): what the page shows,
+      not why the mailroom refused it
+  - line: 'page shouldContain "REFUSED by "'
+    reason: >-
+      the board's mark on a message's page (S4.4 T5): the proposal naming a seat in markup is refused — what for is not
+      the subject; that its texts are shown escaped is
