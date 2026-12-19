@@ -148,6 +148,9 @@ internal class PermissionTable private constructor(
         /** What a path through a loop of links is denied with — hooks/deny's words (#136). */
         const val LOOP = "one of its paths leads through links that cannot be followed"
 
+        /** Java's flag for Unicode's character classes, `UNICODE_CHARACTER_CLASS`, written in the pattern: jq's classes are Unicode's. */
+        private const val UNICODE = "(?U)"
+
         /** A backslash that is not itself escaped, at a line's end: the shell joins the line to the next. */
         private val CONTINUED = Regex("""(?<!\\)((?:\\\\)*)\\\n""")
 
@@ -167,7 +170,10 @@ internal class PermissionTable private constructor(
             fun text(key: String) = (table.getValue(key) as JsonPrimitive).also { check(it.isString) }.content
             val rules = table.getValue("rules").jsonArray.map { item ->
                 val rule = item.jsonObject
-                fun regex(key: String) = (rule[key] as? JsonPrimitive)?.contentOrNull?.let(::Regex)
+                fun text(key: String) = (rule[key] as? JsonPrimitive)?.contentOrNull
+                // A rule is matched with Unicode's classes, as hooks/deny's jq matches each of its fields (S4.32 T2): a command's `\s` is
+                // every blank of Unicode's — a no-break space after a word is a blank to both (TheLiveTargetWordsSpec).
+                fun regex(key: String) = text(key)?.let { Regex(UNICODE + it) }
                 Rule((rule.getValue("border") as JsonPrimitive).content, regex("tool")!!, regex("command"), regex("path"), regex("except"))
             }
             val directory = text("working_directory").trimEnd('/').ifEmpty { "/" }

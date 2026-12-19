@@ -6,10 +6,11 @@ It reads and reports only. It installs and changes nothing on the office, and ne
 runs is a version or a read-only query, `gh` runs with DO_NOT_TRACK so it writes no state file — and, for the seats'
 permissions, kp-driver's builder makes every persona's home in a temporary folder it then removes (Gradle compiles
 into the checkout's build/ first), and hooks/deny reads each home's permissions.json.
-Usage: python3 scripts/office-check.py [--pool DIR] [--adapter DIR] [--office NAME] [--homes DIR] [--sudoers DIR] [--fake-classpath FILE]
+Usage: python3 scripts/office-check.py [--pool DIR] [--adapter DIR] [--office NAME] [--homes DIR] [--sudoers DIR] [--fake-classpath FILE] [--daemon DIR]
        --office: default the short host name · --homes: read the homes built in DIR instead of building them
        --sudoers: the folder of sudo's drop-ins, default /etc/sudoers.d
        --fake-classpath: the fake agent's classpath file, instead of Gradle's (S4.29: a seat behind the fence)
+       --daemon: an installed kp-daemon's folder, whose lib/ gives a seat's fence, instead of this checkout's built (S4.32)
 """
 import argparse
 import json
@@ -646,7 +647,7 @@ def fence_problems(office):
     return problems
 
 
-def check_fence(report, name, office, fake_classpath=None):
+def check_fence(report, name, office, fake_classpath=None, daemon_classpath=None):
     """The office's fence (contracts.md §9, §12, Amendment 108): said only of an office that names `fence` — one that does not
     reads as before. Each problem of the key is to do, in the loader's words."""
     if "fence" not in office:
@@ -662,7 +663,7 @@ def check_fence(report, name, office, fake_classpath=None):
             if not os.path.lexists(home(path)):
                 report.todo(f"fence of {name}", f"fence.{key}: {path} is not there, so a recipe behind the fence does not see it — make it, or take it out of fence in pool/offices.yaml (contracts.md §9, Amendment 108)")
     if check_bwrap(report, name):
-        check_a_seat_behind_the_fence(report, name, office, fake_classpath)
+        check_a_seat_behind_the_fence(report, name, office, fake_classpath, daemon_classpath)
 
 
 def check_bwrap(report, name):
@@ -751,11 +752,51 @@ def acp_turn(process, cwd, deadline):
     return stop, "".join(said)
 
 
-def check_a_seat_behind_the_fence(report, name, office, fake_classpath=None):
+def daemon_seat_classpath(given):
+    """kp-daemon's classpath (S4.32 T6, #169): the `lib` folder of [given] — an installed daemon's, or this checkout's
+    `kp-daemon/build/install/kp-daemon` — else this checkout's daemon built as `just try-edit` builds it. The classpath, or why
+    there is none, in one line."""
+    try:
+        if given is None:
+            gradle = subprocess.run([str(ROOT / "gradlew"), "--console=plain", "-q", ":kp-daemon:installDist"], cwd=ROOT,
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=900)
+            if gradle.returncode != 0:
+                return None, "./gradlew :kp-daemon:installDist failed: " + ((gradle.stderr or gradle.stdout).strip().splitlines() or ["no output"])[-1]
+            given = ROOT / "kp-daemon/build/install/kp-daemon"
+        lib = Path(given) / "lib"
+        if not lib.is_dir():
+            return None, f"{lib} is no folder of kp-daemon's"
+        return str(lib / "*"), None
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, f"kp-daemon's classpath could not be had: {error}"
+
+
+def seat_fence_arguments(office, fence, folder, daemon_classpath):
+    """The arguments of `bwrap` before a seat's agent, asked of kp-daemon (S4.32 T6, #169): `SeatFence.ofTheCheck` in [folder] —
+    the office's `fence`, `seat_path`, project and repositories as the pool writes them. The list, or None and why not."""
+    classpath, why = daemon_seat_classpath(daemon_classpath)
+    if classpath is None:
+        return None, why
+    asked = ["--home", str(home("~")), "--folder", str(folder), "--project", office["project"]["checkout"], "--keporkak", str(ROOT)]
+    for key, flag in (("reads", "--reads"), ("writes", "--writes")):
+        for path in fence.get(key) or []: asked += [flag, path]
+    for path in office.get("seat_path") or []: asked += ["--seat-path", path]
+    for path in (office.get("repos") or {}).values(): asked += ["--repo", path]
+    try:
+        given = subprocess.run([shutil.which("java"), "-XX:-UsePerfData", "-cp", classpath, "kp.daemon.seats.SeatFenceKt"] + asked,
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, f"kp-daemon gave no fence: {error}"
+    if given.returncode != 0:
+        return None, "kp-daemon gave no fence: " + ((given.stderr or given.stdout).strip().splitlines() or [f"exit {given.returncode}"])[-1]
+    return given.stdout.split("\0"), None
+
+
+def check_a_seat_behind_the_fence(report, name, office, fake_classpath=None, daemon_classpath=None):
     """S4.29 (contracts.md §12, Amendment 109): on an office with a fence a seat's session starts behind it — the fake agent of
-    kp-driver's fixtures, in a throwaway seat's folder, behind the office's fence as the daemon makes a seat's (the machine
-    read-only, the home hidden but for what is named, the project and this checkout read, the folder written), plays one
-    turn whose shell looks for the secrets folder and the seats' homes. `to do` when it does not start, or when it sees them."""
+    kp-driver's fixtures, in a throwaway stage seat's folder, behind the fence the daemon itself gives a seat (S4.32 T6, #169:
+    asked of kp-daemon, S4.31's binds of the stage's repository among them), plays one turn whose shell looks for the secrets
+    folder and the seats' homes. `to do` when it does not start, or when it sees them."""
     import time
     item = f"a seat of {name} behind its fence"
     classpath, why = fake_agent_classpath(fake_classpath)
@@ -767,26 +808,23 @@ def check_a_seat_behind_the_fence(report, name, office, fake_classpath=None):
     folder = Path(tempfile.mkdtemp(prefix="kp-seat-fence-", dir=str(home(office["roots"]["scratch"])) if home(office["roots"]["scratch"]).is_dir() else None))
     secrets, seats = home(office["roots"]["secrets"]), home(office["roots"]["seats"])
     try:
-        record = folder / "record.jsonl"
-        script = folder / "script.json"
+        # S4.32 T6 (#169): the fence's arguments are the daemon's own — SeatFence.ofTheCheck through Fence.arguments, as a seat's
+        # start gives them, S4.31's binds of a stage's repository among them — asked of kp-daemon, not built here.
+        arguments, why = seat_fence_arguments(office, fence, folder, daemon_classpath)
+        if arguments is None:
+            report.todo(item, f"not tried — {why}: see office/README.md, the seats behind the fence (contracts.md §12, Amendment 109)")
+            return
+        worktree = folder / "worktree"
+        record = worktree / "record.jsonl"
+        script = worktree / "script.json"
         look = f"for p in '{secrets}' '{seats}'; do [ -e \"$p\" ] && echo \"seen $p\" || echo \"hidden $p\"; done"
         script.write_text(json.dumps({"record": str(record), "turns": [[{"do": "shell", "command": look}, {"do": "end"}]]}))
-        user = str(home("~"))
-        runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-        arguments = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", user]
-        if os.path.isdir(runtime): arguments += ["--tmpfs", runtime]
-        for path in list(office.get("seat_path") or []) + list(fence.get("reads") or []): arguments += ["--ro-bind-try", str(home(path)), str(home(path))]
-        # A folder that holds the home is read through `/` already; bound again, it would show the hidden home.
-        for path in [home(office["project"]["checkout"]), ROOT]:
-            if path.exists() and not Path(user).is_relative_to(path): arguments += ["--ro-bind", str(path), str(path)]
-        for path in fence.get("writes") or []: arguments += ["--bind-try", str(home(path)), str(home(path))]
-        arguments += ["--bind", str(folder), str(folder), "--chdir", str(folder), "--unshare-pid", "--die-with-parent", "--"]
         environment = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
         started = time.monotonic()
-        process = subprocess.Popen([shutil.which("bwrap")] + arguments + [java, "-cp", classpath, "kp.driver.fake.FakeAgentKt", str(script)], cwd=folder,
+        process = subprocess.Popen([shutil.which("bwrap")] + arguments + [java, "-cp", classpath, "kp.driver.fake.FakeAgentKt", str(script)], cwd=worktree,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
         try:
-            stop, said = acp_turn(process, folder, time.monotonic() + 120)
+            stop, said = acp_turn(process, worktree, time.monotonic() + 120)
         except (OSError, ValueError, KeyError, TimeoutError, EOFError, RuntimeError) as error:
             process.kill()
             err = " | ".join(line.strip() for line in process.stderr.read().splitlines()[-3:] if line.strip())
@@ -903,6 +941,7 @@ def main():
     parser.add_argument("--homes", type=Path, help="read the homes built in this folder instead of building them")
     parser.add_argument("--sudoers", type=Path, default=Path("/etc/sudoers.d"), help="the folder sudo reads its drop-ins from")
     parser.add_argument("--fake-classpath", type=Path, help="the fake agent's classpath file, instead of having Gradle write it (S4.29)")
+    parser.add_argument("--daemon", type=Path, help="an installed kp-daemon's folder, whose lib/ gives a seat's fence, instead of building this checkout's (S4.32)")
     args = parser.parse_args()
     try:
         roster = yaml.load((args.pool / "roster.yaml").read_text(), Loader=PoolLoader)
@@ -927,7 +966,7 @@ def main():
     check_live_targets(report, args.office, office)
     check_gitops(report, args.office, office)
     check_keep_runs(report, args.office, office)
-    check_fence(report, args.office, office, args.fake_classpath)
+    check_fence(report, args.office, office, args.fake_classpath, args.daemon)
     check_service(report, office)
     check_vendor_configuration(report, office)
     check_netrc(report)

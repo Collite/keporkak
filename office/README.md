@@ -1338,7 +1338,11 @@ them, and a case skipped there fails the job.
 
 **What `just office-check` says.** One line more, after the fence's: `ok a seat of dsk behind its fence: a fake agent's
 session started behind the fence and played one turn …; the secrets folder and the seats' homes not seen`; `to do` when it
-does not start, or when its shell sees either.
+does not start, or when its shell sees either. Since S4.32 (#169) its fence is the daemon's own: the check asks kp-daemon
+(`kp.daemon.seats.SeatFenceKt`, this checkout's `kp-daemon` built, or an installed one's with `--daemon <folder>`) for the
+arguments a stage's seat is started with, in a throwaway folder with a repository and a linked worktree of its own, so
+§18's first lock is bound in the check as at a start. Not tried by it: a seat's own file and own globs — the check writes
+nothing of the project — and the QA seat's kubeconfig.
 
 **What you do.** Nothing new before the swap. After it, the standing seats are re-seated behind the fence; the live check of
 the stage's exit counts, in one seat's own shell, the secrets folder and the other seats' homes — not there.
@@ -1420,6 +1424,21 @@ nested repository. What the command wrote in the copy goes back through `index.l
 written the index meanwhile. It also gives `diff.ignoreSubmodules=all`, `submodule.recurse=false` and
 `fetch.recurseSubmodules=false` on its command line.
 
+**Every fetch says it on its command line too** (S4.32, #184). Each fetch of the daemon's — a seat's branch, a worktree's,
+the office's build and release, the project's — carries `--no-recurse-submodules` right after `fetch`: git enters no nested
+repository whatever a `.gitmodules` in the fetched tree asks. On git 2.53 the `-c` settings above already held it; the
+argument holds it on a git that reads them otherwise.
+
+**The project checkout's address** (S4.32, contracts.md §7 "For S4.32", Amendment 116; #177). The second lock judges the
+project checkout as it judges a repository of `repos:`, and its `remote.origin.url` must be GitHub's
+`<github.organization>/<name>`, over https or ssh, with or without `.git` — `<name>` the repository the address names, the
+one `kp-merger`'s token is minted for. Another host or another organization: the project's push, its follow of origin
+and the watch's push each fail with the line `… holds the key remote.origin.url, and it is not the address the pool names
+for <project checkout>`; nothing runs and no token is minted. On every office, with a fence or without. **Not held:**
+another repository of the organization passes — on an office without a fence a seat that writes it there has `kp-merger`
+push the project's branch to it; the token goes only to GitHub, minted for that repository, and GitHub's rulesets bound
+the push. dsk's project checkout passes (read on 2026-12-19, names only).
+
 **What a refused operation says.** One line, and nothing is run; the operation fails with it, as any failed operation
 does. It names the folder, the file and the key — never a value:
 - `the daemon's git does not run in <checkout>: <checkout>/.git/config holds the key pull.rebase, which is not one of its
@@ -1442,3 +1461,23 @@ cannot write their configuration any more, so a key the line names was put there
 
 **On dsk today** (read on 2026-12-18, names only): `keporkak` holds `pull.rebase` beside a clone's keys — the next
 `worktree.create` of a KP stage is refused until it is removed (step 3); `kp-toy` and `project` hold a clone's keys only.
+
+## 19. The words `live-target` refuses (S4.32)
+
+**What it is** (contracts.md §10, §12 "For S4.32", Amendment 115; your ruling m-dsk-011695). Every role but `qa` carries the
+border `live-target`. Its deny hook and its driver refuse a shell text in which one of these stands as a word on any line:
+the profile's cluster tools (`kubectl`, `kustomize`, `helm`), `kp-qa`, `kp-cred`, or `just … as` — at a line's start, after a
+path, a quote, a backtick, a bracket, `=`, a pipe or another command (`sh -c '…'`, `env`, `xargs`, `$(…)`). A longer name, or
+one that goes on with a letter, a digit, `.`, `-` or `_` (`kp-qa-notes`), is another word; `just check` passes. QA's seat
+carries no such border: its `kp-qa`, `kp-cred` and `just as` pass.
+
+**What it costs, and the way round.** A text that only names such a word is refused too — a commit message, a heredoc, a
+search. The seat is told so in one line: `Keporkak denied this call: border live-target — … so write a text that names one
+(a commit message, a heredoc) to a file and pass the file` — `git commit -F <file>`, a script in a file, the Grep tool.
+
+**What it is not: the border.** A name the shell builds, a script that runs the tool, or an option of `just` that takes a
+value before `as` (`just --set x y as …`) is not seen. What holds is the fence: a seat that is not QA has no kubeconfig and
+no `KP_LIVE_TARGET` behind it (§16, Amendment 109). The words are the early no that says why.
+
+**What you do.** Nothing. After the swap, `sudo kp tell <seat> run sh -c 'kubectl version'` to a seat that is not QA is
+refused with the one line.

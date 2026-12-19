@@ -34,6 +34,7 @@ class ProjectPush(
      * of the office's own ([own]); `ok` then names the settled files and origin's commit.
      */
     fun commitPush(cause: String, office: List<String> = emptyList(), origin: List<String> = emptyList()): Performed {
+        refused()?.let { return Performed.Failed(it) }
         val branch = read("symbolic-ref", "--quiet", "--short", "HEAD") ?: return Performed.Failed("the project checkout ${checkout} is on no branch")
         if (inProgress()) {
             val given = run("merge", "--abort")
@@ -70,6 +71,7 @@ class ProjectPush(
      * did nothing, is the journal's line; null when origin has not moved past the checkout — nothing to say.
      */
     fun follow(): String? {
+        refused()?.let { return "$NOT_FOLLOWED: $it" }
         val branch = read("symbolic-ref", "--quiet", "--short", "HEAD") ?: return "$NOT_FOLLOWED: the project checkout $checkout is on no branch"
         if (inProgress()) return "$NOT_FOLLOWED: the project checkout $checkout has a merge in progress"
         val upstream = when (val found = upstream(branch)) {
@@ -96,6 +98,7 @@ class ProjectPush(
      */
     fun lacking(ids: Collection<String>): Lacking {
         if (ids.isEmpty()) return Lacking.Ok(emptySet())
+        refused()?.let { return Lacking.Failed(it) }
         val branch = read("symbolic-ref", "--quiet", "--short", "HEAD") ?: return Lacking.Failed("the project checkout $checkout is on no branch")
         val upstream = when (val found = upstream(branch)) {
             is Found.Ok -> found.upstream
@@ -245,6 +248,12 @@ class ProjectPush(
         }
         return run("add", "--", file).ok
     }
+
+    /**
+     * Why the daemon's git does not run in the checkout — its second lock's one line, the key and the file and no value — before
+     * anything runs and before a token is minted: an address not the pool's among them (contracts.md §7 "For S4.32", #177).
+     */
+    private fun refused(): String? = git.refused(checkout)
 
     private fun inProgress(): Boolean = read("rev-parse", "--git-path", "MERGE_HEAD")?.let { checkout.resolve(it) }?.let(Files::exists) == true
 

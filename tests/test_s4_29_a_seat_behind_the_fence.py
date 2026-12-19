@@ -53,12 +53,14 @@ class ASeatBehindTheFence(unittest.TestCase):
         return machine
 
     def lines(self, machine):
-        gradle = subprocess.run([str(ROOT / "gradlew"), "--console=plain", "-q", ":kp-driver:fakeClasspath"], cwd=ROOT, capture_output=True, text=True)
+        # S4.32 T6: the fence is kp-daemon's, asked of this checkout's built daemon — built here, as the fake agent's classpath is.
+        gradle = subprocess.run([str(ROOT / "gradlew"), "--console=plain", "-q", ":kp-driver:fakeClasspath", ":kp-daemon:installDist"], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(gradle.returncode, 0, gradle.stdout + gradle.stderr)
         environment = {"HOME": str(machine.home), "PATH": str(machine.bin), "LANG": "C.UTF-8"}
         said = subprocess.run([sys.executable, str(ROOT / "scripts/office-check.py"), "--pool", str(machine.pool), "--adapter", str(machine.adapter),
                                "--office", "panda", "--homes", str(machine.homes), "--sudoers", str(machine.sudoers),
-                               "--fake-classpath", str(ROOT / "kp-driver/build/fake.classpath")], cwd=ROOT, env=environment, text=True, capture_output=True)
+                               "--fake-classpath", str(ROOT / "kp-driver/build/fake.classpath"), "--daemon", str(ROOT / "kp-daemon/build/install/kp-daemon")],
+                              cwd=ROOT, env=environment, text=True, capture_output=True)
         self.assertTrue(said.stdout.strip().splitlines()[-1].startswith("RESULT: "), said.stdout + said.stderr)
         return [line for line in said.stdout.splitlines() if "a seat of panda behind its fence" in line]
 

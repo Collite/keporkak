@@ -81,7 +81,14 @@ class OfficeOperations(
 ) : Operations {
     @Volatile private var reading: Office? = null
 
-    private val git: GitCommand = git ?: GitCommand(addresses = ::addresses)
+    private val git: GitCommand = git ?: GitCommand(addresses = ::addresses, organizations = ::organizations)
+
+    /**
+     * The pool's organization, for the project checkout (contracts.md §7 "For S4.32", Amendment 116; #177): its remote is GitHub's
+     * `<organization>/<name>` or the daemon's git runs nothing there — no push, no token minted. None before the log is read.
+     */
+    private fun organizations(): Map<Path, String> =
+        reading?.rules?.ruleSet?.pool?.github?.organization?.let { mapOf(project to it) } ?: emptyMap()
 
     /** The addresses the pool names for each repository of the office, by its main checkout (Amendment 113); none before the log is read. */
     private fun addresses(): Map<Path, Set<String>> {
