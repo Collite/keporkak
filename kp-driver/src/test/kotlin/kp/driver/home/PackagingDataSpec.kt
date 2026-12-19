@@ -63,8 +63,9 @@ class PackagingDataSpec : StringSpec({
 
         pins.field("path") shouldBe "^(/office/_wt/keporkak-S2\\.2/gradle/libs\\.versions\\.toml|/office/_wt/keporkak-S2\\.2/gradle/wrapper/gradle-wrapper\\.properties)$"
         rules(packaging.permissions(listOf("demo-cluster"), profile("keporkak"), places, defaults).ok()).shouldBeEmpty()
-        rules(packaging.permissions(listOf("live-target"), profile("keporkak"), places, defaults).ok()).first().field("command")!!
-            .substringAfterLast(")*(\\S*/)?") shouldBe "(?:((kubectl|kustomize|helm))(\\s|$|[;&|`)]))"
+        // S4.32: live-target's rules are by `line`, found anywhere in a line: no command_start stands before them.
+        rules(packaging.permissions(listOf("live-target"), profile("keporkak"), places, defaults).ok()).first().field("command") shouldBe
+            "(^|[^A-Za-z0-9_.-])((kubectl|kustomize|helm))(\\s|$|[;&|`)'\"])"
     }
 
     "a session placeholder the session leaves empty is a problem, not a rule left out" {
@@ -113,8 +114,9 @@ class PackagingDataSpec : StringSpec({
         val words = listOf("side-channels", "push-master", "live-target", "browser", "demo-cluster")
         val commands = rules(packaging.permissions(words, profile("tatrman"), places, defaults).ok()).mapNotNull { rule -> rule.field("command")?.let { rule.field("border") to it } }
 
-        commands.map { it.first } shouldBe listOf("side-channels", "push-master", "live-target", "live-target", "browser", "demo-cluster")
-        commands.dropLast(1).map { it.second.startsWith("$start(?:") } shouldBe List(5) { true }
+        commands.map { it.first } shouldBe listOf("side-channels", "push-master", "live-target", "live-target", "live-target", "browser", "demo-cluster")
+        // S4.32: live-target's three rules are by `line`, as demo-cluster's is: no command_start before them.
+        commands.map { it.second.startsWith("$start(?:") } shouldBe listOf(true, true, false, false, false, true, false)
         commands.last().second shouldBe "(--context|--kube-context|use-context)[=\\s]+[\"']?hartland[\"']?(\\s|$|[;&|`)])"
     }
 

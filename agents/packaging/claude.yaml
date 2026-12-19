@@ -73,12 +73,17 @@ deny:
       - tools: [Write, Edit, MultiEdit, NotebookEdit]
         outside: writable
   live-target:
-    denies: the profile's cluster tools and kp-qa, kp-cred
+    denies: the profile's cluster tools, kp-qa, kp-cred and just as — as a word anywhere in a shell text, so write a text that names one (a commit message, a heredoc) to a file and pass the file
     rules:
+      # S4.32 (contracts.md §10, §12; Amendment 115): found anywhere in a line, not where a command starts — a path before
+      # the name, `sh -c`, `env`, `xargs`, a quote or a backtick no longer hides it. A name that goes on (`kubectl.md`,
+      # `kp-qa-notes`) or is the end of a longer one (`mykubectl`) is another word.
       - tools: [Bash]
-        command: '({cluster_tools})(\s|$|[;&|`)])'
+        line: '(^|[^A-Za-z0-9_.-])({cluster_tools})(\s|$|[;&|`)''"])'
       - tools: [Bash]
-        command: '(kp-qa|kp-cred)(\s|$|[;&|`)])'
+        line: '(^|[^A-Za-z0-9_.-])(kp-qa|kp-cred)(\s|$|[;&|`)''"])'
+      - tools: [Bash]
+        line: '(^|[^A-Za-z0-9_.-])just\s+(-\S+\s+)*as(\s|$|[;&|`)''"])'
   browser:
     denies: Playwright outside a test suite, opening URLs, computer use
     rules:

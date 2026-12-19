@@ -472,8 +472,8 @@ class TheBorderTest(unittest.TestCase):
     def test_every_persona_but_qa_denies_live_target_and_its_rule_matches_kp_cred(self):
         data = yaml.safe_load((ROOT / "agents" / "packaging" / "claude.yaml").read_text())
         rules = data["deny"]["live-target"]["rules"]
-        start = data["command_start"]
-        commands = [re.compile(start + rule["command"]) for rule in rules if rule.get("command") and "{" not in rule["command"]]
+        # S4.32 (Amendment 115): live-target's rules are by `line` — found anywhere in a line, no command_start before them.
+        commands = [re.compile(rule["line"]) for rule in rules if rule.get("line") and "{" not in rule["line"]]
         for line in ("kp-cred run qa-sales@bp-dsk -- just smoke", "/home/x/keporkak/tools/kp-cred list", "true && kp-cred run a@b -- true"):
             self.assertTrue(any(command.search(line) for command in commands), line)
         denied = {}
