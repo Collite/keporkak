@@ -1481,3 +1481,46 @@ no `KP_LIVE_TARGET` behind it (§16, Amendment 109). The words are the early no 
 
 **What you do.** Nothing. After the swap, `sudo kp tell <seat> run sh -c 'kubectl version'` to a seat that is not QA is
 refused with the one line.
+
+## 20. The board (S4.4)
+
+**What it is** (contracts.md §13 "For S4.4", Amendment 117). The office as four pages you open in a browser — the same
+reading as `kp status --full` and `kp inbox`, from the same fold:
+
+- **Board** — what waits for you, each ticket with the `kp` line that answers it, as `kp inbox` prints it; the position
+  as `kp status --full` says it; the register; per effort its STATUS head (state, phase, next) and newest entry, its plan's
+  dependency chart as text, and each stage with its state, seats, pull request (the branch its list names, and what a
+  judgement last observed of it) and how long it has stood there — in flight first, ended below, newest first.
+- **Seats** — each seat's state, stage, role, model, effort, counters, the `seat.*` facts the log holds of it, how long
+  since its agent last wrote, and its transcript's path — the path, never its text.
+- **Messages** — the log as threads, newest first, a refusal and a hold marked with the rule that said no; a page per
+  stage, per seat and per kind, linked from each line; a page per message, its body whole. A stage that has ended keeps
+  its pages, written once.
+- **Budgets** — the pool's budgets, the slots in use and by whom, `budget.consumption` and `seat.usage`; a fact that is
+  unknown says unknown and what is missing.
+
+The daemon writes them under `~/.local/share/keporkak/board/` after records — one run at a time, coalesced, never on the
+thread that delivers, each page written beside and renamed in — and serves them on `listen.board` (`127.0.0.1:7712` on dsk),
+GET and HEAD only, with a content policy that allows no script, no form and no address outside the board. Every page
+says when it was written and the log's `seq` it shows. It has no write surface: your only one is `kp`.
+
+**Who can read it.** Whoever is on the office's loopback — you through the forward, and a seat too: it shows nothing the
+project's log does not hold, besides budgets and usage. Nothing a seat wrote is markup on it: every value is escaped.
+
+**From the Mac.** In a checkout of this repository there, pulled:
+
+    just board            # dsk; or: just board <office>, as your ~/.ssh/config names it
+
+It forwards the office's `listen.board` over ssh, opens the browser on it once it answers, and says so; Ctrl-C ends the
+forward. If the port is taken on the Mac, or the daemon serves no board, it says which and ends.
+
+**What it costs.** A run reads only what the log gained since the last (an exited stage's file is read once), and writes
+only the pages that changed: on a log of 20 000 records, in a spec, the first run took about 1.4 s and wrote 6 676 files,
+a run after one more record about 0.2 s and 7 files. The pages take disk beside the log — a page per message.
+
+**When it is not there.** The board is never what the office stands on: a board that cannot listen — its port taken —
+or cannot be written leaves the daemon's start and every delivery as they were. The journal says one line, and
+`kp status` ends with `board: not served — <why>` (or `board: served on 127.0.0.1:<port>, from <folder>`). The office
+check has a line: the board answers, and its page is no older than the log.
+
+**What you do.** Nothing on the office. On the Mac, `git pull`, then `just board`.

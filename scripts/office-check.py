@@ -24,6 +24,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -868,6 +870,40 @@ def check_service(report, office):
         report.todo(f"lingering for {user}", f"sudo loginctl enable-linger {user}")
 
 
+def check_board(report, office, tries=20, wait=0.5):
+    """S4.4 T8 (contracts.md §13, Amendment 117): the board answers on the office's listen.board, and its page shows the log's
+    seq as `kp status` read it, or a later one — no older than the log. It reads the page and `kp status` only. Without a kp on
+    PATH it says nothing: the kp item is to do already."""
+    item = "the board answers, its page no older than the log"
+    if shutil.which("kp") is None:
+        return
+    status = query(["kp", "status"])
+    head = next((re.search(r"log at seq (\d+)", line) for line in status or [] if "log at seq" in line), None)
+    if head is None:
+        report.todo(item, "kp status does not answer: just run (office/README.md §3)")
+        return
+    said = next((line for line in status if line.startswith("board: ")), "board: kp status says nothing of it")
+    listen = (office.get("listen") or {}).get("board")
+    if not said.startswith("board: served on") or not listen:
+        report.todo(item, f"{said} — see office/README.md, the board")
+        return
+    shown = None
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(f"http://{listen}/", timeout=10) as answer:
+                found = re.search(r'<meta name="kp-seq" content="(\d+)">', answer.read().decode("utf-8", "replace"))
+                shown = int(found.group(1)) if found else None
+        except (OSError, ValueError):
+            shown = None
+        if shown is not None and shown >= int(head.group(1)):
+            report.ok(item, f"http://{listen}/ shows the log at seq {shown}; kp status read seq {head.group(1)}")
+            return
+        if attempt + 1 < tries:
+            time.sleep(wait)
+    report.todo(item, f"http://{listen}/ " + ("does not answer" if shown is None else f"shows seq {shown}, the log is at seq {head.group(1)}") +
+                " — the daemon's journal says why (just logs); office/README.md, the board")
+
+
 def check_vendor_configuration(report, office):
     """What S2.2's probe showed (contracts.md §10, §12): a seat's Claude Code, given its config home, reads nothing of
     the office user's ~/.claude or ~/.claude.json — only the home, where Claude Code also keeps its own global file,
@@ -968,6 +1004,7 @@ def main():
     check_keep_runs(report, args.office, office)
     check_fence(report, args.office, office, args.fake_classpath, args.daemon)
     check_service(report, office)
+    check_board(report, office)
     check_vendor_configuration(report, office)
     check_netrc(report)
     print("\n".join(report.lines))

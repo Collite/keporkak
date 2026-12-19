@@ -214,6 +214,46 @@ stop *now:
 logs:
     journalctl --user --unit keporkak.service --lines 100 --follow
 
+# `just board [office]` — on the Mac (S4.4 T8; contracts.md §13, Amendment 117): an ssh forward of the office's
+# `listen.board` — the port read from pool/offices.yaml, the office as ~/.ssh/config names it, dsk unless given — and the
+# browser opened on it once it answers. It reads the board and writes nothing; Ctrl-C ends the forward. KP_POOL names
+# another pool folder (a spec's).
+board office="dsk":
+    #!/usr/bin/env sh
+    set -eu
+    office="$1"
+    pool="${KP_POOL:-pool}/offices.yaml"
+    port=$(awk -v office="$office" '
+        /^  [A-Za-z0-9_-]+:/ { inside = ($1 == office ":") }
+        inside && /^    listen:/ && match($0, /board: *"127\.0\.0\.1:[0-9]+"/) { s = substr($0, RSTART, RLENGTH); sub(/^.*:/, "", s); gsub(/"/, "", s); print s; exit }
+    ' "$pool")
+    if [ -z "$port" ]; then
+        echo "just board: $pool gives office $office no listen.board" >&2
+        exit 2
+    fi
+    url="http://127.0.0.1:$port/"
+    echo "just board: 127.0.0.1:$port here forwarded to $office's 127.0.0.1:$port over ssh — Ctrl-C ends it"
+    ssh -N -o ExitOnForwardFailure=yes -L "127.0.0.1:$port:127.0.0.1:$port" "$office" &
+    forward=$!
+    trap 'kill "$forward" 2>/dev/null || true; echo; echo "just board: the forward ended"; exit 0' INT TERM
+    tries=0
+    until curl -s -o /dev/null "$url"; do
+        if ! kill -0 "$forward" 2>/dev/null; then
+            echo "just board: ssh $office ended before the board answered — is the port taken here, or the daemon down there (kp status: board)?" >&2
+            exit 1
+        fi
+        tries=$((tries + 1))
+        if [ "$tries" -ge 150 ]; then
+            kill "$forward" 2>/dev/null || true
+            echo "just board: the board did not answer on $url in 30 s — on the office, kp status says whether it is served" >&2
+            exit 1
+        fi
+        sleep 0.2
+    done
+    if command -v open >/dev/null 2>&1; then open "$url"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url"; else echo "just board: open $url in a browser"; fi
+    echo "just board: the board is on $url — Ctrl-C ends the forward"
+    wait "$forward"
+
 # The daemon on a throwaway project under build/rehearsal/: the seats scripted and the facts tabled from
 # rules/walks/<walk>.yaml, pausing where the walk needs Bora — who answers with the real `kp` (`sudo kp approve <ticket>`).
 # It listens on a socket of its own beside the office's, `<runtime folder>/keporkak/rehearse.sock`, and plays beside the
