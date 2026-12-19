@@ -174,21 +174,25 @@ class TheBoardSpec : StringSpec({
             val board = office.board(running = gate::enter).start()
             office.until("the first run") { board.shows == office.office.state.seq }
             gate.arm()
-            office.office.recorded(FactRef("seat.context_used", mapOf("seat" to Datum.Text("coder-1"))), Datum.of(1))
-            gate.entered.await(60, TimeUnit.SECONDS) shouldBe true
-            // Every run of the board now hangs; a message is judged all the same — sent on a thread of the spec's, its
-            // answer waited for with a bound of its own, so that a delivery the board held would fail here, not hang.
-            val before = office.office.state.seq
-            val sent = java.util.concurrent.CompletableFuture.supplyAsync {
-                office.send("coder-1", """{"kind": "started", "stage": "KP/P2/S2.1", "subject": "while the board hangs"}""")
+            // Released whatever the case finds: a run held on a delivering thread would otherwise hold the office's close.
+            try {
+                office.office.recorded(FactRef("seat.context_used", mapOf("seat" to Datum.Text("coder-1"))), Datum.of(1))
+                gate.entered.await(60, TimeUnit.SECONDS) shouldBe true
+                // Every run of the board now hangs; a message is judged all the same — sent on a thread of the spec's, its
+                // answer waited for with a bound of its own, so that a delivery the board held would fail here, not hang.
+                val before = office.office.state.seq
+                val sent = java.util.concurrent.CompletableFuture.supplyAsync {
+                    office.send("coder-1", """{"kind": "started", "stage": "KP/P2/S2.1", "subject": "while the board hangs"}""")
+                }
+                runCatching { sent.get(60, TimeUnit.SECONDS) }.isSuccess shouldBe true
+                (office.office.state.seq > before) shouldBe true
+                // Judged — delivered or refused — while the board's run still hangs.
+                office.office.state.pending.containsKey(office.messages().single { m -> m.subject == "while the board hangs" }.id.value) shouldBe false
+                gate.inRun shouldBe true
+            } finally {
+                gate.release()
+                board.close()
             }
-            runCatching { sent.get(60, TimeUnit.SECONDS) }.isSuccess shouldBe true
-            (office.office.state.seq > before) shouldBe true
-            // Judged — delivered or refused — while the board's run still hangs.
-            office.office.state.pending.containsKey(office.messages().single { m -> m.subject == "while the board hangs" }.id.value) shouldBe false
-            gate.inRun shouldBe true
-            gate.release()
-            board.close()
         }
     }
 
