@@ -27,7 +27,7 @@ object SeatFence {
      * refuses a bind whose source is missing, and a seat that does not need it starts without it. [repository]: the main
      * checkout the stage's `worktree.create` record names — whose `.git` a stage's seat writes ([gitFolder]) — or null.
      */
-    fun behind(places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList(), repository: Path? = null): Behind {
+    fun behind(places: Places, home: Path, keporkak: Path?, handed: List<Path> = emptyList(), repository: Path? = null): Behind {
         // S4.29 T7 (Bora's ruling A, m-dsk-011643): the own file through the folder that holds it, as a glob's folder — a file
         // bound alone cannot be saved by rename (a temporary file beside it, then a rename onto it), and a file replaced on disk
         // from outside is not seen through it; within the folder the hook holds the tools to the seat's own files.
@@ -47,7 +47,7 @@ object SeatFence {
         // writes its index, HEAD and the like there, and makes no worktree of its own beside it.
         val over = git?.let { listOf(canonical(it.own) to true) + it.pointers.filter { pointer -> pointer.exists() }.map { pointer -> canonical(pointer) to false } }.orEmpty()
         return Behind(
-            reads = (listOf(places.project, keporkak) + places.codeRepos).map(::canonical).distinct().filter { it.exists() },
+            reads = (listOfNotNull(places.project, keporkak) + places.codeRepos).map(::canonical).distinct().filter { it.exists() },
             handed = handed.filter { it.exists() },
             written = written,
             kept = kept,
@@ -142,7 +142,7 @@ object SeatFence {
      * The arguments `bwrap` is given before a seat's agent, as the daemon's seat start gives them: what it makes ([made]), then
      * [Fence.arguments] of the seat's [behind] in its working directory — the one source of a seat's fence (S4.32 T6, #169).
      */
-    fun arguments(fence: Fence, places: Places, home: Path, keporkak: Path, handed: List<Path> = emptyList(), repository: Path? = null): List<String> {
+    fun arguments(fence: Fence, places: Places, home: Path, keporkak: Path?, handed: List<Path> = emptyList(), repository: Path? = null): List<String> {
         made(places, repository)
         return fence.arguments(places.worktree, behind(places, home, keporkak, handed, repository))
     }
@@ -152,6 +152,8 @@ object SeatFence {
      * scratch and worktree there, the worktree a linked one of a repository there, whose pointers [GitPointers] follows as for a
      * stage's seat, so that what configures that repository's git is kept as S4.31 keeps it — reading the [project], [keporkak]
      * and the [codeRepos], with no own file and no own glob: the check writes nothing of the project. Its [arguments] behind [fence].
+     * A checkout that holds the office user's home — a fixture's office, made inside a checkout — is not bound: read through `/`
+     * already, bound again it would show the hidden home, as the check's own builder said before S4.32.
      */
     fun ofTheCheck(fence: Fence, folder: Path, project: Path, keporkak: Path, codeRepos: List<Path>): List<String> {
         val repository = folder.resolve(CHECKED).createDirectories()
@@ -160,8 +162,10 @@ object SeatFence {
         Files.writeString(worktree.resolve(".git"), "gitdir: $own\n")
         Files.writeString(own.resolve("commondir"), "../..\n")
         Files.writeString(own.resolve("gitdir"), "${worktree.resolve(".git")}\n")
-        val places = Places(worktree, folder.resolve("scratch"), project, null, codeRepos, null)
-        return arguments(fence, places, folder.resolve("home").createDirectories(), keporkak, repository = repository)
+        val user = canonical(fence.home)
+        fun shown(checkout: Path): Path? = checkout.takeUnless { user.startsWith(canonical(it)) }
+        val places = Places(worktree, folder.resolve("scratch"), project, null, codeRepos.mapNotNull(::shown), null)
+        return arguments(fence, places, folder.resolve("home").createDirectories(), shown(keporkak), repository = repository)
     }
 
     /** The project's log (contracts.md §3): `mail/`. */
