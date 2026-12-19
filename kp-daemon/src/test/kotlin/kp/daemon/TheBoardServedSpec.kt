@@ -3,6 +3,7 @@ package kp.daemon
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import kp.daemon.carried.FixtureOffice
@@ -13,6 +14,7 @@ import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
@@ -73,6 +75,29 @@ class TheBoardServedSpec : StringSpec({
                 serviced.said.count { it.startsWith("board: not served") } shouldBe 1
                 serviced.said.any { it.startsWith("start: up in ") } shouldBe true
             }
+        }
+    }
+
+    "a spec's launched daemon serves its board on a port the system gives, never the pool's listen.board — the office's own" {
+        // B1 of review-073. The pool's port for the launched office, held here for the case: by this spec, or else by whoever
+        // holds it already (the installed daemon's board) — either way not the spec daemon's to take.
+        val pooled = Regex("""^  panda:\n(?:    .*\n)*?    listen: \{[^}]*board: "127\.0\.0\.1:(\d+)"""", RegexOption.MULTILINE)
+            .find(checkout.resolve("pool/offices.yaml").readText())!!.groupValues[1].toInt()
+        val held = runCatching { ServerSocket(pooled, 50, InetAddress.getLoopbackAddress()) }.getOrNull()
+        try {
+            val socket = Files.createTempDirectory("kp-").resolve("kp.sock")
+            val daemon = Launched(Files.createTempDirectory(checkout.resolve("build").createDirectories(), "service-"), socket)
+            try {
+                daemon.awaitLine("started: office panda")
+                val line = kp(socket, "status").text.lines().single { it.startsWith("board: ") }
+                line shouldStartWith "board: served on 127.0.0.1:"
+                line.removePrefix("board: served on 127.0.0.1:").substringBefore(',').toInt() shouldNotBe pooled
+            } finally {
+                daemon.process.toHandle().destroy()
+                daemon.ended()
+            }
+        } finally {
+            held?.close()
         }
     }
 })
