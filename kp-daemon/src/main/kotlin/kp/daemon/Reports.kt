@@ -145,7 +145,7 @@ class Reports(
         val entry = office.rules.ruleSet.pool.offices[office.name] ?: return
         val missing = entry.standing.mapNotNull { (seat, role) ->
             val (asked, read) = pool.observation(FactRef(MISSING, mapOf(SEAT to Datum.Text(seat), ROLE to Datum.Text(role))), null) ?: return@mapNotNull null
-            (read as? Observation.Value)?.takeIf { it.value == true }?.let { Reading(asked, null, it, null) { _, _ -> false } }
+            (read as? Observation.Value)?.takeIf { it.value == true }?.let { Reading(asked, null, it, null, same = { _, _ -> false }) }
         }
         synchronized(last) { missing.forEach(unwritten::addLast) }
         say()
@@ -153,6 +153,9 @@ class Reports(
 
     /** The vendor reported a window through a seat: `budget.consumption` of each subscription, when its fraction is in another tenth. */
     fun vendorReported() = report(at(Moment.VENDOR))
+
+    /** S4.6 (Amendment 119): the seats kept a robot's wake for a scheduled seat that is not live — `pool.scheduled_owed`, when it changed. */
+    fun kept() = report(at(Moment.KEPT))
 
     /** A turn's end was recorded: `budget.vs_daily_median` of each subscription, when its whole part changed. */
     fun turnEnded() = report(at(Moment.TURN))
@@ -179,10 +182,10 @@ class Reports(
      */
     private fun at(moment: Moment, active: List<String> = if (moment == Moment.START || moment == Moment.WATCH) activeStages() else emptyList(), only: Set<String>? = null): List<Reading> =
         WHEN.filter { (fact, row) -> moment in row.at && (only?.contains(fact) ?: (moment != Moment.SEATED || fact !in ALWAYS_SEATED)) }
-            .keys.flatMap { fact -> readings(fact, active) }
+            .keys.flatMap { fact -> readings(fact, active, moment) }
 
     /** [fact] as it reads now: each reading of it there is. [MISSING] is no reading kept ([standing]), and reads none here. */
-    private fun readings(fact: String, active: List<String>): List<Reading> = when (fact) {
+    private fun readings(fact: String, active: List<String>, moment: Moment? = null): List<Reading> = when (fact) {
         STRAY -> strays(active)
         SLOTS_OVER -> slots()
         CONSUMPTION -> consumptions()
@@ -190,11 +193,31 @@ class Reports(
         PROPOSABLE -> proposable()
         QUIET_FOR -> quiets(active)
         INSTALL_OWED -> owed()
+        OWED -> scheduled(OWED, moment in ALWAYS_WHEN_TRUE.getValue(OWED)) { seat, role -> mapOf(SEAT to Datum.Text(seat), ROLE to Datum.Text(role)) }
+        JOB_DONE -> scheduled(JOB_DONE, false) { seat, _ -> mapOf(SEAT to Datum.Text(seat)) }
+        CLOCK_DUE -> office.rules.ruleSet.pool.offices[office.name]?.schedule.orEmpty().keys.mapNotNull { name ->
+            read(FactRef(CLOCK_DUE, mapOf(NAME to Datum.Text(name))), ::equal)?.whenTrue(false)
+        }
         else -> emptyList()
     }
 
-    /** One reading: the fact as read, the stage it is for, its value and evidence, and what tells a change of it. */
-    private class Reading(val fact: FactRef, val stage: String?, val value: Observation.Value, val unread: Any?, val same: (Any?, Any?) -> Boolean)
+    /**
+     * [fact] of each scheduled seat of the office's pool (Amendment 119), its parameters by [params] — a value written only when
+     * true: when it became true, or with [always] whenever it reads true. A false is kept as the last value, and not written.
+     */
+    private fun scheduled(fact: String, always: Boolean, params: (String, String) -> Map<String, Datum>): List<Reading> =
+        office.rules.ruleSet.pool.offices[office.name]?.scheduled?.seats.orEmpty().mapNotNull { (seat, role) ->
+            read(FactRef(fact, params(seat, role)), ::equal)?.whenTrue(always)
+        }
+
+    /**
+     * One reading: the fact as read, the stage it is for, its value and evidence, and what tells a change of it. S4.6: [onlyTrue],
+     * a value written only when it is true — a false is kept as the last, unwritten — and with [alwaysTrue] whenever it is.
+     */
+    private class Reading(val fact: FactRef, val stage: String?, val value: Observation.Value, val unread: Any?, val same: (Any?, Any?) -> Boolean,
+        val onlyTrue: Boolean = false, val alwaysTrue: Boolean = false) {
+        fun whenTrue(always: Boolean) = Reading(fact, stage, value, unread, same, onlyTrue = true, alwaysTrue = always)
+    }
 
     /** [readings] decided ([decided]), then what is decided and not yet written, written ([say]). */
     private fun report(readings: List<Reading>, always: Boolean = false) {
@@ -211,7 +234,11 @@ class Reports(
         readings.forEach { reading ->
             val key = reading.fact to reading.stage
             val before = last[key] ?: reading.unread
-            if (always || !reading.same(reading.value.value, before)) {
+            if (reading.onlyTrue && reading.value.value != true) {
+                last[key] = reading.value.value
+                return@forEach
+            }
+            if (always || reading.alwaysTrue || !reading.same(reading.value.value, before)) {
                 last[key] = reading.value.value
                 unwritten.addLast(reading)
             }
@@ -314,7 +341,7 @@ class Reports(
     }
 
     /** A moment at which the daemon reads facts ([WHEN]): each a call of this class's, but [RESULT]. */
-    private enum class Moment { START, SEATED, WATCH, MOVE, RELOAD, VENDOR, TURN, RESULT }
+    private enum class Moment { START, SEATED, WATCH, MOVE, RELOAD, VENDOR, TURN, RESULT, KEPT }
 
     /** A fact's row in [WHEN]: the moments it is read at, and for [Moment.RESULT] the operations whose result it waits for. */
     private class When(val at: Set<Moment>, val after: Set<String> = emptySet())
@@ -329,6 +356,11 @@ class Reports(
         const val INSTALL_OWED = "office.install_owed"
         const val QUIET_FOR = "stage.quiet_for"
         const val COST = "seat.cost"
+        /** S4.6 (Amendment 119): the scheduled seats' two the daemon reports, and the office's clock. */
+        const val OWED = "pool.scheduled_owed"
+        const val JOB_DONE = "seat.job_done"
+        const val CLOCK_DUE = "clock.due"
+        const val NAME = "name"
         const val EFFORT = "effort"
         /** The facts reported for each stage in an active state: forgotten for a stage that is no longer one. */
         val BY_STAGE = setOf(STRAY, QUIET_FOR)
@@ -348,7 +380,16 @@ class Reports(
             PROPOSABLE to When(setOf(Moment.SEATED, Moment.WATCH, Moment.MOVE)),
             QUIET_FOR to When(setOf(Moment.WATCH)),
             INSTALL_OWED to When(setOf(Moment.SEATED, Moment.RESULT), after = setOf("git.merge", "office.build", "office.swap")),
+            // S4.6 (Amendment 119): each written only when true. `pool.scheduled_owed` when it becomes true — a seat moved, a wake
+            // kept, the pool read again — and at a start once the seats are up and at each watch whenever it is; `seat.job_done`
+            // when it becomes true, a seat moved to `gone` or the linger passed at a watch; `clock.due` once a day, when its time
+            // passes at a watch, or at a start after it — the log says whether it was today ([PoolFacts]).
+            OWED to When(setOf(Moment.SEATED, Moment.WATCH, Moment.MOVE, Moment.RELOAD, Moment.KEPT)),
+            JOB_DONE to When(setOf(Moment.WATCH, Moment.MOVE)),
+            CLOCK_DUE to When(setOf(Moment.SEATED, Moment.WATCH)),
         )
+        /** The facts reported, at these moments, whenever they read true (Amendment 119): `pool.scheduled_owed` while work waits. */
+        val ALWAYS_WHEN_TRUE: Map<String, Set<Moment>> = mapOf(OWED to setOf(Moment.SEATED, Moment.WATCH))
         /** The facts reported at [Moment.SEATED] whatever they read. */
         val ALWAYS_SEATED = setOf(INSTALL_OWED)
         /** The operations whose result is a [Moment.RESULT]. */

@@ -63,7 +63,9 @@ internal class Answers(private val evaluation: Evaluation) {
     private fun count(ref: FactRef): Datum? {
         val kind = (ref.params["kind"] as? Datum.Text)?.value ?: return null
         val scope = (ref.params["scope"] as? Datum.Text)?.value ?: STAGE_MACHINE
-        val seat = (context.args.fields[SEAT_MACHINE] as? Datum.Text)?.value ?: context.message?.from
+        // The seat a count by seat is about: the message's, else — a robot's rule on a reported fact, which has no message (S4.6,
+        // Amendment 119: POOL-23's cap) — the seat the report names, else the sender.
+        val seat = (context.args.fields[SEAT_MACHINE] as? Datum.Text)?.value ?: (context.trigger.fields[SEAT_MACHINE] as? Datum.Text)?.value ?: context.message?.from
         val scoped = state.delivered.values.filter {
             when (scope) {
                 "seat" -> seat != null && (it.from == seat || it.to == seat || (it.args.fields[SEAT_MACHINE] as? Datum.Text)?.value == seat)
