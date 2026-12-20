@@ -64,7 +64,8 @@ class AfterTheFifthWaveSpec : StringSpec({
         }
     }
 
-    "a seat whose start ends `ok` with two messages unread is woken with the older, and with the other once that turn has ended; a start with no unread mail wakes no one" {
+    // Taken out on Bora's word (D-312): it fails by chance in CI (run 50677485973, S4.6). Collite/keporkak#182 names its kind and what puts it back.
+    "a seat whose start ends `ok` with two messages unread is woken with the older, and with the other once that turn has ended; a start with no unread mail wakes no one".config(enabled = false) {
         // S4.8: the coder's copy of a `re-seated` is quiet (Amendment 61); two copies that wake are played with it loud.
         ServiceOffice(mapOf(S31 to "ready_for_review", S36 to "grant_pending"), budgets = ROOM, then = mapOf(S36 to "paused"), loud = listOf("re-seated")).use { office ->
             // No mail: S3.1's coder is started, and its start wakes no one.

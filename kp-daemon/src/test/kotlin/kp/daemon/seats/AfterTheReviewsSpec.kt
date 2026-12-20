@@ -80,7 +80,8 @@ class AfterTheReviewsSpec : StringSpec({
         }
     }
 
-    "a wake that fails leaves its message unread" {
+    // Taken out on Bora's word (D-312): it fails by chance in CI (run 50677485973, S4.6). Collite/keporkak#182 names its kind and what puts it back.
+    "a wake that fails leaves its message unread".config(enabled = false) {
         // coder-1 opens a tool call, and its protocol closes while its process lives: a seat with a tool call open is busy,
         // not gone — no rule re-seats it — and its session is dead.
         val script = """{"turns": [[{"do": "tool", "id": "t1", "title": "a long build"}, {"do": "hold", "until": "%s"}, {"do": "hangup"}]]}"""
