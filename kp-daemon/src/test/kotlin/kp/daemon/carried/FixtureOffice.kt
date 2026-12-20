@@ -37,6 +37,8 @@ const val FIXTURE_OFFICE = "panda"
 val STANDING: List<Pair<String, String>> = listOf("pool-1" to "pool", "teamlead-1" to "teamlead", "principal-1" to "principal")
 /** dsk's standing seats since S4.1 (D-207): [STANDING] and the office's QA seat, in the pool's order. */
 val STANDING_WITH_QA: List<Pair<String, String>> = STANDING + ("qa-1" to "qa")
+/** S4.6: dsk's scheduled seats, as the pool's hunk names them (Amendment 119). */
+val SCHEDULED: List<Pair<String, String>> = listOf("retro-1" to "retro", "reaper-1" to "reaper", "deputy-1" to "deputy")
 /** The toy's fixture a QA seat's `qa-report` points at (S4.1): a file of the project checkout. */
 const val QA_FIXTURE = "toy/fixtures/s0.2-hello.txt"
 /** The stage the walk carries, and its list's branch, as the toy's list names it. */
@@ -91,6 +93,10 @@ class FixtureOffice(
     watch: String = "30s", seatPath: String? = null, standing: Boolean = false, private val standingSeats: List<Pair<String, String>> = STANDING,
     originEvery: String? = null, private val qa: Boolean = false, private val rolls: String? = null, private val gitops: Boolean = false,
     private val keepsRuns: Boolean = false,
+    /** S4.6: with a linger, the office names dsk's three scheduled seats ([SCHEDULED]) under `scheduled` with it (Amendment 119). */
+    private val scheduled: String? = null,
+    /** S4.6: with a time of day, the office's `schedule` gives `reaper-scan` that time (Amendment 119). */
+    private val schedule: String? = null,
 ) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "carried-")
     /** The folder of the faked cluster tool, its world (`state.json`) and its record (`calls.jsonl`), with [qa]. */
@@ -186,7 +192,9 @@ class FixtureOffice(
             .replace(Regex("(?m)^    repos: .*$"), "    repos: {keporkak: \"$keporkak\", kp-toy: \"$toy\"" + (olymp?.let { ", olymp: \"$it\"" } ?: "") + "}")
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ports[1]}\"}")
             .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch${originEvery?.let { ", origin_every: $it" }.orEmpty()}}" + (tools?.let { "\n    seat_path: $it" } ?: "") +
-                (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else ""))
+                (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else "") +
+                (scheduled?.let { linger -> "\n    scheduled:\n      linger: $linger\n      seats:\n" + SCHEDULED.joinToString("\n") { (seat, role) -> "        - {seat: $seat, role: $role}" } } ?: "") +
+                (schedule?.let { time -> "\n    schedule:\n      reaper-scan: \"$time\"" } ?: ""))
         offices.writeText(text.replace(panda, fixture))
         if (standing) pool.resolve("budgets.yaml").let { budgets ->
             val text = budgets.readText()

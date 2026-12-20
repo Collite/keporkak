@@ -1595,3 +1595,54 @@ yet: S2.1's whole handshake was about 140 thousand at par; the live check of S4.
 
 **What you do.** Nothing, until a pin stage is cut. After S4.5's swap, once: `just conformance` here, on the pinned
 adapter — its report is the live check.
+
+## 22. The scheduled seats — the Retro, the Reaper and the Deputy (S4.6)
+
+**What a scheduled seat is** (contracts.md §9 "For S4.6", Amendment 119; D-325 to D-327). A seat named in the office's pool
+that lives for one job: it is not started with the office, and no stage asks for it. When work waits for it — a robot's
+wake of its role, or mail to it — and the log does not hold it live, the daemon reports `pool.scheduled_owed`, the Pool
+Manager's robot sends a `session-report` for it (`POOL-23`) and the seat machine starts it (`SEAT-01`, or `SEAT-66` when
+the log holds it retired). It is given the wake once it is `ready`, or woken with its mail. When it has been `ready`, in no
+turn, with nothing unread and no wake waiting for the pool's `linger` — or when its session died — the daemon reports
+`seat.job_done` and the robot retires it (`POOL-24`): its slot is free. Its next job is a new session under the same name:
+the same seat in every report and ruling, a home built new, nothing of the last job's read. A seat that dies in its job is
+not re-seated; it is retired, and started again while its work waits.
+
+**The pool's two keys** — on the office's entry in `pool/offices.yaml`, each one that may be left out:
+
+    scheduled:
+      linger: 10m                           # how long a seat with nothing to do is kept before it is retired
+      seats:
+        - {seat: retro-1, role: retro}      # each a seat and the role a persona declares; not a standing seat too
+        - {seat: reaper-1, role: reaper}
+        - {seat: deputy-1, role: deputy}
+    schedule:
+      reaper-scan: "06:30"                  # a name and its time of day, by this machine's clock — quoted
+
+Three values are yours: the `linger` (10 minutes), the seats, and the scan's time (06:30). The cap is the robot's
+threshold — `scheduled_starts: 12` in `scheduled_window: 24h`, `robots/pool.yaml` — and changing it is a rule edit. A
+time is the office machine's own zone, not yours when you are elsewhere; once a day for each name the daemon reports
+`clock.due` — when the time passes, or at a start after it when it has not reported it that day — and `REAP-1` wakes the
+Reaper to scan. A start the same day reports it no second time.
+
+**Asking a job by hand.** `sudo kp tell reaper-1 <text>` — or `retro-1`, `deputy-1` — signed as every `tell`. The seat is
+started for it, reads your word first, and is retired after the linger. Nothing else is needed: you never start or retire a
+scheduled seat yourself.
+
+**What the cap and the linger do.** The linger lets a second job that follows the first within minutes reach the live
+session; a seat between two turns of one job, with nothing unread, looks done to it — a slow job's seat is retired in the
+middle, and its work, if a wake still waits, is started fresh. The cap stops a seat that is started on every watch: past
+twelve starts of one seat in a day, the work waits and nothing more is started until the window lets one through. Past it,
+and when no slot of the office or of the subscription is open, `kp status` says so under the seats — one line for each
+scheduled seat, live with its job, or not live with what waits for it and why it is not started; the board's position and
+its seats page show the same lines. With no slot open the `session-report` is refused at each watch while the work waits,
+one refusal a watch in the log, until a slot frees.
+
+**What a job costs.** A started scheduled seat holds a slot of the office and of the Claude subscription, as any seat, for
+as long as it is live — its job and the linger. Its tokens are its turns', counted as every seat's (`seat.usage`,
+`seat.cost` at its session's end). Not measured yet: the first live jobs — one Reaper scan, one stage-retro, one shadow
+ruling — give the first figures.
+
+**What you do.** Nothing, until S4.6 is swapped in. Then, for its live check: `sudo kp tell reaper-1 scan` once, and read
+its `attack-plan` in `kp inbox`; the next morning, the clock's; `sudo kp tell retro-1 <the stage>` for the stage-retro of
+S4.6; and an hour of `sudo kp away` while S4.7 is carried, for one shadow ruling in the ledger.

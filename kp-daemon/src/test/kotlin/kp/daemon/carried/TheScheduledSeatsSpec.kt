@@ -1,0 +1,257 @@
+package kp.daemon.carried
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainInOrder
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kp.mailroom.Sender
+import kp.model.Delivered
+import kp.model.Fact
+import kp.model.Message
+import kp.model.Op
+import kp.model.Transition
+import java.time.Duration
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * KP/P4/S4.6 T4, T5, T7 — the scheduled seats on a fixture office (contracts.md §2.2, §4.4, §9 "For S4.6", Amendment 119; D-325
+ * to D-327). The seam: S3.5's fixture office started as the service ([Serviced]), its pool naming dsk's three standing seats
+ * and dsk's three scheduled ones — `retro-1`, `reaper-1`, `deputy-1` — each seat S2.1's fake agent following its script
+ * ([FakeScripts.scheduled]); Bora at the command line by the case. Its clock moves only when the case moves it. What a real
+ * Retro, Reaper or Deputy does from its persona is not shown here: the fakes answer as told.
+ */
+class TheScheduledSeatsSpec : StringSpec({
+    // [Seats.prompt of a seat with no session · pool.scheduled_owed · POOL-23 · SEAT-01, SEAT-15, SEAT-02 · seat.job_done · POOL-24 · SEAT-44 · SEAT-66 · Seats.start's home built new]
+    "Bora's tell to reaper-1, which was never started: it is started, reads the tell, sends its attack-plan, and is retired after the linger; told again, a new session under the same name, its home built new".config(timeout = 15.minutes) {
+        scheduled().use { s ->
+            s.start()
+            s.standingReady()
+            s.fold().machine("seat", "reaper-1")?.state shouldBe null
+            // T8: kp status says each scheduled seat — here not live, and why it is not started.
+            s.kp("status").text.lines() shouldContain "scheduled seat reaper-1 (reaper): not live, never started — waits: nothing; not started: nothing waits for it"
+            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.until("reaper-1's attack-plan") { s.plans().size == 1 }
+            s.kp("status").text.lines().single { it.startsWith("scheduled seat reaper-1 ") } shouldContain "(reaper): live, ready since"
+            s.startedBy("reaper-1") shouldBe listOf("robot:POOL-23")
+            s.moves("reaper-1") shouldContainInOrder listOf("SEAT-01", "SEAT-15", "SEAT-02")
+            s.prompts("reaper-1").single() shouldContain "Bora's word to you (sudo kp tell)"
+            s.fold().unread("reaper-1").shouldBeEmpty()
+            // The attack-plan went to Bora, about no stage.
+            s.plans().single().to.value shouldBe "bora"
+
+            // Its job is done once it has been ready, in no turn, with nothing unread for the linger: the robot retires it.
+            s.retiredAfterTheLinger("reaper-1")
+            s.moves("reaper-1").last() shouldBe "SEAT-44"
+            val first = s.sessions("reaper-1").single()
+            val home = s.office.seats.resolve("reaper-1").also { it.exists() shouldBe true }
+            home.resolve("left-by-the-first-job").writeText("this job's\n")
+
+            s.kp("tell", "reaper-1", "scan again", root = true).code shouldBe 0
+            s.until("reaper-1's second attack-plan") { s.plans().size == 2 }
+            s.moves("reaper-1") shouldContain "SEAT-66"
+            s.startedBy("reaper-1") shouldBe listOf("robot:POOL-23", "robot:POOL-23")
+            val second = s.sessions("reaper-1").last()
+            s.sessions("reaper-1").size shouldBe 2
+            second shouldNotBe first
+            home.resolve("left-by-the-first-job").exists() shouldBe false
+            s.binding("reaper-1")?.let { "${it.role} stage=${it.stage}" } shouldBe "reaper stage=null"
+        }
+    }
+
+    // [clock.due at a start · REAP-1 · Seats.scheduledWake kept · Reports.kept → pool.scheduled_owed · given at the seat's first ready]
+    "the clock: at a start after the time, clock.due is reported once, REAP-1 wakes scan, the wake is kept, reaper-1 is started for it and sends its attack-plan" {
+        scheduled(schedule = "00:00").use { s ->
+            s.start()
+            s.until("reaper-1's attack-plan") { s.plans().size == 1 }
+            s.lines().filterIsInstance<Fact>().count { it.fact == "clock.due" } shouldBe 1
+            s.plans().single().body shouldContain "woken by clock.due(name=reaper-scan)"
+            s.prompts("reaper-1").single() shouldContain "Wake REAP-1: your mode scan."
+            s.wakeResult("reaper") shouldBe "ok"
+        }
+    }
+
+    // [DEP-10 · hold · wake shadow kept for deputy-1 · POOL-23 · shadow-ruling to the ledger]
+    "Bora away, a class-B request held: deputy-1 is started and writes one shadow-ruling to the ledger; the request stays held and its asker hears nothing of it".config(timeout = 15.minutes) {
+        scheduled().use { s ->
+            s.start()
+            s.standingReady()
+            s.kp("away", root = true).code shouldBe 0
+            val asked = s.byTheTeamLead("""{"kind": "ruling-request", "to": "bora", "subject": "a ruling", "args": {"default": "wait", "citation": "the fixture"}}""")
+            s.until("deputy-1's shadow-ruling") { s.messages().any { it.kind == "shadow-ruling" } }
+            val ruling = s.messages().single { it.kind == "shadow-ruling" }
+            ruling.by shouldBe "seat:deputy-1"
+            ruling.to.value shouldBe "ledger"
+            ruling.thread.value shouldBe s.messages().single { it.id.value == asked }.thread.value
+            // Held, and never delivered to Bora; the asker got the Deputy's hold and nothing of the ruling.
+            s.lines().filterIsInstance<Delivered>().none { it.id == asked } shouldBe true
+            s.messages().filter { it.to.value in setOf("teamlead", "teamlead-1") && it.kind == "shadow-ruling" }.shouldBeEmpty()
+            s.wokenBy("teamlead-1").filter { it == "shadow-ruling" }.shouldBeEmpty()
+        }
+    }
+
+    // [RET-1 on the exit's push · wake stage-retro kept for retro-1 · retro-report · seat.job_done · POOL-24 · SEAT-66 on the next job]
+    "an exit after a fix round: RET-1 wakes stage-retro, retro-1 is started and prompted with the wake, sends its retro-report, and is retired after the linger; its next job is a new session under the same name".config(timeout = 20.minutes) {
+        val office = FixtureOffice(standing = true, scheduled = LINGER)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, markers, repairs = true), "reviewer-1" to FakeScripts.reviewer(office, markers, fixFirst = true),
+            "retro-1" to FakeScripts.scheduled(office, markers, "retro-1"))).use { s ->
+            s.start()
+            s.until("the toy's stage exited", seconds = 600) { s.fold().stage(CARRIED) == "exited" }
+            s.until("retro-1's retro-report") { s.messages().any { it.kind == "retro-report" && it.by == "seat:retro-1" } }
+            s.prompts("retro-1").first() shouldContain "Wake RET-1: your mode stage-retro."
+            s.wakeResult("retro") shouldBe "ok"
+            s.retiredAfterTheLinger("retro-1")
+            // Its next job — here Bora's word, as a second exit would wake it — is a fresh session under the same name.
+            s.kp("tell", "retro-1", "a second look", root = true).code shouldBe 0
+            s.until("retro-1 started again") { s.sessions("retro-1").size == 2 && s.fold().machine("seat", "retro-1")?.state == "ready" }
+            s.moves("retro-1") shouldContain "SEAT-66"
+            s.sessions("retro-1").distinct().size shouldBe 2
+        }
+    }
+
+    // [Seats.refound: a wake kept on the log, failed interrupted by the start, kept again · pool.scheduled_owed at the start]
+    "a kept wake outlives a restart of the daemon: stopped while reaper-1's start is held, started again, the wake is found on the log and given" {
+        val hold = Holding(operations = { Holding.of(it, "seat.start", "reaper-1") })
+        val office = FixtureOffice(standing = true, scheduled = LINGER, schedule = "00:00")
+        Serviced(office, mapOf("reaper-1" to FakeScripts.scheduled(office, office.folder.resolve("markers").createDirectories(), "reaper-1")), hold = hold).use { s ->
+            s.start()
+            hold.awaitCome()
+            hold.armed = false
+            s.stop()
+            hold.release()
+            s.start()
+            s.until("reaper-1's attack-plan after the restart") { s.plans().size == 1 }
+            // One report of the clock that day, and the one wake: the restart found it on the log.
+            s.lines().filterIsInstance<Fact>().count { it.fact == "clock.due" } shouldBe 1
+            s.lines().filterIsInstance<Op>().count { it.op == "seat.wake" && it.phase == "requested" && it.text("role") == "reaper" } shouldBe 1
+            s.said.any { "a wake of reaper by REAP-1 (scan)" in it && "waits for reaper-1 again" in it } shouldBe true
+        }
+    }
+
+    // [SEAT-01's budget.slot_open · the session-report refused · pool.scheduled_owed at each watch · the start when a slot frees]
+    "no slot open: the session-report is refused, the work waits, and the seat is started when a slot frees" {
+        val office = FixtureOffice(standing = true, scheduled = LINGER)
+        office.root.resolve("pool/budgets.yaml").let { budgets ->
+            budgets.toFile().writeText(budgets.toFile().readText().replace(Regex("$FIXTURE_OFFICE: [0-9]+"), "$FIXTURE_OFFICE: 3"))
+        }
+        Serviced(office, mapOf("reaper-1" to FakeScripts.scheduled(office, office.folder.resolve("markers").createDirectories(), "reaper-1"))).use { s ->
+            s.start()
+            s.standingReady()
+            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.until("a session-report for reaper-1 refused") { s.refused("session-report", "reaper-1") >= 1 }
+            s.plans().shouldBeEmpty()
+            // T8: kp status says what waits for it and why it is not started.
+            s.kp("status").text.lines().single { it.startsWith("scheduled seat reaper-1 ") }.let { line ->
+                line shouldContain "not live"
+                line shouldContain "tell "
+                line shouldContain "not started: no slot open — budget.slot_open(dimension=office) is false"
+            }
+            s.clock.pass(Duration.ofSeconds(31))
+            s.until("refused again at the next watch") { s.refused("session-report", "reaper-1") >= 2 }
+            s.byTheTeamLead("""{"kind": "session-request", "subject": "remove principal-1", "args": {"action": "remove", "seat": "principal-1"}}""")
+            s.until("principal-1 retired") { s.fold().machine("seat", "principal-1")?.state == "retired" }
+            s.clock.pass(Duration.ofSeconds(31))
+            s.until("reaper-1's attack-plan once a slot freed") { s.plans().size == 1 }
+        }
+    }
+
+    // [seat.process_gone · POOL-1 · SEAT-06 with no re-seat · seat.job_done on gone · POOL-24 · SEAT-46]
+    "a scheduled seat that dies is gone, not re-seated, and retired; no work waits, and it is not started again until work does" {
+        scheduled().use { s ->
+            s.start()
+            s.standingReady()
+            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.until("reaper-1's attack-plan") { s.plans().size == 1 }
+            s.until("reaper-1 idle") { s.running?.seated?.seats?.idle("reaper-1") == true }
+            s.agents.die("reaper-1") shouldBe true
+            s.until("reaper-1 retired after it died") { s.fold().machine("seat", "reaper-1")?.state == "retired" }
+            s.moves("reaper-1").takeLast(2) shouldBe listOf("SEAT-06", "SEAT-46")
+            s.messages().none { it.kind == "re-seated" && it.arg("seat") == "reaper-1" } shouldBe true
+            s.clock.pass(Duration.ofSeconds(31))
+            s.sessions("reaper-1").size shouldBe 1
+        }
+    }
+})
+
+private const val LINGER = "2m"
+
+/** The fixture office with dsk's standing and scheduled seats, the Reaper's script given; [schedule] the scan's time. */
+private fun scheduled(schedule: String? = null): Serviced {
+    val office = FixtureOffice(standing = true, scheduled = LINGER, schedule = schedule)
+    val markers = office.folder.resolve("markers").createDirectories()
+    return Serviced(office, mapOf("reaper-1" to FakeScripts.scheduled(office, markers, "reaper-1"), "deputy-1" to FakeScripts.scheduled(office, markers, "deputy-1"),
+        "teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false)))
+}
+
+/** Waits until the office's three standing seats are ready. */
+private fun Serviced.standingReady() = until("the three standing seats ready", seconds = 600) {
+    STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" }
+}
+
+/** [seat], its job done, passes the linger by the case's clock: the next watch reports its job done, and the robot retires it. */
+private fun Serviced.retiredAfterTheLinger(seat: String) {
+    until("$seat idle") { running?.seated?.seats?.idle(seat) == true }
+    clock.pass(Duration.ofMinutes(3))
+    until("$seat retired after the linger") { fold().machine("seat", seat)?.state == "retired" }
+    lines().filterIsInstance<Fact>().any { it.fact == "seat.job_done" && it.text("seat") == seat } shouldBe true
+    messages().last { it.kind == "retire" && it.arg("seat") == seat }.by shouldBe "robot:POOL-24"
+}
+
+/** The Reaper's attack-plans on the log. */
+private fun Serviced.plans(): List<Message> = messages().filter { it.kind == "attack-plan" && it.by == "seat:reaper-1" }
+
+/** Who sent each `session-report` that names [seat]. */
+private fun Serviced.startedBy(seat: String): List<String> = messages().filter { it.kind == "session-report" && it.arg("seat") == seat }.map { it.by }
+
+/** The rules that moved [seat], in order. */
+private fun Serviced.moves(seat: String): List<String> = lines().filterIsInstance<Transition>().filter { it.machine == "seat" && it.subject == seat }.mapNotNull { it.rule }
+
+/** The session of each start of [seat] that ended `ok`. */
+private fun Serviced.sessions(seat: String): List<String> = lines().filterIsInstance<Op>()
+    .filter { it.op == "seat.start" && it.phase == "ok" && (it.result?.get("seat") as? JsonPrimitive)?.contentOrNull == seat }
+    .mapNotNull { (it.result?.get("session") as? JsonPrimitive)?.contentOrNull }
+
+/** How the last robot's wake of [role] ended — its result's phase, the result naming the role. */
+private fun Serviced.wakeResult(role: String): String? = lines().filterIsInstance<Op>()
+    .lastOrNull { it.op == "seat.wake" && it.phase != "requested" && (it.result?.get("role") as? JsonPrimitive)?.contentOrNull == role }?.phase
+
+/** How many messages of [kind] naming [seat] were refused. */
+private fun Serviced.refused(kind: String, seat: String): Int {
+    val ids = messages().filter { it.kind == kind && it.arg("seat") == seat }.map { it.id.value }.toSet()
+    return lines().filterIsInstance<kp.model.Refused>().count { it.id in ids }
+}
+
+/** The prompts [seat]'s fake agent was given, in order. */
+private fun Serviced.prompts(seat: String): List<String> =
+    agents.received(seat).filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }
+
+/** The mail [seat]'s fake agent was prompted with, in order, by kind. */
+private fun Serviced.wokenBy(seat: String): List<String> {
+    val byId = messages().associateBy { it.id.value }
+    return prompts(seat).flatMap { prompt -> Regex("Mail (m-[a-z0-9]+-[0-9]+): ").findAll(prompt).mapNotNull { byId[it.groupValues[1]]?.kind }.toList() }
+}
+
+/** [json] sent by the TeamLead's seat, as its `send` sends it: the message's id. */
+private fun Serviced.byTheTeamLead(json: String): String {
+    val before = messages().size
+    running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(json) as JsonObject)
+    return messages().drop(before).first { it.by == "seat:teamlead-1" }.id.value
+}
+
+private fun Fact.text(key: String): String? = (params?.get(key) as? JsonPrimitive)?.contentOrNull
+
+private fun Op.text(key: String): String? = (with?.get(key) as? JsonPrimitive)?.contentOrNull
+
+private fun Message.arg(name: String): String? = (args?.get(name) as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull

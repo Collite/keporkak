@@ -645,6 +645,14 @@ object FakeScripts {
     fun pool(office: FixtureOffice, markers: Path, usage: Long = 300): String = seat(office, markers, "pool-1", "pool", usage)
 
     /**
+     * S4.6: a scheduled seat of dsk's three ([SCHEDULED]) — the Retro sends its `retro-report` on a wake in `stage-retro`; the
+     * Reaper its `attack-plan` to Bora on a wake in `scan` or on Bora's `tell`; the Deputy one `shadow-ruling` in the thread
+     * of the held message its wake in `shadow` names — each once, through the seat API, as its persona says.
+     */
+    fun scheduled(office: FixtureOffice, markers: Path, seat: String, usage: Long = 400): String =
+        seat(office, markers, seat, SCHEDULED.toMap().getValue(seat), usage)
+
+    /**
      * The TeamLead (`agents/teamlead`): it [proposes] the toy's stage on its first turn, and when Bora approves asks the Pool
      * Manager for a coder's seat and a reviewer's; it sends `assign` on the `nudge` that names `SEAT-02` for the coder's seat
      * — or, one that does not [waits], on the coder's `session-report` alone; `review-bind` on a `review-request`, once a
@@ -1159,7 +1167,32 @@ object FakeScripts {
                     else:
                         once("verified-" + mail["id"], lambda mail=mail: verify(mail))
 
-        {"pool": pool, "teamlead": teamlead, "principal": principal, "qa": qa}.get(role, lambda: None)()
+        # S4.6: the three scheduled seats (agents/retro, agents/reaper, agents/deputy), each answering the job it was started for —
+        # a robot's wake of its role, or Bora's word — once, by the wake's trigger or the mail's id.
+        def retro():
+            for rule, mode, trigger in wakes:
+                if mode == "stage-retro":
+                    once("retro-" + rule + "-" + trigger.split(",")[0], lambda: send("retro-report", {"mode": "stage-retro", "report": "the fake retro of " + stage,
+                        "candidates": []}, "Triggered by " + trigger))
+
+        def reaper():
+            def plan(why):
+                return tool("send", {"kind": "attack-plan", "subject": "attack-plan", "args": {"attention_budget": "five minutes", "items": []}, "body": why})
+            for rule, mode, trigger in wakes:
+                if mode == "scan":
+                    once("scan-" + re.sub(r"[^A-Za-z0-9-]+", "_", trigger)[:80], lambda trigger=trigger: plan("the fake scan, woken by " + trigger))
+            for mail in mails:
+                if mail["kind"] == "tell" and mail["from"] == "bora":
+                    once("told-" + mail["id"], lambda mail=mail: plan("the fake scan, at Bora's word " + mail["id"]))
+
+        def deputy():
+            for rule, mode, trigger in wakes:
+                held = trigger.split(",")[0].rstrip(".")
+                if mode == "shadow" and re.match(r"^m-[a-z0-9]+-[0-9]+$", held):
+                    once("shadow-" + held, lambda held=held: reply(held, "shadow-ruling", {"would_rule": "approve", "reason": "the fake deputy's reading",
+                        "uncertain": "nothing"}))
+
+        {"pool": pool, "teamlead": teamlead, "principal": principal, "qa": qa, "retro": retro, "reaper": reaper, "deputy": deputy}.get(role, lambda: None)()
     """.trimIndent() + "\n"
 }
 
