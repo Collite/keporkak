@@ -83,8 +83,11 @@ import kotlin.system.exitProcess
  * front of another ACP agent instead of the pinned adapter: a spec runs it so with the driver's fake agent, which spends
  * no token and calls no tool, to see what the evidence holds (S2.7 T6).
  *
+ * `--roster <file>` (S4.5): the roster the seat's model and the mailroom's pool are read from, in place of the checkout's
+ * `pool/roster.yaml` — as `just conformance` hands it a pull request's roster.
+ *
  * Usage: ToolsHandshakeKt --root <keporkak checkout> [--adapter <dir with package-lock.json and node_modules>] [--office <name>]
- *        [--agent <file> --token-file <file>]
+ *        [--roster <file>] [--agent <file> --token-file <file>]
  */
 fun main(args: Array<String>) {
     val options = args.toList().chunked(2).associate { it.first() to it.getOrNull(1) }
@@ -94,12 +97,16 @@ fun main(args: Array<String>) {
     val agent = options["--agent"]?.let { Path.of(it).readLines().filter(String::isNotBlank) }
     val tokenFile = options["--token-file"]?.let(Path::of)
     require((agent == null) == (tokenFile == null)) { "--agent and --token-file go together" }
-    exitProcess(if (runBlocking { ToolsHandshake(root, adapter, office, agent, tokenFile).run() }) 0 else 1)
+    val roster = Path.of(options["--roster"] ?: root.resolve("pool/roster.yaml").toString()).toAbsolutePath().normalize()
+    exitProcess(if (runBlocking { ToolsHandshake(root, adapter, office, agent, tokenFile, roster).run() }) 0 else 1)
 }
 
 /** The walk; [agent] and [given], when the caller gives them, stand in for the pinned adapter and the office's Claude token. */
-private class ToolsHandshake(private val root: Path, private val adapter: Path, private val office: String, private val agent: List<String>? = null, given: Path? = null) {
-    private val roster = yaml(root.resolve("pool/roster.yaml"))
+private class ToolsHandshake(
+    private val root: Path, private val adapter: Path, private val office: String, private val agent: List<String>? = null, given: Path? = null,
+    private val rosterFile: Path = root.resolve("pool/roster.yaml"),
+) {
+    private val roster = yaml(rosterFile)
     private val offices = yaml(root.resolve("pool/offices.yaml"))
     private val tokenFile = given ?: Path.of(offices.get<YamlMap>("offices")!!.get<YamlMap>(office)!!.get<YamlMap>("roots")!!.getScalar("secrets")!!.content
         .replaceFirst("~", System.getProperty("user.home"))).resolve("claude-token")
@@ -147,7 +154,7 @@ private class ToolsHandshake(private val root: Path, private val adapter: Path, 
             listOf(CODER, TEAMLEAD, POOL).forEach { line("""{"event":"transition","machine":"seat","subject":"$it","from":"provisioned","to":"ready","cause":"$SEEDED"}""") }
             judgement.close(at)
         }
-        val mailroom = Mailroom.start(mail, OfficeId(office), CheckoutRules(root), HandshakeFacts, Done, Asleep, Clock { Instant.now() })
+        val mailroom = Mailroom.start(mail, OfficeId(office), CheckoutRules(root, rosterFile), HandshakeFacts, Done, Asleep, Clock { Instant.now() })
         val api = SeatApi.start(mailroom, tokens, "127.0.0.1:0")
         val registrar = Registrar(tokens, binding, minted)
         val recorder = StopRecorder(api.address.port)
@@ -372,14 +379,14 @@ private class ToolsHandshake(private val root: Path, private val adapter: Path, 
     }
 }
 
-/** The checkout's rule texts, as the daemon hands them over: the rules, the robots, the pool files and the personas. */
-private class CheckoutRules(private val root: Path) : RuleTexts {
+/** The checkout's rule texts, as the daemon hands them over: the rules, the robots, the pool files — the roster [roster] — and the personas. */
+private class CheckoutRules(private val root: Path, private val roster: Path) : RuleTexts {
     override fun read(): Map<String, String> {
         val rules = listOf("stage-lifecycle", "message-kinds", "engagement", "vocabulary").map { root.resolve("rules/$it.yaml").toFile() }
         val robots = root.resolve("robots").toFile().listFiles { file -> file.name.endsWith(".yaml") }!!.sorted()
         val pool = listOf("roster", "offices", "budgets").map { root.resolve("pool/$it.yaml").toFile() }
         val personas = root.resolve("agents").toFile().listFiles()!!.map { File(it, "AGENT.md") }.filter { it.isFile }.sorted()
-        return (rules + robots + pool + personas).associate { it.relativeTo(root.toFile()).path to it.readText() }
+        return (rules + robots + pool + personas).associate { it.relativeTo(root.toFile()).path to it.readText() } + ("pool/roster.yaml" to roster.toFile().readText())
     }
 }
 
