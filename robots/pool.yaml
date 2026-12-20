@@ -397,6 +397,48 @@ rules:
         trigger: seat
       role:
         trigger: role
+- id: POOL-23
+  when: the office's pool names a scheduled seat that is not live, and a wake or mail waits for it
+  note: send session-report for it — the seat machine starts it, fresh (SEAT-01, SEAT-66); not more often a day than the cap
+  'on':
+    fact: pool.scheduled_owed
+  if:
+  - fact: pool.scheduled_owed
+    seat:
+      trigger: seat
+    role:
+      trigger: role
+  - fact: log.count
+    kind: session-report
+    scope: seat
+    window:
+      robot: scheduled_window
+    lt:
+      robot: scheduled_starts
+  then:
+  - send: session-report
+    to: teamlead
+    args:
+      seat:
+        trigger: seat
+      role:
+        trigger: role
+- id: POOL-24
+  when: a scheduled seat's job is done — ready, in no turn, nothing unread, for the office's linger — or the seat is gone
+  note: send retire to it — its slot is free again; its name is started fresh for the next job (SEAT-66)
+  'on':
+    fact: seat.job_done
+  if:
+  - fact: seat.job_done
+    seat:
+      trigger: seat
+  then:
+  - send: retire
+    to:
+      trigger: seat
+    args:
+      seat:
+        trigger: seat
 - id: POOL-9
   when: an open tool call is older than the ratified watch limit (plan.md §4.1)
   'on':
@@ -488,3 +530,5 @@ thresholds:
   watchdog_silence: 5m
   open_tool_call_watch: 60m
   context_health: 0.7
+  scheduled_window: 24h
+  scheduled_starts: 12

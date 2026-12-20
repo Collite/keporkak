@@ -246,6 +246,27 @@ facts:
     params: seat
     returns: bool — the office's pool names the seat as standing
     source: C
+  pool.scheduled:
+    params: seat
+    returns: bool — the office's pool names the seat under `scheduled`
+    source: C
+  pool.scheduled_owed:
+    params: seat, role
+    returns: bool — the pool names the seat as scheduled, the log holds it not live — never started, or retired — and
+      work waits for it — a robot's wake of its role is kept, or mail to it is unread; reported when it becomes true,
+      and again at each watch while it stays true
+    source: C+L
+  seat.job_done:
+    params: seat
+    returns: bool — a scheduled seat that is `ready`, in no turn, with no unread mail and no kept wake, for the
+      office's `scheduled.linger`, or one that is `gone` — its job ended with its session, and no arrow re-seats it;
+      reported when it becomes true; false for a seat the pool does not name as scheduled
+    source: C+L+O
+  clock.due:
+    params: name
+    returns: bool — the office's `schedule` gives `name` a time of day, that time has passed today by the office's
+      clock, and the log holds no report of it for today; reported once a day for each name, at the daemon's start too
+    source: C+L
   roster.rank:
     params: seat
     returns: int — position in the roster's order

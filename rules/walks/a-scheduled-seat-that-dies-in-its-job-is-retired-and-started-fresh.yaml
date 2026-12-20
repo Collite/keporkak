@@ -1,0 +1,118 @@
+# D-326, D-327: a scheduled seat has no stage and is not standing, so when its process ends nothing re-seats it
+# (SEAT-06's re-seat is a standing seat's). It is `gone`, which is a job that ended: the Pool Manager's robot retires it
+# (POOL-24, SEAT-46), and while its wake is kept it is started fresh (POOL-23, SEAT-66) — bound by the day's cap.
+# The walker plays every message about its walk's stage: here that stage is `planned`, which no arrow of `seat-gone`
+# leaves, as near as the walker comes to "about no stage" (as the standing seat's walk does).
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-scheduled-seat-that-dies-in-its-job-is-retired-and-started-fresh
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  retro-1: retro
+seats_start: ready
+facts:
+  pool.scheduled: true
+  pool.scheduled_owed: true
+  seat.job_done: true
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  roster.model_allowed: true
+  budget.slot_open: true
+steps:
+- id: death
+  who: daemon
+  event:
+    fact: seat.process_gone
+  facts:
+    seat.process_gone: true
+  trigger:
+    seat: retro-1
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: retro-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-06
+    seats:
+      retro-1: gone
+- id: done
+  who: daemon
+  event:
+    fact: seat.job_done
+  trigger:
+    seat: retro-1
+  expect:
+    rules:
+    - POOL-24
+    sends:
+    - retire
+- id: retire
+  who: pool
+  by: robot:POOL-24
+  kind: retire
+  args:
+    seat: retro-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-46
+    seats:
+      retro-1: retired
+- operation: seat.retire
+  request: retire
+  result: ok
+  expect:
+    seats:
+      retro-1: retired
+- id: owed
+  who: daemon
+  event:
+    fact: pool.scheduled_owed
+  trigger:
+    seat: retro-1
+    role: retro
+  expect:
+    rules:
+    - POOL-23
+    sends:
+    - session-report
+- id: again
+  who: pool
+  by: robot:POOL-23
+  kind: session-report
+  args:
+    seat: retro-1
+    role: retro
+  expect:
+    state: planned
+    transitions:
+    - SEAT-66
+    seats:
+      retro-1: provisioned
+- operation: seat.start
+  request: again
+  result: ok
+  expect:
+    transitions:
+    - SEAT-15
+    seats:
+      retro-1: provisioned
+- operation: token.mint
+  request: again
+  result: ok
+  expect:
+    transitions:
+    - SEAT-02
+    seats:
+      retro-1: ready

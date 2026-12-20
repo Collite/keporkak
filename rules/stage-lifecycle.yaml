@@ -2196,7 +2196,7 @@ seat:
   - from: provisioned
     to: provisioned
     kind: session-report
-    guard: answers a session-request, or the seat is a standing seat of the office (POOL-17) · handshake ok, MCP injected, identity bound
+    guard: answers a session-request, or the seat is a standing seat of the office (POOL-17), or a scheduled one that work waits for (POOL-23) · handshake ok, MCP injected, identity bound
     id: SEAT-01
     'on': message
     require:
@@ -2204,6 +2204,9 @@ seat:
       - re: kind
         eq: session-request
       - fact: pool.standing
+        seat:
+          arg: seat
+      - fact: pool.scheduled
         seat:
           arg: seat
     - fact: roster.model_allowed
@@ -2237,9 +2240,13 @@ seat:
         failed_guard: 'ready: the seat this report names can be given its work'
       if:
         not:
-          fact: pool.standing
-          seat:
-            arg: seat
+          any:
+          - fact: pool.standing
+            seat:
+              arg: seat
+          - fact: pool.scheduled
+            seat:
+              arg: seat
   - from: ready
     to: busy
     kind: assign
@@ -2931,6 +2938,30 @@ seat:
         seat:
           arg: seat
     id: SEAT-65
+  - from: retired
+    to: provisioned
+    kind: session-report
+    guard: 'a scheduled seat of the office is started again for its next job: a fresh session under the name the pool gives it (SE-21, POOL-23) · handshake ok, MCP injected, identity bound'
+    id: SEAT-66
+    'on': message
+    require:
+    - fact: pool.scheduled
+      seat:
+        arg: seat
+    - fact: roster.model_allowed
+      seat:
+        arg: seat
+    - fact: budget.slot_open
+      dimension: office
+    - fact: budget.slot_open
+      dimension: subscription
+    effects:
+    - do: seat.start
+      with:
+        seat:
+          arg: seat
+        role:
+          arg: role
 phase:
   states:
   - open

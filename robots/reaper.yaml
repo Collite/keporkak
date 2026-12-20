@@ -1,0 +1,18 @@
+# Reaper robot — wakes its own seat to scan, once a day at the time the office's pool gives (D-323, D-325).
+role: reaper
+order: 6
+active_when:
+  always: true
+intercepts: []
+rules:
+- id: REAP-1
+  when: the office's schedule gives the Reaper's scan a time of day, and it has passed today
+  note: wake the Reaper's seat to scan — a scheduled seat, started for the job (POOL-23) and retired after it (POOL-24)
+  'on':
+    fact: clock.due
+  if:
+  - fact: clock.due
+    name: reaper-scan
+  then:
+  - wake: scan
+thresholds: {}
