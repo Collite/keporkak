@@ -91,7 +91,12 @@ data class Home(val path: Path, val servers: List<McpServer>) {
  * (§11: the `deny` hook fails closed only when it runs).
  */
 class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
-    fun build(seat: SeatId, role: String, profile: String, places: Places, defaults: PermissionDefaults): Outcome<Home> {
+    /**
+     * A pin stage's coder (S4.5; contracts.md §10, Amendment 118): with [pinStage], the persona's `pin-files` is left out of
+     * what is compiled — the seat may write the profile's pin files; every other word stands. Who is one is the caller's to
+     * say, from the stage's list: never the persona's, never the role's alone.
+     */
+    fun build(seat: SeatId, role: String, profile: String, places: Places, defaults: PermissionDefaults, pinStage: Boolean = false): Outcome<Home> {
         val problems = mutableListOf<String>()
         fun <T> Outcome<T>.or(prefix: String = ""): T? = when (this) {
             is Outcome.Ok -> value
@@ -126,7 +131,7 @@ class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
         if (problems.isNotEmpty()) return Outcome.Failed(problems.joinToString("; "))
         // Every seat is fenced in the project (contracts.md §2.2, Amendments 61 and 63): a persona that names no word for it is
         // given `write-project` — the word is the persona's, never the role's.
-        val words = persona.deny + listOfNotNull(projectWord(persona.deny))
+        val words = persona.deny.filterNot { pinStage && it == PIN_FILES } + listOfNotNull(projectWord(persona.deny))
         // The own file is what a `…-beyond-own-…` word leaves writable (contracts.md §10, issue #24): a persona with none has no own file.
         val owned = if (words.any { OWN_FILE_WORD in it }) places else places.copy(ownFile = null, ownGlobs = emptyList())
         val permissions = packaging.permissions(words, values, owned, defaults).or("persona $role: ")
@@ -248,6 +253,8 @@ class ConfigHomes(private val keporkak: Path, private val seatsRoot: Path) {
         private const val OWN_FILE_WORD = "-beyond-own-"
         /** The word, and the first part of each word, that fences a seat's writes in the project (contracts.md §10). */
         private const val WRITE_PROJECT = "write-project"
+        /** The border a pin stage's coder is built without (S4.5). */
+        const val PIN_FILES = "pin-files"
         private val FOLDER = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
         private val FILE = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
         private val PROGRAM = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))

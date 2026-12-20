@@ -683,7 +683,9 @@ class Seats(
         // directory is not in what it may write.
         val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role),
             writesItsWorkingDirectory = binding.stage != null)
-        val home = when (val built = ConfigHomes(keporkak, roots.seats).build(SeatId(seat), binding.role, profile, places, defaults)) {
+        // S4.5 (Amendment 118): a coder of a stage whose list moves a pin is built without `pin-files`, read at each start and re-seat.
+        val pinStage = pinStage(seat, binding)
+        val home = when (val built = ConfigHomes(keporkak, roots.seats).build(SeatId(seat), binding.role, profile, places, defaults, pinStage)) {
             is Outcome.Ok -> built.value
             is Outcome.Failed -> return OperationResult.Failed("the home of $seat cannot be built: ${built.reason}")
         }
@@ -927,6 +929,21 @@ class Seats(
     private fun efforts(): Map<String, String> = rules()?.pool?.offices?.get(officeName)?.project?.efforts.orEmpty() + moreEfforts
 
     private fun codeRepos(rules: RuleSet): List<Path> = rules.pool.offices[officeName]?.repos?.values.orEmpty().map(::home)
+
+    /**
+     * Whether [seat], bound as [binding], is a pin stage's coder (contracts.md §10, §7 "For S4.5", Amendment 118): of the role
+     * coder, for a stage whose `list.moves_pin` is true — read from the list as the project has it, by the daemon's own reader
+     * of the project's facts, never from a message. Every other role, a coder of another stage, and a list that cannot be
+     * read keep the border; one that lifts it is said in the journal.
+     */
+    private fun pinStage(seat: String, binding: Binding): Boolean {
+        val stage = binding.stage?.takeIf { binding.role == CODER } ?: return false
+        val rules = inForce() ?: return false
+        val read = runCatching { kp.daemon.ProjectWorld.of(rules, officeName, project) { }.observation(FactRef(MOVES_PIN, emptyMap()), stage)?.second }.getOrNull()
+        val moves = (read as? kp.facts.Observation.Value)?.value == true
+        if (moves) say("seats: $seat codes the pin stage $stage — its home is built without pin-files: ${read?.evidence}")
+        return moves
+    }
 
     /** The profile whose frontmatter names [effort] (contracts.md §10, Amendment 22): its file's name. */
     private fun profile(effort: String?): String? {
@@ -1204,6 +1221,9 @@ class Seats(
         private const val MODEL_ALLOWED = "roster.model_allowed"
         /** A seat's process ended because the daemon's own did (contracts.md §4.4, Amendment 57): the daemon's start says so. */
         private const val ENDED_WITH_DAEMON = "seat.ended_with_daemon"
+        /** A pin stage's coder (S4.5): the role, and the fact of its list that says the stage moves a pin. */
+        private const val CODER = "coder"
+        private const val MOVES_PIN = "list.moves_pin"
         /** The roles whose writes in the project Amendment 61 names, and what the TeamLead writes of each effort. */
         private const val REVIEWER = "reviewer"
         private const val TEAMLEAD = "teamlead"
