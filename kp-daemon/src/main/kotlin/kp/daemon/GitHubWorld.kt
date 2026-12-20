@@ -46,6 +46,8 @@ class GitHubWorld private constructor(
     private val project: Path,
     private val api: URI,
     private val say: (String) -> Unit,
+    /** The office's checkout of its own repository, whose profiles the pin facts read (S4.5); none — they say so, and a stage that touches a pin file is not merged. */
+    private val root: Path?,
 ) : FactSource {
     @Volatile private var rules: () -> InForceRules? = { null }
     @Volatile private var log: WhatTheLogKnows = OfficeLog()
@@ -61,7 +63,11 @@ class GitHubWorld private constructor(
 
     override fun observe(fact: FactRef, stage: String?): Datum? = when (val answer = observation(fact, stage)) {
         null -> null
-        is Observation.Value -> Datum.of(answer.value)
+        is Observation.Value -> Datum.of(answer.value).also {
+            // A pull request that touches a pin file its list did not announce is not merged (S4.5, Amendment 118): which files, or
+            // why they could not be read, the journal says beside the refusal, which names the requirement only.
+            if (fact.name == PIN_UNANNOUNCED && answer.value == true) say("facts: $fact for ${stage ?: "no stage"} is true — ${answer.evidence}")
+        }
         is Observation.Unknown -> null.also { say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}") }
     }
 
@@ -71,12 +77,14 @@ class GitHubWorld private constructor(
     /** [fact]'s answer for a judgement about [stage], with its evidence: a value, or unknown and why; null when the fact is not GitHub's. */
     fun observation(fact: FactRef, stage: String?): Observation? {
         val known = GitHubFacts.ANSWERED[fact.name] ?: return null
-        val rules = rules()?.ruleSet?.pool ?: return Observation.Unknown("the daemon has not read its rules yet")
+        val ruleSet = rules()?.ruleSet ?: return Observation.Unknown("the daemon has not read its rules yet")
+        val rules = ruleSet.pool
         val block = rules.github ?: return Observation.Unknown("pool/offices.yaml has no block github:")
         val entry = rules.offices[office] ?: return Observation.Unknown("pool/offices.yaml names no office '$office'")
         val apps = GitHubApps(Roots.of(entry.roots).secrets.resolve("apps"), api)
         val access = Access(block, apps)
-        val checkouts = Checkouts(office, project, entry.project.efforts, entry.repos.toSortedMap().mapValues { (_, checkout) -> Seats.home(checkout) })
+        val checkouts = Checkouts(office, project, entry.project.efforts, entry.repos.toSortedMap().mapValues { (_, checkout) -> Seats.home(checkout) },
+            pins = root?.let { PinsOfTheOffice.read(it, ruleSet) })
         val params = fact.params.mapValues { (_, value) -> plain(value) }.toMutableMap()
         if (fact.name == CI_STATE && SHA !in params) params.remove(OF)?.let { params[SHA] = it }
         known.params.filterNot { it in params }.forEach { name -> if (name == STAGE && stage != null) params[STAGE] = stage }
@@ -116,8 +124,14 @@ class GitHubWorld private constructor(
         private const val OF = "of"
         private const val STAGE = "stage"
 
-        /** The GitHub world of [office], on the project checkout [project] the daemon runs on; [say] is the journal. */
-        fun of(office: String, project: Path, api: URI = GitHubApps.GITHUB, say: (String) -> Unit = Journal::say): GitHubWorld = GitHubWorld(office, project, api, say)
+        private const val PIN_UNANNOUNCED = "stage.pin_unannounced"
+
+        /**
+         * The GitHub world of [office], on the project checkout [project] the daemon runs on; [say] is the journal; [root] the
+         * office's checkout of its own repository, whose profiles the pin facts read (S4.5).
+         */
+        fun of(office: String, project: Path, api: URI = GitHubApps.GITHUB, root: Path? = null, say: (String) -> Unit = Journal::say): GitHubWorld =
+            GitHubWorld(office, project, api, say, root)
 
         /** A parameter's value as `kp-facts` takes it: a text, or a list of texts. */
         private fun plain(value: Datum): Any = when (value) {

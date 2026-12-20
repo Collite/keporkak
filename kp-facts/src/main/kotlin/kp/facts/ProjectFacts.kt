@@ -102,7 +102,17 @@ data class Checkouts(
     val keepsRuns: Boolean = false,
     /** The office's own install (S4.26): its repository's checkout, the commit it runs, its data home; null — none is known. */
     val own: OwnInstall? = null,
+    /** What the pin facts read (S4.5, Amendment 118), handed over by the daemon; null — not handed, and what reads them says so. */
+    val pins: Pins? = null,
 )
+
+/**
+ * What the pin facts read (contracts.md §4.4, §7 "For S4.5", Amendment 118), handed over by the daemon at each ask, as
+ * `kp-facts` reads no YAML: [files] — by effort, its profile's `pin_files` (`docs/profiles/<name>.md`), each relative to a
+ * repository's root and a glob as a glob; an effort no profile names has none — and [adapters], the names the roster
+ * gives the vendors' adapters (`pool/roster.yaml`, `vendors.<vendor>.adapter`).
+ */
+data class Pins(val files: Map<String, List<String>>, val adapters: Set<String>)
 
 /** A fact `kp-facts` answers: its name, its parameters as the rules name them, and whether it reads the log as well. */
 data class Fact(val name: String, val params: List<String>, val readsTheLog: Boolean = false)
@@ -172,12 +182,16 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("office.keeps_runs", emptyList()),
             Fact("office.install_owed", emptyList(), readsTheLog = true),
             Fact("stage.builds_the_office", listOf("stage"), readsTheLog = true),
+            // S4.5 (Amendment 118): the list's head says whether its stage moves a pin, and whether that pin is the adapter's.
+            Fact("list.moves_pin", listOf("stage")),
+            Fact("stage.moves_the_adapter", listOf("stage")),
         ).associateBy { it.name }
 
-        /** The facts Amendment 32 leaves unknown for now, each with its reason; `list.sections_changed` is read since S4.10 (Amendment 62). */
-        val NOT_READ_YET: Map<String, String> = mapOf(
-            "git.pin_files_touched" to "git.pin_files_touched waits for the ruling on pin stages (contracts.md §4.4, Amendment 32)",
-        )
+        /**
+         * The facts Amendment 32 leaves unknown for now, each with its reason; `list.sections_changed` is read since S4.10
+         * (Amendment 62), `git.pin_files_touched` since S4.5 (Amendment 118), from GitHub ([GitHubFacts]). None is left.
+         */
+        val NOT_READ_YET: Map<String, String> = emptyMap()
 
         /** Each answered fact's reader. */
         private val READERS: Map<String, Reading.() -> Observation> = mapOf(
@@ -213,6 +227,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "office.keeps_runs" to Reading::keepsRuns,
             "office.install_owed" to Reading::installOwed,
             "stage.builds_the_office" to Reading::buildsTheOffice,
+            "list.moves_pin" to Reading::movesPin,
+            "stage.moves_the_adapter" to Reading::movesTheAdapter,
         )
     }
 }

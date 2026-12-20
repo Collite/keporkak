@@ -244,7 +244,7 @@ object OnTheOffice {
         }
         print("")
         print("the stage's facts, as the service reads them now (`just facts $stage`):")
-        StageFacts.lines(rules, office, project, stage).filter { line -> WAY.any { line.startsWith(it) } }.forEach { print("  $it") }
+        StageFacts.lines(rules, office, project, stage, root = root).filter { line -> WAY.any { line.startsWith(it) } }.forEach { print("  $it") }
         val read = StageFacts.observed(rules, office, project, stage, listOf("list.tasks_total", "list.lines", "plan.predecessors_exited", "list.fence_complete", "stage.rolls", "stage.live"))
         fun value(name: String): Any? = (read[name] as? kp.facts.Observation.Value)?.value
         val caps = rules.ruleSet.engagement.caps.mapValues { (it.value as? kp.rules.Literal.Number)?.value?.toLong() }

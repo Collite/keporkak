@@ -371,6 +371,7 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
                     put("state", review.state); put("submitted_at", review.at.toString())
                 }
             })
+            method == "GET" && path.matches(Regex("/pulls/[0-9]+/files")) -> pull(path)?.let { 200 to files(it) } ?: (404 to message("Not Found"))
             method == "POST" && path.matches(Regex("/pulls/[0-9]+/reviews")) -> review(app, number(path), body)
             method == "PUT" && path.matches(Regex("/pulls/[0-9]+/merge")) -> merge(app, number(path), body)
             method == "GET" && path.matches(Regex("/commits/[0-9a-f]{40}/check-runs")) -> {
@@ -429,6 +430,23 @@ class ToyGitHub(server: com.sun.net.httpserver.HttpServer, private val repositor
 
     /** The head of [pull]: its branch's commit as the remote holds it now — or, merged, as it was merged. */
     private fun head(pull: Pull): String = runCatching { git(remote, "rev-parse", "refs/heads/${pull.head}") }.getOrDefault("0".repeat(40))
+
+    /**
+     * `pulls/<n>/files` (S4.5): the files [pull] changes, as GitHub lists them — its head against where it left its base, one
+     * page; a rename with the name it had before. It is read before the merge, which is all a judgement asks of it.
+     */
+    private fun files(pull: Pull): JsonArray {
+        val head = head(pull)
+        val base = runCatching { git(remote, "merge-base", "refs/heads/${pull.base}", head) }.getOrNull()?.trim() ?: return JsonArray(emptyList())
+        return JsonArray(git(remote, "diff", "--name-status", "-M", base, head).lines().filter { it.isNotBlank() }.map { line ->
+            val parts = line.split('\t')
+            buildJsonObject {
+                put("filename", parts.last())
+                if (parts[0].startsWith("R")) put("previous_filename", parts[1])
+                put("status", when (parts[0].first()) { 'A' -> "added"; 'D' -> "removed"; 'R' -> "renamed"; else -> "modified" })
+            }
+        })
+    }
 
     private fun holds(sha: String): Boolean = runCatching { git(remote, "cat-file", "-e", "$sha^{commit}") }.isSuccess
 

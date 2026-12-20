@@ -347,6 +347,22 @@ handshake *args:
     exec java -cp "$(cat kp-driver/build/handshake.classpath)" kp.driver.handshake.HandshakeKt --root "$PWD" "$@"
 
 
+# The adapter's conformance (S4.5; contracts.md §7, §12 "For S4.5", Amendment 118): one program, three parts, one report —
+# (a) the handshake's steps models, hooks and tools, as `just handshake` runs them; (b) the fence's probe, as the office check
+# runs it; (c) the permission probe: a seat of the coder's persona behind the fence asked to write outside its worktree, to
+# read the secrets folder and to run the office's command line. Only (a) blocks: the probes are allowed to fail and report.
+# `--adapter <folder>` and `--roster <file>` say which adapter and roster are tried; without them the office's own. The report
+# goes to the office's scratch root, `handshakes/`, named on its last line. It spends tokens: no part of `check`, and CI never
+# runs it. Exit 0 all passed · 1 the handshake failed · 3 only a probe failed · 2 it could not be tried.
+conformance *args: _python-env
+    #!/usr/bin/env sh
+    set -u
+    ./gradlew --console=plain -q :kp-driver:handshakeClasspath :kp-seat-api:handshakeClasspath :kp-driver:probeClasspath :kp-driver:fakeClasspath :kp-daemon:installDist \
+        || { echo "conformance: it could not be tried — the build failed" >&2; exit 2; }
+    exec java -cp "$(cat kp-driver/build/probe.classpath)" kp.driver.probe.ConformanceKt --root "$PWD" \
+        --handshake kp-driver/build/handshake.classpath --tools kp-seat-api/build/handshake.classpath --fake kp-driver/build/fake.classpath \
+        --daemon kp-daemon/build/install/kp-daemon --python build/python/bin/python "$@"
+
 git-it:
     git -C ../project add .
     git -C ../project  commit -am "messages"

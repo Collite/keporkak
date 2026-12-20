@@ -34,6 +34,8 @@ internal class Answers(private val evaluation: Evaluation) {
             // How the stage's last push ended (contracts.md §4.4, Amendment 73): false before any.
             "project.push_conflict" -> stage?.let { Datum.Bool(state.pushes[it]?.conflict == true) }
             "project.push_settled" -> stage?.let { Datum.Bool(state.pushes[it]?.settled == true) }
+            // How the stage's last conformance ended (contracts.md §7 "For S4.5", Amendment 118): false while none has ended, and after `failed`.
+            "stage.probes_failed" -> stage?.let { Datum.Bool(state.conformances[it]?.probesFailed == true) }
             "refusals.today" -> param("seat")?.let { seat -> now()?.let { Datum.of(state.refusalsOn(seat, utc(it).toLocalDate().toString())) } }
             else -> null
         }

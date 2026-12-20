@@ -60,6 +60,29 @@ tasks.register("handshakeClasspath") {
     doLast { out.get().asFile.writeText(classpath.asPath) }
 }
 
+// `just conformance` (S4.5 T4, T5): the program that tries an adapter — the handshake's steps, the fence's probe, the
+// permission probe — and the permission probe itself. A source set of its own, as the handshake's: `check` compiles it and
+// never runs it, and CI never runs the program — it spends tokens. The driver's specs run it on the fake agent.
+val probe: SourceSet = sourceSets.create("probe") {
+    compileClasspath += sourceSets["main"].output
+    runtimeClasspath += sourceSets["main"].output
+}
+configurations["probeImplementation"].extendsFrom(configurations["implementation"])
+configurations["probeRuntimeOnly"].extendsFrom(configurations["runtimeOnly"])
+dependencies { "probeImplementation"(libs.kaml) }
+tasks.named("check") { dependsOn(probe.classesTaskName) }
+sourceSets["test"].compileClasspath += probe.output
+sourceSets["test"].runtimeClasspath += probe.output
+tasks.register("probeClasspath") {
+    description = "Writes the conformance program's run-time classpath to build/probe.classpath for `just conformance`."
+    dependsOn(probe.classesTaskName)
+    val out = layout.buildDirectory.file("probe.classpath")
+    val classpath = probe.runtimeClasspath
+    inputs.property("classpath", providers.provider { classpath.asPath })
+    outputs.file(out)
+    doLast { out.get().asFile.writeText(classpath.asPath) }
+}
+
 // `just rehearse <walk> --seats fake` (S2.4 T8): the fake agent's run-time classpath, written to build/fake.classpath.
 tasks.register("fakeClasspath") {
     description = "Writes the fake agent's run-time classpath to build/fake.classpath for `just rehearse <walk> --seats fake`."

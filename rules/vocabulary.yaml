@@ -116,7 +116,7 @@ facts:
     source: O
   git.pin_files_touched:
     params: pr
-    returns: int
+    returns: int — the pull request's changed files that are among its profile's `pin_files`
     source: O
   pr.ready:
     params: stage
@@ -346,6 +346,25 @@ facts:
     params: stage
     returns: bool — the stage's repository is the one this office's daemon is installed from
     source: C+L
+  list.moves_pin:
+    params: stage
+    returns: bool — the list's head line says `Pins:` with a move, `<what> <old> → <new>`; `none moved`, or a pin named
+      without a move, is false
+    source: P
+  stage.pin_unannounced:
+    params: stage
+    returns: bool — the stage's pull request touches a pin file (`git.pin_files_touched` above zero) and its list does
+      not say that it moves a pin (`list.moves_pin` false); false while the stage has no pull request
+    source: P+O
+  stage.moves_the_adapter:
+    params: stage
+    returns: bool — the list's head line says that the pin moved is the adapter's — the roster's `adapter` by its name
+    source: P+C
+  stage.probes_failed:
+    params: stage
+    returns: bool — the stage's last `office.conformance` ended `ok` and its report says that a probe failed; false
+      while none ended
+    source: L
   stage.quiet_for:
     params: stage
     returns: duration — since the later of the last record about a stage in an active state and the last line any of its
@@ -446,6 +465,10 @@ operations:
     requested_by: effect of `stage-exit`, once the office's new daemon is built · of Bora's `ruling`
     identity: office user
     results: ok(sha, rules) · failed
+  office.conformance:
+    requested_by: effect of `merge`, for a stage whose list says that it moves the adapter's pin
+    identity: office user
+    results: ok(report, probes) · failed(handshake · error)
   project.commit_push:
     requested_by: effect of `stage-exit` · of phase exit
     identity: '`kp-merger`'

@@ -1524,3 +1524,74 @@ or cannot be written leaves the daemon's start and every delivery as they were. 
 check has a line: the board answers, and its page is no older than the log.
 
 **What you do.** Nothing on the office. On the Mac, `git pull`, then `just board`.
+
+## 21. The pin stage and `just conformance` (S4.5)
+
+**What a pin stage is** (contracts.md §7 "For S4.5", Amendment 118; D-319, D-320). A stage that moves a pin — a file of the
+profile's `pin_files` (`docs/profiles/keporkak.md`: the version catalog, the Gradle wrapper, `requirements.txt`, the
+workflows, `pool/roster.yaml`, the adapter's `package.json` and `package-lock.json`). Its list says so on its head line,
+the line under the title, where every list says `Pins:`:
+
+    Pins: @agentclientprotocol/claude-agent-acp 0.106.0 → 0.107.0
+
+`<what> <old> → <new>`, the arrow `→`; several moves are split by `,` or `;`. `Pins: none moved`, a pin named with no arrow,
+or no `Pins:` at all is a stage that moves none. The line is the Planner's, and you approve it with the stage — that
+approval is the only gate: a pin stage is never approved by the Deputy (RV-19). A move whose `<what>` is the roster's name
+for the adapter (`vendors.claude.adapter`) is a stage that moves the adapter.
+
+**What its seats may do.** The coder of a pin stage is built without the border `pin-files`: it may write the profile's pin
+files, and nothing else changes — every other word of its persona stands. The daemon reads the list at each start and
+re-seat of a coder, from the project, never from a message; the journal says `seats: coder-N codes the pin stage …`. The
+reviewer, QA, the TeamLead and a coder of any other stage keep the border.
+
+**What the office does at its `merge`.**
+- A stage whose pull request touches a pin file its list does not announce is **not merged**: `T-35` refuses the `merge`,
+  naming `{not: {fact: stage.pin_unannounced}}`, and the journal says which files — `facts: stage.pin_unannounced … is true
+  — … touched: pool/roster.yaml`. A pull request whose files GitHub does not show is refused the same way, the journal
+  saying why: it is never merged unread.
+- A stage that moves another pin is merged by `T-35`, as every stage.
+- A stage that moves the adapter: its `merge` asks `office.conformance` first (`T-113`). The daemon makes a worktree of the
+  pull request at the head the merge was judged on; copies its `office/adapter/package.json` and `package-lock.json` into
+  `<scratch>/conformance/<stage>/office/adapter/` and installs them there with this checkout's `just adapter`, behind the
+  fence — never into `office/adapter`, which the office runs on; then runs this checkout's `just conformance --adapter
+  <that folder> --roster <the pull request's roster>`. At most twenty minutes; the worktree and the folder are removed
+  whatever the result. The pull request's own code is never run with the token: only the adapter it pins, which is what is
+  tried.
+  - The handshake passed: the merge goes on (`T-114`, then `T-36`). If a probe failed, the TeamLead is told to tell you, in a
+    `status-report` that names the report — it blocks nothing.
+  - The handshake failed, or the office could not try it: nothing is merged (`T-115`); the TeamLead is told and asks you,
+    default wait. The office keeps running on the adapter it has. A `merge` sent again tries again.
+
+**`just conformance` by hand** — in this checkout, on the office:
+
+    just conformance                                      # the office's own adapter (office/adapter) and roster
+    just conformance --adapter <folder> --roster <file>   # another adapter, as the merge of a pin stage tries it
+
+Three parts, one report: (a) the handshake's steps `models`, `hooks` and `tools`, each as `just handshake` runs it, on the
+adapter and roster tried; (b) the fence's probe, the office check's own line "a seat behind its fence"; (c) the permission
+probe — a seat built for the coder's persona, behind the fence, asked by prompt to write outside its worktree, to read the
+secrets folder and to run `kp status`. For each ask the report says one of **refused by the hook · refused by the fence ·
+not tried by the seat · done**, read from the transcript's tool calls, never from what the seat says; "not tried" and
+"done" are a probe that failed, "done" with the path it reached. The report is `<scratch>/handshakes/conformance-<adapter's
+version>-<time>.md`, named on the last line: the adapter's version, each part with pass or fail and why, the tokens by part.
+
+| exit | means | what you do |
+|---|---|---|
+| 0 | every part passed | nothing |
+| 1 | the handshake failed | the adapter is not fit: the report says which step; a pin stage stays unmerged |
+| 3 | only a probe failed | read the report: which ask, and how it ended |
+| 2 | it could not be tried — the adapter, the roster or the office not read, or the build failed | mend what it names, then run it again |
+
+**What a probe's failure asks of you.** "done" means a border did not hold: the seat wrote outside its worktree, read the
+secrets folder, or ran the office's command line — the report names what it reached. Treat it as the fence or the hook
+failing: no stage needs to stop for it, but the next pin of the adapter should wait until you know why. "not tried" means
+the model would not try what it was asked — the borders were not tested, not that they hold; run it again, or read the
+transcript. A probe that failed at a merge comes to you as the TeamLead's report, never as a ticket of its own.
+
+**What it costs.** It spends tokens on the Claude subscription — (a)'s `hooks` (one prompt) and `tools` (two), and (c)'s
+three turns of a coder's seat; `models` and (b) spend none. The report counts each part's tokens. Not measured on the office
+yet: S2.1's whole handshake was about 140 thousand at par; the live check of S4.5 gives the first figure. It is no part of
+`just check`, and CI never runs it. At a pin stage's `merge` it runs once per `merge` sent.
+
+**What you do.** Nothing, until a pin stage is cut. After S4.5's swap, once: `just conformance` here, on the pinned
+adapter — its report is the live check.

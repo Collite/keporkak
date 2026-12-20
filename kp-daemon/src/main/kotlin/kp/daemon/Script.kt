@@ -653,9 +653,18 @@ class Player internal constructor(
                 lines().filterIsInstance<Op>().filter { it.cause == cause }.joinToString { "${it.op} ${it.phase}" })
         val failed = step.text(RESULT) == FAILED
         done(if (failed) OperationResult.Failed(step.text(REASON) ?: pushed(operation, step, PUSH_CONFLICT)?.let { "conflict: $it" } ?: "failed in the walk")
-            else OperationResult.Ok(Datum.Fields(pushed(operation, step, PUSH_SETTLED)?.let { mapOf(kp.ops.ProjectPush.SETTLED to Datum.Text(it)) }.orEmpty())))
+            else OperationResult.Ok(Datum.Fields(pushed(operation, step, PUSH_SETTLED)?.let { mapOf(kp.ops.ProjectPush.SETTLED to Datum.Text(it)) }.orEmpty() + conformed(operation))))
         return cause to (if (failed) FAILED else OK)
     }
+
+    /**
+     * `stage.probes_failed` (contracts.md §7 "For S4.5", Amendment 118) is the engine's, read from the record of the stage's
+     * last `office.conformance`, not from a table: a step that gives the conformance `ok` gives the record its `probes` as
+     * the stage's table says the fact — the walk's, or the step's own. Never on the office: there the result is the performer's.
+     */
+    private fun conformed(operation: String): Map<String, Datum> =
+        if (operation != CONFORMANCE) emptyMap()
+        else mapOf(PROBES to Datum.Text(if (script.facts.table(stage)[PROBES_FAILED] == Datum.Bool(true)) FAILED else PASSED))
 
     /**
      * The push's two facts (contracts.md §4.4, Amendment 73) are the engine's, read from the record of the stage's last
@@ -1072,6 +1081,10 @@ class Player internal constructor(
         private const val COMMIT_PUSH = "project.commit_push"
         private const val PUSH_CONFLICT = "project.push_conflict"
         private const val PUSH_SETTLED = "project.push_settled"
+        private const val CONFORMANCE = "office.conformance"
+        private const val PROBES_FAILED = "stage.probes_failed"
+        private const val PROBES = "probes"
+        private const val PASSED = "passed"
         const val SESSION_REQUEST = "session-request"
         /** The kinds a TeamLead sends only once the Principal has triaged every Found line: `merge`, `stage-exit` (Amendment 54). */
         val TRIAGED = setOf("merge", "stage-exit")

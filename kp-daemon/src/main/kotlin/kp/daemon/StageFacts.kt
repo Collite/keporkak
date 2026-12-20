@@ -32,9 +32,9 @@ import java.nio.file.Path
  */
 object StageFacts {
     /** What `just facts` prints for [stage], on [office]'s checkouts under the rules [rules], its project checkout being [project]. */
-    fun lines(rules: InForceRules, office: String, project: Path, stage: String, path: String? = System.getenv("PATH"), api: URI = GitHubApps.GITHUB): List<String> {
+    fun lines(rules: InForceRules, office: String, project: Path, stage: String, path: String? = System.getenv("PATH"), api: URI = GitHubApps.GITHUB, root: Path? = null): List<String> {
         val world = ProjectWorld.of(rules, office, project, path) { }
-        val github = GitHubWorld.of(office, project, api) { }
+        val github = GitHubWorld.of(office, project, api, root) { }
         val read = LogReader(project, OfficeId(office)).read()
         val state = fold(read.lines.map { it.entry })
         val counted = read.lines.counted().map { it.entry }

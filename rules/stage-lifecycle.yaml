@@ -789,8 +789,9 @@ transitions:
   kind: merge
   guard: 'while Bora is absent the Deputy holds it (DEP-3) · second key: different reviewer seat · reviewer rank ≥ coder rank
     · reviewer model ≥ review floor else class B (D-45) · audit (observed): evidence lines present · list fully ticked · no
-    proof files · every Found line triaged · no stray changes in main checkouts/sibling repos (D-19 c) · counter tail_retries
-    ≤ 1'
+    proof files · every Found line triaged · no stray changes in main checkouts/sibling repos (D-19 c) · no pin file touched
+    by a stage whose list does not say that it moves a pin (D-320) · not a stage that moves the adapter: that one is merged
+    after its conformance (T-113) · counter tail_retries ≤ 1'
   id: T-35
   'on': message
   require:
@@ -814,6 +815,10 @@ transitions:
     eq: 0
   - fact: git.stray_changes
     eq: 0
+  - not:
+      fact: stage.pin_unannounced
+  - not:
+      fact: stage.moves_the_adapter
   - counter: merge_attempts
     lte:
       cap: tail_retries
@@ -1825,6 +1830,84 @@ transitions:
     args:
       rule: T-112
       failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+- id: T-113
+  from: passed
+  to: passed
+  kind: merge
+  guard: 'a stage whose list says that it moves the adapter''s pin · every guard of T-35 · the office tries the pull
+    request''s adapter before anything is merged: `office.conformance` is asked (SE-10, D-320)'
+  'on': message
+  require:
+  - fact: bora.present
+  - fact: pr.review_on
+    sha:
+      fact: pr.head
+    in:
+    - approved
+    - commented
+  - fact: ci.state
+    of:
+      fact: pr.head
+    eq: green
+  - fact: pr.evidence_present
+  - fact: list.tasks_open
+    eq: 0
+  - fact: project.proof_files
+    eq: 0
+  - fact: list.found_untriaged
+    eq: 0
+  - fact: git.stray_changes
+    eq: 0
+  - not:
+      fact: stage.pin_unannounced
+  - fact: stage.moves_the_adapter
+  - counter: merge_attempts
+    lte:
+      cap: tail_retries
+  effects:
+  - do: office.conformance
+    with:
+      stage:
+        msg: stage
+- id: T-114
+  from: passed
+  to: passed
+  kind: merge
+  guard: 'the handshake passed on the pull request''s adapter (observed) · the merge is asked · a probe that failed is
+    reported and blocks nothing: the TeamLead tells Bora (SE-10)'
+  'on': op-result
+  require:
+  - op: office.conformance
+    eq: ok
+  effects:
+  - count: merge_attempts
+  - do: git.merge
+    with:
+      stage:
+        msg: stage
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-114
+      failed_guard: "the handshake passed and the merge is asked, but a probe of the conformance failed and reported: tell Bora in a status-report with the report the operation's record names — it blocks nothing"
+    if:
+      fact: stage.probes_failed
+- id: T-115
+  from: passed
+  to: passed
+  kind: merge
+  guard: 'the handshake failed on the pull request''s adapter, or the office could not try it (observed) · nothing is
+    merged: a failing handshake blocks the pin; the TeamLead is told and asks Bora'
+  'on': op-result
+  require:
+  - op: office.conformance
+    eq: failed
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: T-115
+      failed_guard: "the handshake failed on the pull request's adapter, or the office could not try it — nothing is merged and the office runs on the adapter it has: ask Bora with the report the operation's record names, default wait; send merge again only after a new head or his ruling"
 - id: T-74
   from: ready_for_review
   to: ready_for_review

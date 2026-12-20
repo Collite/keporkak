@@ -411,7 +411,7 @@ sealed class LiveSeating(val tmux: String, val panes: String, val profile: Strin
         val performers = OfficeOperations(root, office, project, git = git, api = api)
         val github = GitHubOperations.of(office, performers, api)
         val pool = kp.daemon.seats.PoolFacts(office)
-        val world = ServiceWorld(ProjectWorld.of(rules, office, project), GitHubWorld.of(office, project, api), pool)
+        val world = ServiceWorld(ProjectWorld.of(rules, office, project), GitHubWorld.of(office, project, api, root = root), pool)
         val own = script.walk.claudeSeats?.let { claude ->
             SeatsAtPlay(claude, roots.seats.resolve("_transcripts"), evidence ?: roots.scratch.resolve("rehearsals"), roots.secrets.resolve("claude-token"),
                 script.walk.file?.let { file -> if (file.startsWith(root)) root.relativize(file) else file } ?: Path.of(script.walk.name), clock, onTheOffice = true)

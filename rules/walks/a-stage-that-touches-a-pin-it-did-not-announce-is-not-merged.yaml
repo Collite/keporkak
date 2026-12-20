@@ -1,0 +1,31 @@
+# D-319, D-320 (S4.5): no seat could write a pin file, and nothing looked at what a pull request changed. A stage whose
+# list's head does not say that it moves a pin, and whose pull request touches a pin file of its profile, is not merged:
+# the `merge` is refused and the stage stays `passed`. Supplied observations; this walk never runs external actions.
+name: a-stage-that-touches-a-pin-it-did-not-announce-is-not-merged
+stage: S9.9
+initial: passed
+final: passed
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: abc1234
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  git.stray_changes: 0
+  stage.pin_unannounced: true
+  stage.moves_the_adapter: false
+steps:
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    refused: true
+    refused_by: T-35
+    state: passed

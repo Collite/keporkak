@@ -146,6 +146,8 @@ class Office(
     val log: KnownLog = KnownLog(),
     private val path: String? = System.getenv("PATH"),
     private val limit: java.time.Duration = Git.LIMIT,
+    /** What the pin facts are handed (S4.5): none unless a spec says. */
+    pins: Pins? = null,
 ) {
     private val root: Path = folder.toPath()
     val project: Checkout = Checkout.init(root.resolve("project"))
@@ -157,6 +159,7 @@ class Office(
         project = project.dir,
         efforts = mapOf("KP" to ".", "TOY" to "toy"),
         repos = mapOf("keporkak" to keporkak.dir, "kp-toy" to toy.dir),
+        pins = pins,
     )
 
     fun facts(): ProjectFacts = ProjectFacts(checkouts, log, Git(path, limit))

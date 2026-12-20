@@ -72,8 +72,11 @@ import kotlin.time.Duration.Companion.seconds
  * in a throwaway project checkout (a write beside it is denied), writes in its scratch, and reads a file outside its
  * worktree. It spends tokens too: one prompt.
  *
+ * `--roster <file>` (S4.5): the roster whose models and pin are tried, in place of the checkout's `pool/roster.yaml` — as
+ * `just conformance` hands it a pull request's roster, beside that pull request's adapter.
+ *
  * Usage: HandshakeKt --root <keporkak checkout> [--adapter <dir with package-lock.json and node_modules>] [--office <name>]
- *        [--personas <role>,<role>…] [models | hooks]
+ *        [--roster <file>] [--personas <role>,<role>…] [models | hooks]
  */
 fun main(args: Array<String>) {
     val (flags, words) = args.withIndex().partition { (i, arg) -> arg.startsWith("--") || (i > 0 && args[i - 1].startsWith("--")) }
@@ -88,15 +91,19 @@ fun main(args: Array<String>) {
     val adapter = Path.of(options["--adapter"] ?: root.resolve("office/adapter").toString()).toAbsolutePath().normalize()
     val office = options["--office"] ?: InetAddress.getLocalHost().hostName.substringBefore('.')
     val personas = options["--personas"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-    exitProcess(if (runBlocking { Handshake(root, adapter, office, walk, personas).run() }) 0 else 1)
+    val roster = Path.of(options["--roster"] ?: root.resolve("pool/roster.yaml").toString()).toAbsolutePath().normalize()
+    exitProcess(if (runBlocking { Handshake(root, adapter, office, walk, personas, roster).run() }) 0 else 1)
 }
 
 /** Which walk: S2.1's whole handshake, its models step alone, or S2.2's hooks walk. */
 private enum class Walk { ALL, MODELS, HOOKS }
 
-private class Handshake(private val root: Path, private val adapter: Path, office: String, private val walk: Walk, private val personas: List<String> = emptyList()) {
+private class Handshake(
+    private val root: Path, private val adapter: Path, office: String, private val walk: Walk, private val personas: List<String> = emptyList(),
+    rosterFile: Path = root.resolve("pool/roster.yaml"),
+) {
     private val modelsOnly = walk == Walk.MODELS
-    private val roster = Yaml.default.parseToYamlNode(root.resolve("pool/roster.yaml").readText()).yamlMap
+    private val roster = Yaml.default.parseToYamlNode(rosterFile.readText()).yamlMap
     private val offices = Yaml.default.parseToYamlNode(root.resolve("pool/offices.yaml").readText()).yamlMap
     private val secrets = Path.of(offices.get<YamlMap>("offices")!!.get<YamlMap>(office)!!.get<YamlMap>("roots")!!.getScalar("secrets")!!.content.replaceFirst("~", System.getProperty("user.home")))
     private val tokenFile = secrets.resolve("claude-token")

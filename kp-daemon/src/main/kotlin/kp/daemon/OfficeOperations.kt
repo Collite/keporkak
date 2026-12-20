@@ -24,6 +24,8 @@ import kp.ops.Worktrees
 import kp.facts.OwnInstall
 import kp.facts.noWorktreeRecord
 import kp.ops.OfficeBuild
+import kp.ops.OfficeConformance
+import kp.ops.Conformed
 import kp.ops.OfficeLauncher
 import kp.ops.OfficeSwap
 import kp.ops.Swap
@@ -122,6 +124,7 @@ class OfficeOperations(
             PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
             RUN_KEEP -> kept(request)
             OFFICE_BUILD -> launched(request)
+            OFFICE_CONFORMANCE -> conformed(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
     }
@@ -206,7 +209,7 @@ class OfficeOperations(
             runCatching {
                 when (request.operation) {
                     GITOPS_ROLL, GITOPS_REVERT -> gitops(it).main
-                    WORKTREE_REMOVE, RELEASE_BUILD -> recorded(it)?.worktree?.main
+                    WORKTREE_REMOVE, RELEASE_BUILD, OFFICE_CONFORMANCE -> recorded(it)?.worktree?.main
                     OFFICE_BUILD, OFFICE_SWAP -> own.checkout
                     else -> place(it).worktree.main
                 }
@@ -448,6 +451,30 @@ class OfficeOperations(
         return state.machines[STAGE].orEmpty().entries.firstOrNull { it.value.state in holding }?.let { "${it.key}, ${it.value.state}" }
     }
 
+    /**
+     * `office.conformance` (S4.5; contracts.md §7 "For S4.5", Amendment 118): the stage's pull request at the head its `merge` was
+     * judged on — the `pr.head` that judgement observed, read from the log — in a detached worktree of its repository's main
+     * checkout, `<roots.worktrees>/<repository>-<the stage's worktree name>-conformance`; its adapter installed behind the fence
+     * into `<roots.scratch>/conformance/<the stage's worktree name>/`; then this office's own checkout's `just conformance`, the
+     * office's `seat_path` first on the path. Its failure's reason in the journal; its record names the report.
+     */
+    private fun conformed(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${OfficeConformance.ERROR} ${request.operation} names no stage")
+        val office = reading ?: return OperationResult.Failed("${OfficeConformance.ERROR} the daemon has not read its log yet")
+        val entry = entry() ?: return OperationResult.Failed("${OfficeConformance.ERROR} ${noOffice()}")
+        val placed = try {
+            recorded(stage)
+        } catch (missing: Missing) {
+            return OperationResult.Failed("${OfficeConformance.ERROR} ${missing.message}")
+        } ?: return OperationResult.Failed("${OfficeConformance.ERROR} ${noWorktreeRecord(stage)}: the repository to try is not known")
+        val name = Seats.worktree(stage) ?: return OperationResult.Failed("${OfficeConformance.ERROR} $stage is no stage id")
+        val roots = Roots.of(entry.roots)
+        val tried = Conformed(stage, placed.worktree.main, roots.worktrees.resolve("${placed.worktree.main.fileName}-$name-conformance"),
+            observedHead(office.counted(), request.cause), roots.scratch.resolve("conformance").resolve(name), own.checkout, this.office,
+            entry.seatPath.map(Seats::home), fence = fenceOf(entry, environment))
+        return OfficeConformance(git, environment).perform(tried).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
     /** Where [stage]'s `office.build` builds: `<roots.worktrees>/<the own checkout's folder name>-<the stage's worktree name>-office`. */
     private fun officeWorktree(stage: String): Path {
         val entry = entry() ?: throw Missing(noOffice())
@@ -596,6 +623,7 @@ class OfficeOperations(
         private const val NOT_PUSHED = "the project was not pushed"
         private const val OFFICE_BUILD = "office.build"
         private const val OFFICE_SWAP = "office.swap"
+        private const val OFFICE_CONFORMANCE = "office.conformance"
         private const val RULES = "rules"
         private const val PAUSED = "paused"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
@@ -627,7 +655,7 @@ class OfficeOperations(
          * the project checkout. Null: no checkout another operation works on.
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
-            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
+            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP, OFFICE_CONFORMANCE -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
             PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP -> "the project checkout"
             else -> null
         }

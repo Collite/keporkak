@@ -9,8 +9,8 @@ import java.io.File
  * from `Collite/kp-toy` ([RecordedGitHub]). `kp-facts` is handed [token] for the repository it asks for, and [reviewer]
  * as the name GitHub shows for the reviewer's App.
  */
-class Toy(folder: File) : AutoCloseable {
-    val office = Office(folder)
+class Toy(folder: File, pins: Pins? = null) : AutoCloseable {
+    val office = Office(folder, pins = pins)
     val log: KnownLog get() = office.log
     val github = RecordedGitHub().start()
     /** The repositories a token was asked for, in order. */

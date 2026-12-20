@@ -68,7 +68,7 @@ fun main(args: Array<String>) {
         val stage = words.singleOrNull() ?: fail("facts names one stage")
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
         if (rules == null) fail("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
-        StageFacts.lines(rules, office, project ?: projectOf(root, office), stage).forEach(::println)
+        StageFacts.lines(rules, office, project ?: projectOf(root, office), stage, root = root).forEach(::println)
         return
     }
     if (command == "apps") {
