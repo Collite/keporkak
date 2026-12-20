@@ -998,7 +998,7 @@ class Seats(
      */
     private fun ownFile(role: String, layout: Layout): Path? = when (role) {
         REVIEWER -> record(layout)
-        TEAMLEAD, PRINCIPAL, POOL, QA -> null
+        TEAMLEAD, PRINCIPAL, POOL, QA, RETRO, REAPER -> null
         else -> layout.list
     }
 
@@ -1357,11 +1357,16 @@ class Seats(
         private const val PRINCIPAL = "principal"
         private const val POOL = "pool"
         private const val QA = "qa"
+        private const val RETRO = "retro"
+        private const val REAPER = "reaper"
         /** What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62, 93). */
         private val OWN_GLOBS = mapOf(
             TEAMLEAD to listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md"),
             PRINCIPAL to listOf("tasks-p*-s*-*.md", "_closed/**"),
             QA to listOf("fixtures/**"),
+            // S4.6 (Bora's ruling A, m-dsk-016128): a scheduled seat's report — the Retro's and the Reaper's — in each effort's folder.
+            RETRO to listOf("retro-*.md"),
+            REAPER to listOf("reaper-*.md"),
         )
 
         /**

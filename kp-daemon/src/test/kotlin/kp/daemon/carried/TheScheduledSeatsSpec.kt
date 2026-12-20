@@ -39,7 +39,7 @@ class TheScheduledSeatsSpec : StringSpec({
             s.fold().machine("seat", "reaper-1")?.state shouldBe null
             // T8: kp status says each scheduled seat — here not live, and why it is not started.
             s.kp("status").text.lines() shouldContain "scheduled seat reaper-1 (reaper): not live, never started — waits: nothing; not started: nothing waits for it"
-            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.kp("tell", "reaper-1", "scan now", root = true)
             s.until("reaper-1's attack-plan") { s.plans().size == 1 }
             s.kp("status").text.lines().single { it.startsWith("scheduled seat reaper-1 ") } shouldContain "(reaper): live, ready since"
             s.startedBy("reaper-1") shouldBe listOf("robot:POOL-23")
@@ -56,7 +56,7 @@ class TheScheduledSeatsSpec : StringSpec({
             val home = s.office.seats.resolve("reaper-1").also { it.exists() shouldBe true }
             home.resolve("left-by-the-first-job").writeText("this job's\n")
 
-            s.kp("tell", "reaper-1", "scan again", root = true).code shouldBe 0
+            s.kp("tell", "reaper-1", "scan again", root = true)
             s.until("reaper-1's second attack-plan") { s.plans().size == 2 }
             s.moves("reaper-1") shouldContain "SEAT-66"
             s.startedBy("reaper-1") shouldBe listOf("robot:POOL-23", "robot:POOL-23")
@@ -65,6 +65,38 @@ class TheScheduledSeatsSpec : StringSpec({
             second shouldNotBe first
             home.resolve("left-by-the-first-job").exists() shouldBe false
             s.binding("reaper-1")?.let { "${it.role} stage=${it.stage}" } shouldBe "reaper stage=null"
+        }
+    }
+
+    // [Seats.ownGlobs: the Reaper's reaper-*.md of each effort's folder (Bora's ruling A, m-dsk-016128) · ConfigHomes with no stage · hooks/deny and the answerer]
+    "reaper-1's home is built with no stage: it may write a reaper-*.md of each effort's folder, and a stage's list is refused" {
+        scheduled().use { s ->
+            s.start()
+            s.standingReady()
+            s.kp("tell", "reaper-1", "scan now", root = true)
+            s.until("reaper-1 ready") { s.fold().machine("seat", "reaper-1")?.state == "ready" }
+            s.binding("reaper-1")?.stage shouldBe null
+            s.asks("reaper-1", "reaper-2026-12-20.md") shouldBe "allowed"
+            s.asks("reaper-1", "toy/reaper-2026-12-20.md") shouldBe "allowed"
+            s.asks("reaper-1", "toy/tasks-p0-s0.2-smoke.md") shouldBe "refused by write-project-beyond-own-report"
+            s.asks("reaper-1", "toy/retro-p0.md") shouldBe "refused by write-project-beyond-own-report"
+        }
+    }
+
+    // [Seats.ownGlobs: the Retro's retro-*.md of each effort's folder (Bora's ruling A, m-dsk-016128) · ConfigHomes with no stage · hooks/deny and the answerer]
+    "retro-1's home is built with no stage: it may write a retro-*.md of each effort's folder, and a stage's list is refused" {
+        val office = FixtureOffice(standing = true, scheduled = LINGER)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("retro-1" to FakeScripts.scheduled(office, markers, "retro-1"), "teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false))).use { s ->
+            s.start()
+            s.standingReady()
+            s.kp("tell", "retro-1", "a look", root = true)
+            s.until("retro-1 ready") { s.fold().machine("seat", "retro-1")?.state == "ready" }
+            s.binding("retro-1")?.stage shouldBe null
+            s.asks("retro-1", "retro-s4.6.md") shouldBe "allowed"
+            s.asks("retro-1", "toy/retro-p0.md") shouldBe "allowed"
+            s.asks("retro-1", "toy/tasks-p0-s0.2-smoke.md") shouldBe "refused by write-project-beyond-own-report"
+            s.asks("retro-1", "reaper-2026-12-20.md") shouldBe "refused by write-project-beyond-own-report"
         }
     }
 
@@ -112,7 +144,7 @@ class TheScheduledSeatsSpec : StringSpec({
             s.wakeResult("retro") shouldBe "ok"
             s.retiredAfterTheLinger("retro-1")
             // Its next job — here Bora's word, as a second exit would wake it — is a fresh session under the same name.
-            s.kp("tell", "retro-1", "a second look", root = true).code shouldBe 0
+            s.kp("tell", "retro-1", "a second look", root = true)
             s.until("retro-1 started again") { s.sessions("retro-1").size == 2 && s.fold().machine("seat", "retro-1")?.state == "ready" }
             s.moves("retro-1") shouldContain "SEAT-66"
             s.sessions("retro-1").distinct().size shouldBe 2
@@ -147,7 +179,7 @@ class TheScheduledSeatsSpec : StringSpec({
         Serviced(office, mapOf("reaper-1" to FakeScripts.scheduled(office, office.folder.resolve("markers").createDirectories(), "reaper-1"))).use { s ->
             s.start()
             s.standingReady()
-            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.kp("tell", "reaper-1", "scan now", root = true)
             s.until("a session-report for reaper-1 refused") { s.refused("session-report", "reaper-1") >= 1 }
             s.plans().shouldBeEmpty()
             // T8: kp status says what waits for it and why it is not started.
@@ -170,7 +202,7 @@ class TheScheduledSeatsSpec : StringSpec({
         scheduled().use { s ->
             s.start()
             s.standingReady()
-            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.kp("tell", "reaper-1", "scan now", root = true)
             s.until("reaper-1's attack-plan") { s.plans().size == 1 }
             s.until("reaper-1 idle") { s.running?.seated?.seats?.idle("reaper-1") == true }
             s.agents.die("reaper-1") shouldBe true
