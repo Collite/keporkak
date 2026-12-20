@@ -22,6 +22,8 @@ class WalksCoveredSpec : StringSpec({
         // kept and a daemon not built are told (T-105, T-107), the office swaps to its new daemon (T-106, T-108), a swap that
         // did not happen reaches Bora (T-109 to T-112). S4.27: the fifth, an install no longer owed, is taken out with its rule.
         // D-311, by hand: one — a stage stopped in its fix round gets a second full review, and its second verdict.
+        // S4.5: three — a pin touched unannounced is not merged (T-35), the adapter's stage merged after its conformance
+        // (T-113, T-114), a failing handshake blocks the pin (T-115).
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-failing-qa-report-is-taken-and-the-candidate-is-asked-again", "a-second-qa-item-is-reported", "a-live-stage-with-a-fix-round-is-verified-again",
             "a-roll-that-fails-is-told-and-rolled-once-more", "a-roll-that-fails-twice-is-reverted-with-nothing-rolled", "a-revert-that-fails-reaches-the-teamlead",
@@ -29,6 +31,8 @@ class WalksCoveredSpec : StringSpec({
             "an-exited-stage-keeps-its-run", "a-run-that-is-not-kept-and-a-daemon-that-is-not-built-are-told", "the-office-swaps-to-its-new-daemon",
             "a-swap-that-did-not-happen-reaches-bora", "a-stage-stopped-in-its-fix-round-gets-a-second-full-review",
             "a-retro-note-does-not-block-a-triage",
+            "a-stage-that-touches-a-pin-it-did-not-announce-is-not-merged", "a-stage-that-moves-the-adapter-is-merged-after-its-conformance",
+            "a-failing-handshake-blocks-the-pin",
             "a-push-fails-at-the-exit-and-the-exit-is-sent-again", "an-exits-tail-fails-before-the-push-and-the-teamlead-is-told", "a-re-seated-seat-in-its-stage-is-not-retired",
             "a-retired-seats-name-is-not-asked-for-again", "a-retired-seat-is-not-reported-gone",
             "a-seat-that-never-worked-is-retired", "a-teamlead-asks-eleven-times-in-a-day", "approval-create-failure", "body-lines-cap",

@@ -34,6 +34,12 @@ data class InFlight(val op: String, val cause: String, val with: Datum.Fields, v
  */
 data class Push(val conflict: Boolean, val settled: Boolean)
 
+/**
+ * How the last `office.conformance` asked for a stage ended (contracts.md §7 "For S4.5", Amendment 118), as its record
+ * says it: [ok] — the handshake passed; [probesFailed] — `ok`, and its result's `probes` is `failed`.
+ */
+data class Conformance(val ok: Boolean, val probesFailed: Boolean)
+
 /** A held message: which robot held it, what releases it, since when. */
 data class Hold(val by: String, val until: String, val since: String)
 
@@ -100,6 +106,8 @@ data class State(
     val operations: List<InFlight> = emptyList(),
     /** stage → how its last `project.commit_push` ended (Amendment 73): the stage its cause, a delivered message, names. */
     val pushes: Map<String, Push> = emptyMap(),
+    /** stage → how its last `office.conformance` ended (Amendment 118): the stage its cause, a delivered `merge`, names. */
+    val conformances: Map<String, Conformance> = emptyMap(),
     /**
      * role → mode → how many messages had been delivered when that robot's own seat was last woken in that mode: a
      * wake is an `op` `seat.wake` with its `role` and `mode`, counted when it is `ok` (`log.count … since: {wake: …}`).
@@ -246,6 +254,10 @@ private class Folding(state: State) {
                     val conflict = line.phase == FAILED && line.reason.orEmpty().startsWith(CONFLICT)
                     s = s.copy(pushes = s.pushes + (stage to Push(conflict, line.phase == OK && settled)))
                 }
+                if (line.op == CONFORMANCE && line.phase != REQUESTED) s.delivered[line.cause]?.stage?.let { stage ->
+                    val probesFailed = (line.plain()[RESULT] as? Map<*, *>)?.get(PROBES) == PROBES_FAILED
+                    s = s.copy(conformances = s.conformances + (stage to Conformance(line.phase == OK, line.phase == OK && probesFailed)))
+                }
             }
             is Read -> {
                 val seen = line.ids.toSet()
@@ -310,6 +322,10 @@ private const val COMMIT_PUSH = "project.commit_push"
 private const val CONFLICT = "conflict:"
 private const val SETTLED = "settled"
 private const val RESULT = "result"
+/** What a conformance's `ok` record says of its probes (Amendment 118): `probes` is `passed` or `failed`. */
+private const val CONFORMANCE = "office.conformance"
+private const val PROBES = "probes"
+private const val PROBES_FAILED = "failed"
 private const val SEAT = "seat"
 private const val WITH = "with"
 

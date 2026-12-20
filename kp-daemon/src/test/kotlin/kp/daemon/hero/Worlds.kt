@@ -192,6 +192,9 @@ data class World(
                 done(when {
                     results[request.operation] == false -> OperationResult.Failed(if (pushed(request, "project.push_conflict")) "conflict: (the sweep's)" else "failed in the sweep")
                     pushed(request, "project.push_settled") -> OperationResult.Ok(Datum.Fields(mapOf("settled" to Datum.Text("(the sweep's)"))))
+                    // stage.probes_failed is the engine's too (S4.5, Amendment 118): a conformance's `ok` says its probes as the table says the fact.
+                    request.operation == "office.conformance" ->
+                        OperationResult.Ok(Datum.Fields(mapOf("probes" to Datum.Text(if (facts["stage.probes_failed"] == Datum.Bool(true)) "failed" else "passed"))))
                     else -> OperationResult.Ok()
                 })
             }

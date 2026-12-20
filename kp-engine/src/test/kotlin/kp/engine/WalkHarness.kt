@@ -145,6 +145,9 @@ private class WalkThrough(private val walk: Datum.Fields) {
         val told = when {
             !ok && holds("project.push_conflict") -> ""","reason":"conflict: (the walk's)""""
             ok && holds("project.push_settled") -> ""","result":{"settled":"(the walk's)"}"""
+            // So is stage.probes_failed (S4.5, Amendment 118): a conformance's `ok` says its probes as the stage's table says the fact.
+            ok && operation == "office.conformance" ->
+                ""","result":{"probes":"${if ((facts["stage.probes_failed"] ?: this.facts.getValue(current)["stage.probes_failed"]) == Datum.Bool(true)) "failed" else "passed"}"}"""
             else -> ""
         }
         write("""{"event":"op","op":"$operation","phase":"${if (ok) "ok" else "failed"}","cause":"$request"$told}""")
