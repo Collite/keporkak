@@ -1,0 +1,46 @@
+# D-319, D-320 (S4.5; plan.md, S4.5's DONE): a failing handshake blocks the pin. The office tried the pull request's
+# adapter and the handshake failed: nothing is merged, the stage stays `passed`, and the TeamLead is told to ask Bora
+# (T-115). No `git.merge` is asked. Supplied observations and fake operation results.
+name: a-failing-handshake-blocks-the-pin
+stage: S9.9
+initial: passed
+final: passed
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: abc1234
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  git.stray_changes: 0
+  stage.pin_unannounced: false
+  stage.moves_the_adapter: true
+steps:
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    state: passed
+    transitions:
+    - T-113
+- operation: office.conformance
+  request: merge
+  result: failed
+  expect:
+    state: passed
+    transitions:
+    - T-115
+- who: mailroom
+  kind: nudge
+  re: merge
+  args:
+    rule: T-115
+    failed_guard: "the handshake failed on the pull request's adapter, or the office could not try it — nothing is merged and the office runs on the adapter it has: ask Bora with the report the operation's record names, default wait; send merge again only after a new head or his ruling"
+  expect:
+    state: passed

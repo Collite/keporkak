@@ -1,0 +1,63 @@
+# D-319, D-320 (S4.5; SE-10): upgrading the adapter is a pin stage with a test. The `merge` of a stage whose list says
+# that it moves the adapter's pin asks the office to try the pull request's adapter first (T-113); the handshake passed,
+# and the merge is asked (T-114) and made (T-36). A probe failed and reported: it blocks nothing, and the TeamLead is
+# told to tell Bora. Supplied observations and fake operation results.
+name: a-stage-that-moves-the-adapter-is-merged-after-its-conformance
+stage: S9.9
+initial: passed
+final: merged
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: abc1234
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  git.stray_changes: 0
+  stage.pin_unannounced: false
+  stage.moves_the_adapter: true
+  stage.probes_failed: true
+steps:
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    state: passed
+    transitions:
+    - T-113
+- operation: office.conformance
+  request: merge
+  result: ok
+  expect:
+    state: passed
+    transitions:
+    - T-114
+- who: mailroom
+  kind: nudge
+  re: merge
+  args:
+    rule: T-114
+    failed_guard: "the handshake passed and the merge is asked, but a probe of the conformance failed and reported: tell Bora in a status-report with the report the operation's record names — it blocks nothing"
+  expect:
+    state: passed
+- operation: git.merge
+  request: merge
+  result: ok
+  expect:
+    state: merged
+    transitions:
+    - T-36
+- who: mailroom
+  kind: nudge
+  re: merge
+  args:
+    rule: T-36
+    failed_guard: 'merged: the STATUS entry, then stage-exit'
+  expect:
+    state: merged
