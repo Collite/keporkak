@@ -35,15 +35,23 @@ import kotlin.io.path.writeText
  * ([GitHubOperations]) before any other, which ends `ok`; the facts [fromGitHub] names are read from GitHub as the service
  * reads them ([GitHubWorld]), every other from the table of `h1-prime.yaml`'s walk with this stage's list ticked and its
  * Found lines triaged. [restart] is a kill: the office ends where it stands and a new one starts on its log.
+ *
+ * S4.5: with [pins], the list's head line says `Pins: <pins>`; the facts [fromProject] names are read as the service reads the
+ * project's ([ProjectWorld]); the GitHub world reads the pin files of the profiles under [profiles] (S4.5); and [beside] performs
+ * the operations that are not GitHub's — by default each ends `ok`.
  */
 class ActingOffice(
     states: Map<String, String>,
     private val fromGitHub: Set<String> = emptySet(),
     table: Map<String, Datum> = emptyMap(),
+    pins: String? = null,
+    private val fromProject: Set<String> = emptySet(),
+    private val profiles: Path? = null,
+    private val beside: Operations = Operations { _, done -> done(OperationResult.Ok()) },
 ) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "acting-")
     val project: Path = repository(folder.resolve("project")).also { project ->
-        write(project, "toy/tasks-p0-s0.1-skeleton.md", GitHubOffice.LIST)
+        write(project, "toy/tasks-p0-s0.1-skeleton.md", pins?.let { GitHubOffice.LIST.replaceFirst("\nrolls:", "\nPins: $it\nrolls:") } ?: GitHubOffice.LIST)
         git(project, "add", "-A")
         git(project, "commit", "--quiet", "-m", "cut S0.1")
         seed(project, states)
@@ -64,8 +72,15 @@ class ActingOffice(
     private val walk = TableFacts(Walk.read(checkout.resolve("rules/walks/h1-prime.yaml")).facts).also { walk ->
         walk.set(mapOf("list.tasks_open" to Datum.of(0), "list.found_untriaged" to Datum.of(0)) + table)
     }
-    private val world = GitHubWorld.of("panda", project, github.api) { journal += it }
-    private val facts = FactSource { fact, stage -> if (fact.name in fromGitHub) world.observe(fact, stage) else walk.observe(fact, stage) }
+    private val world = GitHubWorld.of("panda", project, github.api, root = profiles) { journal += it }
+    private val projectWorld = ProjectWorld.of(InForceRules.of(RuleFiles(root).read()).first!!, "panda", project) { journal += it }
+    private val facts = FactSource { fact, stage ->
+        when (fact.name) {
+            in fromGitHub -> world.observe(fact, stage)
+            in fromProject -> projectWorld.observe(fact, stage)
+            else -> walk.observe(fact, stage)
+        }
+    }
     private var operations = operations()
     var office: Office = start()
         private set
@@ -74,10 +89,11 @@ class ActingOffice(
         server.start()
     }
 
-    private fun operations() = GitHubOperations.of("panda", Operations { _, done -> done(OperationResult.Ok()) }, github.api) { journal += it }
+    private fun operations() = GitHubOperations.of("panda", beside, github.api) { journal += it }
 
     private fun start(): Office = Office.start("panda", project, root, facts, operations, NoSeats, Clock { Instant.parse("2026-11-22T09:00:00Z") }) {
         world.reading(it)
+        projectWorld.reading(it)
         operations.reading(it)
     }
 
