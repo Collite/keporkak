@@ -301,31 +301,33 @@ internal class Views(
         }
     }
 
-    /** Why a scheduled seat that is not live is not started: nothing waits; no slot; the day's cap; else it is asked at the next watch. */
+    /**
+     * Why a scheduled seat that is not live is not started, as the facts and the log say it, concluding nothing: nothing waits;
+     * else each slot the facts read closed, and how many `session-report`s `POOL-23` sent for it in its window beside its cap —
+     * the robot compares them, the view only shows both.
+     */
     private fun why(state: State, seat: String, nothing: Boolean): String {
         if (nothing) return "nothing waits for it"
         val slots = listOf(OFFICE_DIMENSION, SUBSCRIPTION_DIMENSION).filter { dimension ->
             world.observe(kp.engine.FactRef(SLOT_OPEN, mapOf(DIMENSION to kp.engine.Datum.Text(dimension))), null) == kp.engine.Datum.Bool(false)
         }
-        if (slots.isNotEmpty()) return "no slot open — ${slots.joinToString(", ") { "budget.slot_open($DIMENSION=$it) is false" }}"
+        val closed = slots.takeIf { it.isNotEmpty() }?.let { "no slot open — ${it.joinToString(", ") { dimension -> "budget.slot_open($DIMENSION=$dimension) is false" }}" }
         val thresholds = office.rules.ruleSet.robots.values.firstOrNull { robot -> robot.rules.any { it.id == CAP_RULE } }?.thresholds.orEmpty()
-        val cap = (thresholds[STARTS] as? kp.rules.Literal.Number)?.value?.toInt()
         val window = (thresholds[WINDOW] as? kp.rules.Literal.Text)?.value?.let { kp.rules.duration(it) }?.toJavaDuration()
-        if (cap != null && window != null) {
-            val since = office.clock.now().minus(window)
-            val sent = state.delivered.values.count { delivery ->
+        val sent = window?.let { office.clock.now().minus(it) }?.let { since ->
+            state.delivered.values.count { delivery ->
                 delivery.kind == SESSION_REPORT && (delivery.args.fields[SEAT] as? kp.engine.Datum.Text)?.value == seat &&
                     !kp.model.utc(delivery.at).toInstant(java.time.ZoneOffset.UTC).isBefore(since)
             }
-            if (sent >= cap) return "the day's cap — $sent of $cap session-reports for it in ${thresholds[WINDOW]} ($CAP_RULE)"
         }
-        return "asked at the next watch (pool.scheduled_owed, $CAP_RULE)"
+        val starts = "$CAP_RULE's session-reports for it in ${thresholds[WINDOW]}: ${sent ?: "unknown"} of $STARTS ${thresholds[STARTS]}"
+        return listOfNotNull(closed, starts).joinToString("; ")
     }
 
     /** A live scheduled seat's job: the last robot's wake it was given since it was started, else the last mail it was woken with. */
     private fun job(lines: List<kp.model.Envelope>, seat: String, role: String): String {
         val started = lines.indexOfLast { it is kp.model.Op && it.op == SEAT_START && it.phase == "requested" && (it.with?.get(SEAT) as? kotlinx.serialization.json.JsonPrimitive)?.content == seat }
-        val since = lines.drop(started.coerceAtLeast(0))
+        val since = lines.drop(started + 1)
         val wake = since.filterIsInstance<kp.model.Op>().lastOrNull { op ->
             op.op == WAKE && op.phase == "ok" && (op.result?.get(ROLE) as? kotlinx.serialization.json.JsonPrimitive)?.content == role
         }

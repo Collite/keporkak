@@ -228,6 +228,25 @@ class EveryRobotRuleSpec : StringSpec() {
 
         // ---- the Retro (robots/retro.yaml): always active, wakes its own seat only
 
+        // S4.6 (Amendment 119): the scheduled seats' two and the Reaper's clock.
+        rule("POOL-23", "a scheduled seat the log does not hold live, with work waiting for it: its session-report to the TeamLead (S4.6)") {
+            night().apply {
+                facts.set("pool.scheduled_owed", true)
+                changed("pool.scheduled_owed", true, params = mapOf("seat" to "reaper-1", "role" to "reaper"))
+            }
+        }
+        rule("POOL-24", "a scheduled seat whose job is done, or that died in it: retire to the seat (S4.6)") {
+            night().apply {
+                facts.set("seat.job_done", true)
+                changed("seat.job_done", true, params = mapOf("seat" to "reaper-1"))
+            }
+        }
+        rule("REAP-1", "the office's schedule gives the Reaper's scan a time of day that has passed today: the scan mode woken (S4.6)") {
+            night().apply {
+                facts.set("clock.due", true)
+                changed("clock.due", true, params = mapOf("name" to "reaper-scan"))
+            }
+        }
         rule("RET-1", "a stage exits after a FIX FIRST or a stop: the stage-retro mode woken") {
             night(seed = "merged", counters = """{"fix_rounds": 1}""").apply {
                 facts.set("status.entry_present", true)
@@ -253,7 +272,7 @@ class EveryRobotRuleSpec : StringSpec() {
         }
 
         "every executed robot rule on master is triggered by a spec named after it" {
-            val executed = listOf("deputy", "pool", "retro", "qa", "teamlead").flatMap { robot -> Office.robotRules("robots/$robot.yaml").filterValues { persona -> !persona }.keys }
+            val executed = listOf("deputy", "pool", "retro", "qa", "teamlead", "reaper").flatMap { robot -> Office.robotRules("robots/$robot.yaml").filterValues { persona -> !persona }.keys }
 
             named shouldBe executed.toSet()
         }

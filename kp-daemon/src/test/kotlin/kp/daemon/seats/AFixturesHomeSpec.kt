@@ -25,7 +25,7 @@ class AFixturesHomeSpec : StringSpec({
         Seats.ownGlobs("qa", project, listOf("./toy", "toy")) shouldBe listOf("/office/project/toy/fixtures/**")
     }
 
-    "a seat of any other role has the globs it had: the TeamLead's and the Principal's as before, every other role none" {
+    "a seat of any other role has the globs it had: the TeamLead's and the Principal's as before, the Retro's and the Reaper's report (S4.6), every other role none" {
         Seats.ownGlobs("teamlead", project, dsk) shouldBe listOf(
             "/office/project/STATUS.md", "/office/project/tasks-overview.md", "/office/project/tasks-p*-s*-*.md",
             "/office/project/toy/STATUS.md", "/office/project/toy/tasks-overview.md", "/office/project/toy/tasks-p*-s*-*.md",
@@ -33,9 +33,12 @@ class AFixturesHomeSpec : StringSpec({
         Seats.ownGlobs("principal", project, dsk) shouldBe listOf(
             "/office/project/tasks-p*-s*-*.md", "/office/project/_closed/**", "/office/project/toy/tasks-p*-s*-*.md", "/office/project/toy/_closed/**",
         )
+        // S4.6 (Bora's ruling A, m-dsk-016128): a scheduled seat's report, of each effort's folder.
+        Seats.ownGlobs("retro", project, dsk) shouldBe listOf("/office/project/retro-*.md", "/office/project/toy/retro-*.md")
+        Seats.ownGlobs("reaper", project, dsk) shouldBe listOf("/office/project/reaper-*.md", "/office/project/toy/reaper-*.md")
         val others = checkout.resolve("agents").listDirectoryEntries().filter { it.resolve("AGENT.md").isRegularFile() }.map { it.name }
-            .filterNot { it in listOf("qa", "teamlead", "principal") }
-        others.containsAll(listOf("coder", "reviewer", "pool", "retro")) shouldBe true
+            .filterNot { it in listOf("qa", "teamlead", "principal", "retro", "reaper") }
+        others.containsAll(listOf("coder", "reviewer", "pool", "deputy")) shouldBe true
         others.filter { Seats.ownGlobs(it, project, dsk).isNotEmpty() }.shouldBeEmpty()
     }
 

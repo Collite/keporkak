@@ -180,7 +180,7 @@ class TheScheduledSeatsSpec : StringSpec({
             s.start()
             s.standingReady()
             s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
-            s.until("a session-report for reaper-1 refused") { s.refused("session-report", "reaper-1") >= 1 }
+            s.until("a session-report for reaper-1 refused") { s.refused("session-report", "reaper-1").isNotEmpty() }
             s.plans().shouldBeEmpty()
             // T8: kp status says what waits for it and why it is not started.
             s.kp("status").text.lines().single { it.startsWith("scheduled seat reaper-1 ") }.let { line ->
@@ -189,7 +189,8 @@ class TheScheduledSeatsSpec : StringSpec({
                 line shouldContain "not started: no slot open — budget.slot_open(dimension=office) is false"
             }
             s.clock.pass(Duration.ofSeconds(31))
-            s.until("refused again at the next watch") { s.refused("session-report", "reaper-1") >= 2 }
+            s.until("refused again at the next watch") { s.refused("session-report", "reaper-1").size >= 2 }
+            s.refused("session-report", "reaper-1").distinct() shouldBe listOf("""SEAT-01 {"fact":"budget.slot_open","dimension":"office"}""")
             s.byTheTeamLead("""{"kind": "session-request", "subject": "remove principal-1", "args": {"action": "remove", "seat": "principal-1"}}""")
             s.until("principal-1 retired") { s.fold().machine("seat", "principal-1")?.state == "retired" }
             s.clock.pass(Duration.ofSeconds(31))
@@ -258,9 +259,10 @@ private fun Serviced.wakeResult(role: String): String? = lines().filterIsInstanc
     .lastOrNull { it.op == "seat.wake" && it.phase != "requested" && (it.result?.get("role") as? JsonPrimitive)?.contentOrNull == role }?.phase
 
 /** How many messages of [kind] naming [seat] were refused. */
-private fun Serviced.refused(kind: String, seat: String): Int {
+/** Each refusal of a message of [kind] naming [seat], as `<rule> <what failed>`: its caller asserts both. */
+private fun Serviced.refused(kind: String, seat: String): List<String> {
     val ids = messages().filter { it.kind == kind && it.arg("seat") == seat }.map { it.id.value }.toSet()
-    return lines().filterIsInstance<kp.model.Refused>().count { it.id in ids }
+    return lines().filterIsInstance<kp.model.Refused>().filter { it.id in ids }.map { "${it.rule} ${it.json["failed"]}" }
 }
 
 /** The prompts [seat]'s fake agent was given, in order. */

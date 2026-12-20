@@ -113,7 +113,7 @@ internal class ScheduledLog(lines: List<Envelope>, seat: String, role: String) {
                         line.phase == REQUESTED && line.with?.text(ROLE) == role ->
                             wakes += Wake(line.cause, line.with?.text(RULE), line.with?.text(MODE), line.at.value)
                         line.phase == OK && line.result?.text(ROLE) == role ->
-                            wakes.indexOfFirst { it.cause == line.cause && it.rule == line.result?.text(RULE) }.takeIf { it >= 0 }?.let(wakes::removeAt)
+                            wakes.firstOrNull { it.cause == line.cause && it.rule == line.result?.text(RULE) }?.let(wakes::remove)
                     }
                 }
                 else -> Unit

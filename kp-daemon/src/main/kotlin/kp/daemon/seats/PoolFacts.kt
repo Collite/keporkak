@@ -191,7 +191,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         /** What waits for [seat]: each robot's wake kept for it on [log], those the seats keep, and each message to it unread that is no quiet copy. */
         private fun waiting(seat: String, log: ScheduledLog): List<String> {
             val kept = log.kept.map { "a wake of ${it.rule} (${it.mode}) kept since ${it.at}" }
-            val held = read.session(seat)?.kept?.takeIf { it > 0 }?.let { listOf("$it wake(s) the seats keep for it") }.orEmpty()
+            val held = List(read.session(seat)?.kept ?: 0) { "a wake the seats keep for it" }
             return kept + held + unread(seat).map { (id, kind) -> "$kind $id to it unread" }
         }
 
@@ -222,7 +222,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
             val linger = pool.offices[office]?.scheduled?.linger?.let(::duration)?.toJavaDuration()
                 ?: return Observation.Unknown("${where(OFFICES, "offices.$office.scheduled.linger")} is no duration")
             val since = listOfNotNull(opened, log.readySince?.let(::instant)).max()
-            val quiet = java.time.Duration.between(since, read.now()).coerceAtLeast(java.time.Duration.ZERO)
+            val quiet = java.time.Duration.between(since, read.now())
             return Observation.Value(quiet >= linger, "$named; $READY, in no turn, nothing unread and no wake kept for ${quiet.seconds}s since $since, " +
                 "of a linger of ${linger.seconds}s (${where(OFFICES, "offices.$office.scheduled.linger")})")
         }
