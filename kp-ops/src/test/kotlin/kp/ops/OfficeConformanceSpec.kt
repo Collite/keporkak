@@ -18,8 +18,9 @@ import kotlin.io.path.writeText
  * installed there by the office's own `just adapter`, never the pull request's; then the office's own `just conformance
  * --adapter … --roster …`. `ok(report, probes)` · `failed(handshake)` · `failed(error)`, the worktree and the folder removed
  * whatever the result, bounded. The seam is `kp-ops`' performer on a remote and a main checkout the spec builds with the real
- * `git`, and a `just` of the spec's on the tools' path that plays both recipes; no fence — `bwrap` is the recipe runner's,
- * whose own specs hold it.
+ * `git`, and a `just` of the spec's on the tools' path that plays both recipes. Which recipe runs behind the fence is held
+ * with a fence whose program is a wrapper of the spec's (review-075 B2); the real `bwrap` is the recipe runner's, whose own
+ * specs hold it.
  */
 class OfficeConformanceSpec : FreeSpec({
     "the handshake passed: ok, with the report the conformance named and its probes; the adapter installed from the pull request's lock files by the office's own recipe, with no token; worktree and folder removed" {
@@ -34,6 +35,21 @@ class OfficeConformanceSpec : FreeSpec({
             tried.seen("conformance-args") shouldBe "conformance --adapter ${tried.folder.resolve("office/adapter")} --roster ${tried.worktree.resolve("pool/roster.yaml")} --office testo"
             tried.seen("conformance-where") shouldBe tried.own.toRealPath().toString()
             tried.seen("conformance-saw") shouldBe "installed package-lock.json package.json · roster pins 0.107.0"
+            tried.left().shouldBeEmpty()
+        }
+    }
+
+    "on an office with a fence: just adapter runs behind it, in the folder of its own; just conformance does not — it reads the token, and fences its own probe (review-075 B2)" {
+        Tried().use { tried ->
+            val head = tried.pullRequest()
+
+            tried.perform(head, tried.fence) shouldBe Performed.Ok(mapOf("report" to "/scratch/handshakes/conformance-0.107.0.md", "probes" to "passed"))
+            tried.seen("install-fenced") shouldBe "1"
+            tried.seen("conformance-fenced") shouldBe "0"
+            tried.seen("install-where") shouldBe tried.folder.parent.toRealPath().resolve(tried.folder.fileName).toString()
+            // What the fence ran: its own probe, `true`, then the install — never the conformance.
+            tried.seen("fenced").lines().map { it.substringAfter("just ", it) } shouldBe
+                listOf("true", "--justfile ${tried.own.resolve("justfile")} --working-directory ${tried.folder} adapter")
             tried.left().shouldBeEmpty()
         }
     }
@@ -111,14 +127,14 @@ private class Tried(private val limit: Duration = Duration.ofMinutes(1)) : AutoC
             writeText("""
                 |#!/bin/sh
                 |if [ "${'$'}{5:-}" = adapter ]; then
-                |  echo "$@" > '$seen/install-args'; pwd -P > '$seen/install-where'
+                |  echo "$@" > '$seen/install-args'; pwd -P > '$seen/install-where'; echo "${'$'}{FAKE_FENCE:-0}" > '$seen/install-fenced'
                 |  env | cut -d= -f1 | grep -ci token > '$seen/install-tokens'
                 |  ls office/adapter | tr '\n' ' ' | sed 's/ ${'$'}//' > '$seen/install-files'
                 |  [ -f '$seen/install-fails' ] && { echo 'npm ERR! 404 Not Found'; exit 1; }
                 |  touch office/adapter/installed; exit 0
                 |fi
                 |if [ "${'$'}1" = conformance ]; then
-                |  echo "$@" > '$seen/conformance-args'; pwd -P > '$seen/conformance-where'
+                |  echo "$@" > '$seen/conformance-args'; pwd -P > '$seen/conformance-where'; echo "${'$'}{FAKE_FENCE:-0}" > '$seen/conformance-fenced'
                 |  printf '%s · roster pins %s' "${'$'}(ls "${'$'}3" | tr '\n' ' ' | sed 's/ ${'$'}//')" "${'$'}(sed -n 's/.*adapter_version: "\(.*\)"/\1/p' "${'$'}5")" > '$seen/conformance-saw'
                 |  [ -f '$seen/conformance-sleeps' ] && sleep 300
                 |  code=${'$'}(cat '$seen/conformance-exit' 2>/dev/null || echo 0)
@@ -140,9 +156,29 @@ private class Tried(private val limit: Duration = Duration.ofMinutes(1)) : AutoC
 
     fun ends(code: Int) = seen.resolve("conformance-exit").writeText("$code\n")
 
-    fun conformed(head: String?) = Conformed("KP/P4/S4.5", main, worktree, head, folder, own, "testo", listOf(tools), limit)
+    /**
+     * A fence of the spec's: its program a wrapper that notes each command it is given — what follows its `--` — in
+     * `seen/fenced`, then runs it in the folder its `--chdir` names with `FAKE_FENCE=1`, which the fake `just` notes.
+     */
+    val fence: Fence = Fence(emptyList(), emptyList(), emptyList(), remote.home.resolve("fence-home").createDirectories(), null,
+        program = remote.home.resolve("fence").apply {
+            writeText("""
+                |#!/bin/sh
+                |chdir=
+                |while [ ${'$'}# -gt 0 ]; do
+                |  case "${'$'}1" in --chdir) chdir=${'$'}2; shift 2 ;; --) shift; break ;; *) shift ;; esac
+                |done
+                |echo "${'$'}*" >> '$seen/fenced'
+                |[ -n "${'$'}chdir" ] && cd "${'$'}chdir"
+                |FAKE_FENCE=1 exec "${'$'}@"
+            """.trimMargin() + "\n")
+            toFile().setExecutable(true)
+        }.toString())
 
-    fun perform(head: String): Performed = OfficeConformance(environment = System.getenv() + mapOf("GH_TOKEN" to "ghs_notarealtoken0123456789")).perform(conformed(head))
+    fun conformed(head: String?, fence: Fence? = null) = Conformed("KP/P4/S4.5", main, worktree, head, folder, own, "testo", listOf(tools), limit, fence)
+
+    fun perform(head: String, fence: Fence? = null): Performed =
+        OfficeConformance(environment = System.getenv() + mapOf("GH_TOKEN" to "ghs_notarealtoken0123456789")).perform(conformed(head, fence))
 
     fun seen(name: String): String = seen.resolve(name).readText().trim()
 

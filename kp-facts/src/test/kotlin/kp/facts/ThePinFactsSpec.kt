@@ -91,6 +91,24 @@ class ThePinFactsSpec : FreeSpec({
                 toy.github.requests shouldBe emptyList()
             }
         }
+        "a list whose Pins: cannot be read — two of them, or two lists — is not known to announce anything: true for both arrows' facts, never unknown, a pin touched or none" {
+            Toy(tempdir(), PINS).use { toy ->
+                toy.office.project.write("toy/tasks-p0-s0.1-skeleton.md", list("Realizes: X · Pins: none moved · Pins: none moved"))
+                toy.pullRequests(pull())
+                toy.files(file("gradle/libs.versions.toml"))
+                toy.observe("stage.pin_unannounced").let { it.value shouldBe true; it.evidence shouldContain "two 'Pins:'" }
+                toy.office.observe("stage.moves_the_adapter", "stage" to TOY_STAGE).let { it.value shouldBe true; it.evidence shouldContain "two 'Pins:'" }
+                toy.files(file("README.md"))
+                toy.observe("stage.pin_unannounced").value shouldBe true
+            }
+            Toy(tempdir(), PINS).use { toy ->
+                toy.office.project.write("toy/tasks-p0-s0.1-other.md", list("Pins: none moved"))
+                toy.pullRequests(pull())
+                toy.files(file("README.md"))
+                toy.observe("stage.pin_unannounced").let { it.value shouldBe true; it.evidence shouldContain "list files" }
+                toy.office.observe("stage.moves_the_adapter", "stage" to TOY_STAGE).let { it.value shouldBe true; it.evidence shouldContain "list files" }
+            }
+        }
         "the pull request's files cannot be read, or the profiles not handed over: true, saying so — a refusal, never a merge" {
             Toy(tempdir(), PINS).use { toy ->
                 toy.pullRequests(pull())

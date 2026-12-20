@@ -87,18 +87,29 @@ class GitHubFacts(
      * file and its list does not say that it moves a pin. Never unknown for a stage that has a list — the rule reads it
      * under `not` (`T-35`), where an unknown would merge: a list that moves a pin is false, with GitHub not asked; a stage
      * with no `worktree.create` record, or no pull request, is false; a pull request whose files cannot be read is true,
-     * and its evidence says why — a refusal, never a merge. Its evidence names the pin files touched.
+     * and its evidence says why — a refusal, never a merge. So is a list that cannot be read, or whose head line's `Pins:`
+     * cannot (two of them, say): what it announces is not known, and it is not merged until it is. Unknown only for a stage
+     * with no list at all. Its evidence names the pin files touched.
      */
     private fun unannounced(params: Map<String, Any>): Observation = try {
         val reading = Reading(where, log, Git(null), Asked(params))
         val stage = reading.stage()
         // A stage with no list and no worktree is unknown as GitHub's every fact is: for want of the record (Amendment 43).
-        val list = try {
-            reading.stageList(stage)
+        val (list, moves) = try {
+            reading.stageList(stage).let { list -> list to list.moves() }
         } catch (missing: Missing) {
-            throw if (log.worktree(stage.id) == null) Missing(noWorktreeRecord(stage.id)) else missing
+            if (log.worktree(stage.id) == null) throw Missing(noWorktreeRecord(stage.id))
+            if (missing.message.startsWith(NO_LIST)) throw missing
+            return unreadList(missing.message)
+        } catch (ambiguous: Ambiguous) {
+            return unreadList(ambiguous.message)
+        } catch (large: TooLarge) {
+            return unreadList(large.message)
+        } catch (error: IOException) {
+            return unreadList(error.toString())
+        } catch (error: UncheckedIOException) {
+            return unreadList(error.cause.toString())
         }
-        val moves = list.moves()
         when {
             moves.isNotEmpty() -> Observation.Value(false, "${list.text.path}: its list moves ${moves.joinToString(", ") { "${it.what} ${it.old} → ${it.new}" }}")
             log.worktree(stage.id) == null -> Observation.Value(false, "${noWorktreeRecord(stage.id)}: no pull request yet")
@@ -109,6 +120,8 @@ class GitHubFacts(
                     unreadable(missing.message)
                 } catch (ambiguous: Ambiguous) {
                     unreadable(ambiguous.message)
+                } catch (large: TooLarge) {
+                    unreadable(large.message)
                 } catch (error: IOException) {
                     unreadable(error.toString())
                 } catch (error: UncheckedIOException) {
@@ -128,6 +141,9 @@ class GitHubFacts(
     } catch (error: UncheckedIOException) {
         Observation.Unknown(error.cause.toString())
     }
+
+    /** The stage's list, or its head line's `Pins:`, cannot be read: true — not merged until it can — and why. */
+    private fun unreadList(why: String) = Observation.Value(true, "the stage's list cannot be read for what it announces, so it is not merged until it can: $why")
 
     /** The pull request's files cannot be read: true — not merged until they can — and why. */
     private fun unreadable(why: String) = Observation.Value(true, "the pull request's files cannot be read, so it is not merged until they can: $why")

@@ -106,6 +106,23 @@ class ThePinStageOnAFixtureOfficeSpec : FreeSpec({
         }
     }
 
+    "a stage whose list's Pins: cannot be read — two of them — and whose pull request touches a pin: its merge refused by T-35, no conformance, nothing merged" {
+        Pinned("none moved · Pins: none moved").use { pinned ->
+            pinned.files("gradle/libs.versions.toml", "README.md")
+
+            val answer = pinned.office.send("teamlead", MERGE_THE_TOY)
+
+            answer.status shouldBe Status.REFUSED
+            answer.rule shouldBe "T-35"
+            answer.failed.toString() shouldContain "stage.pin_unannounced"
+            // The judgement ends at the guard that failed: stage.moves_the_adapter is not read here (ThePinFactsSpec holds it true).
+            pinned.office.observedOf("merge").filterKeys { it.startsWith("stage.") } shouldBe mapOf("stage.pin_unannounced" to "true")
+            pinned.office.ops("git.merge").shouldBeEmpty()
+            pinned.asked.shouldBeEmpty()
+            pinned.office.state() shouldBe "passed"
+        }
+    }
+
     "a stage with no pull request file among the pins: merged as every stage before" {
         Pinned(null).use { pinned ->
             pinned.files("README.md", "lib/build.gradle.kts")

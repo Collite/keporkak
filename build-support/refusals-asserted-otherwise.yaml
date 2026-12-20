@@ -133,3 +133,8 @@ kp-daemon/src/test/kotlin/kp/daemon/ThePinStageOnAFixtureOfficeSpec.kt:
       the refused merge of a stage that says none moved and whose pull request holds the roster (S4.5 T7): this line
       asserts the status, the next three its rule (T-35), its requirement in the rules' words and what failed
       (`stage.pin_unannounced`), from the answer the mailroom gave — kp-daemon's specs have no refusedBy matcher
+  - line: 'answer.status shouldBe Status.REFUSED'
+    reason: >-
+      the refused merge of a stage whose list's `Pins:` cannot be read (S4.5, review-075 B1): this line asserts the
+      status, the next two its rule (T-35) and what failed (`stage.pin_unannounced`), from the answer the mailroom gave —
+      kp-daemon's specs have no refusedBy matcher

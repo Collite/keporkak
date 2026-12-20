@@ -34,6 +34,7 @@ import kotlin.time.Duration.Companion.minutes
  * merge and its roll's list on the log; a `bwrap` of the spec's first on the performers' `PATH` that refuses, and a `just` on
  * the office's `seat_path` that notes every run. `release.build`, `gitops.roll` and `office.build` each fail, saying the fence
  * was refused, and no recipe is run. The mutant: the three calls that hand the entry's fence to the performers handing none.
+ * S4.5 (review-075 B2): `office.conformance`'s install of the adapter the same, its head the `pr.head` its cause observed.
  */
 class TheFenceOnTheOfficeSpec : StringSpec({
     "on an office that names a fence and whose bwrap refuses, release.build, gitops.roll and office.build each fail saying so, and no recipe runs".config(timeout = 5.minutes) {
@@ -44,6 +45,15 @@ class TheFenceOnTheOfficeSpec : StringSpec({
                 reason shouldContain " was not run in "
                 reason shouldContain "refused it, exit 1: bwrap: setting up uid map: Permission denied — nothing was run"
             }
+            f.ran() shouldBe ""
+        }
+    }
+
+    "on the same office, office.conformance hands the adapter's install the office's fence: refused, it fails saying so, and neither just adapter nor just conformance runs (S4.5, review-075 B2)".config(timeout = 5.minutes) {
+        Fenced().use { f ->
+            val reason = (f.perform("office.conformance") as? OperationResult.Failed)?.reason ?: error("office.conformance was not failed")
+            reason shouldStartWith "error: the adapter was not installed: "
+            reason shouldContain "refused it, exit 1: bwrap: setting up uid map: Permission denied — nothing was run"
             f.ran() shouldBe ""
         }
     }
@@ -73,7 +83,9 @@ private class Fenced : AutoCloseable {
         bin.resolve("bwrap").apply { writeText("#!/bin/sh\necho 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n"); toFile().setExecutable(true) }
         disk.tools.resolve("just").apply { writeText("#!/bin/sh\necho \"just \$*\" >> '$noted'\nexit 9\n"); toFile().setExecutable(true) }
         disk.office.close()
-        merged(disk.project, git(disk.keporkak, "rev-parse", "HEAD"))
+        // S4.5: the head office.conformance tries holds the adapter's two lock files and a roster, as a pin stage's does.
+        disk.keporkakRemote.moves(mapOf("office/adapter/package.json" to "{}\n", "office/adapter/package-lock.json" to "{}\n", "pool/roster.yaml" to "vendors: {}\n"), "the adapter moves")
+        merged(disk.project, git(disk.keporkak, "rev-parse", "HEAD"), observedHead = disk.keporkakRemote.head())
         // S4.31: the fixture's remotes are folders, not the pool's addresses: a git that judges their keys alone.
         operations = OfficeOperations(disk.root, "panda", disk.project, git = kp.ops.GitCommand(), api = disk.apps.api, own = OwnInstall(disk.keporkak, base.resolve("data")),
             environment = System.getenv() + ("PATH" to "$bin:${System.getenv("PATH")}")) { disk.journal += it }
@@ -97,11 +109,16 @@ private class Fenced : AutoCloseable {
     }
 
     companion object {
-        /** [OFFICE_STAGE]'s `git.merge`, requested and ended `ok` at [sha], on the log. */
-        fun merged(project: Path, sha: String) {
+        /**
+         * [OFFICE_STAGE]'s `git.merge`, requested and ended `ok` at [sha], on the log; and the `merge` that is every
+         * operation's cause here, delivered with [observedHead] as the `pr.head` its judgement observed (S4.5).
+         */
+        fun merged(project: Path, sha: String, observedHead: String) {
             LogWriter.open(project, OfficeId("panda")).use { log ->
                 val judgement = log.judgement()
                 listOf(
+                    """{"v":1,"at":"$AT","id":"m-panda-900300","thread":"m-panda-900300","from":"teamlead","to":"pool","kind":"merge","stage":"$OFFICE_STAGE","subject":"merge","created":"$AT","by":"seat:teamlead-1"}""",
+                    """{"v":1,"at":"$AT","event":"delivered","id":"m-panda-900300","to":["pool"],"class":"A","observed":{"pr.head":"$observedHead"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"git.merge","phase":"requested","cause":"m-panda-900100","with":{"stage":"$OFFICE_STAGE"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"git.merge","phase":"ok","cause":"m-panda-900100","result":{"sha":"$sha"}}""",
                 ).forEach { judgement.add(Json.parseToJsonElement(it).jsonObject, StageId(OFFICE_STAGE)) }

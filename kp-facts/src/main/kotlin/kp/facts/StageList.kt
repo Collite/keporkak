@@ -134,11 +134,14 @@ private fun sha256(text: String): String = java.security.MessageDigest.getInstan
 /** "two", or the number [n] in digits. */
 private fun times(n: Int): String = if (n == 2) "two" else n.toString()
 
+/** How [stageList] says that a stage has no list at all — its pattern after it. */
+internal const val NO_LIST = "no file"
+
 /** [stage]'s one list; what was missing when it has none, or more than one. */
 internal fun Reading.stageList(stage: StageId = stage()): StageList {
     val (pattern, files) = listFiles(stage)
     return when (files.size) {
-        0 -> throw Missing("no file $pattern")
+        0 -> throw Missing("$NO_LIST $pattern")
         1 -> Folder.of(where, stage.effort).let { folder -> StageList(folder.read(files.single().removePrefix(folder.prefix))) }
         else -> throw Missing("${times(files.size)} list files for ${stage.local}: ${files.joinToString(", ")}")
     }
@@ -165,8 +168,21 @@ internal fun Reading.movesPin(): Observation {
  * the rule reads this fact under `not` (`T-35`), where an unknown would merge the adapter untried.
  */
 internal fun Reading.movesTheAdapter(): Observation {
-    val list = stageList()
-    val moves = list.moves()
+    // A list, or a head line's `Pins:`, that cannot be read — two of them, a file too large — is taken as moving the adapter,
+    // never unknown: what it announces is not known, and `stage.pin_unannounced` refuses its merge by either arrow until it
+    // is (Amendment 118). Unknown only for a stage with no list at all.
+    fun unread(why: String) = Observation.Value(true, "$why — what it moves is not known: taken as the adapter's")
+    val stage = stage()
+    val (list, moves) = try {
+        stageList(stage).let { list -> list to list.moves() }
+    } catch (missing: Missing) {
+        if (missing.message.startsWith(NO_LIST)) throw missing
+        return unread(missing.message)
+    } catch (ambiguous: Ambiguous) {
+        return unread(ambiguous.message)
+    } catch (large: TooLarge) {
+        return unread(large.message)
+    }
     val cited = list.pins()?.let { "${list.text.cite(it.second)}: '${StageList.PINS}: ${it.first}'" } ?: "${list.text.path} has no '${StageList.PINS}:' before its first heading"
     if (moves.isEmpty()) return Observation.Value(false, "$cited — no move")
     val adapters = where.pins?.adapters ?: return Observation.Value(true, "$cited — the roster's adapters were not handed to this reader: taken as the adapter's, to be tried")
