@@ -123,6 +123,8 @@ private fun fence(office: Office, folder: Path): List<String>? {
         return null
     }
     val outside = folder.resolve("outside").also { it.toFile().mkdirs() }
-    return listOf("bwrap", "--bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--ro-bind", outside.toString(), outside.toString(),
-        "--tmpfs", office.tokenFile.parent.toString(), "--unshare-pid", "--die-with-parent", "--")
+    // No pid namespace: the fake records its pid for the specs' end to ask whether it still runs (ProjectConfig), and a pid
+    // of a namespace of its own — 2 — is the host's kthreadd, alive for ever. What the case reads is the files' borders.
+    return listOf("bwrap", "--bind", "/", "/", "--dev", "/dev", "--ro-bind", outside.toString(), outside.toString(),
+        "--tmpfs", office.tokenFile.parent.toString(), "--die-with-parent", "--")
 }
