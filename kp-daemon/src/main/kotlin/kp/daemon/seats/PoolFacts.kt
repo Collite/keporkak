@@ -547,7 +547,19 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
          * The seats in use (Amendment 44): every seat the fold holds in a state but `retired` — `gone` too, whose re-seat comes
          * back into the same slot. The slots count them; `kp status` shows them (Amendment 81).
          */
-        fun inUse(state: State): Map<String, MachineState> = state.machines[SEAT_MACHINE].orEmpty().filterValues { it.state != RETIRED }
+        fun inUse(state: State): Map<String, MachineState> = state.machines[SEAT_MACHINE].orEmpty().filter { (seat, machine) ->
+            machine.state != RETIRED && !byHandAlone(state, seat, machine)
+        }
+
+        /**
+         * S4.6 (Amendment 44 read for Amendment 119): a seat the seat machine holds `provisioned` only because Bora's hand moved
+         * it — a `tell`, `break` or `reseat` to a scheduled seat the log has never started, whose machine starts there — with no
+         * start of it requested: none in flight and none that ended `ok`. It holds no slot: a seat is in use from the judgement
+         * that requests its start.
+         */
+        private fun byHandAlone(state: State, seat: String, machine: MachineState): Boolean =
+            machine.state == PROVISIONED && seat !in state.sessions && state.delivered[machine.cause]?.let { it.kind in HANDS && it.from == BORA } == true &&
+                state.operations.none { it.op == SEAT_START && (it.with.fields[SEAT] as? Datum.Text)?.value == seat }
 
         private const val RANK = "roster.rank"
         private const val MODEL_RANK = "roster.model_rank"
@@ -602,5 +614,8 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         private const val NAME = "name"
         private const val SEAT_START = "seat.start"
         private const val SEAT_RETIRE = "seat.retire"
+        /** Bora's hands on a seat that its machine takes in any state (Amendment 111): what may move a seat never started. */
+        private val HANDS = setOf("tell", "break", "reseat")
+        private const val BORA = "bora"
     }
 }

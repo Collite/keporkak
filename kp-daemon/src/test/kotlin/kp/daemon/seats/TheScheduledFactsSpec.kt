@@ -78,6 +78,13 @@ class TheScheduledFactsSpec : StringSpec({
             .owed("retro-1", "retro") shouldBe false
     }
 
+    "a scheduled seat moved provisioned by Bora's tell alone holds no slot; one with a start requested does (Amendment 44)" {
+        val told = Log().tell("reaper-1")
+        told.moved("reaper-1", "provisioned", "provisioned", "SEAT-47", cause = told.told!!)
+        Asked(told.copy()).evidence("budget.slots_over", "dimension" to "office") shouldContain "in use 0 — none —"
+        Asked(told.copy().started("reaper-1", "reaper", result = null)).evidence("budget.slots_over", "dimension" to "office") shouldContain "in use 1 — reaper-1 provisioned —"
+    }
+
     "pool.scheduled_owed: a wake the seats keep for it is work that waits, though the log holds none" {
         Asked(session = mapOf("retro-1" to PoolFacts.Session(busy = false, since = null, kept = 1))).owed("retro-1", "retro") shouldBe true
     }
@@ -136,8 +143,11 @@ private class Log(private val lines: MutableList<JsonObject> = ArrayList(), priv
     /** A robot's wake of [role] by [rule] in [mode], requested and still in flight. */
     fun wake(role: String, rule: String, mode: String, cause: String = "m-$rule") = op("seat.wake", "requested", cause, mapOf("role" to role, "mode" to mode, "rule" to rule))
 
-    fun moved(seat: String, from: String, to: String, rule: String, at: String = this.at) =
-        record("transition", mapOf("machine" to "seat", "subject" to seat, "from" to from, "to" to to, "rule" to rule, "cause" to "m-$rule"), at)
+    fun moved(seat: String, from: String, to: String, rule: String, at: String = this.at, cause: String = "m-$rule") =
+        record("transition", mapOf("machine" to "seat", "subject" to seat, "from" to from, "to" to to, "rule" to rule, "cause" to cause), at)
+
+    /** The id of the last tell written. */
+    var told: String? = null
 
     /** A start of [seat] as SEAT-01 asks it: provisioned, `seat.start` requested, and its [result] — none, in flight. */
     fun started(seat: String, role: String, result: String?) = apply {
@@ -152,7 +162,7 @@ private class Log(private val lines: MutableList<JsonObject> = ArrayList(), priv
 
     /** Bora's `tell` to [seat], delivered and unread. */
     fun tell(seat: String) = apply {
-        val id = "m-dsk-0${"%05d".format(lines.size + 1)}"
+        val id = "m-dsk-0${"%05d".format(lines.size + 1)}".also { told = it }
         lines += JsonObject(mapOf("v" to 1, "at" to at, "id" to id, "thread" to id, "from" to "bora", "to" to seat, "kind" to "tell", "subject" to "tell",
             "created" to at, "by" to "bora-cli", "args" to mapOf("text" to "scan now")).mapValues { (_, value) -> json(value) })
         record("delivered", mapOf("id" to id, "to" to listOf(seat), "class" to "A"))
