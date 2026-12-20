@@ -108,7 +108,8 @@ class ProjectWorld private constructor(
         ): ProjectWorld {
             val entry = requireNotNull(rules.ruleSet.pool.offices[office]) { "pool/offices.yaml names no office '$office'" }
             val repos = entry.repos.toSortedMap().mapValues { (_, checkout) -> home(checkout) }
-            val checkouts = Checkouts(office, project, entry.project.efforts, repos, entry.keepRuns, own)
+            // The project's two pin facts read the roster's adapters only (S4.5): the pin files are GitHub's facts' (GitHubWorld).
+            val checkouts = Checkouts(office, project, entry.project.efforts, repos, entry.keepRuns, own, kp.facts.Pins(emptyMap(), PinsOfTheOffice.adapters(rules.ruleSet)))
             val reads = "facts: the project checkout $project (efforts ${entry.project.efforts.entries.joinToString(", ") { "${it.key}: ${it.value}" }}); " +
                 "main checkouts ${repos.entries.joinToString(", ") { "${it.key} ${it.value}" }.ifEmpty { "none" }}"
             return ProjectWorld(office, { log -> ProjectFacts(checkouts, log, Git(path)) }, say, reads)

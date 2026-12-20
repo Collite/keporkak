@@ -10,7 +10,8 @@ import io.kotest.matchers.shouldBe
  */
 class TheProbesOfAConformanceSpec : StringSpec({
     val failed = "{fact: stage.probes_failed}"
-    val notFailed = "{not: {fact: stage.probes_failed}}"
+    // `eq: false`, not `not:` — a `not` holds on an unknown fact too, and "never unknown" is what is held here.
+    val notFailed = "{fact: stage.probes_failed, eq: false}"
     fun op(cause: String, phase: String, rest: String = "") = """{"event":"op","op":"office.conformance","phase":"$phase","cause":"$cause"$rest}"""
     fun merge(id: String, stage: String = STAGE) = sent(id, "merge", from = "teamlead", to = "daemon", stage = stage)
     fun okWith(probes: String) = ""","result":{"report":"/scratch/handshakes/conformance.md","probes":"$probes"}"""

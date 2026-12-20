@@ -13,6 +13,8 @@ import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.file.FileSystems
+import java.nio.file.Path
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
@@ -166,6 +168,26 @@ internal class GitHubReading(private val reading: Reading, private val github: G
             else -> "the description of $repository#${pull.number}: the six headings, and ${under.count { it.isNotBlank() }} lines under $VERIFIED"
         }
         return Observation.Value(present, evidence)
+    }
+
+    /**
+     * `git.pin_files_touched` (contracts.md §4.4, Amendment 118): the pull request's changed files among the `pin_files` of
+     * its effort's profile, each a glob as a glob — a file's name, or the one it had before a rename; every page read. No
+     * pull request is 0. An effort no profile names has none; the profiles not handed over is what was missing.
+     */
+    fun pinFilesTouched(): Observation {
+        val pins = reading.where.pins ?: throw Missing("the profiles' pin files were not handed to this reader")
+        val globs = pins.files[stage.effort].orEmpty()
+        val pull = pull ?: return Observation.Value(0, none())
+        val path = "repos/$repository/pulls/${pull.number}/files"
+        val files = pages(path, emptyMap()).flatMap { file ->
+            listOfNotNull(file.text("filename") ?: throw Missing("a file in GitHub's answer to GET $path has no filename"), file.text("previous_filename"))
+        }.distinct()
+        val matchers = globs.map { FileSystems.getDefault().getPathMatcher("glob:$it") }
+        val touched = files.filter { file -> runCatching { Path.of(file) }.getOrNull()?.let { name -> matchers.any { it.matches(name) } } == true }
+        val profile = if (globs.isEmpty()) "no pin file in the profile of ${stage.effort}" else "pin files ${globs.joinToString(", ")}"
+        return Observation.Value(touched.size, "$repository#${pull.number}: ${files.size} changed ${if (files.size == 1) "file" else "files"}; $profile" +
+            if (touched.isEmpty()) "; none touched" else "; touched: ${touched.joinToString(", ")}")
     }
 
     /** Whether [line] answers [id]: it begins with the id, after a list marker or with none, and no letter or digit follows the id. */

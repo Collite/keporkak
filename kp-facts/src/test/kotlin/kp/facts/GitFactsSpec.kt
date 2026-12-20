@@ -50,10 +50,4 @@ class GitFactsSpec : FreeSpec({
             stray.evidence shouldContain "keporkak: 0 changed paths"
         }
     }
-
-    "`git.pin_files_touched` is unknown: it waits for the ruling on pin stages" {
-        val office = Office(tempdir())
-
-        office.observe("git.pin_files_touched", "pr" to "Collite/keporkak#50").missing!! shouldContain "the ruling on pin stages"
-    }
 })

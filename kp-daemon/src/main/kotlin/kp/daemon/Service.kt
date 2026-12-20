@@ -87,7 +87,7 @@ object Service {
         val listen = listening ?: entry.listen["mcp"] ?: throw starting.closed(Refused("pool/offices.yaml gives office '$office' no listen.mcp"))
         val pool = PoolFacts(office, say)
         // S4.1: the live target's facts, read with the office's qa.kubeconfig and its live target's context (Amendment 85).
-        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project, own = own, say = say), GitHubWorld.of(office, project, api), pool, LiveWorld.of(office, say = say))
+        val world = ServiceWorld(ProjectWorld.of(checkNotNull(rules), office, project, own = own, say = say), GitHubWorld.of(office, project, api, root = root), pool, LiveWorld.of(office, say = say))
         var driving: Seats? = null
         val seated = try { phases.timed("the log read, the rules in force, the seats' API open") { Seated.start(office, project, root, world, operations, clock, listen,
             folded = { folded -> world.reading(folded); pool.reading(folded, driving); github.reading(folded); performers.reading(folded) }, hold = hold,

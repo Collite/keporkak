@@ -20,7 +20,7 @@ import kotlin.io.path.walk
 private val NOWHERE = java.net.URI.create("http://127.0.0.1:${java.net.ServerSocket(0).use { it.localPort }}/")
 
 class StageFactsSpec : FreeSpec({
-    "`just facts` on a stage with no `worktree.create` record says, for each of GitHub's nine facts and for `git.branch_exists`, that it is unknown and why — and asks GitHub nothing (S3.11; Amendments 40, 43)" {
+    "`just facts` on a stage with no `worktree.create` record says, for each of GitHub's eleven facts and for `git.branch_exists`, that it is unknown and why — and asks GitHub nothing (S3.11; Amendments 40, 43)" {
         FactsOffice(states = mapOf("KP/P3/S3.2" to "assigned")).use { office ->
             val noRecord = "KP/P3/S3.2 has no worktree.create that ended ok: no repository and no branch are fixed for it (contracts.md §4.4, Amendment 40)"
 

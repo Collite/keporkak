@@ -64,6 +64,7 @@ class GitHubFacts(
      */
     fun observe(fact: String, params: Map<String, Any> = emptyMap()): Observation {
         if (fact !in ANSWERED) return Observation.Unknown("kp-facts does not read '$fact' from GitHub")
+        if (fact == PIN_UNANNOUNCED) return unannounced(params)
         val read = READERS.getValue(fact)
         return try {
             val reading = Reading(where, log, Git(null), Asked(params))
@@ -81,11 +82,62 @@ class GitHubFacts(
         }
     }
 
+    /**
+     * `stage.pin_unannounced` (contracts.md §4.4, §7 "For S4.5", Amendment 118): the stage's pull request touches a pin
+     * file and its list does not say that it moves a pin. Never unknown for a stage that has a list — the rule reads it
+     * under `not` (`T-35`), where an unknown would merge: a list that moves a pin is false, with GitHub not asked; a stage
+     * with no `worktree.create` record, or no pull request, is false; a pull request whose files cannot be read is true,
+     * and its evidence says why — a refusal, never a merge. Its evidence names the pin files touched.
+     */
+    private fun unannounced(params: Map<String, Any>): Observation = try {
+        val reading = Reading(where, log, Git(null), Asked(params))
+        val stage = reading.stage()
+        // A stage with no list and no worktree is unknown as GitHub's every fact is: for want of the record (Amendment 43).
+        val list = try {
+            reading.stageList(stage)
+        } catch (missing: Missing) {
+            throw if (log.worktree(stage.id) == null) Missing(noWorktreeRecord(stage.id)) else missing
+        }
+        val moves = list.moves()
+        when {
+            moves.isNotEmpty() -> Observation.Value(false, "${list.text.path}: its list moves ${moves.joinToString(", ") { "${it.what} ${it.old} → ${it.new}" }}")
+            log.worktree(stage.id) == null -> Observation.Value(false, "${noWorktreeRecord(stage.id)}: no pull request yet")
+            else -> {
+                val touched = try {
+                    GitHubReading(reading, github, access, http).pinFilesTouched() as Observation.Value
+                } catch (missing: Missing) {
+                    unreadable(missing.message)
+                } catch (ambiguous: Ambiguous) {
+                    unreadable(ambiguous.message)
+                } catch (error: IOException) {
+                    unreadable(error.toString())
+                } catch (error: UncheckedIOException) {
+                    unreadable(error.cause.toString())
+                }
+                if (touched.value is Boolean) touched else Observation.Value((touched.value as Int) > 0, "${list.text.path} moves no pin; ${touched.evidence}")
+            }
+        }
+    } catch (missing: Missing) {
+        Observation.Unknown(missing.message)
+    } catch (ambiguous: Ambiguous) {
+        Observation.Unknown(ambiguous.message)
+    } catch (large: TooLarge) {
+        Observation.Unknown(large.message)
+    } catch (error: IOException) {
+        Observation.Unknown(error.toString())
+    } catch (error: UncheckedIOException) {
+        Observation.Unknown(error.cause.toString())
+    }
+
+    /** The pull request's files cannot be read: true — not merged until they can — and why. */
+    private fun unreadable(why: String) = Observation.Value(true, "the pull request's files cannot be read, so it is not merged until they can: $why")
+
     /** Where [stage] acts on GitHub, as the facts read it ([located]): GitHub is not asked. */
     fun located(stage: String): Located = located(log, github, stage)
 
     companion object {
         private const val STAGE = "stage"
+        private const val PIN_UNANNOUNCED = "stage.pin_unannounced"
 
         /**
          * The facts answered from GitHub, as Amendment 33 reads them; the parameters are those of `rules/vocabulary.yaml`, and
@@ -101,6 +153,10 @@ class GitHubFacts(
             Fact("pr.blocker_responses", listOf("stage", "ids"), readsTheLog = true),
             Fact("pr.evidence_present", listOf("stage"), readsTheLog = true),
             Fact("ci.state", listOf("sha", "stage"), readsTheLog = true),
+            // S4.5 (Amendment 118): the pull request's pin files. The vocabulary's `pr` of git.pin_files_touched is read as the
+            // stage whose pull request it is, as every fact here; stage.pin_unannounced reads the list too.
+            Fact("git.pin_files_touched", listOf("stage"), readsTheLog = true),
+            Fact(PIN_UNANNOUNCED, listOf("stage"), readsTheLog = true),
         ).associateBy { it.name }
 
         private val READERS: Map<String, GitHubReading.() -> Observation> = mapOf(
@@ -113,6 +169,7 @@ class GitHubFacts(
             "pr.blocker_responses" to GitHubReading::blockerResponses,
             "pr.evidence_present" to GitHubReading::evidencePresent,
             "ci.state" to GitHubReading::ciState,
+            "git.pin_files_touched" to GitHubReading::pinFilesTouched,
         )
 
         /**

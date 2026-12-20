@@ -54,6 +54,29 @@ internal class StageList(val text: Text) {
         return segment.removePrefix("$label:").trim().ifEmpty { null } to index
     }
 
+    /**
+     * The head line's `Pins:` (contracts.md §4.4, Amendment 118): the value of the one ` · `-separated segment that begins
+     * `Pins:` on a line before the first heading, with that line; null when none does. Two such segments are [Ambiguous].
+     */
+    fun pins(): Pair<String, Int>? {
+        val head = 0 until (text.lines.indices.firstOrNull { text.lines[it].startsWith("## ") } ?: text.lines.size)
+        val found = head.flatMap { index -> text.lines[index].split(" · ").map { it.trim() }.filter { it.startsWith("$PINS:") }.map { it.removePrefix("$PINS:").trim() to index } }
+        if (found.size > 1) throw Ambiguous("${text.cite(found.map { it.second })}: ${times(found.size)} '$PINS:'")
+        return found.singleOrNull()
+    }
+
+    /**
+     * The moves the head line's `Pins:` holds (Amendment 118): each item — the value split at `,` or `;` — that reads
+     * `<what> <old> → <new>`, a backquote around a word taken off. `none moved`, a pin named with no arrow, an item the
+     * arrow does not make a move of, or no `Pins:` at all is none.
+     */
+    fun moves(): List<Move> = pins()?.first.orEmpty().split(ITEMS).mapNotNull { item ->
+        MOVE.matchEntire(item.trim())?.destructured?.let { (what, old, new) -> Move(bare(what), bare(old), bare(new)) }
+    }
+
+    /** One move of a pin: [what] moves from [old] to [new]. */
+    data class Move(val what: String, val old: String, val new: String)
+
     /** The ids `SC-<n>` the `Scope fence` section names, in their order by number. */
     fun stopConditions(): List<String> = section(FENCE).flatMap { index ->
         SC.findAll(text.lines[index]).map { sc -> sc.value to held(sc.value.removePrefix("SC-"), sc.value, text.cite(index)) }
@@ -87,6 +110,10 @@ internal class StageList(val text: Text) {
 
     companion object {
         const val ROLLS = "rolls"
+        const val PINS = "Pins"
+        private val ITEMS = Regex("[,;]")
+        private val MOVE = Regex("^(.+?)\\s+(\\S+)\\s+→\\s+(\\S+)$")
+        private fun bare(word: String): String = word.trim().removeSurrounding("`")
         const val FENCE = "Scope fence"
         const val TASKS = "Tasks"
         const val DONE = "DONE"
@@ -122,6 +149,29 @@ internal fun Reading.headerValue(label: String): Observation {
     val list = stageList()
     val (value, index) = list.header(label)
     return Observation.Value(value ?: throw Missing("${list.text.cite(index)}: '$label:' has no value"), list.text.cite(index))
+}
+
+/** `list.moves_pin` (Amendment 118): the head line's `Pins:` holds a move. */
+internal fun Reading.movesPin(): Observation {
+    val list = stageList()
+    val pins = list.pins() ?: return Observation.Value(false, "${list.text.path} has no '${StageList.PINS}:' before its first heading")
+    val moves = list.moves()
+    return Observation.Value(moves.isNotEmpty(), "${list.text.cite(pins.second)}: '${StageList.PINS}: ${pins.first}'" + if (moves.isEmpty()) " — no move" else "")
+}
+
+/**
+ * `stage.moves_the_adapter` (Amendment 118): a move of the head line's `Pins:` is of the adapter, by the name the roster
+ * gives it. No move is false, with no roster read. A move, with the roster's names not handed over, is true and says so:
+ * the rule reads this fact under `not` (`T-35`), where an unknown would merge the adapter untried.
+ */
+internal fun Reading.movesTheAdapter(): Observation {
+    val list = stageList()
+    val moves = list.moves()
+    val cited = list.pins()?.let { "${list.text.cite(it.second)}: '${StageList.PINS}: ${it.first}'" } ?: "${list.text.path} has no '${StageList.PINS}:' before its first heading"
+    if (moves.isEmpty()) return Observation.Value(false, "$cited — no move")
+    val adapters = where.pins?.adapters ?: return Observation.Value(true, "$cited — the roster's adapters were not handed to this reader: taken as the adapter's, to be tried")
+    val adapter = moves.firstOrNull { it.what in adapters }
+    return Observation.Value(adapter != null, "$cited — " + (adapter?.let { "the adapter ${it.what}, ${it.old} → ${it.new}" } ?: "no move of ${adapters.sorted().joinToString(", ")}"))
 }
 
 internal fun Reading.fenceComplete(): Observation {

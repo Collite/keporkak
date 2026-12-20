@@ -45,7 +45,7 @@ private val REPOSITORIES get() = listOf("keporkak", "kp-toy", "project")
  * local server: the responses recorded from `Collite/kp-toy` ([github]) and the App endpoints ([apps]), where the four
  * Apps are made with keys of the spec's, PKCS#1, in `<secrets>/apps`. With [up] false the daemon asks a port nothing
  * listens on. With [made], the log holds the stage's `worktree.create`, ended `ok` on that branch in `kp-toy` (S3.11).
- * Its world is the service's ([ServiceWorld]), and its journal is kept.
+ * Its world is the service's ([ServiceWorld]), and its journal is kept; the pin facts read this checkout's profiles (S4.5).
  */
 class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"), up: Boolean = true, made: Boolean = true) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "github-")
@@ -71,7 +71,7 @@ class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"),
     val journal = CopyOnWriteArrayList<String>()
     // Rules that do not load stop the office here with their problems, each naming its line (S3.12).
     private val rules = InForceRules.of(RuleFiles(root).read()).let { (rules, load) -> rules ?: error("the rules do not load: ${load.problems.joinToString("; ")}") }
-    val world = ServiceWorld(ProjectWorld.of(rules, "panda", project) { journal += it }, GitHubWorld.of("panda", project, api) { journal += it })
+    val world = ServiceWorld(ProjectWorld.of(rules, "panda", project) { journal += it }, GitHubWorld.of("panda", project, api, root = checkout) { journal += it })
     val office: Office = Office.start("panda", project, root, world, Operations { _, done -> done(OperationResult.Ok()) }, NoSeats, Clock { Instant.parse("2026-11-21T09:00:00Z") })
         .also(world::reading)
 
