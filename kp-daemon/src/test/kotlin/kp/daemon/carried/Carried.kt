@@ -649,8 +649,8 @@ object FakeScripts {
      * Reaper its `attack-plan` to Bora on a wake in `scan` or on Bora's `tell`; the Deputy one `shadow-ruling` in the thread
      * of the held message its wake in `shadow` names — each once, through the seat API, as its persona says.
      */
-    fun scheduled(office: FixtureOffice, markers: Path, seat: String, usage: Long = 400): String =
-        seat(office, markers, seat, SCHEDULED.toMap().getValue(seat), usage)
+    fun scheduled(office: FixtureOffice, markers: Path, seat: String, usage: Long = 400, hangsOnce: Path? = null): String =
+        seat(office, markers, seat, SCHEDULED.toMap().getValue(seat), usage, hangsOnce = hangsOnce)
 
     /**
      * The TeamLead (`agents/teamlead`): it [proposes] the toy's stage on its first turn, and when Bora approves asks the Pool
@@ -724,12 +724,15 @@ object FakeScripts {
     const val DEPLOY_AGAIN = "deploy-again"
 
     /** A standing seat's script: every turn runs [STANDING_SEAT] as [role] on the mail its prompt holds, then ends. */
-    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null): String {
+    private fun seat(office: FixtureOffice, markers: Path, seat: String, role: String, usage: Long, options: List<String> = emptyList(), rateLimit: String? = null,
+        /** S4.6 (review-076 B2): its first turn — of any session — makes [hangsOnce] and waits, before it answers, for the spec to end it. */
+        hangsOnce: Path? = null): String {
         val program = office.folder.resolve("standing-seat.py").apply { writeText(STANDING_SEAT) }
         val own = markers.resolve(seat).createDirectories()
         val command = (listOf(checkout.resolve("build/python/bin/python").toString(), program.toString(), role, own.toString(), CARRIED, office.project.toString()) + options)
             .joinToString(" ") { "'$it'" }
         val turn = buildJsonArray {
+            hangsOnce?.let { mark -> add(buildJsonObject { put("do", "shell"); put("command", "if [ ! -e '$mark' ]; then touch '$mark'; sleep 600; fi") }) }
             add(buildJsonObject { put("do", "shell"); put("command", command) })
             rateLimit?.let { add(Json.parseToJsonElement(RATE_LIMIT.replace("{utilization}", it))) }
             add(end(usage))

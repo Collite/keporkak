@@ -198,6 +198,28 @@ class TheScheduledSeatsSpec : StringSpec({
         }
     }
 
+    // review-076 B2: [REAP-1's wake given · the session dies in its turn · Seats.died keeps the wake again · SEAT-06 · POOL-24 · SEAT-46 · POOL-23 · SEAT-66 · the wake given again]
+    "a scheduled seat that dies in a robot's wake is gone, retired and started fresh, and the same wake is given to its new session; its attack-plan is sent once".config(timeout = 15.minutes) {
+        val office = FixtureOffice(standing = true, scheduled = LINGER, schedule = "00:00")
+        val markers = office.folder.resolve("markers").createDirectories()
+        val hangs = office.folder.resolve("reaper-1-hangs")
+        Serviced(office, mapOf("reaper-1" to FakeScripts.scheduled(office, markers, "reaper-1", hangsOnce = hangs),
+            "teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false))).use { s ->
+            s.start()
+            s.until("reaper-1 in the turn of REAP-1's wake") { hangs.exists() }
+            s.plans().shouldBeEmpty()
+            val first = s.sessions("reaper-1").single()
+            s.agents.die("reaper-1") shouldBe true
+            s.until("reaper-1's attack-plan, from a fresh session") { s.plans().isNotEmpty() }
+            s.moves("reaper-1") shouldContainInOrder listOf("SEAT-01", "SEAT-02", "SEAT-06", "SEAT-46", "SEAT-66", "SEAT-02")
+            s.sessions("reaper-1").let { sessions -> sessions.size shouldBe 2; sessions.last() shouldNotBe first }
+            s.prompts("reaper-1").count { "Wake REAP-1: your mode scan." in it } shouldBe 2
+            s.lines().filterIsInstance<Op>().count { it.op == "seat.wake" && it.phase == "requested" && it.text("role") == "reaper" } shouldBe 1
+            s.until("reaper-1 idle after the wake given again") { s.running?.seated?.seats?.idle("reaper-1") == true }
+            s.plans().size shouldBe 1
+        }
+    }
+
     // [seat.process_gone · POOL-1 · SEAT-06 with no re-seat · seat.job_done on gone · POOL-24 · SEAT-46]
     "a scheduled seat that dies is gone, not re-seated, and retired; no work waits, and it is not started again until work does" {
         scheduled().use { s ->

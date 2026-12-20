@@ -84,7 +84,10 @@ internal class SeatLog(lines: List<Envelope>) {
  * - [kept]: the robots' wakes of the role (`seat.wake` with a role and no seat) the log holds as waiting for the seat:
  *   requested since the seat was last `ready`, and ended by no `ok` that names the role and the rule (the seats' result of a
  *   robot's wake, [Seats]). A wake a start of the daemon recorded `failed`, `interrupted`, is still kept: it was waiting when
- *   the daemon before ended — how a kept wake outlives a restart. Any other `failed` names no role, and ends none.
+ *   the daemon before ended — how a kept wake outlives a restart. A wake that `failed` for another reason is no wake that
+ *   waits (review-076 B1): its result names no role, so it ends the oldest kept wake of its cause when its reason names the
+ *   role — "… holds the role retro", as master failed every wake of a role no seat held. "The daemon is stopping", a stop's,
+ *   leaves it kept, as an interrupted one is.
  * - [readySince]: when the seat was last moved to `ready`; null when it has not been since it was last started.
  */
 internal class ScheduledLog(lines: List<Envelope>, seat: String, role: String) {
@@ -114,6 +117,8 @@ internal class ScheduledLog(lines: List<Envelope>, seat: String, role: String) {
                             wakes += Wake(line.cause, line.with?.text(RULE), line.with?.text(MODE), line.at.value)
                         line.phase == OK && line.result?.text(ROLE) == role ->
                             wakes.firstOrNull { it.cause == line.cause && it.rule == line.result?.text(RULE) }?.let(wakes::remove)
+                        line.phase == FAILED && line.reason !in STILL_WAITING && line.reason.orEmpty().contains("the role $role") ->
+                            wakes.firstOrNull { it.cause == line.cause }?.let(wakes::remove)
                     }
                 }
                 else -> Unit
@@ -138,6 +143,8 @@ internal class ScheduledLog(lines: List<Envelope>, seat: String, role: String) {
         const val WAKE = "seat.wake"
         const val READY = "ready"
         const val RETIRED = "retired"
+        /** The reasons a wake's `failed` leaves it waiting: a start's for an operation in flight, and the daemon's stop. */
+        val STILL_WAITING = setOf("interrupted", "the daemon is stopping")
         /** A move that leaves `ready`: the seat is not ready since then. */
         val DOWN_OR_UP = setOf("gone", "provisioned", "busy", "idle")
     }

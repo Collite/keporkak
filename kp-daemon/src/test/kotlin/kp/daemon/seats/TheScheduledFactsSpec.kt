@@ -85,6 +85,22 @@ class TheScheduledFactsSpec : StringSpec({
         Asked(told.copy().started("reaper-1", "reaper", result = null)).evidence("budget.slots_over", "dimension" to "office") shouldContain "in use 1 — reaper-1 provisioned —"
     }
 
+    // review-076 B1: master failed every wake of a role no seat held — dsk's log holds 28 of the Retro's.
+    "pool.scheduled_owed: a wake that failed naming its role is not kept, and a restart finds none again; one interrupted, or failed by the daemon's stop, still is" {
+        val failed = Log().wake("retro", "RET-1", "stage-retro", cause = "m-old-exit")
+            .op("seat.wake", "failed", "m-old-exit", reason = "no standing seat of office dsk holds the role retro")
+        Asked(failed.copy()).owed("retro-1", "retro") shouldBe false
+        Asked(failed.copy()).evidence("pool.scheduled_owed", "seat" to "retro-1", "role" to "retro") shouldContain "no work waits for it"
+        // What a start's refound reads: the wakes the log holds kept.
+        ScheduledLog(failed.copy().envelopes, "retro-1", "retro").kept shouldBe emptyList()
+        val stopped = Log().wake("retro", "RET-1", "stage-retro", cause = "m-exit").op("seat.wake", "failed", "m-exit", reason = "the daemon is stopping")
+        ScheduledLog(stopped.envelopes, "retro-1", "retro").kept.map { it.cause } shouldBe listOf("m-exit")
+        // A failure naming another role, of the same cause, ends none of the Retro's.
+        val other = Log().wake("retro", "RET-1", "stage-retro", cause = "m-exit").wake("teamlead", "TL-9", "watch", cause = "m-exit")
+            .op("seat.wake", "failed", "m-exit", reason = "no standing seat of office dsk holds the role teamlead")
+        Asked(other).owed("retro-1", "retro") shouldBe true
+    }
+
     "pool.scheduled_owed: a wake the seats keep for it is work that waits, though the log holds none" {
         Asked(session = mapOf("retro-1" to PoolFacts.Session(busy = false, since = null, kept = 1))).owed("retro-1", "retro") shouldBe true
     }
