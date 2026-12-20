@@ -183,9 +183,12 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
             ((node as? Node.Scalar)?.literal as? Literal.Bool)?.value ?: false.also { doc.problem(name, KEEP_RUNS) }
         } ?: false
         val fence = read?.get("fence")?.let { doc.fence(name, it) }
+        val scheduled = read?.get("scheduled")?.let { doc.scheduled(name, it, personas, standing.map { it.seat }.toSet()) }
+        val schedule = read?.get("schedule")?.let { doc.schedule(name, it) }.orEmpty()
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
-            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops, keepRuns, fence)
+            repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops, keepRuns, fence,
+            scheduled, schedule)
     }.associateBy { it.name }
 }
 
@@ -209,6 +212,50 @@ private fun Doc.standing(office: String, node: Node, personas: Set<String>): Lis
         if (!seen.add(seat)) problem(office, "standing names seat '$seat' twice")
         Standing(seat, role)
     }
+}
+
+/**
+ * An office's `scheduled` (contracts.md §9 "For S4.6", Amendment 119): `{linger, seats}` — `linger` a positive duration, `seats`
+ * a list of `{seat, role}` as `standing`'s, each role one a persona of [personas] declares, no seat named twice nor one of
+ * the office's [standing] seats. What is not so is a problem of the office [office], in the words `scripts/check-rules.py`
+ * uses; an entry that is no seat and role is left out.
+ */
+private fun Doc.scheduled(office: String, node: Node, personas: Set<String>, standing: Set<String>): Scheduled? {
+    val fields = (node as? Node.Mapping)?.entries ?: return null.also { problem(office, "scheduled must be {linger, seats}") }
+    (fields.keys - setOf("linger", "seats")).sorted().forEach { problem(office, "scheduled: unknown field '$it'") }
+    val linger = (fields["linger"] as? Node.Scalar)?.text
+    if (linger == null || duration(linger)?.isPositive() != true) problem(office, "scheduled.linger must be a duration such as 10m")
+    val items = (fields["seats"] as? Node.Sequence)?.items ?: return Scheduled(linger ?: "", emptyList()).also { problem(office, "scheduled.seats must be a list of {seat, role}") }
+    val seen = HashSet<String>()
+    val seats = items.withIndex().mapNotNull { (index, item) ->
+        val entry = (item as? Node.Mapping)?.entries
+        val seat = textOrNull(entry?.get("seat"))
+        val role = textOrNull(entry?.get("role"))
+        if (entry == null || entry.keys != setOf("seat", "role") || seat == null || role == null) {
+            problem(office, "scheduled entry ${index + 1} must be {seat, role}")
+            return@mapNotNull null
+        }
+        if (role !in personas) problem(office, "scheduled seat '$seat' names role '$role', which no persona declares")
+        if (!seen.add(seat)) problem(office, "scheduled names seat '$seat' twice")
+        if (seat in standing) problem(office, "seat '$seat' is both standing and scheduled")
+        Standing(seat, role)
+    }
+    return Scheduled(linger ?: "", seats)
+}
+
+/** A time of day as `schedule` writes it (Amendment 119): `HH:MM`, from 00:00 to 23:59. */
+private val timeOfDay = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+/**
+ * An office's `schedule` (contracts.md §9 "For S4.6", Amendment 119): a map of a name to its time of day, `"HH:MM"`. A value
+ * that is no time of day is a problem of the office [office], in the words `scripts/check-rules.py` uses, and is left out.
+ */
+private fun Doc.schedule(office: String, node: Node): Map<String, String> {
+    val entries = (node as? Node.Mapping)?.entries ?: return emptyMap<String, String>().also { problem(office, "schedule must map names to times of day") }
+    return entries.mapNotNull { (name, value) ->
+        val time = (value as? Node.Scalar)?.text?.takeIf { timeOfDay.matches(it) }
+        if (time == null) null.also { problem(office, "schedule.$name must be a time of day, \"HH:MM\"") } else name to time
+    }.toMap()
 }
 
 /**

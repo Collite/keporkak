@@ -1600,6 +1600,37 @@ def fence_problems(office):
             elif ".." in path.split("/"): problems.append(f"fence.{key}: '{path}' holds '..'")
     return problems
 
+def scheduled_problems(office):
+    """An office's `scheduled` (Amendment 119): {linger, seats} — linger a positive duration, seats a list of {seat, role}, each
+    role one a persona declares, no seat twice nor one of the office's standing seats."""
+    problems = []
+    block = office.get("scheduled")
+    if not isinstance(block, dict): return ["scheduled must be {linger, seats}"]
+    for key in sorted(set(block) - {"linger", "seats"}): problems.append(f"scheduled: unknown field '{key}'")
+    linger = comparable(block.get("linger")) if isinstance(block.get("linger"), str) else None
+    if not isinstance(linger, float) or linger <= 0: problems.append("scheduled.linger must be a duration such as 10m")
+    seats = block.get("seats")
+    if not isinstance(seats, list): return problems + ["scheduled.seats must be a list of {seat, role}"]
+    standing = office.get("standing") if isinstance(office.get("standing"), list) else []
+    standing = {entry.get("seat") for entry in standing if isinstance(entry, dict)}
+    seen = set()
+    for number, entry in enumerate(seats, start=1):
+        if not isinstance(entry, dict) or set(entry) != {"seat", "role"} or not all(text(entry.get(key)) for key in ("seat", "role")):
+            problems.append(f"scheduled entry {number} must be {{seat, role}}")
+            continue
+        if entry["role"] not in PERSONA_ROLES: problems.append(f"scheduled seat '{entry['seat']}' names role '{entry['role']}', which no persona declares")
+        if entry["seat"] in seen: problems.append(f"scheduled names seat '{entry['seat']}' twice")
+        if entry["seat"] in standing: problems.append(f"seat '{entry['seat']}' is both standing and scheduled")
+        seen.add(entry["seat"])
+    return problems
+
+def schedule_problems(office):
+    """An office's `schedule` (Amendment 119): a name to a time of day, "HH:MM" from 00:00 to 23:59."""
+    block = office.get("schedule")
+    if not isinstance(block, dict): return ["schedule must map names to times of day"]
+    return [f'schedule.{name} must be a time of day, "HH:MM"' for name, time in block.items()
+            if not (isinstance(time, str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", time))]
+
 def check_offices(offices, vendors):
     if offices is None:
         return None
@@ -1674,6 +1705,12 @@ def check_offices(offices, vendors):
                     if entry["role"] not in PERSONA_ROLES: fail(f"{label}: {name}: standing seat '{entry['seat']}' names role '{entry['role']}', which no persona declares")
                     if entry["seat"] in seen: fail(f"{label}: {name}: standing names seat '{entry['seat']}' twice")
                     seen.add(entry["seat"])
+        # The seats that live for one job and the office's schedule (contracts.md §9 "For S4.6", Amendment 119), as the daemon's
+        # loader reads them (ReadPool.kt). An office may leave either key out.
+        if "scheduled" in office:
+            for problem in scheduled_problems(office): fail(f"{label}: {name}: {problem}")
+        if "schedule" in office:
+            for problem in schedule_problems(office): fail(f"{label}: {name}: {problem}")
         # Per live target, its GitOps repository and branch (contracts.md §9, §7 "For S4.2", Amendment 99), as the daemon's
         # loader reads it (ReadPool.kt): the target one of live_targets, the repo one of repos, the branch not empty, nothing
         # else. An office may leave the key out; none names one before P6.
@@ -1687,7 +1724,7 @@ def check_offices(offices, vendors):
         # daemon's loader reads it (ReadPool.kt): {reads, writes}, each a list of paths. An office may leave the key out.
         if "fence" in office:
             for problem in fence_problems(office): fail(f"{label}: {name}: {problem}")
-    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders, the standing seats, keep_runs and the fence checked")
+    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders, the standing and the scheduled seats, the schedule, keep_runs and the fence checked")
     return entries
 
 # The block `github:` (contracts.md §9, Amendment 33; S3.2): the organization, each App's id and its installation's id, and

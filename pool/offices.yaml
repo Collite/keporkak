@@ -74,6 +74,20 @@ offices:
       - {seat: teamlead-1, role: teamlead}
       - {seat: principal-1, role: principal}
       - {seat: qa-1, role: qa}
+    # The seats that live for one job (SE-21; D-325, D-326): the Pool Manager's robot has one started when a robot's wake
+    # of its role is kept or mail to it is unread (POOL-23), and retires it when it has been ready, in no turn and with
+    # nothing unread for `linger` (POOL-24). Its next job is a fresh session under the same name (SEAT-66). A started
+    # scheduled seat holds a slot of the office and of its subscription, as any seat does.
+    scheduled:
+      linger: 10m
+      seats:
+        - {seat: retro-1, role: retro}
+        - {seat: reaper-1, role: reaper}
+        - {seat: deputy-1, role: deputy}
+    # What the office's clock reports, once a day each, as `clock.due` (D-326): a name and its time of day, by the
+    # office's own clock. `reaper-scan` wakes the Reaper to scan (REAP-1).
+    schedule:
+      reaper-scan: "06:30"
 # GitHub (contracts.md §9, Amendment 33): the organization, each App's id and its installation's id, and which App a
 # role acts as with which permissions (D-38). None of it is a secret; the keys are, and they are only on the office.
 github:

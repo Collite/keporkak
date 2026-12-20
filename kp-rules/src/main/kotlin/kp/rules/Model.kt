@@ -299,7 +299,21 @@ data class Office(
      * D-281) — its `reads` and its `writes`, as the file writes them. Null for an office without the key: it has no fence.
      */
     val fence: OfficeFence? = null,
+    /**
+     * `scheduled`: the seats that live for one job — started when work waits for one, retired when it is done (contracts.md §9
+     * "For S4.6", Amendment 119) — and the `linger` a seat with no work is kept for, as the file writes it. Null for an office
+     * without the key.
+     */
+    val scheduled: Scheduled? = null,
+    /**
+     * `schedule`: a name and its time of day, `HH:MM` by the office machine's clock, each reported once a day as `clock.due`
+     * (Amendment 119). Empty for an office without the key.
+     */
+    val schedule: Map<String, String> = emptyMap(),
 )
+
+/** An office's scheduled seats (Amendment 119): the `linger` as the file writes it — a duration — and each seat with its role. */
+data class Scheduled(val linger: String, val seats: List<Standing>)
 
 /**
  * An office's `fence` (Amendment 108): the paths — a folder or a file, absolute or `~/…` — a recipe behind it is shown to
