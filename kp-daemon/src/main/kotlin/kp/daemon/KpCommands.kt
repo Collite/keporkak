@@ -145,7 +145,9 @@ class KpCommands(
         val seat = args.first()
         val state = office.state
         val log = kp.daemon.seats.SeatLog(office.counted())
-        val standing = office.rules.ruleSet.pool.offices[office.name]?.standing.orEmpty().map { it.seat }
+        // A seat the pool names as standing, or under `scheduled` (S4.6, Amendment 119: a job asked by hand), is held though the log
+        // has never started it, and its message is about no stage.
+        val standing = office.rules.ruleSet.pool.offices[office.name]?.let { entry -> entry.standing.map { it.seat } + entry.scheduled?.seats.orEmpty().map { it.seat } }.orEmpty()
         if (state.machine(SEAT, seat) == null && seat !in log.known && seat !in standing) return NOT_FOUND.also {
             out.line("kp: the office holds no seat ${printable(seat)}; nothing is sent — kp status lists its seats")
         }

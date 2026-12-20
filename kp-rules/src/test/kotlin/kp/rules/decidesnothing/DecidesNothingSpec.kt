@@ -150,9 +150,13 @@ class DecidesNothingSpec : StringSpec({
 
     "the pool's facts compare a count with a limit of the pool in two places — `budget.slot_open`'s and `budget.slots_over`'s — each listed with Amendment 44's reason; a third comparison with a pool limit planted in the daemon fails the check (S3.13)" {
         val pool = "kp-daemon/src/main/kotlin/kp/daemon/seats/PoolFacts.kt"
-        names.exceptions.filter { it.path == pool }.map { "${it.shape} in ${it.inside}" } shouldBe
-            listOf("comparison in PoolFacts.Asked.slotOpen", "comparison in PoolFacts.Asked.slotsOver")
-        names.exceptions.filter { it.path == pool }.forEach { it.reason shouldContain "by its definition (contracts.md §4.4, Amendment 44; D-116)" }
+        // S4.6 (Amendment 119): `seat.job_done` and `clock.due` hold a value against the pool's `linger` and `schedule` by their own
+        // definitions, each listed with that amendment's reason; the slots' two keep Amendment 44's.
+        val amendment44 = listOf("comparison in PoolFacts.Asked.slotOpen", "comparison in PoolFacts.Asked.slotsOver")
+        names.exceptions.filter { it.path == pool && it.shape == "comparison" }.map { "${it.shape} in ${it.inside}" }.sorted() shouldBe
+            (amendment44 + listOf("comparison in PoolFacts.Asked.clockDue", "comparison in PoolFacts.Asked.jobDone", "comparison in PoolFacts.Asked.jobDone")).sorted()
+        names.exceptions.filter { it.path == pool && "${it.shape} in ${it.inside}" in amendment44 }.forEach { it.reason shouldContain "by its definition (contracts.md §4.4, Amendment 44; D-116)" }
+        names.exceptions.filter { it.path == pool && "${it.shape} in ${it.inside}" !in amendment44 }.forEach { it.reason shouldContain "S4.6" }
         val baseline = scan.problems().toSet()
         val planted = File(root, pool).readText().replace(
             "        /** A limit of `pool/budgets.yaml`: its line, its path and its value. */",

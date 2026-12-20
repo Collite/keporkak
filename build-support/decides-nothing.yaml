@@ -719,6 +719,11 @@ exceptions:
     line: private const val CUT_MILLIS = 60_000L
     reason: 'a rehearsal on the office (S3.5 T4): the bound on its own wait for what its start or cut set going — a minute; no deadline of the rules'
   kp-daemon/src/main/kotlin/kp/daemon/Reports.kt:
+  - shape: timer
+    in: Reports.readings
+    code: 'office.rules.ruleSet.pool.offices[office.name]?.schedule'
+    line: 'CLOCK_DUE -> office.rules.ruleSet.pool.offices[office.name]?.schedule.orEmpty().keys.mapNotNull { name -> … }'
+    reason: '`clock.due` of each name of the office''s `schedule` (S4.6, Amendment 119), read at a start and at each watch as the table says: the names are the pool''s, and whether one is due is the fact''s (PoolFacts); the daemon waits for no time — the watch''s own period reads it'
   - shape: comparison
     in: Reports.results
     code: state.seq < seenAt
@@ -1035,6 +1040,26 @@ exceptions:
     reason: the walk player's waits for what a step expects
   kp-daemon/src/main/kotlin/kp/daemon/Views.kt:
   - shape: comparison
+    in: Views.why
+    code: 'it.id == CAP_RULE'
+    line: 'val thresholds = office.rules.ruleSet.robots.values.firstOrNull { robot -> robot.rules.any { it.id == CAP_RULE } }?.thresholds.orEmpty()'
+    reason: '`kp status`''s line of a scheduled seat (S4.6 T8, Amendment 119): the robot whose rule POOL-23 is found by its id, to read its two thresholds and show them; nothing is decided from them'
+  - shape: timer
+    in: Views.why
+    code: 'toJavaDuration()'
+    line: 'val window = (thresholds[WINDOW] as? kp.rules.Literal.Text)?.value?.let { kp.rules.duration(it) }?.toJavaDuration()'
+    reason: '`kp status`''s line of a scheduled seat (S4.6 T8, Amendment 119): POOL-23''s `scheduled_window`, read as a duration to count the session-reports it sent in it; the view waits for nothing'
+  - shape: comparison
+    in: Views.why
+    code: 'isBefore(since)'
+    line: 'delivery.kind == SESSION_REPORT && (delivery.args.fields[SEAT] as? kp.engine.Datum.Text)?.value == seat && !kp.model.utc(delivery.at).toInstant(java.time.ZoneOffset.UTC).isBefore(since)'
+    reason: '`kp status`''s line of a scheduled seat (S4.6 T8, Amendment 119): the session-reports for the seat delivered within POOL-23''s window, counted and shown beside its cap — the robot compares them (`log.count … lt: scheduled_starts`), the view shows both and concludes nothing'
+  - shape: kind
+    in: Views.Companion.SESSION_REPORT
+    code: '"session-report"'
+    line: 'const val SESSION_REPORT = "session-report"'
+    reason: '`kp status`''s line of a scheduled seat (S4.6 T8, Amendment 119): the kind POOL-23 sends to start one, named to count it; a count shown, not a decision'
+  - shape: comparison
     in: Views.items
     code: sorted()
     line: return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }.orEmpty() }
@@ -1146,6 +1171,61 @@ exceptions:
     line: private const val WAIT_SECONDS = 10L
     reason: 'a tmux command: how long the panes wait for it to answer'
   kp-daemon/src/main/kotlin/kp/daemon/seats/PoolFacts.kt:
+  - shape: timer
+    in: PoolFacts.Asked.jobDone
+    code: 'toJavaDuration()'
+    line: 'val linger = pool.offices[office]?.scheduled?.linger?.let(::duration)?.toJavaDuration() ?: return Observation.Unknown("${where(OFFICES, "offices.$office.scheduled.linger")} is no duration")'
+    reason: '`seat.job_done` (S4.6, Amendment 119): the pool''s `scheduled.linger`, read as a duration — the fact''s definition names it; POOL-24 acts on the fact'
+  - shape: comparison
+    in: PoolFacts.Asked.jobDone
+    code: 'max()'
+    line: 'val since = listOfNotNull(opened, log.readySince?.let(::instant)).max()'
+    reason: '`seat.job_done` (S4.6): the seat is quiet since the later of its last move to `ready` and its last turn''s end — the vocabulary''s definition; the fact is computed, what it means is POOL-24''s'
+  - shape: timer
+    in: PoolFacts.Asked.jobDone
+    code: 'java.time.Duration.between(since, read.now())'
+    line: 'val quiet = java.time.Duration.between(since, read.now())'
+    reason: '`seat.job_done` (S4.6): how long the seat has been quiet, by the office''s clock read at the ask; nothing waits'
+  - shape: comparison
+    in: PoolFacts.Asked.jobDone
+    code: 'quiet >= linger'
+    line: 'return Observation.Value(quiet >= linger, "$named; $READY, in no turn, nothing unread and no wake kept for ${quiet.seconds}s since $since, " +'
+    reason: '`seat.job_done` holds the seat''s quiet against the pool''s `linger` by its definition (contracts.md §4.4 "For S4.6", Amendment 119), as `budget.slot_open` holds a count against a limit of the pool; the daemon computes the fact, and retiring is POOL-24''s'
+  - shape: timer
+    in: PoolFacts.Asked.jobDone
+    code: 'quiet.seconds'
+    line: 'return Observation.Value(quiet >= linger, "$named; $READY, in no turn, nothing unread and no wake kept for ${quiet.seconds}s since $since, " +'
+    reason: '`seat.job_done`''s evidence (S4.6): the quiet, in seconds, written beside the linger; a word of the evidence, not a wait'
+  - shape: timer
+    in: PoolFacts.Asked.jobDone
+    code: 'linger.seconds'
+    line: '"of a linger of ${linger.seconds}s (${where(OFFICES, "offices.$office.scheduled.linger")})")'
+    reason: '`seat.job_done`''s evidence (S4.6): the linger, in seconds, and where the pool writes it; a word of the evidence, not a wait'
+  - shape: timer
+    in: PoolFacts.Asked.clockDue
+    code: 'entry.schedule'
+    line: 'val time = entry.schedule[name]?.let(java.time.LocalTime::parse) ?: return Observation.Value(false, "${where(OFFICES, "offices.$office.schedule")} gives no time to $name")'
+    reason: '`clock.due` (S4.6, Amendment 119): the time of day the office''s `schedule` gives the name, read from the pool; the fact''s definition names it, and nothing waits for it'
+  - shape: comparison
+    in: PoolFacts.Asked.clockDue
+    code: 'now.toLocalTime() < time'
+    line: 'if (now.toLocalTime() < time) return Observation.Value(false, "$name is due at $time ($at); $clock")'
+    reason: '`clock.due` holds the office''s clock against the time of day the pool gives by its definition (contracts.md §4.4 "For S4.6", Amendment 119: the time has passed today); the daemon computes the fact and reports it, REAP-1 wakes on it'
+  - shape: kind
+    in: PoolFacts.Companion.HANDS
+    code: '"tell"'
+    line: 'private val HANDS = setOf("tell", "break", "reseat")'
+    reason: '`PoolFacts.inUse` (S4.6, Amendment 44): Bora''s hands on a seat that the seat machine takes in any state — a seat moved `provisioned` by one of them alone, never started, holds no slot; the kinds are named to read the move''s cause'
+  - shape: kind
+    in: PoolFacts.Companion.HANDS
+    code: '"break"'
+    line: 'private val HANDS = setOf("tell", "break", "reseat")'
+    reason: '`PoolFacts.inUse` (S4.6, Amendment 44): as `tell` on this line — Bora''s `break` moves a seat never started too'
+  - shape: kind
+    in: PoolFacts.Companion.HANDS
+    code: '"reseat"'
+    line: 'private val HANDS = setOf("tell", "break", "reseat")'
+    reason: '`PoolFacts.inUse` (S4.6, Amendment 44): as `tell` on this line — Bora''s `reseat` moves a seat never started too'
   - shape: comparison
     in: PoolFacts.Asked.slotOpen
     code: it.used < it.limit

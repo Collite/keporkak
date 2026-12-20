@@ -223,6 +223,8 @@ internal class Views(
                 // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
                 if (seat.name == filter) hands(seat.name).forEach { add("   $it") }
             }
+            // S4.6 (Amendment 119): each scheduled seat, live with its job, or what waits for it and why it is not started.
+            addAll(status.scheduled)
             status.leftOut?.let(::add)
             add("held: " + status.held.joinToString("; ").ifEmpty { "none" })
             add("waiting: " + status.waiting.joinToString("; ").ifEmpty { "none" })
@@ -270,7 +272,71 @@ internal class Views(
                 listOf("reload refused at ${refused.at} — the rules ${rules.hash.take(HASH)} stay in force:") + refused.problems.map { "   $it" }
             }.orEmpty(),
             board = Boards.said(office),
+            scheduled = if (filter == null || seats.isNotEmpty()) scheduled(state, filter) else emptyList(),
         )
+    }
+
+    /**
+     * S4.6 (Amendment 119, KB D-5): each scheduled seat the office's pool names — [filter] alone, when it names one — one line, as
+     * `kp status` prints it and the board shows it: live, with its job — the robot's wake it was given, or the mail it holds;
+     * or not live, with what waits for it and why it is not started — nothing waits, no slot of the office or the subscription,
+     * the day's cap of `POOL-23` reached, or else at the next watch. Read from the fold, the log and the facts a view asks.
+     */
+    private fun scheduled(state: State, filter: String?): List<String> {
+        val entry = office.rules.ruleSet.pool.offices[office.name]?.scheduled ?: return emptyList()
+        val lines = lines().counted().map { it.entry }
+        return entry.seats.filter { filter == null || it.seat == filter }.map { (seat, role) ->
+            val log = kp.daemon.seats.ScheduledLog(lines, seat, role)
+            val held = state.machine(SEAT, seat)
+            val starting = held?.state == PROVISIONED && log.starting
+            val live = held != null && held.state != RETIRED && held.state != PROVISIONED || starting
+            val head = "scheduled seat $seat ($role): "
+            if (live) return@map head + "live, ${held!!.state} since ${held.since} — " + job(lines, seat, role)
+            val engine = Engine(office.rules.ruleSet)
+            val waits = log.kept.map { "a wake of ${it.rule} (${it.mode}) since ${it.at}" } + state.unread(seat).mapNotNull { id ->
+                state.delivered[id]?.takeIf { !engine.quietCopy(it.kind, it.to, seat) }?.let { "${it.kind} $id unread" }
+            }
+            val not = head + "not live, ${held?.let { "${it.state} since ${it.since}" } ?: "never started"} — waits: " + waits.joinToString("; ").ifEmpty { "nothing" }
+            not + "; not started: " + why(state, seat, waits.isEmpty())
+        }
+    }
+
+    /**
+     * Why a scheduled seat that is not live is not started, as the facts and the log say it, concluding nothing: nothing waits;
+     * else each slot the facts read closed, and how many `session-report`s `POOL-23` sent for it in its window beside its cap —
+     * the robot compares them, the view only shows both.
+     */
+    private fun why(state: State, seat: String, nothing: Boolean): String {
+        if (nothing) return "nothing waits for it"
+        val slots = listOf(OFFICE_DIMENSION, SUBSCRIPTION_DIMENSION).filter { dimension ->
+            world.observe(kp.engine.FactRef(SLOT_OPEN, mapOf(DIMENSION to kp.engine.Datum.Text(dimension))), null) == kp.engine.Datum.Bool(false)
+        }
+        val closed = slots.takeIf { it.isNotEmpty() }?.let { "no slot open — ${it.joinToString(", ") { dimension -> "budget.slot_open($DIMENSION=$dimension) is false" }}" }
+        val thresholds = office.rules.ruleSet.robots.values.firstOrNull { robot -> robot.rules.any { it.id == CAP_RULE } }?.thresholds.orEmpty()
+        val window = (thresholds[WINDOW] as? kp.rules.Literal.Text)?.value?.let { kp.rules.duration(it) }?.toJavaDuration()
+        val sent = window?.let { office.clock.now().minus(it) }?.let { since ->
+            state.delivered.values.count { delivery ->
+                delivery.kind == SESSION_REPORT && (delivery.args.fields[SEAT] as? kp.engine.Datum.Text)?.value == seat &&
+                    !kp.model.utc(delivery.at).toInstant(java.time.ZoneOffset.UTC).isBefore(since)
+            }
+        }
+        val starts = "$CAP_RULE's session-reports for it in ${thresholds[WINDOW]}: ${sent ?: "unknown"} of $STARTS ${thresholds[STARTS]}"
+        return listOfNotNull(closed, starts).joinToString("; ")
+    }
+
+    /** A live scheduled seat's job: the last robot's wake it was given since it was started, else the last mail it was woken with. */
+    private fun job(lines: List<kp.model.Envelope>, seat: String, role: String): String {
+        val started = lines.indexOfLast { it is kp.model.Op && it.op == SEAT_START && it.phase == "requested" && (it.with?.get(SEAT) as? kotlinx.serialization.json.JsonPrimitive)?.content == seat }
+        val since = lines.drop(started + 1)
+        val wake = since.filterIsInstance<kp.model.Op>().lastOrNull { op ->
+            op.op == WAKE && op.phase == "ok" && (op.result?.get(ROLE) as? kotlinx.serialization.json.JsonPrimitive)?.content == role
+        }
+        if (wake != null) return "its job: a wake of ${(wake.result?.get(RULE) as? kotlinx.serialization.json.JsonPrimitive)?.content} " +
+            "(${(wake.result?.get(MODE) as? kotlinx.serialization.json.JsonPrimitive)?.content}) for ${wake.cause}"
+        val woken = since.filterIsInstance<kp.model.Op>().lastOrNull { op ->
+            op.op == WAKE && op.phase == "ok" && (op.with?.get(SEAT) as? kotlinx.serialization.json.JsonPrimitive)?.content == seat
+        }
+        return woken?.let { "its job: mail ${it.cause}" } ?: "no job given yet"
     }
 
     /**
@@ -308,6 +374,23 @@ internal class Views(
         const val DEFAULT = "default"
         const val STAGE = "stage"
         const val SEAT = "seat"
+        /** S4.6 (Amendment 119): what the scheduled seats' lines read. */
+        const val RETIRED = "retired"
+        const val PROVISIONED = "provisioned"
+        const val SEAT_START = "seat.start"
+        const val WAKE = "seat.wake"
+        const val ROLE = "role"
+        const val RULE = "rule"
+        const val MODE = "mode"
+        const val SLOT_OPEN = "budget.slot_open"
+        const val DIMENSION = "dimension"
+        const val OFFICE_DIMENSION = "office"
+        const val SUBSCRIPTION_DIMENSION = "subscription"
+        const val SESSION_REPORT = "session-report"
+        /** The Pool Manager's rule that starts a scheduled seat, and its two thresholds: the day's cap and its window. */
+        const val CAP_RULE = "POOL-23"
+        const val STARTS = "scheduled_starts"
+        const val WINDOW = "scheduled_window"
         const val PRESENCE = "presence"
         const val BORA = "bora"
         const val HASH = 12

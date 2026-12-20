@@ -138,3 +138,9 @@ kp-daemon/src/test/kotlin/kp/daemon/ThePinStageOnAFixtureOfficeSpec.kt:
       the refused merge of a stage whose list's `Pins:` cannot be read (S4.5, review-075 B1): this line asserts the
       status, the next two its rule (T-35) and what failed (`stage.pin_unannounced`), from the answer the mailroom gave —
       kp-daemon's specs have no refusedBy matcher
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheScheduledSeatsSpec.kt:
+  - line: 'return lines().filterIsInstance<kp.model.Refused>().filter { it.id in ids }.map { "${it.rule} ${it.json["failed"]}" }'
+    reason: >-
+      a helper reads each refused record of a kind naming a seat as its rule and what failed; its caller asserts both
+      (`SEAT-01`, `budget.slot_open` of the office) — the Pool Manager's robot sent it, so the spec holds no answer for
+      kp-daemon's refusedBy (S4.6)

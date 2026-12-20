@@ -98,6 +98,8 @@ class Seats(
     private val fenceOf: (kp.rules.Office?) -> Fence? = { entry -> kp.daemon.fenceOf(entry, System.getenv()) },
     /** Where the fence's program is looked for: the daemon's own environment's `PATH`. */
     private val environment: Map<String, String> = System.getenv(),
+    /** S4.6 (Amendment 119): the office machine's zone, in which `clock.due` reads its day and time — a spec gives its own. */
+    private val zoneOf: ZoneId = ZoneId.systemDefault(),
     driver: (Listener, java.time.Clock) -> Driver,
 ) : Deliveries, AutoCloseable {
     /** A seat a rehearsal starts outside the rules, as an earlier part of the log would have left it: its role, stage and level. */
@@ -285,7 +287,7 @@ class Seats(
             val unsent = sent.complete((outcome as? Outcome.Failed)?.reason ?: "the turn ended before the prompt was sent")
             // Only a turn that ended with the agent's answer is unmarked (Amendment 70): one the daemon's stop cut, or whose
             // process ended in it, stays marked, and the seat's re-seat sends its prompt.
-            if (!closing && outcome is Outcome.Ok<*>) inTurn(seat, false)
+            if (!closing && outcome is Outcome.Ok<*>) inTurn(seat, false).also { jobs.remove(seat) }
             reporter.execute {
                 if (!unsent) {
                     then.turn(outcome)
@@ -317,6 +319,7 @@ class Seats(
         // S4.30 T4: the turn a `break` cancelled has ended — the seat stays idle, and what it held unread then is not handed to it.
         val broken = session.broken.getAndSet(null)
         session.busy = false
+        quietSince[seat] = clock.now()
         if (closing || session.gone || session.ending) return
         // Bora's `tell` kept for the seat is read first (S4.30 T3); then a robot's wake kept for it (Amendment 71); each turn's
         // end tells the mailroom in turn.
@@ -378,7 +381,10 @@ class Seats(
         override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) = perform(request, done, other)
     }
 
-    private fun perform(request: OperationRequest, done: (OperationResult) -> Unit, other: Operations) {
+    private fun perform(request: OperationRequest, judged: (OperationResult) -> Unit, other: Operations) {
+        // S4.6 (Amendment 119): once a result has been judged — a `token.mint`'s moves a seat to `ready` — a scheduled seat ready
+        // with a robot's wake kept is given it.
+        val done: (OperationResult) -> Unit = { result -> judged(result); if (!closing) work.execute(::scheduledReady) }
         val seat = (request.with.fields[SEAT] as? Datum.Text)?.value
         when {
             // A robot's wake names a role, not a seat (contracts.md §2.2, Amendment 62): its role's standing seat is prompted.
@@ -422,9 +428,11 @@ class Seats(
     private fun robotWake(request: OperationRequest, done: (OperationResult) -> Unit) {
         fun text(name: String) = (request.with.fields[name] as? Datum.Text)?.value
         val role = text(ROLE) ?: return done(OperationResult.Failed("seat.wake names no seat and no role"))
-        val standing = rules()?.pool?.offices?.get(officeName)?.standing.orEmpty().firstOrNull { it.role == role }?.seat
+        val wake = Kept(request, role, text(RULE), text(MODE))
+        val entry = rules()?.pool?.offices?.get(officeName)
+        val standing = entry?.standing.orEmpty().firstOrNull { it.role == role }?.seat
+            ?: entry?.scheduled?.seats.orEmpty().firstOrNull { it.role == role }?.seat?.let { return scheduledWake(it, wake, done) }
             ?: return done(OperationResult.Failed("no standing seat of office $officeName holds the role $role"))
-        val wake = Kept(request, text(RULE), text(MODE))
         synchronized(kept) {
             val session = held[standing]?.takeUnless { it.gone || it.ending }
             val now = WakeNow.of(
@@ -470,20 +478,114 @@ class Seats(
         }
     }
 
-    /** [wake]'s one prompt to [standing], which is marked busy already: `ok` once it is on its way. */
+    /**
+     * [wake]'s one prompt to [standing], which is marked busy already: `ok` once it is on its way. For a scheduled seat (S4.6,
+     * Amendment 119) the `ok` names the role, the rule and the mode — what tells the log which wake it ends, given late among
+     * others of one cause ([ScheduledLog]; issue #30) — and the wake is the seat's job until its turn ends with the agent's
+     * answer: a session that dies in it keeps it again ([died]).
+     */
     private fun prompted(standing: String, wake: Kept): OperationResult {
         val session = held[standing] ?: return OperationResult.Failed("$standing has no session")
-        return turn(standing, session, woken(wake.rule, wake.mode, wake.request.cause), cause = wake.request.cause)
+        val scheduled = scheduledRole(standing) != null
+        if (scheduled) jobs[standing] = wake
+        val sent = turn(standing, session, woken(wake.rule, wake.mode, wake.request.cause), cause = wake.request.cause)
+        if (!scheduled || sent !is OperationResult.Ok) return sent.also { if (scheduled) jobs.remove(standing, wake) }
+        return OperationResult.Ok(Datum.Fields(listOfNotNull(ROLE to wake.role, wake.rule?.let { RULE to it }, wake.mode?.let { MODE to it })
+            .associate { (key, value) -> key to Datum.Text(value) }))
     }
 
     /**
-     * A robot's wake waiting for its standing seat (Amendment 71): the request, its rule and mode, and every caller its rule
-     * asked it of while it waited — each hears the one result.
+     * A robot's wake waiting for its seat (Amendment 71): the request, its role, rule and mode, and every caller its rule asked
+     * it of while it waited — each hears the one result. One the log held kept at a start has no caller ([refound]).
      */
-    private class Kept(val request: OperationRequest, val rule: String?, val mode: String?) {
+    private class Kept(val request: OperationRequest, val role: String, val rule: String?, val mode: String?) {
         val dones = ArrayList<(OperationResult) -> Unit>()
 
         fun answer(result: OperationResult) = dones.forEach { it(result) }
+    }
+
+    // ---- the scheduled seats (contracts.md §2.2, §9 "For S4.6", Amendment 119)
+
+    /** The role the office's pool names [seat] as a scheduled seat of; null for any other seat. */
+    private fun scheduledRole(seat: String): String? = rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().firstOrNull { it.seat == seat }?.role
+
+    /**
+     * A robot's wake of a role whose seat is scheduled (Amendment 119): prompted at once when the seat is live and idle, and
+     * `ready` on the log; otherwise kept — one per seat and rule, a second firing meanwhile answered with the first's result —
+     * and never failed: the seat not live, the office's reports are told, so that `pool.scheduled_owed` has it started
+     * (POOL-23); live, it is given when the seat is next idle and `ready` ([keptWake]).
+     */
+    private fun scheduledWake(seat: String, wake: Kept, done: (OperationResult) -> Unit) {
+        // Read before the lock of what is kept: the log's state takes the mailroom's, which a judgement holds while it asks what is kept.
+        val ready = ready(seat)
+        val prompt = synchronized(kept) {
+            val session = held[seat]?.takeUnless { it.gone || it.ending }
+            (seat !in opening && session != null && ready && synchronized(session) { if (session.busy) false else true.also { session.busy = true } }).also { now ->
+                if (!now) kept.getOrPut(seat) { LinkedHashMap() }.let { rules -> rules[wake.rule]?.let { it.dones += done } ?: run { rules[wake.rule] = wake.also { it.dones += done } } }
+            }
+        }
+        if (prompt) return done(prompted(seat, wake))
+        if (held[seat]?.takeUnless { it.gone || it.ending } == null) office?.reports?.kept()
+    }
+
+    /** Whether the log holds [seat] `ready` (Amendment 119: a scheduled seat's kept wake is given at its first `ready`). */
+    private fun ready(seat: String): Boolean = office?.state?.machine(SEAT, seat)?.state == READY
+
+    /** The robots' wakes a scheduled seat's session was in when it died, by seat: kept again for its next session ([died]). */
+    private val jobs = ConcurrentHashMap<String, Kept>()
+
+    /** When each seat the daemon holds was last in no turn: its session opened, or its last turn ended (`seat.job_done`'s linger). */
+    private val quietSince = ConcurrentHashMap<String, Instant>()
+
+    /**
+     * What the seats hold of [seat] now (Amendment 119): whether it is in a turn, since when it has been in none, and how many
+     * robots' wakes they keep for it; null when they hold neither a session of it nor a wake for it.
+     */
+    fun now(seat: String): PoolFacts.Session? {
+        val session = held[seat]?.takeUnless { it.gone || it.ending }
+        // Not under the lock of what is kept: a judgement asks this holding the mailroom's lock, and a wake holds that one while it reads the log.
+        val waiting = kept[seat]?.size ?: 0
+        if (session == null && waiting == 0) return null
+        return PoolFacts.Session(session?.busy == true, session?.let { quietSince[seat] }, waiting)
+    }
+
+    /** The office machine's zone, in which `clock.due` reads its day and time (Amendment 119): the daemon's own, or a spec's. */
+    val zone: ZoneId get() = zoneOf
+
+    /**
+     * A scheduled seat's session died (Amendment 119): the robot's wake it was working on, if any, is kept again — its job is
+     * tried once more in a fresh session, bound by the day's cap (POOL-23). Nothing else of the session is kept.
+     */
+    private fun died(seat: String) {
+        val job = jobs.remove(seat) ?: return
+        synchronized(kept) { kept.getOrPut(seat) { LinkedHashMap() }.putIfAbsent(job.rule, Kept(job.request, job.role, job.rule, job.mode)) }
+    }
+
+    /**
+     * Every scheduled seat with a robot's wake kept that is held, idle and `ready` on the log is given its oldest (Amendment
+     * 119): told after each operation's result has been judged — a `token.mint` moves a seat to `ready` — and at a turn's end.
+     */
+    private fun scheduledReady() {
+        if (closing) return
+        val waiting = synchronized(kept) { kept.keys.toList() }
+        waiting.filter { scheduledRole(it) != null }.forEach { seat -> held[seat]?.let { keptWake(seat, it) } }
+    }
+
+    /**
+     * At a start (Amendment 119): each robot's wake of a scheduled seat's role the log holds kept — waiting when the daemon
+     * before ended, recorded `failed`, `interrupted` by this start — kept again, with no caller: its request has its result.
+     * Given at the seat's first `ready`, as any kept wake.
+     */
+    private fun refound(office: Office) {
+        val lines = office.counted()
+        rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().forEach { (seat, role) ->
+            ScheduledLog(lines, seat, role).kept.forEach { wake ->
+                val request = OperationRequest(WAKE, wake.cause, Datum.Fields(listOfNotNull(ROLE to role, wake.rule?.let { RULE to it }, wake.mode?.let { MODE to it })
+                    .associate { (key, value) -> key to Datum.Text(value) }))
+                synchronized(kept) { kept.getOrPut(seat) { LinkedHashMap() }.putIfAbsent(wake.rule, Kept(request, role, wake.rule, wake.mode)) }
+                say("seats: a wake of $role by ${wake.rule} (${wake.mode}), kept since ${wake.at}, waits for $seat again")
+            }
+        }
     }
 
     /**
@@ -498,7 +600,7 @@ class Seats(
     fun quiet(stage: String): Pair<Duration, String>? = quietness.of(stage)
 
     /** The robots' wakes kept, by standing seat and rule, oldest first (Amendment 71). */
-    private val kept = HashMap<String, LinkedHashMap<String?, Kept>>()
+    private val kept = ConcurrentHashMap<String, LinkedHashMap<String?, Kept>>()
 
     /** The seats whose start or re-seat this daemon is performing now: a robot's wake waits for it to end (Amendment 71). */
     private val opening: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -513,6 +615,8 @@ class Seats(
      * none is kept, or the seat cannot take it now.
      */
     private fun keptWake(seat: String, session: Held): Boolean {
+        // A scheduled seat's is given at its first `ready` (Amendment 119): after its start, its `token.mint` moves it there.
+        if (kept[seat].isNullOrEmpty() || (scheduledRole(seat) != null && !ready(seat))) return false
         val wake = synchronized(kept) {
             val rules = kept[seat]?.takeIf { it.isNotEmpty() } ?: return false
             if (!synchronized(session) { if (session.busy || session.gone || session.ending) false else true.also { session.busy = true } }) return false
@@ -525,6 +629,8 @@ class Seats(
 
     /** Every robot's wake kept for [seat] is `failed`, naming the seat (Amendment 71): it is retired, or its re-seat failed. */
     private fun failKept(seat: String, why: String) {
+        // A scheduled seat's are never failed (Amendment 119): retired, or its start failed, it is started fresh while work waits.
+        if (scheduledRole(seat) != null) return
         val wakes = synchronized(kept) { kept.remove(seat)?.values.orEmpty().toList() }
         wakes.forEach { it.answer(OperationResult.Failed(why)) }
     }
@@ -597,6 +703,14 @@ class Seats(
         val binding = when (val bound = bind(seat, role, stage, request.cause)) {
             is Bound.Ok -> bound.binding
             is Bound.Not -> return OperationResult.Failed(bound.why)
+        }
+        // A scheduled seat starts each job fresh (SE-21, Amendment 119): a new session, and a home built new — nothing of the last
+        // job's is there to read. Its turn's mark goes with it.
+        if (scheduledRole(seat) != null) try {
+            roots.seats.resolve(seat).takeIf { Files.exists(it, java.nio.file.LinkOption.NOFOLLOW_LINKS) }?.let(::emptied)
+            inTurn(seat, false)
+        } catch (error: java.io.IOException) {
+            return OperationResult.Failed("the home of $seat cannot be built new: ${error.message ?: error.javaClass.simpleName}")
         }
         return open(seat, binding, session = null)
     }
@@ -725,6 +839,7 @@ class Seats(
         return when (started) {
             is Outcome.Ok -> {
                 held[seat] = Held(binding, started.value.sessionId).also { it.busy = busy }
+                quietSince[seat] = clock.now()
                 endedWithDaemon -= seat
                 panes.open(seat, roots.seats.resolve("_transcripts/$seat.log"))
                 OperationResult.Ok(Datum.Fields(mapOf(SEAT to Datum.Text(seat), SESSION to Datum.Text(started.value.sessionId))))
@@ -883,7 +998,7 @@ class Seats(
      */
     private fun ownFile(role: String, layout: Layout): Path? = when (role) {
         REVIEWER -> record(layout)
-        TEAMLEAD, PRINCIPAL, POOL, QA -> null
+        TEAMLEAD, PRINCIPAL, POOL, QA, RETRO, REAPER -> null
         else -> layout.list
     }
 
@@ -1021,6 +1136,7 @@ class Seats(
         if (fact.fact == SeatFacts.PROCESS_GONE) {
             session.gone = true
             session.busy = false
+            if (!session.ending && scheduledRole(seat) != null) died(seat)
             reporter.execute { panes.close(seat) }
         }
         if (fact.fact in ENDS && !closing) report(seat, session, fact)
@@ -1066,6 +1182,7 @@ class Seats(
         // A robot's wake kept for a seat in use with no session (Amendment 89) waited for this report: one whose seat it left
         // with no session, no start or re-seat being performed and none in flight on the log is failed — nothing would
         // perform it. One whose re-seat is in flight is performed when that re-seat ends, or failed when it fails.
+        refound(office)
         val orphaned = synchronized(kept) {
             startReported = true
             kept.keys.filter { seat -> !held.containsKey(seat) && seat !in opening && !seating(seat) }
@@ -1153,6 +1270,15 @@ class Seats(
         reporter.execute { if (!closing) reports.cost(fact.subject.value, stage, fact.value, fact.evidence, ended, first) }
     }
 
+    /**
+     * [home] emptied and taken away, as a scheduled seat's last job left it (Amendment 119): a link in it is removed, never
+     * followed.
+     */
+    private fun emptied(home: Path) {
+        if (Files.isDirectory(home, java.nio.file.LinkOption.NOFOLLOW_LINKS)) Files.list(home).use { it.toList() }.forEach(::emptied)
+        Files.delete(home)
+    }
+
     /** The session [seat] has now, or had last. */
     fun session(seat: String): String? = held[seat]?.session
 
@@ -1185,6 +1311,7 @@ class Seats(
         private const val BREAK = "break"
         private const val RESEAT_KIND = "reseat"
         private const val RETIRED = "retired"
+        private const val READY = "ready"
         /**
          * What a seat reads first, before the mail's own lines, of each of Bora's hands that it reads (S4.30 T3, T5): a `tell` is
          * his word and outranks what the seat was doing; a `reseat` says once what happened; a `break`, read at a later wake, what
@@ -1230,11 +1357,16 @@ class Seats(
         private const val PRINCIPAL = "principal"
         private const val POOL = "pool"
         private const val QA = "qa"
+        private const val RETRO = "retro"
+        private const val REAPER = "reaper"
         /** What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62, 93). */
         private val OWN_GLOBS = mapOf(
             TEAMLEAD to listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md"),
             PRINCIPAL to listOf("tasks-p*-s*-*.md", "_closed/**"),
             QA to listOf("fixtures/**"),
+            // S4.6 (Bora's ruling A, m-dsk-016128): a scheduled seat's report — the Retro's and the Reaper's — in each effort's folder.
+            RETRO to listOf("retro-*.md"),
+            REAPER to listOf("reaper-*.md"),
         )
 
         /**

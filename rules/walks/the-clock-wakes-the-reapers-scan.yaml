@@ -1,0 +1,26 @@
+# D-323, D-325, D-326: nothing woke the Reaper. The office's pool gives its scan a time of day; the daemon reports
+# `clock.due` once a day for it, and the Reaper's robot wakes its own seat in the mode `scan`. The seat is a scheduled
+# one: the wake is kept until the Pool Manager's robot has had it started (POOL-23).
+name: the-clock-wakes-the-reapers-scan
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  reaper-1: reaper
+seats_start: retired
+facts:
+  clock.due: false
+steps:
+- who: daemon
+  event:
+    fact: clock.due
+  trigger:
+    name: reaper-scan
+  facts:
+    clock.due: true
+  expect:
+    rules:
+    - REAP-1
+    sends: []
+    wakes:
+    - scan

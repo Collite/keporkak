@@ -2239,7 +2239,7 @@ kinds:
     quiet:
     - teamlead
     fires: seat *→retired
-    guard: session-request remove, or budget cap
+    guard: session-request remove, or budget cap, or a scheduled seat whose job is done or that died in it (POOL-24)
     class:
       default: C
       cases: []
@@ -2265,6 +2265,9 @@ kinds:
         seat:
           arg: seat
         eq: idle
+      - fact: seat.job_done
+        seat:
+          arg: seat
       - not:
           any:
           - fact: seat.state
@@ -2296,6 +2299,9 @@ kinds:
     - any:
       - re: kind
         eq: session-request
+      - fact: seat.job_done
+        seat:
+          arg: seat
       - fact: budget.slots_over
         dimension: office
         gt: 0

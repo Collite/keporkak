@@ -44,6 +44,11 @@ data class Status(
     val reload: List<String>,
     /** Whether the board is served, or none when this office has no board (a rehearsal). */
     val board: String?,
+    /**
+     * S4.6 (Amendment 119): each scheduled seat the office's pool names, one line each — live with its job, or not live with what
+     * waits for it and why it is not started. None for an office that names none.
+     */
+    val scheduled: List<String> = emptyList(),
 )
 
 /** A stage or a seat as the fold holds it: its state, since when, its counters, and whether it has ended. */

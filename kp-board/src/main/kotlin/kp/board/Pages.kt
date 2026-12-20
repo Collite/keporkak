@@ -53,6 +53,7 @@ object Pages {
         status.board?.let { p("board: $it") }
         positions("stages", status.stages, "")
         positions("seats", status.seats, "")
+        if (status.scheduled.isNotEmpty()) list("scheduled seats", status.scheduled)
         status.leftOut?.let { p(it) }
         list("held", status.held)
         list("waiting", status.waiting)
@@ -106,6 +107,8 @@ object Pages {
             append("</td><td>").append(text(seat.transcript)).append("</td></tr>\n")
         }
         append("</table>\n")
+        // S4.6 (Amendment 119): the scheduled seats, as kp status says them — live with its job, or what waits and why not started.
+        if (reading.status.scheduled.isNotEmpty()) list("scheduled seats", reading.status.scheduled)
     }
 
     private fun budgets(reading: Reading): String = buildString {

@@ -1,0 +1,131 @@
+# D-325, D-326: a scheduled seat lives for one job. Work waits for the Reaper's seat, which the log does not hold live:
+# the Pool Manager's robot sends `session-report` (POOL-23) and the seat machine starts it as it starts any seat
+# (SEAT-01). When its job is done the robot sends `retire` (POOL-24, SEAT-44) and the slot is free. The next job is a
+# fresh session under the same name (SEAT-66): before this edit no arrow left `retired`.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-scheduled-seat-is-started-for-its-job-and-retired-after-it
+stage: S9.9
+initial: building
+final: building
+seats:
+  reaper-1: reaper
+seats_start: provisioned
+facts:
+  pool.scheduled: true
+  pool.scheduled_owed: true
+  seat.job_done: true
+  log.count: 0
+  roster.model_allowed: true
+  budget.slot_open: true
+steps:
+- id: owed
+  who: daemon
+  event:
+    fact: pool.scheduled_owed
+  trigger:
+    seat: reaper-1
+    role: reaper
+  expect:
+    rules:
+    - POOL-23
+    sends:
+    - session-report
+- id: provisioned
+  who: pool
+  by: robot:POOL-23
+  kind: session-report
+  args:
+    seat: reaper-1
+    role: reaper
+  expect:
+    state: building
+    transitions:
+    - SEAT-01
+    seats:
+      reaper-1: provisioned
+- operation: seat.start
+  request: provisioned
+  result: ok
+  expect:
+    transitions:
+    - SEAT-15
+    seats:
+      reaper-1: provisioned
+- operation: token.mint
+  request: provisioned
+  result: ok
+  expect:
+    transitions:
+    - SEAT-02
+    seats:
+      reaper-1: ready
+- id: done
+  who: daemon
+  event:
+    fact: seat.job_done
+  trigger:
+    seat: reaper-1
+  expect:
+    rules:
+    - POOL-24
+    sends:
+    - retire
+- id: retire
+  who: pool
+  by: robot:POOL-24
+  kind: retire
+  args:
+    seat: reaper-1
+  expect:
+    state: building
+    transitions:
+    - SEAT-44
+    seats:
+      reaper-1: retired
+- operation: seat.retire
+  request: retire
+  result: ok
+  expect:
+    seats:
+      reaper-1: retired
+- id: owed-again
+  who: daemon
+  event:
+    fact: pool.scheduled_owed
+  trigger:
+    seat: reaper-1
+    role: reaper
+  expect:
+    rules:
+    - POOL-23
+    sends:
+    - session-report
+- id: again
+  who: pool
+  by: robot:POOL-23
+  kind: session-report
+  args:
+    seat: reaper-1
+    role: reaper
+  expect:
+    state: building
+    transitions:
+    - SEAT-66
+    seats:
+      reaper-1: provisioned
+- operation: seat.start
+  request: again
+  result: ok
+  expect:
+    transitions:
+    - SEAT-15
+    seats:
+      reaper-1: provisioned
+- operation: token.mint
+  request: again
+  result: ok
+  expect:
+    transitions:
+    - SEAT-02
+    seats:
+      reaper-1: ready

@@ -1,8 +1,8 @@
 ---
 role: reaper
 squad: design               # a design-squad persona hosted in a scheduled CLI seat (squad ≠ host)
-engine: llm
-host: cli-scheduled
+engine: hybrid               # llm | hybrid (a robot half in robots/reaper.yaml)
+host: robot+cli-scheduled  # the robot half wakes the daily scan; every job is a fresh session
 instances: one
 level: {skill: senior, thinking: M}
 reads_at_start: ["the ecosystem profile (repo list)", "REGISTER.md and the plans' dependency charts", docs/wow/_rejected/, rules/triage-labels.yaml]

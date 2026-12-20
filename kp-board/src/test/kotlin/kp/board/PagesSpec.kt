@@ -52,6 +52,17 @@ class PagesSpec : StringSpec({
         Html.file("KP/P4/S4.4") shouldBe "nKP.2fP4.2fS4.2e4"
     }
 
+    // S4.6 T8 (Amendment 119, KB D-5): the scheduled seats' lines, the one reading kp status prints, on the board and the seats page.
+    "each scheduled seat's line, as kp status says it, is on the board's position and on the seats page" {
+        val line = "scheduled seat reaper-1 (reaper): not live, retired since 2026-12-20T09:00:00Z — waits: tell m-x-3 unread; not started: no slot open"
+        val read = reading("x").let { it.copy(status = it.status.copy(scheduled = listOf(line))) }
+        val pages = Pages.of(read).associate { it.path to it.document(it.body(), read) }
+        pages.getValue("index.html") shouldContain Html.text(line)
+        pages.getValue("seats.html") shouldContain Html.text(line)
+        val none = reading("x").let { it.copy(status = it.status.copy(scheduled = emptyList())) }
+        Pages.of(none).single { it.path == "seats.html" }.body() shouldNotContain "scheduled seats"
+    }
+
     "an exited stage's pages, and its messages' pages, are final; a live stage's and every filter of seat and kind are not" {
         val pages = Pages.of(reading("x")).associateBy { it.path }
         pages.getValue(Pages.stagePage("KP/P1/S1.1")).final shouldBe true
@@ -94,7 +105,8 @@ private fun reading(worst: String): Reading {
         worst, worst, listOf(worst), """{"x":"$worst"}""", Outcome.Refused("SEAT-1", worst))
     return Reading(
         office = "dsk", seq = 42, written = "2026-12-19T16:03:00Z",
-        status = Status("office dsk · rules abc · log at seq 42", "present", listOf(live, exited), listOf(seat), null, listOf(worst), listOf(worst), listOf(worst), listOf(7L), worst, listOf(worst), "served on 127.0.0.1:7712"),
+        status = Status("office dsk · rules abc · log at seq 42", "present", listOf(live, exited), listOf(seat), null, listOf(worst), listOf(worst), listOf(worst), listOf(7L), worst, listOf(worst), "served on 127.0.0.1:7712",
+            scheduled = listOf(worst)),
         inbox = listOf(worst, "   sudo kp approve 7"),
         register = Known.Is(worst),
         efforts = listOf(Effort("KP", Known.Is(worst), Known.Is(worst), Known.Unknown(worst), Known.Is(worst), Known.Is(worst),

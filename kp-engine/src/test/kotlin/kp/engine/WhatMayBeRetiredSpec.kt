@@ -4,8 +4,11 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 
-/** The kind `retire`'s requirement on the seat and its stage, in flow style: what fails for a seat it may not reach. */
-private const val RETIRE = "{any: [{fact: seat.state, seat: {arg: seat}, eq: idle}, {not: {any: [{fact: seat.state, seat: {arg: seat}, eq: busy}, " +
+/**
+ * The kind `retire`'s requirement on the seat and its stage, in flow style: what fails for a seat it may not reach. S4.6 (Amendment
+ * 119): a scheduled seat whose job is done stands beside `idle` — unknown here, the table does not supply it.
+ */
+private const val RETIRE = "{any: [{fact: seat.state, seat: {arg: seat}, eq: idle}, {fact: seat.job_done, seat: {arg: seat}}, {not: {any: [{fact: seat.state, seat: {arg: seat}, eq: busy}, " +
     "{fact: seat.state, seat: {arg: seat}, eq: retired}, {fact: stage.state, in: [assigned, building, stopped, candidate_deployed, ready_for_review, " +
     "in_review, fix_round, re_review, grant_pending, fix_round_3, ruling_pending, fix_round_4, passed, merged, released, paused]}]}}]}"
 
