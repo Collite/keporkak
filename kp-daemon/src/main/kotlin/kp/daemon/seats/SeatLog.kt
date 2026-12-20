@@ -117,7 +117,7 @@ internal class ScheduledLog(lines: List<Envelope>, seat: String, role: String) {
                             wakes += Wake(line.cause, line.with?.text(RULE), line.with?.text(MODE), line.at.value)
                         line.phase == OK && line.result?.text(ROLE) == role ->
                             wakes.firstOrNull { it.cause == line.cause && it.rule == line.result?.text(RULE) }?.let(wakes::remove)
-                        line.phase == FAILED && line.reason !in STILL_WAITING && line.reason.orEmpty().contains("the role $role") ->
+                        line.phase == FAILED && line.reason !in KEEPS_IT_KEPT && line.reason.orEmpty().contains("the role $role") ->
                             wakes.firstOrNull { it.cause == line.cause }?.let(wakes::remove)
                     }
                 }
@@ -143,8 +143,8 @@ internal class ScheduledLog(lines: List<Envelope>, seat: String, role: String) {
         const val WAKE = "seat.wake"
         const val READY = "ready"
         const val RETIRED = "retired"
-        /** The reasons a wake's `failed` leaves it waiting: a start's for an operation in flight, and the daemon's stop. */
-        val STILL_WAITING = setOf("interrupted", "the daemon is stopping")
+        /** The reasons a wake's `failed` leaves it kept: a start's for an operation in flight, and the daemon's stop. */
+        val KEEPS_IT_KEPT = setOf("interrupted", "the daemon is stopping")
         /** A move that leaves `ready`: the seat is not ready since then. */
         val DOWN_OR_UP = setOf("gone", "provisioned", "busy", "idle")
     }
