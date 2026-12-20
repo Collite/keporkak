@@ -98,6 +98,7 @@ class ThePinStageOnAFixtureOfficeSpec : FreeSpec({
             answer.status shouldBe Status.REFUSED
             answer.rule shouldBe "T-35"
             answer.requirement!! shouldContain "T-35 lacks {not: {fact: stage.pin_unannounced}}"
+            answer.failed.toString() shouldContain "stage.pin_unannounced"
             pinned.office.journal.filter { it.startsWith("facts: stage.pin_unannounced") }.single().substringAfter("touched: ") shouldBe "pool/roster.yaml"
             pinned.office.ops("git.merge").shouldBeEmpty()
             pinned.asked.shouldBeEmpty()

@@ -593,6 +593,12 @@ exceptions:
     line: 'private fun StringBuilder.block(lines: List<kp.model.Envelope>) = append("```\n" + lines.distinctBy { it.seq }.sortedBy
       { it.seq }.joinToString("\n", transform = ::shown) + "\n```\n")'
     reason: 'a rehearsal''s evidence (S2.5): the log lines in their order'
+  kp-daemon/src/main/kotlin/kp/daemon/PinsOfTheOffice.kt:
+  - shape: comparison
+    in: PinsOfTheOffice.read
+    code: 'sortedBy { it.name }'
+    line: 'for (file in folder.listDirectoryEntries("*.md").sortedBy { it.name }) {'
+    reason: 'the pin stage (S4.5, Amendment 118): the profiles read in the order of their names, as OfficeOperations.defaultBranch reads them, so that the pin files handed to the facts are the same each time; what is a pin is the profiles'' words, and the rules judge the facts read of them'
   kp-daemon/src/main/kotlin/kp/daemon/Rehearsal.kt:
   - shape: comparison
     in: Rehearsal.Companion.onTheOffice
@@ -1723,6 +1729,32 @@ exceptions:
     code: 'Duration.ofMinutes(30)'
     line: 'val LIMIT: Duration = Duration.ofMinutes(30)'
     reason: '`office.build` (S4.26, Amendment 104): how long the build of the office''s launcher may take before it and what it started are ended and the build fails; Gradle builds the distribution in a fresh worktree — no rule reads the limit, and nothing in force waits on it'
+  kp-ops/src/main/kotlin/kp/ops/OfficeConformance.kt:
+  - shape: timer
+    in: OfficeConformance.clock
+    code: 'System::nanoTime'
+    line: 'class OfficeConformance(private val git: GitCommand = GitCommand(), private val environment: Map<String, String> = System.getenv(), private val clock: () -> Long = System::nanoTime) {'
+    reason: '`office.conformance` (S4.5, Amendment 118 — "bounded: twenty minutes"): the clock the contract''s limit is counted on, the one a spec moves instead; no rule reads it'
+  - shape: timer
+    in: OfficeConformance.left
+    code: 'minusNanos(clock() - began)'
+    line: 'private fun left(tried: Conformed, began: Long): Duration? = tried.limit.minusNanos(clock() - began).takeIf { !it.isNegative && !it.isZero }'
+    reason: '`office.conformance` (S4.5, Amendment 118 — "bounded: twenty minutes"): what is left of the contract''s limit, handed to the next recipe as its own bound — the install and the conformance share one limit; no rule reads it'
+  - shape: comparison
+    in: OfficeConformance.left
+    code: 'it.isNegative'
+    line: 'private fun left(tried: Conformed, began: Long): Duration? = tried.limit.minusNanos(clock() - began).takeIf { !it.isNegative && !it.isZero }'
+    reason: '`office.conformance` (S4.5, Amendment 118 — "bounded: twenty minutes"): nothing is left of the limit — the next recipe is not started and the performer fails with `error:`, a result the rules judge (T-115); it only ends its own work'
+  - shape: comparison
+    in: OfficeConformance.left
+    code: 'it.isZero'
+    line: 'private fun left(tried: Conformed, began: Long): Duration? = tried.limit.minusNanos(clock() - began).takeIf { !it.isNegative && !it.isZero }'
+    reason: '`office.conformance` (S4.5, Amendment 118 — "bounded: twenty minutes"): nothing is left of the limit — as `it.isNegative` on the same line: the next recipe is not started, and the rules judge the failed result (T-115)'
+  - shape: timer
+    in: OfficeConformance.Companion.LIMIT
+    code: 'Duration.ofMinutes(20)'
+    line: 'val LIMIT: Duration = Duration.ofMinutes(20)'
+    reason: '`office.conformance` (S4.5, Amendment 118 — "bounded: twenty minutes"): the contract''s twenty minutes, the adapter''s install with it, before what it started is ended and it fails with `error:`; no rule reads the limit, and nothing in force waits on it'
   kp-ops/src/main/kotlin/kp/ops/OfficeSwap.kt:
   - shape: timer
     in: OfficeSwap.sleep

@@ -106,7 +106,7 @@ data class State(
     val operations: List<InFlight> = emptyList(),
     /** stage → how its last `project.commit_push` ended (Amendment 73): the stage its cause, a delivered message, names. */
     val pushes: Map<String, Push> = emptyMap(),
-    /** stage → how its last `office.conformance` ended (Amendment 118): the stage its cause, a delivered `merge`, names. */
+    /** stage → how its last `office.conformance` ended (Amendment 118): the stage its cause, a delivered message, names. */
     val conformances: Map<String, Conformance> = emptyMap(),
     /**
      * role → mode → how many messages had been delivered when that robot's own seat was last woken in that mode: a
