@@ -32,9 +32,11 @@ class TheScheduledFactsSpec : StringSpec({
     }
 
     "pool.scheduled_owed: false for a seat the pool does not name as scheduled as that role, whatever waits for it" {
-        val asked = Asked(Log().wake("retro", "RET-1", "stage-retro"))
+        // A wake of the role asked waits for each: the TeamLead's is a standing seat, and retro-1 is the Retro's, not the Reaper's.
+        val asked = Asked(Log().wake("teamlead", "TL-1", "propose").wake("reaper", "REAP-1", "scan"))
         asked.owed("teamlead-1", "teamlead") shouldBe false
         asked.owed("retro-1", "reaper") shouldBe false
+        asked.owed("reaper-1", "reaper") shouldBe true
     }
 
     "pool.scheduled_owed: never started, true while a robot's wake of its role is kept or mail to it is unread; false with no work" {
