@@ -151,6 +151,29 @@ class TheScheduledSeatsSpec : StringSpec({
         }
     }
 
+    // S4.33 T2 (D-330, D-331): [clock.due · REAP-1 · POOL-23 · SEAT-01 · seat.job_done · POOL-24 · SEAT-44 · pool.scheduled_owed reads no retire · three watches]
+    "one job is one start: the night of 21 December — the clock, the scan, the linger, the retire, then three watches — and reaper-1 was started once".config(timeout = 15.minutes) {
+        scheduled(schedule = "00:00").use { s ->
+            s.start()
+            s.until("reaper-1's attack-plan") { s.plans().size == 1 }
+            s.retiredAfterTheLinger("reaper-1")
+            val retire = s.messages().last { it.kind == "retire" && it.arg("seat") == "reaper-1" }.id.value
+            // The retire's operation ended: on 21 December the watch after it read the retire as mail that waits.
+            s.until("the retire of reaper-1 ended") { s.lines().filterIsInstance<Op>().any { it.op == "seat.retire" && it.cause == retire && it.phase == "ok" } }
+            s.fold().unread("reaper-1") shouldContain retire
+            // Three watches, each judged before the next: the retire that ended its job asks no start of it.
+            val seats = s.running!!.seated!!.seats
+            repeat(3) { n ->
+                s.clock.pass(Duration.ofSeconds(31))
+                seats.watch()
+                s.until("watch ${n + 1} judged") { s.running!!.office.settle() }
+            }
+            s.startedBy("reaper-1") shouldBe listOf("robot:POOL-23")
+            s.fold().machine("seat", "reaper-1")?.state shouldBe "retired"
+            s.kp("status").text.lines().single { it.startsWith("scheduled seat reaper-1 ") } shouldContain "— waits: nothing; not started: nothing waits for it"
+        }
+    }
+
     // [Seats.refound: a wake kept on the log, failed interrupted by the start, kept again · pool.scheduled_owed at the start]
     "a kept wake outlives a restart of the daemon: stopped while reaper-1's start is held, started again, the wake is found on the log and given" {
         val hold = Holding(operations = { Holding.of(it, "seat.start", "reaper-1") })

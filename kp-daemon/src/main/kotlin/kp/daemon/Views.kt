@@ -292,10 +292,9 @@ internal class Views(
             val live = held != null && held.state != RETIRED && held.state != PROVISIONED || starting
             val head = "scheduled seat $seat ($role): "
             if (live) return@map head + "live, ${held!!.state} since ${held.since} — " + job(lines, seat, role)
-            val engine = Engine(office.rules.ruleSet)
-            val waits = log.kept.map { "a wake of ${it.rule} (${it.mode}) since ${it.at}" } + state.unread(seat).mapNotNull { id ->
-                state.delivered[id]?.takeIf { !engine.quietCopy(it.kind, it.to, seat) }?.let { "${it.kind} $id unread" }
-            }
+            // S4.33 (Amendment 120): the mail that waits is what pool.scheduled_owed reads — no retire among it.
+            val waits = log.kept.map { "a wake of ${it.rule} (${it.mode}) since ${it.at}" } +
+                kp.daemon.seats.PoolFacts.waitingMail(office.rules.ruleSet, state, seat).map { (id, kind) -> "$kind $id unread" }
             val not = head + "not live, ${held?.let { "${it.state} since ${it.since}" } ?: "never started"} — waits: " + waits.joinToString("; ").ifEmpty { "nothing" }
             not + "; not started: " + why(state, seat, waits.isEmpty())
         }
