@@ -38,7 +38,8 @@ internal class Answers(private val evaluation: Evaluation) {
             "stage.probes_failed" -> stage?.let { Datum.Bool(state.conformances[it]?.probesFailed == true) }
             "refusals.today" -> param("seat")?.let { seat -> now()?.let { Datum.of(state.refusalsOn(seat, utc(it).toLocalDate().toString())) } }
             // A stage of any effort in an active state or `paused` (contracts.md §9 "For S4.34", Amendment 121): the set the swap's
-            // performer is held by (`OfficeOperations.holding`). The stage whose exit is judged is `merged` or `exited`, and none of it.
+            // performer is held by (`OfficeOperations.holding`). At T-106 the stage whose exit is judged is `exited`, and none of it; a
+            // `merged` stage is in an active state, and in flight (review-079 B1).
             "office.work_in_flight" -> Datum.Bool(workInFlight())
             else -> null
         }

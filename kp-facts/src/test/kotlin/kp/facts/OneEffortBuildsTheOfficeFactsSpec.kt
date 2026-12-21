@@ -164,6 +164,18 @@ class OneEffortBuildsTheOfficeFactsSpec : StringSpec({
         own.observe("office.install_owed").run { value shouldBe false; evidence shouldContain "office.swap of $kt, failed" }
     }
 
+    // review-079 B2: the term "no stage … paused" — T-45 asked under a paused stage would wait an hour and fail.
+    "T3: `office.swap_owed` is false while a stage is paused, the stage named; true once it is not" {
+        val own = Own(tempdir())
+        own.runs(own.head())
+        own.placed(kp, "keporkak", state = "exited")
+        own.ended(kp, "office.build", ok = true, "sha" to own.commit("KP.md"))
+        own.placed(kt, "keporkak", state = "paused")
+        own.observe("office.swap_owed").run { value shouldBe false; evidence shouldContain "$kt is paused" }
+        own.known.states[kt] = "exited"
+        own.observe("office.swap_owed").value shouldBe true
+    }
+
     "T3: two kept builds — the newer one is owed" {
         val own = Own(tempdir())
         own.runs(own.head())

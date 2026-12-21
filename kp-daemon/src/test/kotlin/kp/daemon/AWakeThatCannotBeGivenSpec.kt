@@ -50,6 +50,17 @@ class AWakeThatCannotBeGivenSpec : StringSpec({
             w.calls() shouldBe ""
         }
     }
+
+    // review-079 B3: only the wake of a scheduled seat's role is left out. A robot's wake of a role the pool names no scheduled seat
+    // of — a standing seat's, the TeamLead's on dsk — holds the swap as before, though the pool names another role's seat scheduled.
+    "a robot's wake of a role with no scheduled seat holds the swap, as before".config(timeout = 5.minutes) {
+        Waking(live = false, scheduled = "retro").use { w ->
+            val failed = w.perform() as OperationResult.Failed
+            failed.reason shouldStartWith "held back past PT2S by seat.wake for "
+            w.calls() shouldBe ""
+            w.ended shouldBe false
+        }
+    }
 })
 
 private const val SWAPPED = "KP/P4/S4.33"
@@ -57,16 +68,17 @@ private const val SHA = "3333333333333333333333333333333333333333"
 private const val AT = "2026-12-21T16:59:00Z"
 
 /**
- * The office on disk, its operations never ended, its pool naming `teamlead-1` a scheduled seat of the role `teamlead`: [SWAPPED]
- * exited, its build kept; the seat `ready` on the log when [live], else never started; and `TL-1`'s wake of the role in flight.
+ * The office on disk, its operations never ended, its pool naming one scheduled seat, of the role [scheduled] — `teamlead-1` of
+ * `teamlead` by default, else `<role>-1`: [SWAPPED] exited, its build kept; `teamlead-1` `ready` on the log when [live], else never
+ * started; and `TL-1`'s wake of the role `teamlead` in flight.
  */
-private class Waking(live: Boolean) : AutoCloseable {
+private class Waking(live: Boolean, scheduled: String = "teamlead") : AutoCloseable {
     val disk = OfficeOnDisk(states = mapOf(SWAPPED to "exited"), performs = false, seeded = { project -> log(project, live) }, edit = { root ->
         root.resolve("pool/offices.yaml").let { offices ->
             val text = offices.readText()
             val panda = "\n    live_targets: [bp-dsk]\n"
             check(text.contains(panda)) { "panda's entry names no live target" }
-            offices.writeText(text.replaceFirst(panda, "$panda    scheduled:\n      linger: 10m\n      seats:\n        - {seat: teamlead-1, role: teamlead}\n"))
+            offices.writeText(text.replaceFirst(panda, "$panda    scheduled:\n      linger: 10m\n      seats:\n        - {seat: $scheduled-1, role: $scheduled}\n"))
         }
     })
     private val base: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "wake-held-")
