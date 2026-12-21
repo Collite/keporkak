@@ -16,7 +16,8 @@ class FenceKeySpec : StringSpec({
         offices.getValue("dsk").fence shouldBe OfficeFence(
             reads = listOf("~/.local/bin/mise", "~/.local/share/mise", "~/.config/mise"),
             // S4.29 (Amendment 109; review-066): Gradle's caches and wrapper, not its home whole.
-            writes = listOf("~/.gradle/caches", "~/.gradle/wrapper", "~/.cache/mise"),
+            // S4.34 (D-337): and Kotlin/Native's toolchain, which a fenced build cannot use read only.
+            writes = listOf("~/.gradle/caches", "~/.gradle/wrapper", "~/.cache/mise", "~/.konan"),
         )
         offices.getValue("panda").fence shouldBe null
     }

@@ -59,7 +59,7 @@ class PackagingCheckTests(unittest.TestCase):
         self.edit("agents/packaging/claude.yaml", '  write-project:\n    denies: writes in the project repo\n    rules:\n      - tools: [Write, Edit, MultiEdit, NotebookEdit]\n        path: ["{project}/**"]',
                   '  write-project:\n    denies: writes in the project repo\n    rules:\n      - tools: [Write, Edit, MultiEdit, NotebookEdit]\n        path: ["{projekt}/**"]')
         self.assertEqual(self.failures(), [f"packaging: placeholder '{{projekt}}' of deny word 'write-project' is filled by nothing in profile {name}"
-                                           for name in ("keporkak", "tatrman", "toy")])
+                                           for name in ("keporkak", "kt", "tatrman", "toy")])
 
     def test_an_early_rule_for_settings_json_fails_like_any_key_a_rule_may_not_have(self):
         self.edit("agents/packaging/claude.yaml", "        outside: writable\n", "        outside: writable\n        early: [Edit]\n")

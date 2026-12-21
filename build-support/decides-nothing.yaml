@@ -1040,6 +1040,11 @@ exceptions:
     reason: the walk player's waits for what a step expects
   kp-daemon/src/main/kotlin/kp/daemon/Views.kt:
   - shape: comparison
+    in: Views.kept
+    code: 'it.seq.toLong() > build.seq'
+    line: 'if (counted.filterIsInstance<kp.model.Op>().any { it.op == SWAP && it.phase != REQUESTED && it.seq.toLong() > build.seq }) return null'
+    reason: '`kp status`''s head line names a kept daemon (S4.34 T7, Amendment 121): a swap that ended after the last build, read in the log''s order, means none is kept — what is shown, not what is done; the swap is asked by T-45 and judged by the mailroom'
+  - shape: comparison
     in: Views.why
     code: 'it.id == CAP_RULE'
     line: 'val thresholds = office.rules.ruleSet.robots.values.firstOrNull { robot -> robot.rules.any { it.id == CAP_RULE } }?.thresholds.orEmpty()'
