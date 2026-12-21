@@ -42,7 +42,8 @@ class AfterTheFifthWaveSpec : StringSpec({
             office.worktree(S32).createDirectories()
             office.started("coder-2", "coder", S32, level = "junior")
             office.until("coder-2 read the grant at its start") { grant.id in office.read("coder-2") }
-            office.prompts("coder-2").map { it.second }.any { grant.id in it } shouldBe true
+            // The fake agent records its prompt after the read it makes: wait on the record itself (S4.33 T6).
+            office.until("coder-2's agent recorded the grant's prompt") { office.prompts("coder-2").any { grant.id in it.second } }
             val wake = office.wakes("coder-2").single()
             wake.cause shouldBe grant.id
             inOrder(office.startOk("coder-2"), wake, office.reads("coder-2").single { grant.id in it.ids })
