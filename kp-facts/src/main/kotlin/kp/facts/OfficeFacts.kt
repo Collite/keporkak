@@ -5,7 +5,7 @@ import java.nio.file.Path
 
 /**
  * The office's own chores (KP/P4/S4.26; contracts.md §4.4, §7, §9, Amendment 104): three facts read through the office's own
- * install ([OwnInstall]) — the one reading the performers use too; and S4.34's two of a kept daemon (Amendment 121).
+ * install ([OwnInstall]) — the one reading the performers use too; and S4.34's `office.swap_owed` (Amendment 121).
  */
 
 /** `office.keeps_runs`: the office's `keep_runs` in the pool — false when it leaves the key out (Amendment 104). */
@@ -58,16 +58,6 @@ internal fun Reading.installOwed(): Observation {
 }
 
 /**
- * `office.work_in_flight` (S4.34, Amendment 121): a stage of any effort is in an active state or `paused` — the set `office.swap`'s
- * performer is held by. The stage whose exit is being judged is `merged` or `exited`, and is none. False where the daemon names no
- * checkout or no commit of its own, the reason its evidence: never unknown, since under `not` an unknown reads as nothing in flight.
- */
-internal fun Reading.workInFlight(): Observation {
-    noInstall()?.let { return Observation.Value(false, it) }
-    return inFlight()?.let { Observation.Value(true, it) } ?: Observation.Value(false, "no stage of any effort is in an active state or $PAUSED")
-}
-
-/**
  * `office.swap_owed` (S4.34, Amendment 121): the last `office.build` that ended `ok`, of any stage, names a commit the office does
  * not run — nor one it descends from — no `office.swap` to that commit ended `ok`, none ended `failed` after that build, and no
  * stage is in an active state or `paused`. False where the daemon names no checkout or no commit of its own, the reason its
@@ -99,7 +89,11 @@ private fun Reading.noInstall(): String? {
     return null
 }
 
-/** The stages in an active state or `paused`, with their states, as evidence; null — none. */
+/**
+ * The stages in an active state or `paused`, with their states, as evidence; null — none. The same set `office.work_in_flight`
+ * reads — the engine answers that fact itself, its source being L alone (`kp-engine` `Answers`) — and the swap's performer is
+ * held by (`OfficeOperations.holding`).
+ */
 private fun Reading.inFlight(): String? {
     val holding = log.activeStates() + PAUSED
     val stages = log.stages().filterValues { it.state in holding }.toSortedMap()

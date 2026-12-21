@@ -11,7 +11,8 @@ import kotlin.io.path.writeText
  * KP/P4/S4.34 T2 and T3 — one effort builds the office (contracts.md §4.4, §9 "For S4.34", Amendment 121). T2: the office's
  * `installs` names the effort whose stages build it; `stage.builds_the_office` and `office.install_owed` ask it — a KT stage in
  * the office's own repository builds nothing and its merge owes no install; a KP stage as before; an office that names none as
- * before. T3: `office.work_in_flight` and `office.swap_owed`, each term, and never unknown. The seam: S3.1's office on a temp
+ * before. T3: `office.swap_owed`, each term, and never unknown (`office.work_in_flight` is the engine's: kp-engine's
+ * `TheWorkInFlightSpec`). The seam: S3.1's office on a temp
  * folder, its `keporkak` checkout the office's own, and a log a spec sets.
  */
 class OneEffortBuildsTheOfficeFactsSpec : StringSpec({
@@ -92,20 +93,6 @@ class OneEffortBuildsTheOfficeFactsSpec : StringSpec({
         own.observe("office.install_owed").value shouldBe true
     }
 
-    "T3: `office.work_in_flight` — a stage of any effort active or paused; merged and exited stages are none" {
-        val own = Own(tempdir())
-        own.runs(own.head())
-        own.placed(kp, "keporkak", state = "exited")
-        own.placed("KP/P4/S4.33", "keporkak", state = "merged")
-        val none = own.observe("office.work_in_flight")
-        none.value shouldBe false
-        none.evidence shouldContain "no stage of any effort is in an active state or paused"
-        own.placed(kt, "keporkak", state = "building")
-        own.observe("office.work_in_flight").run { value shouldBe true; evidence shouldContain "$kt is building" }
-        own.known.states[kt] = "paused"
-        own.observe("office.work_in_flight").run { value shouldBe true; evidence shouldContain "$kt is paused" }
-    }
-
     "T3: `office.swap_owed` — the last build that ended ok, of a commit the office does not run, no swap to it ended, nothing in flight" {
         val own = Own(tempdir())
         val before = own.head()
@@ -165,18 +152,14 @@ class OneEffortBuildsTheOfficeFactsSpec : StringSpec({
         own.observe("office.swap_owed").run { value shouldBe true; evidence shouldContain "a daemon of $second is kept" }
     }
 
-    "T3: neither fact is ever unknown — no checkout or no commit of its own: both false, the reason their evidence" {
+    "T3: `office.swap_owed` is never unknown — no checkout or no commit of its own: false, the reason its evidence" {
         val none = Own(tempdir(), own = false)
-        none.placed(kt, "keporkak", state = "building")
-        listOf("office.work_in_flight", "office.swap_owed").forEach { fact ->
-            none.observe(fact).run { value shouldBe false; evidence shouldContain "names no checkout of its own" }
-        }
+        none.placed(kp, "keporkak", state = "exited")
+        none.ended(kp, "office.build", ok = true, "sha" to none.commit("KP.md"))
+        none.observe("office.swap_owed").run { value shouldBe false; evidence shouldContain "names no checkout of its own" }
         val noCommit = Own(tempdir())
-        noCommit.placed(kt, "keporkak", state = "building")
         noCommit.placed(kp, "keporkak", state = "exited")
         noCommit.ended(kp, "office.build", ok = true, "sha" to noCommit.commit("KP.md"))
-        listOf("office.work_in_flight", "office.swap_owed").forEach { fact ->
-            noCommit.observe(fact).run { value shouldBe false; evidence shouldContain "names no commit the office runs" }
-        }
+        noCommit.observe("office.swap_owed").run { value shouldBe false; evidence shouldContain "names no commit the office runs" }
     }
 })
