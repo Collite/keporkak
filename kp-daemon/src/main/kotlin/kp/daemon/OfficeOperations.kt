@@ -446,6 +446,20 @@ class OfficeOperations(
     }
 
     /**
+     * The robots' wakes in flight that cannot be given now (contracts.md §7 "For S4.34", Amendment 121; D-342): each `seat.wake` of
+     * a role the office's pool names a scheduled seat of — a wake that names no seat — while the log does not hold that seat live.
+     * It is kept until the seat is started; the start after a swap finds it again (S4.6, `Seats.refound`). A wake of a live seat
+     * is not one: a swap under a turn just asked would end the daemon under it (S4.13).
+     */
+    private fun cannotBeGiven(office: Office): Set<kp.engine.InFlight> {
+        val scheduled = entry()?.scheduled?.seats.orEmpty().associate { it.role to it.seat }
+        val wakes = office.state.operations.filter { it.op == SEAT_WAKE && it.with.fields[SEAT] == null }
+        if (scheduled.isEmpty() || wakes.isEmpty()) return emptySet()
+        val live = kp.daemon.seats.SeatLog(office.counted()).live
+        return wakes.filter { wake -> (wake.with.fields[ROLE] as? Datum.Text)?.value?.let(scheduled::get)?.let { it !in live } == true }.toSet()
+    }
+
+    /**
      * The build a swap asked for [stage] goes to (S4.34, Amendment 121): the stage's own `office.build` that ended `ok`, else the
      * kept one — the last `office.build` of any stage that ended `ok`, as `office.swap_owed` reads it — with the stage that built
      * it; null: none did. A swap asked at another stage's exit, or by Bora's ruling for it, is recorded under the asking message.
@@ -468,11 +482,16 @@ class OfficeOperations(
         return last
     }
 
-    /** What holds a swap back now: another operation in flight — another swap apart — or a stage in an active state or `paused`; null: nothing. */
+    /**
+     * What holds a swap back now: another operation in flight — another swap apart, and a robot's wake kept for a scheduled seat the
+     * log does not hold live ([cannotBeGiven], S4.34) — or a stage in an active state or `paused`; null: nothing.
+     */
     private fun holding(request: OperationRequest): String? {
         val office = reading ?: return "the daemon has not read its log yet"
         val state = office.state
-        state.operations.firstOrNull { it.op != OFFICE_SWAP && !(it.op == request.operation && it.cause == request.cause) }?.let { return "${it.op} for ${it.cause}, in flight since ${it.since}" }
+        val notGiven = cannotBeGiven(office)
+        state.operations.firstOrNull { it.op != OFFICE_SWAP && !(it.op == request.operation && it.cause == request.cause) && it !in notGiven }
+            ?.let { return "${it.op} for ${it.cause}, in flight since ${it.since}" }
         val holding = office.rules.ruleSet.lifecycle.activeStates.toSet() + PAUSED
         return state.machines[STAGE].orEmpty().entries.firstOrNull { it.value.state in holding }?.let { "${it.key}, ${it.value.state}" }
     }
@@ -650,6 +669,9 @@ class OfficeOperations(
         private const val OFFICE_BUILD = "office.build"
         private const val OFFICE_SWAP = "office.swap"
         private const val OFFICE_CONFORMANCE = "office.conformance"
+        private const val SEAT_WAKE = "seat.wake"
+        private const val SEAT = "seat"
+        private const val ROLE = "role"
         private const val RULES = "rules"
         private const val PAUSED = "paused"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
