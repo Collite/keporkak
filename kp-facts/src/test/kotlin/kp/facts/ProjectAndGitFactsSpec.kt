@@ -36,12 +36,14 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val amendment104 = listOf("office.keeps_runs", "office.install_owed", "stage.builds_the_office")
         // The pin stage (Amendment 118, S4.5): the list's head says whether its stage moves a pin, and the adapter's.
         val amendment118 = listOf("list.moves_pin", "stage.moves_the_adapter")
+        // S4.34: the swap a kept daemon is owed; `office.work_in_flight` is the engine's (its source is L alone).
+        val amendment121 = listOf("office.swap_owed")
         val office = Office(tempdir())
 
-        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118).sorted()
+        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121).sorted()
         // git.pin_files_touched is read since S4.5 (Amendment 118), from GitHub: none waits.
         ProjectFacts.NOT_READ_YET.keys.sorted() shouldBe emptyList()
-        specNames() shouldContainAll amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + ProjectFacts.NOT_READ_YET.keys
+        specNames() shouldContainAll amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + ProjectFacts.NOT_READ_YET.keys
         office.observe("git.pin_files_touched", "pr" to "Collite/keporkak#50").missing!! shouldContain "kp-facts does not read 'git.pin_files_touched'"
     }
 
@@ -118,7 +120,7 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val answers = ProjectFacts.ANSWERED.keys.sorted().map { fact -> office.facts().observe(fact, mapOf("stage" to "KP/P3/S3.1", "phase" to "KP/P3", "effort" to "KP", "office" to "panda", "id" to "T1")) }
 
         listOf(office.project, office.keporkak, office.toy).map { it.state() } shouldBe before
-        answers.size shouldBe 34 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three and Amendment 118's two
+        answers.size shouldBe 35 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three, Amendment 118's two and Amendment 121's one
     }
 
     "with no `git` on the path, a fact read through git is unknown and says so; nothing is thrown" {

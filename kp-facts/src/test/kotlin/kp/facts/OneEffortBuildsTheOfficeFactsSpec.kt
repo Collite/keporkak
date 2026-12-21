@@ -22,7 +22,8 @@ class OneEffortBuildsTheOfficeFactsSpec : StringSpec({
     /** The office on [folder], its own install `keporkak` under a data home of the folder's, the pool's `installs` [installs]. */
     class Own(folder: java.io.File, installs: String? = "KP", own: Boolean = true) {
         val ends = HashMap<Pair<String, String>, MutableList<Ended>>()
-        val known = KnownLog()
+        // As the rules call them: `merged` and `released` are active too — a stage being exited is one while its exit is judged.
+        val known = KnownLog(active = setOf("assigned", "building", "passed", "merged", "released"))
         val log = object : WhatTheLogKnows by known {
             override fun ended(stage: String, operation: String): List<Ended> = ends[stage to operation].orEmpty()
         }
@@ -93,7 +94,7 @@ class OneEffortBuildsTheOfficeFactsSpec : StringSpec({
         own.observe("office.install_owed").value shouldBe true
     }
 
-    "T3: `office.swap_owed` — the last build that ended ok, of a commit the office does not run, no swap to it ended, nothing in flight" {
+    "`office.swap_owed` (T3) — the last build that ended ok, of a commit the office does not run, no swap to it ended, nothing in flight" {
         val own = Own(tempdir())
         val before = own.head()
         own.runs(before)
@@ -138,6 +139,29 @@ class OneEffortBuildsTheOfficeFactsSpec : StringSpec({
             if (ok) own.ended(kt, "office.swap", ok = true, "sha" to built) else own.ended(kt, "office.swap", ok = false)
             own.observe("office.swap_owed").run { value shouldBe false; evidence shouldContain "office.swap of $kt" }
         }
+    }
+
+    "T4: at an exit's judgement the exiting stage is still merged — it is none; another stage merged and not exiting still holds the swap" {
+        val own = Own(tempdir())
+        own.runs(own.head())
+        own.placed(kp, "keporkak", state = "exited")
+        own.ended(kp, "office.build", ok = true, "sha" to own.commit("KP.md"))
+        own.placed(kt, "keporkak", state = "merged")
+        own.observe("office.swap_owed").run { value shouldBe false; evidence shouldContain "$kt is merged" }
+        own.observe("office.swap_owed", Fact.JUDGED to kt).run { value shouldBe true; evidence shouldContain "$kt apart, whose exit is judged" }
+        own.placed("KT/P0/S0.2", "keporkak", state = "merged")
+        own.observe("office.swap_owed", Fact.JUDGED to kt).run { value shouldBe false; evidence shouldContain "KT/P0/S0.2 is merged" }
+    }
+
+    "T4: `office.install_owed` ends on a swap that failed after the merge, whichever stage asked it" {
+        val own = Own(tempdir())
+        own.runs(own.head())
+        own.placed(kp, "keporkak", state = "exited")
+        own.placed(kt, "keporkak", state = "exited")
+        own.ended(kp, "git.merge", ok = true, "sha" to own.commit("KP.md"))
+        own.observe("office.install_owed").value shouldBe true
+        own.ended(kt, "office.swap", ok = false)
+        own.observe("office.install_owed").run { value shouldBe false; evidence shouldContain "office.swap of $kt, failed" }
     }
 
     "T3: two kept builds — the newer one is owed" {
