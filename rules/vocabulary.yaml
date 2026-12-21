@@ -253,8 +253,9 @@ facts:
   pool.scheduled_owed:
     params: seat, role
     returns: bool — the pool names the seat as scheduled, the log holds it not live — never started, or retired — and
-      work waits for it — a robot's wake of its role is kept, or mail to it is unread; reported when it becomes true,
-      and again at each watch while it stays true
+      work waits for it — a robot's wake of its role is kept, or mail to it is unread; a `retire` is never such mail —
+      it ends a seat, the seat it retired will not read it, and it asks no work; reported when it becomes true, and
+      again at each watch while it stays true
     source: C+L
   seat.job_done:
     params: seat
