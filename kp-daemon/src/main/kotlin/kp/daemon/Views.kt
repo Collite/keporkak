@@ -319,8 +319,16 @@ internal class Views(
                     !kp.model.utc(delivery.at).toInstant(java.time.ZoneOffset.UTC).isBefore(since)
             }
         }
-        val starts = "$CAP_RULE's session-reports for it in ${thresholds[WINDOW]}: ${sent ?: "unknown"} of $STARTS ${thresholds[STARTS]}"
+        val starts = "$CAP_RULE's session-reports for it in ${written(thresholds[WINDOW])}: ${sent ?: "unknown"} of $STARTS ${written(thresholds[STARTS])}"
         return listOfNotNull(closed, starts).joinToString("; ")
+    }
+
+    /** S4.33 T7: a robot's threshold as its file writes it — `24h`, `12` — not as the loader holds it; `unknown` when it has none. */
+    private fun written(value: kp.rules.Literal?): String = when (value) {
+        is kp.rules.Literal.Text -> value.value
+        is kp.rules.Literal.Number -> value.value.toPlainString()
+        is kp.rules.Literal.Bool -> value.value.toString()
+        kp.rules.Literal.Null, null -> "unknown"
     }
 
     /** A live scheduled seat's job: the last robot's wake it was given since it was started, else the last mail it was woken with. */

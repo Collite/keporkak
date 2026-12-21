@@ -239,6 +239,8 @@ class TheScheduledSeatsSpec : StringSpec({
                 line shouldContain "not live"
                 line shouldContain "tell "
                 line shouldContain "not started: no slot open — budget.slot_open(dimension=office) is false"
+                // S4.33 T7: the robot's values as its file writes them, beside the seat's own count — its reports were refused.
+                line shouldContain "; POOL-23's session-reports for it in 24h: 0 of scheduled_starts 12"
             }
             s.clock.pass(Duration.ofSeconds(31))
             s.until("refused again at the next watch") { s.refused("session-report", "reaper-1").size >= 2 }

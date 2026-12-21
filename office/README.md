@@ -1646,3 +1646,18 @@ ruling — give the first figures.
 **What you do.** Nothing, until S4.6 is swapped in. Then, for its live check: `sudo kp tell reaper-1 scan` once, and read
 its `attack-plan` in `kp inbox`; the next morning, the clock's; `sudo kp tell retro-1 <the stage>` for the stage-retro of
 S4.6; and an hour of `sudo kp away` while S4.7 is carried, for one shadow ruling in the ledger.
+
+**The night of 21 December** (D-330, D-331). At 05:30Z the Reaper's scan ran by the clock and sent its `attack-plan`. After
+the linger `POOL-24` retired `reaper-1` with a `retire`, which the seat it retired never read. The daemon read that unread
+`retire` as work waiting, so `POOL-23` started the seat again. The new session read the retire, did nothing, and was retired
+by a new one — unread again. Twelve starts by 07:44Z, about $0.83 — more than the scan — and the twelve were the whole office's
+day: no missing standing seat could be started until midnight.
+
+**What changed (S4.33).** *One job is one start:* a `retire` is never mail that waits for a scheduled seat — not for
+`pool.scheduled_owed`, not in `kp status`'s "waits". *A seat's day count is its own:* a message about no stage that names a
+seat — `session-report`, `retire`, `seat-gone`, `re-seated` — counts against that seat's day, twelve or thirty of the kind for
+each seat, not the office's; one that names no seat, as `away`, is counted as before. A loop on one seat no longer stops the
+others. *What to read when a seat is held:* its line under the seats in `kp status`, and on the board, says "not live" with
+what waits for it — a wake of a robot's rule, or mail by kind and id — and why it is not started: nothing waits, no slot
+open, or `POOL-23's session-reports for it in 24h: <n> of scheduled_starts 12`. At twelve the robot sends no more that day;
+the work waits for the window. "waits: retire … unread" is what the night looked like; it is no longer shown.
