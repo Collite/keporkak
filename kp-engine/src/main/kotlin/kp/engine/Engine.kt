@@ -133,7 +133,7 @@ class Engine(private val rules: RuleSet) {
      */
     fun allowed(state: State, seat: String, stage: String?, now: String): List<Allowance> =
         rules.kinds.values.filter { kind -> kind.from.any { roleOwns(it, seat) } }.map { kind ->
-            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage) { now }).coerceAtLeast(0) }
+            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null) { now }).coerceAtLeast(0) }
             Allowance(kind.name, describe(kind.to), kind.replies, kind.deadline?.let(::written), kind.window.key, left)
         }
 }
@@ -192,7 +192,7 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
     }
 }
 
-/** What `{trigger: seat}` reads at a turn's end. */
+/** What `{trigger: seat}` reads at a turn's end, and the argument a message about no stage names its seat by (Amendment 120). */
 private const val SEAT_FIELD = "seat"
 
 /** A duration as the rules write one (contracts.md §4.4): whole hours, else whole minutes, else seconds. */
@@ -284,7 +284,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         // A message the mailroom itself sends is no hop and is never refused by the cap (Amendment 102).
         if (hops != null && countsAsHop(message.from) && state.hops(message.thread).toBigDecimal() >= hops) return "caps.$HOPS: ${hops.toPlainString()}" to null
         val maximum = maximum(rules, kind)
-        if (maximum != null && fires(state, kind, message.from, message.stage, ::now).toBigDecimal() >= maximum) {
+        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, ::now).toBigDecimal() >= maximum) {
             val written = if (kind.maxFires != null) "max_fires: ${kind.maxFires}" else "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
             return "$written, window: ${kind.window.key}" to null
         }
@@ -500,14 +500,17 @@ internal fun maximum(rules: RuleSet, kind: Kind): java.math.BigDecimal? =
  * [kind]'s deliveries in the window a message [from] about [stage] falls in — the stage's, or the sender's own. [now]
  * is read only for a window of a day: a judgement observes what it reads. For a message about no stage a stage's window
  * is read as a day is (contracts.md §4.2, Amendment 58): the sender's deliveries of the kind about no stage on the day of
- * the judgement — else a kind about no stage would fire its `max_fires` times in an office's life.
+ * the judgement — else a kind about no stage would fire its `max_fires` times in an office's life. Amendment 120 (S4.33):
+ * a message about no stage whose `seat` argument names [seat] counts only those of them that name the same seat — a seat's
+ * day count is its own; one that names no seat counts them all, as before.
  */
-internal fun fires(state: State, kind: Kind, from: String, stage: String?, now: () -> String?): Int {
+internal fun fires(state: State, kind: Kind, from: String, stage: String?, seat: String?, now: () -> String?): Int {
     val earlier = state.delivered.values.filter { it.kind == kind.name }
     val bySender = earlier.filter { it.from == from }
     fun today(deliveries: List<Delivery>) = now()?.let { day(it) }?.let { today -> deliveries.count { day(it.at) == today } } ?: deliveries.size
+    fun named(delivery: Delivery) = seat == null || (delivery.args.fields[SEAT_FIELD] as? Datum.Text)?.value == seat
     return when (kind.window) {
-        Window.STAGE -> if (stage == null) today(bySender.filter { it.stage == null }) else earlier.count { it.stage == stage }
+        Window.STAGE -> if (stage == null) today(bySender.filter { it.stage == null && named(it) }) else earlier.count { it.stage == stage }
         Window.DAY -> today(bySender)
         Window.RETURN -> state.machine(PRESENCE_MACHINE, BORA)?.since?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
         Window.SESSION -> state.sessions[from]?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size

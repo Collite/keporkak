@@ -292,10 +292,9 @@ internal class Views(
             val live = held != null && held.state != RETIRED && held.state != PROVISIONED || starting
             val head = "scheduled seat $seat ($role): "
             if (live) return@map head + "live, ${held!!.state} since ${held.since} — " + job(lines, seat, role)
-            val engine = Engine(office.rules.ruleSet)
-            val waits = log.kept.map { "a wake of ${it.rule} (${it.mode}) since ${it.at}" } + state.unread(seat).mapNotNull { id ->
-                state.delivered[id]?.takeIf { !engine.quietCopy(it.kind, it.to, seat) }?.let { "${it.kind} $id unread" }
-            }
+            // S4.33 (Amendment 120): the mail that waits is what pool.scheduled_owed reads — no retire among it.
+            val waits = log.kept.map { "a wake of ${it.rule} (${it.mode}) since ${it.at}" } +
+                kp.daemon.seats.PoolFacts.waitingMail(office.rules.ruleSet, state, seat).map { (id, kind) -> "$kind $id unread" }
             val not = head + "not live, ${held?.let { "${it.state} since ${it.since}" } ?: "never started"} — waits: " + waits.joinToString("; ").ifEmpty { "nothing" }
             not + "; not started: " + why(state, seat, waits.isEmpty())
         }
@@ -320,8 +319,16 @@ internal class Views(
                     !kp.model.utc(delivery.at).toInstant(java.time.ZoneOffset.UTC).isBefore(since)
             }
         }
-        val starts = "$CAP_RULE's session-reports for it in ${thresholds[WINDOW]}: ${sent ?: "unknown"} of $STARTS ${thresholds[STARTS]}"
+        val starts = "$CAP_RULE's session-reports for it in ${written(thresholds[WINDOW])}: ${sent ?: "unknown"} of $STARTS ${written(thresholds[STARTS])}"
         return listOfNotNull(closed, starts).joinToString("; ")
+    }
+
+    /** S4.33 T7: a robot's threshold as its file writes it — `24h`, `12` — not as the loader holds it; `unknown` when it has none. */
+    private fun written(value: kp.rules.Literal?): String = when (value) {
+        is kp.rules.Literal.Text -> value.value
+        is kp.rules.Literal.Number -> value.value.toPlainString()
+        is kp.rules.Literal.Bool -> value.value.toString()
+        kp.rules.Literal.Null, null -> "unknown"
     }
 
     /** A live scheduled seat's job: the last robot's wake it was given since it was started, else the last mail it was woken with. */

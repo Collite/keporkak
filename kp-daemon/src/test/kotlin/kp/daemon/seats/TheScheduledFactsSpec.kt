@@ -129,6 +129,15 @@ class TheScheduledFactsSpec : StringSpec({
         at("2026-12-20T09:20:00Z", null) shouldBe false
     }
 
+    "seat.job_done: a retire unread is unread mail — ready, in no turn, past the linger, with POOL-24's retire unread, the job is not done; the retire is no work owed (S4.33, review-078 B1)" {
+        // §9 "For S4.6": job_done is "nothing unread"; Amendment 120 takes the retire out of pool.scheduled_owed and the status's waits only.
+        val ready = Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "ready", "SEAT-02", at = "2026-12-20T09:00:00Z")
+        val quiet = PoolFacts.Session(busy = false, since = Instant.parse("2026-12-20T09:00:00Z"), kept = 0)
+        Asked(ready.copy().retire("retro-1"), now = "2026-12-20T09:20:00Z", session = mapOf("retro-1" to quiet)).done("retro-1") shouldBe false
+        Asked(ready.copy(), now = "2026-12-20T09:20:00Z", session = mapOf("retro-1" to quiet)).done("retro-1") shouldBe true
+        Asked(Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "retired", "SEAT-44").retire("retro-1")).owed("retro-1", "retro") shouldBe false
+    }
+
     "clock.due: false before the time, true at and after it by the office's own zone, false once the log holds today's report, true the next day" {
         fun due(now: String, zone: String = "Europe/Berlin", log: Log = Log()) = Asked(log, now = now, zone = ZoneId.of(zone)).ask("clock.due", "name" to "reaper-scan")
         due("2026-12-20T05:29:59Z") shouldBe false
@@ -181,6 +190,14 @@ private class Log(private val lines: MutableList<JsonObject> = ArrayList(), priv
         val id = "m-dsk-0${"%05d".format(lines.size + 1)}".also { told = it }
         lines += JsonObject(mapOf("v" to 1, "at" to at, "id" to id, "thread" to id, "from" to "bora", "to" to seat, "kind" to "tell", "subject" to "tell",
             "created" to at, "by" to "bora-cli", "args" to mapOf("text" to "scan now")).mapValues { (_, value) -> json(value) })
+        record("delivered", mapOf("id" to id, "to" to listOf(seat), "class" to "A"))
+    }
+
+    /** POOL-24's `retire` to [seat], delivered and unread (S4.33, review-078 B1). */
+    fun retire(seat: String) = apply {
+        val id = "m-dsk-0${"%05d".format(lines.size + 1)}"
+        lines += JsonObject(mapOf("v" to 1, "at" to at, "id" to id, "thread" to id, "from" to "pool", "to" to seat, "kind" to "retire", "subject" to "retire",
+            "created" to at, "by" to "robot:POOL-24", "args" to mapOf("seat" to seat)).mapValues { (_, value) -> json(value) })
         record("delivered", mapOf("id" to id, "to" to listOf(seat), "class" to "A"))
     }
 

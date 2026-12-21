@@ -42,7 +42,8 @@ class AfterTheFifthWaveSpec : StringSpec({
             office.worktree(S32).createDirectories()
             office.started("coder-2", "coder", S32, level = "junior")
             office.until("coder-2 read the grant at its start") { grant.id in office.read("coder-2") }
-            office.prompts("coder-2").map { it.second }.any { grant.id in it } shouldBe true
+            // The fake agent records its prompt after the read it makes: wait on the record itself (S4.33 T6).
+            office.until("coder-2's agent recorded the grant's prompt") { office.prompts("coder-2").any { grant.id in it.second } }
             val wake = office.wakes("coder-2").single()
             wake.cause shouldBe grant.id
             inOrder(office.startOk("coder-2"), wake, office.reads("coder-2").single { grant.id in it.ids })
@@ -64,8 +65,9 @@ class AfterTheFifthWaveSpec : StringSpec({
         }
     }
 
-    // Taken out on Bora's word (D-312): it fails by chance in CI (run 50677485973, S4.6). Collite/keporkak#182 names its kind and what puts it back.
-    "a seat whose start ends `ok` with two messages unread is woken with the older, and with the other once that turn has ended; a start with no unread mail wakes no one".config(enabled = false) {
+    // S4.33 T6 (#200): put back. It read the fake agent's record of its prompts as soon as the log held both reads — but the agent
+    // writes its record of a prompt on its own thread, after the prompt that the read follows was sent: it now waits on that record.
+    "a seat whose start ends `ok` with two messages unread is woken with the older, and with the other once that turn has ended; a start with no unread mail wakes no one" {
         // S4.8: the coder's copy of a `re-seated` is quiet (Amendment 61); two copies that wake are played with it loud.
         ServiceOffice(mapOf(S31 to "ready_for_review", S36 to "grant_pending"), budgets = ROOM, then = mapOf(S36 to "paused"), loud = listOf("re-seated")).use { office ->
             // No mail: S3.1's coder is started, and its start wakes no one.
@@ -92,6 +94,7 @@ class AfterTheFifthWaveSpec : StringSpec({
             wakes.map { it.cause } shouldBe listOf(reseated.id, grant.id)
             val (first, then) = office.reads("coder-6")
             inOrder(office.startOk("coder-6"), wakes[0], first, office.turnsEnded("coder-6").first(), wakes[1], then)
+            office.until("coder-6's agent recorded both prompts") { office.prompts("coder-6").size >= 2 }
             office.prompts("coder-6").map { (_, text) -> listOf(reseated.id, grant.id).filter { it in text } } shouldBe listOf(listOf(reseated.id), listOf(grant.id))
 
             // Still no one woke S3.1's coder.

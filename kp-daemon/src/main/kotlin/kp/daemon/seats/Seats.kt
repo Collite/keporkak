@@ -284,6 +284,17 @@ class Seats(
             val outcome: Outcome<*> = end ?: Outcome.Failed("the turn failed: ${error?.message ?: "?"}")
             // A prompt never sent began no turn (contracts.md §4.4, Amendment 30): its caller hears it failed, and the seat
             // is idle again without being said to be — it is not woken again for that message until another arrival.
+            // S4.33 T6 (#200): idle again *before* its caller hears it — once the failed result is judged, another arrival finds
+            // the seat idle and wakes it; heard first, an arrival in between found it busy and woke no one, and no turn's end
+            // came after to wake it (CI 50677485973, AfterTheReviewsSpec). Only the driver's callback completes [sent] otherwise,
+            // and it comes before the turn's end, so a prompt not sent by now never will be.
+            if (!sent.isDone) {
+                val reason = (outcome as? Outcome.Failed)?.reason ?: "the turn ended before the prompt was sent"
+                reporter.execute {
+                    try { ended(seat, session, turned = false) } finally { sent.complete(reason) }
+                }
+                return@whenComplete
+            }
             val unsent = sent.complete((outcome as? Outcome.Failed)?.reason ?: "the turn ended before the prompt was sent")
             // Only a turn that ended with the agent's answer is unmarked (Amendment 70): one the daemon's stop cut, or whose
             // process ended in it, stays marked, and the seat's re-seat sends its prompt.

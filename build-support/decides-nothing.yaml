@@ -1226,6 +1226,11 @@ exceptions:
     code: '"reseat"'
     line: 'private val HANDS = setOf("tell", "break", "reseat")'
     reason: '`PoolFacts.inUse` (S4.6, Amendment 44): as `tell` on this line — Bora''s `reseat` moves a seat never started too'
+  - shape: kind
+    in: PoolFacts.Companion.RETIRE
+    code: '"retire"'
+    line: 'private const val RETIRE = "retire"'
+    reason: '`pool.scheduled_owed` (S4.6, Amendment 119) and `kp status`''s waits (S4.33 T2, the worked edit''s fact text, Amendment 120): the kind that ends a seat is never mail that waits for a scheduled seat — the fact''s definition names it; what an owed seat means is the rules'' (POOL-23)'
   - shape: comparison
     in: PoolFacts.Asked.slotOpen
     code: it.used < it.limit

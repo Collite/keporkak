@@ -80,8 +80,9 @@ class AfterTheReviewsSpec : StringSpec({
         }
     }
 
-    // Taken out on Bora's word (D-312): it fails by chance in CI (run 50677485973, S4.6). Collite/keporkak#182 names its kind and what puts it back.
-    "a wake that fails leaves its message unread".config(enabled = false) {
+    // S4.33 T6 (#200): put back. In CI 50677485973 the third triage was delivered and woke no one: the second's prompt, never sent,
+    // was answered `failed` before the seats had the seat idle again — the arrival between found it busy. Mended in Seats.turn.
+    "a wake that fails leaves its message unread" {
         // coder-1 opens a tool call, and its protocol closes while its process lives: a seat with a tool call open is busy,
         // not gone — no rule re-seats it — and its session is dead.
         val script = """{"turns": [[{"do": "tool", "id": "t1", "title": "a long build"}, {"do": "hold", "until": "%s"}, {"do": "hangup"}]]}"""

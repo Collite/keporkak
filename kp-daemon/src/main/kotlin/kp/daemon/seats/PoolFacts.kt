@@ -182,25 +182,32 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
                 else -> "the log holds it $held"
             }
             if (live != null) return Observation.Value(false, "$seat is a scheduled seat of office $office, as $role (${scheduledAt()}); it is live: $live")
-            val waits = waiting(seat, log)
+            val waits = waiting(seat, log, unread(seat))
             val how = held?.let { if (it == PROVISIONED) "the log holds it $PROVISIONED with no start of it since it was retired" else "the log holds it $it" } ?: "the log holds no record of it"
             return Observation.Value(waits.isNotEmpty(), "$seat is a scheduled seat of office $office, as $role (${scheduledAt()}); $how; " +
                 (waits.joinToString("; ").ifEmpty { "no work waits for it" }))
         }
 
-        /** What waits for [seat]: each robot's wake kept for it on [log], those the seats keep, and each message to it unread that is no quiet copy. */
-        private fun waiting(seat: String, log: ScheduledLog): List<String> {
+        /**
+         * What waits for [seat]: each robot's wake kept for it on [log], those the seats keep, and each message of [mail] — what
+         * `pool.scheduled_owed` reads ([unread], no `retire`), or what `seat.job_done` reads ([unreadAll], every message that is
+         * no quiet copy: "nothing unread", §9 "For S4.6"; Amendment 120 takes the retire out of the first only — review-078 B1).
+         */
+        private fun waiting(seat: String, log: ScheduledLog, mail: List<Pair<String, String>>): List<String> {
             val kept = log.kept.map { "a wake of ${it.rule} (${it.mode}) kept since ${it.at}" }
             val held = List(read.session(seat)?.kept ?: 0) { "a wake the seats keep for it" }
-            return kept + held + unread(seat).map { (id, kind) -> "$kind $id to it unread" }
+            return kept + held + mail.map { (id, kind) -> "$kind $id to it unread" }
         }
 
-        /** Mail to [seat] unread that is no quiet copy (contracts.md §2.2, Amendment 61): its id and kind. */
-        private fun unread(seat: String): List<Pair<String, String>> {
-            val engine = kp.engine.Engine(rules.ruleSet)
-            return state.unread(seat).mapNotNull { id -> state.delivered[id]?.let { id to it } }
-                .filter { (_, delivered) -> !engine.quietCopy(delivered.kind, delivered.to, seat) }.map { (id, delivered) -> id to delivered.kind }
-        }
+        /**
+         * Mail to [seat] unread that is no quiet copy (contracts.md §2.2, Amendment 61), and no `retire` (§9 "For S4.33",
+         * Amendment 120): a retire ends a seat, the seat it retired will not read it, and it asks no work — read as work, the one
+         * that retired `reaper-1` on 21 December started it again, twelve times (D-330, D-331). Its id and kind.
+         */
+        private fun unread(seat: String): List<Pair<String, String>> = waitingMail(rules.ruleSet, state, seat)
+
+        /** Mail to [seat] unread that is no quiet copy, a `retire` among it: what `seat.job_done`'s "nothing unread" reads. */
+        private fun unreadAll(seat: String): List<Pair<String, String>> = unreadMail(rules.ruleSet, state, seat)
 
         /**
          * `seat.job_done` (seat): a scheduled seat that is `gone` — its job ended with its session, and no arrow re-seats it —
@@ -218,7 +225,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
             val opened = session?.since ?: return Observation.Value(false, "$named; the log holds it $READY, and the daemon's seats hold no session of it")
             if (session.busy) return Observation.Value(false, "$named; it is in a turn")
             val log = ScheduledLog(read.lines(), seat, entry.role)
-            waiting(seat, log).takeIf { it.isNotEmpty() }?.let { return Observation.Value(false, "$named; work waits for it: ${it.joinToString("; ")}") }
+            waiting(seat, log, unreadAll(seat)).takeIf { it.isNotEmpty() }?.let { return Observation.Value(false, "$named; work waits for it: ${it.joinToString("; ")}") }
             val linger = pool.offices[office]?.scheduled?.linger?.let(::duration)?.toJavaDuration()
                 ?: return Observation.Unknown("${where(OFFICES, "offices.$office.scheduled.linger")} is no duration")
             val since = listOfNotNull(opened, log.readySince?.let(::instant)).max()
@@ -544,6 +551,22 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
 
     companion object {
         /**
+         * The mail that waits for a scheduled seat [seat] (contracts.md §9 "For S4.33", Amendment 120): each message to it unread
+         * that is no quiet copy (§2.2, Amendment 61) and no `retire` — a retire is never mail that waits. Its id and kind, oldest
+         * first. What `pool.scheduled_owed` reads, and what `kp status` shows waiting — not `seat.job_done`, which reads
+         * [unreadMail] (review-078 B1).
+         */
+        fun waitingMail(rules: kp.rules.RuleSet, state: State, seat: String): List<Pair<String, String>> =
+            unreadMail(rules, state, seat).filter { (_, kind) -> kind != RETIRE }
+
+        /** Each message to [seat] unread that is no quiet copy (§2.2, Amendment 61), oldest first: its id and kind. */
+        fun unreadMail(rules: kp.rules.RuleSet, state: State, seat: String): List<Pair<String, String>> {
+            val engine = kp.engine.Engine(rules)
+            return state.unread(seat).mapNotNull { id -> state.delivered[id]?.let { id to it } }
+                .filter { (_, delivered) -> !engine.quietCopy(delivered.kind, delivered.to, seat) }.map { (id, delivered) -> id to delivered.kind }
+        }
+
+        /**
          * The seats in use (Amendment 44): every seat the fold holds in a state but `retired` — `gone` too, whose re-seat comes
          * back into the same slot. The slots count them; `kp status` shows them (Amendment 81).
          */
@@ -614,6 +637,8 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         private const val NAME = "name"
         private const val SEAT_START = "seat.start"
         private const val SEAT_RETIRE = "seat.retire"
+        /** The kind that ends a seat: never mail that waits for a scheduled seat (Amendment 120). */
+        private const val RETIRE = "retire"
         /** Bora's hands on a seat that its machine takes in any state (Amendment 111): what may move a seat never started. */
         private val HANDS = setOf("tell", "break", "reseat")
         private const val BORA = "bora"
