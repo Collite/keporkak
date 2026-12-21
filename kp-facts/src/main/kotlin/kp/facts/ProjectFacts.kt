@@ -104,6 +104,11 @@ data class Checkouts(
     val own: OwnInstall? = null,
     /** What the pin facts read (S4.5, Amendment 118), handed over by the daemon; null — not handed, and what reads them says so. */
     val pins: Pins? = null,
+    /**
+     * The effort the office's pool names under `installs` (S4.34, Amendment 121): only its stages build the office and leave an
+     * install owed; null — the office names none, and the repository alone decides.
+     */
+    val installs: String? = null,
 )
 
 /**
@@ -114,8 +119,17 @@ data class Checkouts(
  */
 data class Pins(val files: Map<String, List<String>>, val adapters: Set<String>)
 
-/** A fact `kp-facts` answers: its name, its parameters as the rules name them, and whether it reads the log as well. */
-data class Fact(val name: String, val params: List<String>, val readsTheLog: Boolean = false)
+/**
+ * A fact `kp-facts` answers: its name, its parameters as the rules name them, and whether it reads the log as well. S4.34: with
+ * [judged], the asker hands over the stage the judgement is about, apart from the parameters, as [JUDGED] — `office.swap_owed`
+ * leaves out the stage whose exit is judged, still `merged` or `released` while its exit's facts are read.
+ */
+data class Fact(val name: String, val params: List<String>, val readsTheLog: Boolean = false, val judged: Boolean = false) {
+    companion object {
+        /** The key under which the stage a judgement is about is handed over to a fact that reads it ([judged]). */
+        const val JUDGED = "judged"
+    }
+}
 
 /**
  * The observers of the project and git (contracts.md §4.4, Amendment 32). They read the working tree as it stands and the
@@ -182,6 +196,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("office.keeps_runs", emptyList()),
             Fact("office.install_owed", emptyList(), readsTheLog = true),
             Fact("stage.builds_the_office", listOf("stage"), readsTheLog = true),
+            // S4.34 (Amendment 121): the swap a kept daemon is owed. `office.work_in_flight` is the engine's (its source is L alone).
+            Fact("office.swap_owed", emptyList(), readsTheLog = true, judged = true),
             // S4.5 (Amendment 118): the list's head says whether its stage moves a pin, and whether that pin is the adapter's.
             Fact("list.moves_pin", listOf("stage")),
             Fact("stage.moves_the_adapter", listOf("stage")),
@@ -227,6 +243,7 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "office.keeps_runs" to Reading::keepsRuns,
             "office.install_owed" to Reading::installOwed,
             "stage.builds_the_office" to Reading::buildsTheOffice,
+            "office.swap_owed" to Reading::swapOwed,
             "list.moves_pin" to Reading::movesPin,
             "stage.moves_the_adapter" to Reading::movesTheAdapter,
         )

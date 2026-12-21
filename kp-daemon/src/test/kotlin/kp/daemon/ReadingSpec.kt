@@ -108,7 +108,7 @@ class ReadingSpec : FreeSpec({
             all.first() shouldStartWith "office panda · rules "
             // The budgets line names every office of the pool: this office among them (one, two, three: TheOfficeIsDskSpec).
             val budgets = all.single { it.startsWith("budgets: ") }
-            budgets shouldStartWith "budgets: 8 slots · per subscription claude 8 · per office "
+            budgets shouldStartWith "budgets: 12 slots · per subscription claude 12 · per office "
             budgets.substringAfter(" · per office ").substringBefore(" · ").split(", ") shouldContain "panda 4"
             budgets shouldEndWith " · 3 stages in flight per effort"
             one.filter { it.startsWith("stage ") } shouldBe listOf("stage KP/P2/S2.2: proposed · proposals 1")

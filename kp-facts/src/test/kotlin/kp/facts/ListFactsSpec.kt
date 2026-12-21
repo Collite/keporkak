@@ -106,6 +106,21 @@ class ListFactsSpec : FreeSpec({
         office.observe("list.sections", "stage" to "KP/P3/S3.1").missing shouldBe "tasks-p3-s3.1-facts.md#L10,L27: two sections 'Tasks'"
     }
 
+    // KP/P4/S4.34 T6 (contracts.md §2.2 "For S4.34", Amendment 121): a list may begin with front matter — KT's lists do.
+    "a list that opens with front matter: `list.lines` counts every line, its front matter too, and `(head)` holds it; the head's values read as before" {
+        val office = listed(Office(tempdir()))
+        val front = "---\neffort: KT\ncut: 2026-12-21\n---\n"
+        val head = (office.observe("list.sections", "stage" to "KP/P3/S3.1").value as Map<*, *>)["(head)"]
+        office.project.write(LIST_PATH, front + LIST)
+
+        office.observe("list.lines", "stage" to "KP/P3/S3.1") shouldBe value(30, "tasks-p3-s3.1-facts.md#L1-L30")
+        val sections = office.observe("list.sections", "stage" to "KP/P3/S3.1").value as Map<*, *>
+        sections.keys.toList() shouldBe listOf("(head)", "Scope fence", "Pre-flight", "Tasks", "DONE", "Found while doing", "Retro notes")
+        (sections["(head)"] == head) shouldBe false
+        office.observe("list.fence_complete", "stage" to "KP/P3/S3.1").value shouldBe true
+        office.observe("stage.rolls", "stage" to "KP/P3/S3.1").value shouldBe "none"
+    }
+
     "`stage.rolls` is the value after `rolls:` on the line that begins `rolls:`, as written; unknown with no such line" {
         val office = listed(Office(tempdir()))
 

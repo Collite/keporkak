@@ -42,7 +42,8 @@ class RobotsPoolSpec : StringSpec({
         rules.pool.roster.levels.getValue("senior").getValue("XL") shouldBe Line("claude", "claude-opus-5-5", "max")
         rules.pool.roster.reviewFloor shouldBe "claude-opus-5-5"
         rules.pool.offices.getValue("panda").computerUse shouldBe "off"
-        rules.pool.budgets.slots.total shouldBe 8
+        // S4.34 (D-338): dsk's seats from 8 to 12, and the total and the subscription's with them.
+        rules.pool.budgets.slots.total shouldBe 12
     }
 
     "an office names one project checkout and a folder per effort inside it" {

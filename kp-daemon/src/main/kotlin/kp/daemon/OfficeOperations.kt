@@ -47,7 +47,7 @@ import kotlin.io.path.name
  * The office's performers (architecture.md §2, `kp-ops`; contracts.md §7, Amendment 36): `worktree.create`,
  * `worktree.remove`, `register.rebuild` and `project.commit_push`, each on the checkout the rules in force name for the
  * office [office] — the project checkout [project], the main checkout of the stage's repository, its worktree.
- * `worktree.create` reads a stage's repository and branch from its list's title and first line, as the list Bora approved
+ * `worktree.create` reads a stage's repository and branch from its list's title ([listTitle]), as the list Bora approved
  * names them now, and its record names them (Amendment 40); every later operation takes them from that record —
  * `worktree.remove` removes what it names. Its default branch is the profile's. `release.build` (Amendment 97) builds in a
  * release worktree of the repository that record names, at the `sha` of the stage's merge that ended `ok`, read from the log
@@ -250,7 +250,8 @@ class OfficeOperations(
     /**
      * The one result a start writes for an operation it did not perform (Amendment 104): `office.swap`'s, from the helper's
      * `<data home>/keporkak/swap/last.json` — only when that file names the request's commit, the one the stage's
-     * `office.build` that ended `ok` built, and the message that asked it. `ok(sha, rules)`: the commit, and the hash of the
+     * `office.build` that ended `ok` built — or the kept one, for a stage that built none ([buildFor], S4.34) — and the message
+     * that asked it. `ok(sha, rules)`: the commit, and the hash of the
      * rules now in force; `failed`: what the helper says failed. Null — every other operation, and a file that is not there or
      * names another swap: the start records it `interrupted`, as before. A result told here is pushed once the start is done
      * ([pushRecorded]).
@@ -259,7 +260,7 @@ class OfficeOperations(
         if (request.operation != OFFICE_SWAP) return null
         val stage = stageOf(request) ?: return null
         val office = reading ?: return null
-        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA) ?: return null
+        val (_, to) = buildFor(office.counted(), stage) ?: return null
         val swapped = Swapped.read(own.swap.resolve(Swap.LAST)) ?: return null
         if (swapped.to != to || swapped.cause != request.cause) return null
         recorded = request.cause
@@ -307,10 +308,11 @@ class OfficeOperations(
         val name = Seats.worktree(stage) ?: throw Missing("$stage is no stage id")
         val (effort, phase, _) = STAGE_FORM.matchEntire(stage)!!.destructured
         val list = list(stage)
-        val first = Files.readAllLines(list).firstOrNull().orEmpty()
+        // The title: the first line of the head that begins `# ` — front matter may stand before it (S4.34, Amendment 121).
+        val (at, first) = listTitle(Files.readAllLines(list)) ?: throw Missing("${list.name} has no title: no line of its head begins '# '")
         val repo = Regex("^# ${Regex.escape(effort)}-(\\S+)-P$phase(?=\\s|$)").find(first)?.groupValues?.get(1)
-            ?: throw Missing("${list.name}:1 names no repository '# $effort-<repo>-P$phase'")
-        val branch = Regex("\\(PR: ([^)\\s]+)\\)").find(first)?.groupValues?.get(1) ?: throw Missing("${list.name}:1 names no branch '(PR: <branch>)'")
+            ?: throw Missing("${list.name}:${at + 1} names no repository '# $effort-<repo>-P$phase'")
+        val branch = Regex("\\(PR: ([^)\\s]+)\\)").find(first)?.groupValues?.get(1) ?: throw Missing("${list.name}:${at + 1} names no branch '(PR: <branch>)'")
         val main = entry.repos[repo]?.let(Seats::home) ?: throw Missing("the office holds no repository '$repo'")
         val defaultBranch = defaultBranch(effort) ?: throw Missing("no profile in docs/profiles names the effort $effort and its default_branch")
         val roots = Roots.of(entry.roots)
@@ -419,7 +421,8 @@ class OfficeOperations(
 
     /**
      * `office.swap`: to the launcher the stage's `office.build` that ended `ok` kept, of the commit its result names, read from
-     * the log. It waits, up to [swapWait], while another operation is in flight — a swap queued behind it apart — or a stage is
+     * the log — or, for a stage that built none, the kept one ([buildFor], S4.34): the helper's request names the build's stage
+     * and the asking message. It waits, up to [swapWait], while another operation is in flight — a swap queued behind it apart — or a stage is
      * in an active state or `paused` ([holding]); then it leaves the helper its request and starts `keporkak-swap.service`, and
      * the daemon ends ([ending]): **no result is given** — the start after the swap records it. A failure is answered, and
      * said in the journal.
@@ -427,9 +430,10 @@ class OfficeOperations(
     private fun swapped(request: OperationRequest, done: (OperationResult) -> Unit) {
         val stage = stageOf(request) ?: return done(OperationResult.Failed("${request.operation} names no stage"))
         val office = reading ?: return done(OperationResult.Failed("the daemon has not read its log yet"))
-        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA)
-            ?: return done(OperationResult.Failed("no office.build of $stage ended ok: there is no launcher to swap to — nothing was swapped"))
-        val swap = Swap(stage, request.cause, own.checkout, to, own.next.resolve(to), own.runs(), own.swap, swapWait)
+        val (built, to) = buildFor(office.counted(), stage)
+            ?: return done(OperationResult.Failed("no office.build of $stage or of any stage ended ok: there is no launcher to swap to — nothing was swapped"))
+        if (built != stage) say("${request.operation} for ${request.cause}: $stage built no daemon of its own — the kept one, $built's of $to, is swapped to")
+        val swap = Swap(built, request.cause, own.checkout, to, own.next.resolve(to), own.runs(), own.swap, swapWait)
         when (val performed = OfficeSwap(environment).perform(swap) { holding(request) }) {
             is Performed.Failed -> {
                 say("${request.operation} for ${request.cause} failed — ${performed.reason}")
@@ -442,11 +446,41 @@ class OfficeOperations(
         }
     }
 
-    /** What holds a swap back now: another operation in flight — another swap apart — or a stage in an active state or `paused`; null: nothing. */
+    /**
+     * The robots' wakes in flight that cannot be given now (contracts.md §7 "For S4.34", Amendment 121; D-342): each `seat.wake` of
+     * a role the office's pool names a scheduled seat of — a wake that names no seat — while the log does not hold that seat live.
+     * It is kept until the seat is started; the start after a swap finds it again (S4.6, `Seats.refound`). A wake of a live seat
+     * is not one: a swap under a turn just asked would end the daemon under it (S4.13).
+     */
+    private fun cannotBeGiven(office: Office): Set<kp.engine.InFlight> {
+        val scheduled = entry()?.scheduled?.seats.orEmpty().associate { it.role to it.seat }
+        val wakes = office.state.operations.filter { it.op == SEAT_WAKE && it.with.fields[SEAT] == null }
+        if (scheduled.isEmpty() || wakes.isEmpty()) return emptySet()
+        val live = kp.daemon.seats.SeatLog(office.counted()).live
+        return wakes.filter { wake -> (wake.with.fields[ROLE] as? Datum.Text)?.value?.let(scheduled::get)?.let { it !in live } == true }.toSet()
+    }
+
+    /**
+     * The build a swap asked for [stage] goes to (S4.34, Amendment 121): the stage's own `office.build` that ended `ok`, else the
+     * kept one — the last `office.build` of any stage that ended `ok`, as `office.swap_owed` reads it — with the stage that built
+     * it; null: none did. A swap asked at another stage's exit, or by Bora's ruling for it, is recorded under the asking message.
+     */
+    private fun buildFor(counted: List<kp.model.Envelope>, stage: String): Pair<String, String>? =
+        lastOk(counted, stage, OFFICE_BUILD, SHA)?.let { stage to it } ?: keptBuild(counted)
+
+    /** The last `office.build` of any stage that ended `ok` with a commit: the stage its request named, and the commit. */
+    private fun keptBuild(counted: List<kp.model.Envelope>): Pair<String, String>? = keptBuildOf(counted)?.let { it.stage to it.sha }
+
+    /**
+     * What holds a swap back now: another operation in flight — another swap apart, and a robot's wake kept for a scheduled seat the
+     * log does not hold live ([cannotBeGiven], S4.34) — or a stage in an active state or `paused`; null: nothing.
+     */
     private fun holding(request: OperationRequest): String? {
         val office = reading ?: return "the daemon has not read its log yet"
         val state = office.state
-        state.operations.firstOrNull { it.op != OFFICE_SWAP && !(it.op == request.operation && it.cause == request.cause) }?.let { return "${it.op} for ${it.cause}, in flight since ${it.since}" }
+        val notGiven = cannotBeGiven(office)
+        state.operations.firstOrNull { it.op != OFFICE_SWAP && !(it.op == request.operation && it.cause == request.cause) && it !in notGiven }
+            ?.let { return "${it.op} for ${it.cause}, in flight since ${it.since}" }
         val holding = office.rules.ruleSet.lifecycle.activeStates.toSet() + PAUSED
         return state.machines[STAGE].orEmpty().entries.firstOrNull { it.value.state in holding }?.let { "${it.key}, ${it.value.state}" }
     }
@@ -624,6 +658,9 @@ class OfficeOperations(
         private const val OFFICE_BUILD = "office.build"
         private const val OFFICE_SWAP = "office.swap"
         private const val OFFICE_CONFORMANCE = "office.conformance"
+        private const val SEAT_WAKE = "seat.wake"
+        private const val SEAT = "seat"
+        private const val ROLE = "role"
         private const val RULES = "rules"
         private const val PAUSED = "paused"
         /** The kind whose `deadline` in the rules in force bounds a roll (Amendment 99): read from the rules, never judged here. */
@@ -661,6 +698,36 @@ class OfficeOperations(
         }
     }
 }
+
+/** A daemon built at a stage's exit (S4.34): the [stage] whose `office.build` ended `ok`, its commit [sha], and when it ended ([at], [seq]). */
+internal data class KeptBuild(val stage: String, val sha: String, val at: String, val seq: Long)
+
+/**
+ * The last `office.build` of any stage that ended `ok` with a commit, read from the log's lines as they count ([counted]) — the
+ * stage being the one its request named, else its cause's; null when none did. What a swap asked for a stage with no build of its
+ * own goes to, and what the office's status names kept (S4.34, Amendment 121).
+ */
+internal fun keptBuildOf(counted: List<kp.model.Envelope>): KeptBuild? {
+    val about = HashMap<String, String>()
+    var last: KeptBuild? = null
+    for (line in counted) {
+        if (line is kp.model.Message) line.stage?.let { about[line.id.value] = it.value }
+        if (line !is kp.model.Op || line.op != "office.build") continue
+        if (line.phase == "requested") (line.with?.get("stage") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.let { about[line.cause] = it.content }
+        if (line.phase != "ok") continue
+        val sha = (line.result?.get("sha") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+        about[line.cause]?.let { last = KeptBuild(it, sha, line.at.value, line.seq.toLong()) }
+    }
+    return last
+}
+
+/**
+ * A stage list's title (contracts.md §2.2 "For S4.34", Amendment 121): the first line of its head — the lines before its first
+ * `## ` heading — that begins `# `, with its index (from 0); null when the head holds none. Front matter may stand before it: a
+ * list cut before S4.34 has it on its first line. What `worktree.create` and the board read the repository and the branch from.
+ */
+internal fun listTitle(lines: List<String>): IndexedValue<String>? =
+    lines.withIndex().takeWhile { !it.value.startsWith("## ") }.firstOrNull { it.value.startsWith("# ") }
 
 /** A performer's answer as the mailroom takes it: what these performers give back is text — a push's `sha`. */
 /**

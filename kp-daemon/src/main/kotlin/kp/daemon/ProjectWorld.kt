@@ -70,7 +70,9 @@ class ProjectWorld private constructor(
         val asked = FactRef(fact.name, fact.params + known?.params.orEmpty().filterNot { it in fact.params }.mapNotNull { name -> left(name, stage)?.let { name to Datum.Text(it) } })
         if (known?.readsTheLog == true && fold == null) return asked to Observation.Unknown("the daemon has not folded its log yet")
         val answer = try {
-            project.observe(fact.name, asked.params.mapValues { (_, value) -> plain(value) })
+            // S4.34: the stage the judgement is about, handed over apart from the parameters to a fact that reads it.
+            val judged = stage?.takeIf { known?.judged == true }?.let { mapOf(kp.facts.Fact.JUDGED to it) }.orEmpty()
+            project.observe(fact.name, asked.params.mapValues { (_, value) -> plain(value) } + judged)
         } catch (error: Exception) {
             Observation.Unknown(error.toString())
         }
@@ -109,7 +111,7 @@ class ProjectWorld private constructor(
             val entry = requireNotNull(rules.ruleSet.pool.offices[office]) { "pool/offices.yaml names no office '$office'" }
             val repos = entry.repos.toSortedMap().mapValues { (_, checkout) -> home(checkout) }
             // The project's two pin facts read the roster's adapters only (S4.5): the pin files are GitHub's facts' (GitHubWorld).
-            val checkouts = Checkouts(office, project, entry.project.efforts, repos, entry.keepRuns, own, kp.facts.Pins(emptyMap(), PinsOfTheOffice.adapters(rules.ruleSet)))
+            val checkouts = Checkouts(office, project, entry.project.efforts, repos, entry.keepRuns, own, kp.facts.Pins(emptyMap(), PinsOfTheOffice.adapters(rules.ruleSet)), entry.installs)
             val reads = "facts: the project checkout $project (efforts ${entry.project.efforts.entries.joinToString(", ") { "${it.key}: ${it.value}" }}); " +
                 "main checkouts ${repos.entries.joinToString(", ") { "${it.key} ${it.value}" }.ifEmpty { "none" }}"
             return ProjectWorld(office, { log -> ProjectFacts(checkouts, log, Git(path)) }, say, reads)

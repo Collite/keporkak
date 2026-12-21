@@ -310,6 +310,12 @@ data class Office(
      * (Amendment 119). Empty for an office without the key.
      */
     val schedule: Map<String, String> = emptyMap(),
+    /**
+     * `installs`: the effort whose stages build this office (contracts.md §9 "For S4.34", Amendment 121; D-334) — one of
+     * [project]'s efforts. Only its stages' exits ask `office.build` and leave an install owed. Null for an office without the
+     * key: the repository alone decides, as before.
+     */
+    val installs: String? = null,
 )
 
 /** An office's scheduled seats (Amendment 119): the `linger` as the file writes it — a duration — and each seat with its role. */

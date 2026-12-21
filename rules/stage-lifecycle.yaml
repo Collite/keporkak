@@ -1006,6 +1006,16 @@ transitions:
         msg: stage
     if:
       fact: stage.builds_the_office
+  - do: office.swap
+    with:
+      stage:
+        msg: stage
+    if:
+      not:
+        any:
+        - fact: stage.builds_the_office
+        - not:
+            fact: office.swap_owed
   - emit: nudge
     to: teamlead
     args:
@@ -1741,7 +1751,7 @@ transitions:
   from: exited
   to: exited
   kind: stage-exit
-  guard: 'the office''s new daemon is built (observed) · the swap is asked; it waits for an office with nothing else in flight'
+  guard: 'the office''s new daemon is built (observed) · the swap is asked when no other stage is in flight; else the built daemon is kept, and the exit that leaves none asks it (T-45)'
   'on': op-result
   require:
   - op: office.build
@@ -1751,6 +1761,9 @@ transitions:
     with:
       stage:
         msg: stage
+    if:
+      not:
+        fact: office.work_in_flight
 - id: T-107
   from: exited
   to: exited

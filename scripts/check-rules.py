@@ -1732,11 +1732,15 @@ def check_offices(offices, vendors):
         # (ReadPool.kt): true or false. An office may leave the key out, and then keeps none.
         if "keep_runs" in office and not isinstance(office.get("keep_runs"), bool):
             fail(f"{label}: {name}: keep_runs must be true or false")
+        # The effort whose stages build the office (contracts.md §9 "For S4.34", Amendment 121), as the daemon's loader reads
+        # it (ReadPool.kt): one of project.efforts. An office may leave the key out; the repository alone then decides.
+        if "installs" in office and not (isinstance(office.get("installs"), str) and office.get("installs") in efforts):
+            fail(f"{label}: {name}: installs must name an effort of project.efforts")
         # What a recipe the daemon runs for a repository may reach (contracts.md §9, §7 "For S4.28", Amendment 108), as the
         # daemon's loader reads it (ReadPool.kt): {reads, writes}, each a list of paths. An office may leave the key out.
         if "fence" in office:
             for problem in fence_problems(office): fail(f"{label}: {name}: {problem}")
-    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders, the standing and the scheduled seats, the schedule, keep_runs and the fence checked")
+    ok(f"{label}: {len(entries)} office(s) ({', '.join(entries)}) with roots, computer use, listeners, the watch period, the tool folders, the standing and the scheduled seats, the schedule, keep_runs, installs and the fence checked")
     return entries
 
 # The block `github:` (contracts.md §9, Amendment 33; S3.2): the organization, each App's id and its installation's id, and

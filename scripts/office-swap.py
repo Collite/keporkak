@@ -9,7 +9,7 @@
 4. keeps the daemon installed now as <data home>/keporkak/previous/ — the one before it removed — and installs the kept
    launcher with the checkout's own `scripts/install.py --dist`; when that fails the checkout goes back to where it was and
    the daemon before is put back;
-5. runs `just office-check` in the checkout and keeps its last line;
+5. runs `just office-check --daemon-down` in the checkout and keeps its `RESULT:` line (S4.34; else its last line);
 6. writes its result, <data home>/keporkak/swap/last.json — from, to, ok or what failed, the check's line — which the
    daemon's next start records as the operation's result; the request is removed;
 7. **starts the service whatever came before** — the new daemon, or the old one (`systemctl --user start --no-block`).
@@ -115,8 +115,11 @@ def installed(checkout, launcher, keporkak, head):
 
 
 def office_check(checkout):
-    code, said = run(["just", "office-check"], cwd=checkout, timeout=300)
-    return (said[-1] if said else f"just office-check exited {code} and said nothing")[:300]
+    """`just office-check --daemon-down` in the checkout — the daemon is down while the helper runs (S4.34, Amendment 121) — and the
+    check's own `RESULT:` line: `just`'s line after a check that exits 1 is its own complaint, not the check's (D-318)."""
+    code, said = run(["just", "office-check", "--daemon-down"], cwd=checkout, timeout=300)
+    result = next((line for line in reversed(said) if line.startswith("RESULT:")), None)
+    return (result or (said[-1] if said else f"just office-check exited {code} and said nothing"))[:300]
 
 
 def write(path, value):

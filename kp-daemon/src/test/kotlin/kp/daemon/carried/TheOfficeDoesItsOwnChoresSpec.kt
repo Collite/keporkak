@@ -13,6 +13,7 @@ import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kp.daemon.checkout
+import kp.daemon.rewrite
 import kp.facts.OwnInstall
 import kp.model.Fact
 import kp.model.Message
@@ -316,6 +317,9 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
 
 private const val PUSH_GOES_ON = "push-goes-on"
 
+/** S4.34: when the log before the fixture's start moved a stage it seeds. */
+private const val SEEDED_AT = "2026-12-21T09:00:00Z"
+
 private const val GRAB_HOLDS = "grab-holds"
 private const val GRAB_GOES_ON = "grab-goes-on"
 private const val LAUNCHER_FAILS = "launcher-fails"
@@ -330,7 +334,7 @@ private const val GRAB_FAILS = "grab-fails"
  * [grabFails] (S4.28), `just grab` fails. The fake
  * TeamLead exits only once told ([exitNow]).
  */
-private class Chores(
+internal class Chores(
     keepsRuns: Boolean = true, buildsTheOffice: Boolean = true, launcherFails: Boolean = false, grabHolds: Boolean = false, grabFails: Boolean = false,
     /** S4.28 (#153): how often the office follows its project's origin — and pushes when Bora is asked; null, it does not. */
     originEvery: String? = null,
@@ -338,6 +342,10 @@ private class Chores(
     /** S4.27 (#150): told each line the service says, on the thread that says it — a case may hold the start there ([Serviced]). */
     heard: (String) -> Unit = {},
     hold: kp.daemon.seats.Seated.Hold? = null,
+    /** S4.34: the effort the office's pool names under `installs` (Amendment 121); null — none, as panda names none. */
+    installs: String? = null,
+    /** S4.34: a stage of the KP effort, `building` from the start on — work in flight beside the toy's stage — with its list and STATUS entry. */
+    private val inFlight: String? = null,
 ) : AutoCloseable {
     val tools: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "chores-")
     val office = FixtureOffice(standing = true, keepsRuns = keepsRuns, seatPath = "[\"$tools\"]", watch = "5s", originEvery = originEvery)
@@ -359,6 +367,14 @@ private class Chores(
         before = git(office.toy, "rev-parse", "HEAD").trim()
         own.daemon.resolve("bin").createDirectories().resolve("kp-daemon").writeText("#!/bin/sh\necho the old daemon\n")
         own.commit.writeText("$before\n")
+        installs?.let { effort ->
+            office.root.resolve("pool/offices.yaml").rewrite { text ->
+                val project = Regex("(?m)^    project: \\{checkout: \"${Regex.escape(office.project.toString())}\".*$")
+                check(project.findAll(text).count() == 1) { "the fixture's pool names its project not once" }
+                text.replace(project) { it.value + "\n    installs: $effort" }
+            }
+        }
+        inFlight?.let { stage -> seeded(stage, "planned", "building"); listed(stage) }
         val environment = System.getenv() + ("PATH" to "$tools:${System.getenv("PATH")}")
         serviced = Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, exitsWhenTold = true)), own = own, environment = environment, swapWait = swapWait, heard = heard, hold = hold)
     }
@@ -369,6 +385,42 @@ private class Chores(
         // S0.3 follows S0.1, which the overview ticks: its list cut, the plan holds a stage to propose (P1's rows name no `after`).
         office.project.resolve("toy/tasks-p0-s0.3-docs.md").writeText("# TOY-kp-toy-P0 · S0.3 — The docs standard            (PR: feat/toy-kp-toy-p0-s0.3-docs)\nrolls: none  ·  live: none  ·  touches: none\n")
         serviced.until("the plan's stage to propose reported", seconds = 60) { reported("plan.proposable").lastOrNull()?.value?.toString() == "1" }
+    }
+
+    /** One `transition` of [stage] from [from] to [to], written on the log as a closed judgement: what a log before would hold. */
+    fun seeded(stage: String, from: String, to: String) {
+        kp.log.LogWriter.open(office.project, kp.model.OfficeId(FIXTURE_OFFICE)).use { log ->
+            val judgement = log.judgement()
+            judgement.add(kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"v":1,"at":"$SEEDED_AT","event":"transition","machine":"stage","subject":"$stage","from":"$from","to":"$to","cause":"seeded"}""",
+            ) as kotlinx.serialization.json.JsonObject, kp.model.StageId(stage))
+            judgement.close(SEEDED_AT)
+        }
+    }
+
+    /** [stage]'s list in the KP folder of the project — the checkout's root — and its STATUS entry, committed and pushed. */
+    private fun listed(stage: String) {
+        val (phase, number) = Regex("^KP/P([0-9]+)/S([0-9]+\\.[0-9]+)$").matchEntire(stage)!!.destructured
+        office.project.resolve("tasks-p$phase-s$number-kept.md").writeText(
+            "# KP-keporkak-P$phase · S$number — Beside a kept daemon            (PR: feat/kp-keporkak-p$phase-s$number-kept)\n" +
+                "rolls: none  ·  live: none  ·  touches: none\n\n## Scope fence\n- SC-1 another repo must change\n\n## Tasks\n- [x] T1 — built\n      done 1234567\n\n" +
+                "## DONE (observable, all required)\n- built\n\n## Found while doing\n\n## Retro notes\n")
+        office.project.resolve("STATUS.md").rewrite { it + "- **2026-12-21 — S$number exited.** beside a kept daemon\n" }
+        git(office.project, "add", "-A")
+        git(office.project, "commit", "--quiet", "-m", "$stage: its list and its STATUS entry")
+        git(office.project, "push", "--quiet", "origin", "HEAD")
+    }
+
+    /** [stage] merged: the office stopped, its log moved on as a merge would leave it. */
+    fun merge(stage: String) = seeded(stage, "building", "merged")
+
+    /** [stage]'s `stage-exit`, sent in the standing TeamLead's name: its id. */
+    fun exit(stage: String): String {
+        val input = """{"kind": "stage-exit", "stage": "$stage", "subject": "stage-exit of $stage", "args": {}}"""
+        serviced.running!!.office.submit(kp.mailroom.Sender.Seat("teamlead-1"), kotlinx.serialization.json.Json.parseToJsonElement(input) as kotlinx.serialization.json.JsonObject)
+        val sent = serviced.messages().last { it.kind == "stage-exit" && it.stage?.value == stage }.id.value
+        serviced.until("$stage's stage-exit delivered") { serviced.lines().any { it is kp.model.Delivered && it.id == sent } }
+        return sent
     }
 
     /** The fake TeamLead sends its `stage-exit` now. */

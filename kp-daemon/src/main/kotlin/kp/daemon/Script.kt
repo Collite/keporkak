@@ -76,6 +76,14 @@ class Script(
     fun stageId(name: String): String = stages.getValue(name)
 
     /**
+     * S4.34 (Amendment 121): `office.work_in_flight` is the engine's, read from the stage machine, not from a table. Where the
+     * walk's table — or a stage's — gives it true, the player's own office holds a second stage in flight, this one, `building`
+     * from the seed on ([seed]); where it gives false or nothing, none. Never on the office: there the stages are the office's.
+     */
+    val inFlight: String? = if (onTheOffice || walk.stageNames.none { facts.table(it)[WORK_IN_FLIGHT] == Datum.Bool(true) }) null
+        else generateSequence(1) { it + 1 }.map { "$effort/P99/S99.$it" }.first { it !in stages.values }
+
+    /**
      * What the walk starts from, written before the daemon starts — what an earlier part of the log would have left:
      * its seats `ready`, or where its `seats_start:` says; each stage that starts elsewhere than `planned` in its state; a stage's seat in the state its
      * `machines:` gives. One judgement, closed (contracts.md §3, Amendment 23), so a start has nothing to void.
@@ -100,6 +108,7 @@ class Script(
                 if (state != READY) move(SEAT, seat, READY, state)
             }
         }
+        inFlight?.let { move(STAGE, it, Walk.PLANNED, BUILDING) }
         if (moved) judgement.close(at)
     }
 
@@ -171,6 +180,9 @@ class Script(
     companion object {
         /** The effort a rehearsal's stage belongs to: none of the plan's. */
         const val EFFORT = "REHEARSAL"
+        /** S4.34: the engine's fact of a stage in flight, which the player's office holds by a stage ([inFlight]). */
+        const val WORK_IN_FLIGHT = "office.work_in_flight"
+        private const val BUILDING = "building"
         private const val STAGE = "stage"
         private const val SEAT = "seat"
         private const val SEAT_NAME = "seat.name"
@@ -302,6 +314,10 @@ class Player internal constructor(
         failedOperation()?.let { throw WalkFailure(it) }
         stage = step.text(STAGE) ?: stage
         script.facts.current = stage
+        // The stage in flight is seeded from the walk's tables (S4.34): a step that says otherwise cannot move it, and is not played.
+        step.facts[Script.WORK_IN_FLIGHT]?.let { said ->
+            if ((said == Datum.Bool(true)) != (script.inFlight != null)) throw WalkFailure(at(index + 1, step) + ": gives ${Script.WORK_IN_FLIGHT} $said — the player's office holds a stage in flight from the walk's tables only, the engine reading it from the stage machine")
+        }
         script.facts.table(stage).set(step.facts)
         val first = last() + 1
         val inGroup = step.text(Walk.UNORDERED_IN)

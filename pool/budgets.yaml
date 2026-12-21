@@ -1,10 +1,10 @@
 # Slot limits per dimension (BU-4) and warning thresholds (contracts.md §9; values: plan.md §4.1, D-47).
 version: 1
-# total: with one office running it cannot exceed its own (dsk's 8 since D-140: three standing seats, two stages' coder
-# and reviewer, QA).
+# total: with one office running it cannot exceed its own (dsk's 12 since D-338, Bora's word: four standing seats, two
+# efforts' stages side by side with their coders and reviewers, and room for the scheduled seats).
 # stages_in_flight_per_effort: a seat is added only while the effort's stages in flight are fewer than this, and the
 # stage the seat is for is counted among them — so 3 lets two stages run side by side (D-288, D-291); 2 let one.
-slots: {total: 8, per_subscription: {claude: 8}, per_office: {panda: 4, dsk: 8}, stages_in_flight_per_effort: 3}
+slots: {total: 12, per_subscription: {claude: 12}, per_office: {panda: 4, dsk: 12}, stages_in_flight_per_effort: 3}
 # fractions of a subscription's limit; robots/pool.yaml POOL-7 reads them as warn.0 and warn.1
 warn: [0.7, 0.9]
 # provisioning pauses; a running seat is never stopped

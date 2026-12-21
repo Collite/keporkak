@@ -1,0 +1,54 @@
+# D-334: only one effort's stages build the office. A stage of another effort in the office's own repository exits:
+# no `office.build` is asked. A daemon built at an earlier exit was kept, because a stage was in flight then; this exit
+# leaves none, so it asks the swap (T-45, `office.swap_owed`), and the swap's result is the new daemon's own record.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: another-efforts-exit-builds-nothing-and-asks-the-kept-swap
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: false
+  stage.builds_the_office: false
+  office.swap_owed: true
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
+- operation: office.swap
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-108
