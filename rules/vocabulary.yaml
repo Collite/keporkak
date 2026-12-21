@@ -360,14 +360,25 @@ facts:
     source: C
   office.install_owed:
     params: —
-    returns: bool — a carried stage merged into the repository this office's daemon is installed from, the office
-      does not run that commit, and no `office.build` or `office.swap` for it ended `failed`; reported when it
-      changes and at the daemon's start
-    source: L+O
+    returns: bool — a carried stage that builds the office (`stage.builds_the_office`) merged, the office does not
+      run that commit, and no `office.build` or `office.swap` for it ended `failed`; a merge of another effort's
+      stage into the same repository owes nothing; reported when it changes and at the daemon's start
+    source: C+L+O
   stage.builds_the_office:
     params: stage
-    returns: bool — the stage's repository is the one this office's daemon is installed from
+    returns: bool — the stage's repository is the one this office's daemon is installed from, and its effort is
+      the one the office's pool names under `installs`; where the pool names none, the repository alone decides
     source: C+L
+  office.work_in_flight:
+    params: —
+    returns: bool — a stage of any effort is active or paused on this office; the stage whose exit is being judged
+      is `exited` and is none
+    source: L
+  office.swap_owed:
+    params: —
+    returns: bool — a daemon built at a stage's exit (`office.build` ended `ok`) is kept, the office does not run
+      it, no `office.swap` to it ended `ok` or `failed`, and no stage is active or paused; never unknown
+    source: L+O
   list.moves_pin:
     params: stage
     returns: bool — the list's head line says `Pins:` with a move, `<what> <old> → <new>`; `none moved`, or a pin named
