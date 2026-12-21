@@ -469,19 +469,7 @@ class OfficeOperations(
         lastOk(counted, stage, OFFICE_BUILD, SHA)?.let { stage to it } ?: keptBuild(counted)
 
     /** The last `office.build` of any stage that ended `ok` with a commit: the stage its request named, and the commit. */
-    private fun keptBuild(counted: List<kp.model.Envelope>): Pair<String, String>? {
-        val about = HashMap<String, String>()
-        counted.filterIsInstance<kp.model.Message>().forEach { message -> message.stage?.let { about[message.id.value] = it.value } }
-        var last: Pair<String, String>? = null
-        for (op in counted.filterIsInstance<kp.model.Op>()) {
-            if (op.op != OFFICE_BUILD) continue
-            if (op.phase == "requested") (op.with?.get(STAGE) as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.let { about[op.cause] = it.content }
-            if (op.phase != "ok") continue
-            val sha = (op.result?.get(SHA) as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
-            about[op.cause]?.let { last = it to sha }
-        }
-        return last
-    }
+    private fun keptBuild(counted: List<kp.model.Envelope>): Pair<String, String>? = keptBuildOf(counted)?.let { it.stage to it.sha }
 
     /**
      * What holds a swap back now: another operation in flight — another swap apart, and a robot's wake kept for a scheduled seat the
@@ -709,6 +697,28 @@ class OfficeOperations(
             else -> null
         }
     }
+}
+
+/** A daemon built at a stage's exit (S4.34): the [stage] whose `office.build` ended `ok`, its commit [sha], and when it ended ([at], [seq]). */
+internal data class KeptBuild(val stage: String, val sha: String, val at: String, val seq: Long)
+
+/**
+ * The last `office.build` of any stage that ended `ok` with a commit, read from the log's lines as they count ([counted]) — the
+ * stage being the one its request named, else its cause's; null when none did. What a swap asked for a stage with no build of its
+ * own goes to, and what the office's status names kept (S4.34, Amendment 121).
+ */
+internal fun keptBuildOf(counted: List<kp.model.Envelope>): KeptBuild? {
+    val about = HashMap<String, String>()
+    var last: KeptBuild? = null
+    for (line in counted) {
+        if (line is kp.model.Message) line.stage?.let { about[line.id.value] = it.value }
+        if (line !is kp.model.Op || line.op != "office.build") continue
+        if (line.phase == "requested") (line.with?.get("stage") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.let { about[line.cause] = it.content }
+        if (line.phase != "ok") continue
+        val sha = (line.result?.get("sha") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+        about[line.cause]?.let { last = KeptBuild(it, sha, line.at.value, line.seq.toLong()) }
+    }
+    return last
 }
 
 /**

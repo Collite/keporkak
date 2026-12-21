@@ -1661,3 +1661,26 @@ others. *What to read when a seat is held:* its line under the seats in `kp stat
 what waits for it — a wake of a robot's rule, or mail by kind and id — and why it is not started: nothing waits, no slot
 open, or `POOL-23's session-reports for it in 24h: <n> of scheduled_starts 12`. At twelve the robot sends no more that day;
 the work waits for the window. "waits: retire … unread" is what the night looked like; it is no longer shown.
+
+## 23. One effort builds the office; a kept daemon (S4.34)
+
+**Who builds.** An office's pool may name one effort under `installs` (dsk: `KP`). Only that effort's stages, in the repository
+the daemon is installed from, build the office at their exit and leave an install owed. KT's stages merge into the same
+repository and build nothing. An office that names none (panda) is read as before: the repository alone decides.
+
+**A kept daemon.** When the build ends `ok` while another stage of any effort is active or `paused`, no swap is asked: the
+built daemon is kept. The exit that leaves nothing in flight — of any effort — asks the swap, and it goes to the kept build;
+of two builds before a gap, the newer (a build removes the launcher kept before it). While a daemon is kept the install is
+owed, and `TL-1` proposes nothing, for any effort: that is the gap. The head line of `kp status`, and of the board, names the
+kept daemon — its commit, the stage at whose exit it was built, since when, and what holds its swap.
+
+**What holds a swap.** Every other operation in flight and every stage active or `paused`, as before — but not a robot's wake
+kept for a scheduled seat that is not live: the start after the swap finds that wake again. The swap's helper runs
+`just office-check --daemon-down` — the board is then later, not to do — and keeps the check's `RESULT:` line.
+
+**The hand install of 21 December** (D-342), in five lines:
+1. S4.33's swap waited an hour on the Retro's kept wake, which its unstarted seat could not take, and failed.
+2. Bora installed by hand: `just stop now`, `git pull`, `just install`, `just office-check`, `just run`.
+3. The start recorded the swap `failed`, `interrupted` (`T-109`); the TeamLead told Bora.
+4. The Retro's seat then started once, by the rule, and sent S4.33's stage-retro.
+5. With S4.34 such a wake holds no swap, and the helper keeps the check's own last line.

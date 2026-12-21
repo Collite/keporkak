@@ -257,7 +257,8 @@ internal class Views(
         fun position(name: String, machine: MachineState, ended: Boolean) =
             kp.board.Position(name, machine.state, machine.since, state.counters[name].orEmpty().entries.map { it.key to it.value }, ended)
         return kp.board.Status(
-            head = "office ${office.name} · rules ${rules.hash.take(HASH)} · log at seq ${state.seq}",
+            // S4.34 (Amendment 121): a built daemon kept — its commit, since when, what holds its swap — on the head, which the board shows too.
+            head = "office ${office.name} · rules ${rules.hash.take(HASH)} · log at seq ${state.seq}" + kept(state)?.let { " · $it" }.orEmpty(),
             presence = presence,
             stages = shownStages.toSortedMap().map { (stage, machine) -> position(stage, machine, stageEnded.getValue(stage)) },
             seats = shownSeats.toSortedMap().map { (seat, machine) -> position(seat, machine, seat !in inUse) },
@@ -274,6 +275,27 @@ internal class Views(
             board = Boards.said(office),
             scheduled = if (filter == null || seats.isNotEmpty()) scheduled(state, filter) else emptyList(),
         )
+    }
+
+    /**
+     * S4.34 (Amendment 121): a daemon built at a stage's exit and kept — the last `office.build` that ended `ok` ([keptBuildOf]), no
+     * `office.swap` ended since, and the install still owed as `office.install_owed` reads it: its commit, the stage it was built at
+     * the exit of, since when, and what holds its swap — the swap in flight, or the stages in an active state or `paused`, as the
+     * swap's performer reads them, or none: the next exit asks it. Null when no daemon is kept, or the fact cannot be read.
+     */
+    private fun kept(state: State): String? {
+        val counted = lines().counted().map { it.entry }
+        val build = keptBuildOf(counted) ?: return null
+        if (counted.filterIsInstance<kp.model.Op>().any { it.op == SWAP && it.phase != REQUESTED && it.seq.toLong() > build.seq }) return null
+        if (world.observe(FactRef(INSTALL_OWED), null) != Datum.Bool(true)) return null
+        val holding = office.rules.ruleSet.lifecycle.activeStates.toSet() + PAUSED
+        val stages = state.machines[STAGE].orEmpty().filterValues { it.state in holding }.toSortedMap().map { (stage, machine) -> "$stage ${machine.state}" }
+        val swap = state.operations.firstOrNull { it.op == SWAP }
+        return "kept daemon ${build.sha.take(HASH)}, built at the exit of ${build.stage}, since ${build.at} — its swap " + when {
+            swap != null -> "asked by ${swap.cause}, in flight since ${swap.since}"
+            stages.isNotEmpty() -> "waits for " + stages.joinToString(", ")
+            else -> "is asked at the next exit"
+        }
     }
 
     /**
@@ -397,6 +419,10 @@ internal class Views(
         /** The Pool Manager's rule that starts a scheduled seat, and its two thresholds: the day's cap and its window. */
         const val CAP_RULE = "POOL-23"
         const val STARTS = "scheduled_starts"
+        /** S4.34 (Amendment 121): what the kept daemon's part of the head reads. */
+        const val SWAP = "office.swap"
+        const val PAUSED = "paused"
+        const val INSTALL_OWED = "office.install_owed"
         const val WINDOW = "scheduled_window"
         const val PRESENCE = "presence"
         const val BORA = "bora"

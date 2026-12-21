@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kp.model.Op
@@ -38,6 +39,10 @@ class AKeptSwapSpec : StringSpec({
             withClue("a swap asked under a stage in flight") { c.ops("office.swap").shouldBeEmpty() }
             c.calls().shouldBeEmpty()
             c.owed() shouldBe true
+            // T7: what Bora sees — the kept daemon, its commit, since when, and what holds its swap; on the board too.
+            val kept = "kept daemon ${c.merged().take(12)}, built at the exit of $CARRIED, since ${built.at.value} — its swap waits for $KEPT_BY building"
+            s.kp("status").text.lines().first() shouldContain kept
+            s.until("the board shows the kept daemon") { runCatching { java.net.URI("http://127.0.0.1:${c.office.ports[1]}/").toURL().readText() }.getOrDefault("").contains(kept.substringBefore(" — ")) }
 
             s.stop()
             c.merge(KEPT_BY)

@@ -870,11 +870,15 @@ def check_service(report, office):
         report.todo(f"lingering for {user}", f"sudo loginctl enable-linger {user}")
 
 
-def check_board(report, office, tries=20, wait=0.5):
+def check_board(report, office, tries=20, wait=0.5, daemon_down=False):
     """S4.4 T8 (contracts.md §13, Amendment 117): the board answers on the office's listen.board, and its page shows the log's
     seq as `kp status` read it, or a later one — no older than the log. It reads the page and `kp status` only. Without a kp on
-    PATH it says nothing: the kp item is to do already."""
+    PATH it says nothing: the kp item is to do already. S4.34 (Amendment 121, D-318): told the daemon is down — the swap's
+    helper runs the check between the daemon's end and its start — the item is later, the daemon's start after the swap."""
     item = "the board answers, its page no older than the log"
+    if daemon_down:
+        report.later(item, "the daemon's start after the swap", "— the daemon is down while the swap's helper runs; it serves the board once started")
+        return
     if shutil.which("kp") is None:
         return
     status = query(["kp", "status"])
@@ -978,6 +982,8 @@ def main():
     parser.add_argument("--sudoers", type=Path, default=Path("/etc/sudoers.d"), help="the folder sudo reads its drop-ins from")
     parser.add_argument("--fake-classpath", type=Path, help="the fake agent's classpath file, instead of having Gradle write it (S4.29)")
     parser.add_argument("--daemon", type=Path, help="an installed kp-daemon's folder, whose lib/ gives a seat's fence, instead of building this checkout's (S4.32)")
+    parser.add_argument("--daemon-down", action="store_true",
+                        help="the daemon is down — the swap's helper runs the check between its end and its start: what needs it is later (S4.34)")
     args = parser.parse_args()
     try:
         roster = yaml.load((args.pool / "roster.yaml").read_text(), Loader=PoolLoader)
@@ -1004,7 +1010,7 @@ def main():
     check_keep_runs(report, args.office, office)
     check_fence(report, args.office, office, args.fake_classpath, args.daemon)
     check_service(report, office)
-    check_board(report, office)
+    check_board(report, office, daemon_down=args.daemon_down)
     check_vendor_configuration(report, office)
     check_netrc(report)
     print("\n".join(report.lines))
