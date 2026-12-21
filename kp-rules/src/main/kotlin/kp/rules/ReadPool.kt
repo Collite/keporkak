@@ -16,6 +16,9 @@ private val effortId = Regex("[A-Z][A-Z0-9-]*")
 /** What an office's `keep_runs` that is not true or false is told (Amendment 104): check-rules.py and the office check say it too. */
 private const val KEEP_RUNS = "keep_runs must be true or false"
 
+/** What an office's `installs` that names no effort of its `project.efforts` is told (Amendment 121): check-rules.py says it too. */
+private const val INSTALLS = "installs must name an effort of project.efforts"
+
 /** A folder of the project checkout, written relative to it: not absolute, not from home, never above it. */
 private fun insideCheckout(folder: String) = folder.isNotEmpty() && !folder.startsWith("/") && !folder.startsWith("~") && ".." !in folder.split("/")
 
@@ -185,10 +188,14 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         val fence = read?.get("fence")?.let { doc.fence(name, it) }
         val scheduled = read?.get("scheduled")?.let { doc.scheduled(name, it, personas, standing.map { it.seat }.toSet()) }
         val schedule = read?.get("schedule")?.let { doc.schedule(name, it) }.orEmpty()
+        // The effort whose stages build the office (contracts.md §9 "For S4.34", Amendment 121): one of project.efforts, or left out.
+        val installs = read?.get("installs")?.let { node ->
+            doc.textOrNull(node)?.takeIf { it in efforts.keys }.also { if (it == null) doc.problem(name, INSTALLS) }
+        }
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
             repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops, keepRuns, fence,
-            scheduled, schedule)
+            scheduled, schedule, installs)
     }.associateBy { it.name }
 }
 

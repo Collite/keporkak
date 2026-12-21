@@ -37,9 +37,13 @@ offices:
       seats: ~/.local/share/keporkak/seats
       # mode 0700; its files 0600 (architecture.md §4)
       secrets: ~/.config/keporkak/secrets
-    # One project checkout, a folder per effort relative to it (the toy's plan is under toy/); `mail/` is at its root.
-    project: {checkout: ~/Dev/keporkak/project, efforts: {KP: ".", TOY: toy}}
+    # One project checkout, a folder per effort relative to it (the toy's plan is under toy/, KT-a's plan is under
+    # kt/); `mail/` is at its root.
+    project: {checkout: ~/Dev/keporkak/project, efforts: {KP: ".", TOY: toy, KT: kt}}
     repos: {keporkak: ~/Dev/keporkak/keporkak, kp-toy: ~/Dev/keporkak/kp-toy}
+    # The effort whose stages build this office (D-334): only its exits ask `office.build` and leave an install
+    # owed. KT's stages merge into the same repository and build nothing. Absent: the repository alone decides.
+    installs: KP
     live_targets: [bp-dsk]
     # A | B | C | off
     computer_use: "off"
@@ -65,7 +69,9 @@ offices:
     # same fence. Absent: no fence — a recipe and a seat run as the office user (Amendment 99).
     fence:
       reads: ["~/.local/bin/mise", "~/.local/share/mise", "~/.config/mise"]
-      writes: ["~/.gradle/caches", "~/.gradle/wrapper", "~/.cache/mise"]
+      # `~/.konan` is Kotlin/Native's compiler and toolchain (KT S0.1): read only it fails on its lock file; absent, a
+      # fenced build fetches 2.1 GB into a home that is gone at its end, each time.
+      writes: ["~/.gradle/caches", "~/.gradle/wrapper", "~/.cache/mise", "~/.konan"]
     # The seats that live as long as the office works (SE-21; contracts.md §9, Amendment 56; D-140): the Pool Manager's
     # robot provisions each one the log does not hold live (POOL-17). Its model and effort are its role's — the
     # persona's level, or `role_models` of the roster.

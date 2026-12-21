@@ -104,6 +104,11 @@ data class Checkouts(
     val own: OwnInstall? = null,
     /** What the pin facts read (S4.5, Amendment 118), handed over by the daemon; null — not handed, and what reads them says so. */
     val pins: Pins? = null,
+    /**
+     * The effort the office's pool names under `installs` (S4.34, Amendment 121): only its stages build the office and leave an
+     * install owed; null — the office names none, and the repository alone decides.
+     */
+    val installs: String? = null,
 )
 
 /**
@@ -182,6 +187,9 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("office.keeps_runs", emptyList()),
             Fact("office.install_owed", emptyList(), readsTheLog = true),
             Fact("stage.builds_the_office", listOf("stage"), readsTheLog = true),
+            // S4.34 (Amendment 121): a kept daemon — the work that holds its swap, and the swap it is owed.
+            Fact("office.work_in_flight", emptyList(), readsTheLog = true),
+            Fact("office.swap_owed", emptyList(), readsTheLog = true),
             // S4.5 (Amendment 118): the list's head says whether its stage moves a pin, and whether that pin is the adapter's.
             Fact("list.moves_pin", listOf("stage")),
             Fact("stage.moves_the_adapter", listOf("stage")),
@@ -227,6 +235,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "office.keeps_runs" to Reading::keepsRuns,
             "office.install_owed" to Reading::installOwed,
             "stage.builds_the_office" to Reading::buildsTheOffice,
+            "office.work_in_flight" to Reading::workInFlight,
+            "office.swap_owed" to Reading::swapOwed,
             "list.moves_pin" to Reading::movesPin,
             "stage.moves_the_adapter" to Reading::movesTheAdapter,
         )
