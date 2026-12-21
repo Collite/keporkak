@@ -174,6 +174,35 @@ class TheScheduledSeatsSpec : StringSpec({
         }
     }
 
+    // S4.33 T5 (#201, review-076 F1): [Seats.scheduledWake of a retired seat · kept · Reports.kept → pool.scheduled_owed · POOL-23 · SEAT-66 · the wake given to the new session]
+    "a robot's wake of a retired scheduled seat: retro-1's first job done and retired, the exit's RET-1 wake finds it retired — POOL-23, SEAT-66, a new session, the wake given, its retro-report".config(timeout = 20.minutes) {
+        val office = FixtureOffice(standing = true, scheduled = LINGER)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("coder-1" to FakeScripts.coder(office, markers, repairs = true), "reviewer-1" to FakeScripts.reviewer(office, markers, fixFirst = true),
+            "teamlead-1" to FakeScripts.teamlead(office, markers, exitsWhenTold = true), "retro-1" to FakeScripts.scheduled(office, markers, "retro-1"))).use { s ->
+            s.start()
+            // The stage merged after its fix round; its TeamLead holds the exit until told.
+            s.until("the toy's stage merged", seconds = 600) { s.fold().stage(CARRIED) == "merged" }
+            // retro-1's first job, by Bora's word: started, then retired after the linger.
+            s.kp("tell", "retro-1", "a first look", root = true).code shouldBe 0
+            s.until("retro-1 ready") { s.fold().machine("seat", "retro-1")?.state == "ready" }
+            s.retiredAfterTheLinger("retro-1")
+            val first = s.sessions("retro-1").single()
+            s.retroReports().shouldBeEmpty()
+
+            // The exit: RET-1 wakes stage-retro for a seat the log holds retired.
+            markers.resolve("teamlead-1").createDirectories().resolve(FakeScripts.EXIT_FIRST).writeText("")
+            s.until("the toy's stage exited") { s.fold().stage(CARRIED) == "exited" }
+            s.until("retro-1's retro-report from a new session") { s.retroReports().size == 1 }
+            s.moves("retro-1") shouldContainInOrder listOf("SEAT-01", "SEAT-02", "SEAT-44", "SEAT-66", "SEAT-02")
+            s.startedBy("retro-1") shouldBe listOf("robot:POOL-23", "robot:POOL-23")
+            s.sessions("retro-1").let { sessions -> sessions.size shouldBe 2; sessions.last() shouldNotBe first }
+            s.prompts("retro-1").count { "Wake RET-1: your mode stage-retro." in it } shouldBe 1
+            s.wakeResult("retro") shouldBe "ok"
+            s.lines().filterIsInstance<Op>().count { it.op == "seat.wake" && it.phase == "requested" && it.text("role") == "retro" } shouldBe 1
+        }
+    }
+
     // [Seats.refound: a wake kept on the log, failed interrupted by the start, kept again · pool.scheduled_owed at the start]
     "a kept wake outlives a restart of the daemon: stopped while reaper-1's start is held, started again, the wake is found on the log and given" {
         val hold = Holding(operations = { Holding.of(it, "seat.start", "reaper-1") })
@@ -287,6 +316,9 @@ private fun Serviced.retiredAfterTheLinger(seat: String) {
 
 /** The Reaper's attack-plans on the log. */
 private fun Serviced.plans(): List<Message> = messages().filter { it.kind == "attack-plan" && it.by == "seat:reaper-1" }
+
+/** The Retro's retro-reports on the log. */
+private fun Serviced.retroReports(): List<Message> = messages().filter { it.kind == "retro-report" && it.by == "seat:retro-1" }
 
 /** Who sent each `session-report` that names [seat]. */
 private fun Serviced.startedBy(seat: String): List<String> = messages().filter { it.kind == "session-report" && it.arg("seat") == seat }.map { it.by }
