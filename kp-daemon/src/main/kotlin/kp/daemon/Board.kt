@@ -226,13 +226,14 @@ internal class Board(
     }
 
     /**
-     * A stage's pull request: the branch its list's head names — `(PR: <branch>)` — and the `pr.*` values the mailroom last
+     * A stage's pull request: the branch its list's title names — `(PR: <branch>)` ([listTitle]) — and the `pr.*` values the mailroom last
      * observed in a judgement about the stage, as its record keeps them. The board asks GitHub nothing.
      */
     private fun pullRequest(stage: String, folder: Path, observed: Map<String, Pair<String, Map<String, String>>>): Known {
         val (phase, number) = STAGE_ID.matchEntire(stage)?.destructured ?: return Known.Unknown("$stage is no stage's id")
         val list = runCatching { folder.listDirectoryEntries("tasks-p$phase-s$number-*.md").singleOrNull() }.getOrNull()
-        val branch = list?.let { runCatching { it.readText().lineSequence().firstOrNull() }.getOrNull() }?.let { BRANCH.find(it)?.groupValues?.get(1) }
+        // The list's title, front matter or none before it (S4.34): the first line of its head that begins `# `.
+        val branch = list?.let { runCatching { listTitle(it.readText().lines())?.value }.getOrNull() }?.let { BRANCH.find(it)?.groupValues?.get(1) }
         val seen = observed[stage]
         if (branch == null && seen == null) return Known.Unknown("no list of it names a branch, and no judgement about it observed a pr.* fact")
         return Known.Is(listOfNotNull(branch?.let { "branch $it" },

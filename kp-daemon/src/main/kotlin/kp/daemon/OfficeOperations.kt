@@ -47,7 +47,7 @@ import kotlin.io.path.name
  * The office's performers (architecture.md §2, `kp-ops`; contracts.md §7, Amendment 36): `worktree.create`,
  * `worktree.remove`, `register.rebuild` and `project.commit_push`, each on the checkout the rules in force name for the
  * office [office] — the project checkout [project], the main checkout of the stage's repository, its worktree.
- * `worktree.create` reads a stage's repository and branch from its list's title and first line, as the list Bora approved
+ * `worktree.create` reads a stage's repository and branch from its list's title ([listTitle]), as the list Bora approved
  * names them now, and its record names them (Amendment 40); every later operation takes them from that record —
  * `worktree.remove` removes what it names. Its default branch is the profile's. `release.build` (Amendment 97) builds in a
  * release worktree of the repository that record names, at the `sha` of the stage's merge that ended `ok`, read from the log
@@ -308,10 +308,11 @@ class OfficeOperations(
         val name = Seats.worktree(stage) ?: throw Missing("$stage is no stage id")
         val (effort, phase, _) = STAGE_FORM.matchEntire(stage)!!.destructured
         val list = list(stage)
-        val first = Files.readAllLines(list).firstOrNull().orEmpty()
+        // The title: the first line of the head that begins `# ` — front matter may stand before it (S4.34, Amendment 121).
+        val (at, first) = listTitle(Files.readAllLines(list)) ?: throw Missing("${list.name} has no title: no line of its head begins '# '")
         val repo = Regex("^# ${Regex.escape(effort)}-(\\S+)-P$phase(?=\\s|$)").find(first)?.groupValues?.get(1)
-            ?: throw Missing("${list.name}:1 names no repository '# $effort-<repo>-P$phase'")
-        val branch = Regex("\\(PR: ([^)\\s]+)\\)").find(first)?.groupValues?.get(1) ?: throw Missing("${list.name}:1 names no branch '(PR: <branch>)'")
+            ?: throw Missing("${list.name}:${at + 1} names no repository '# $effort-<repo>-P$phase'")
+        val branch = Regex("\\(PR: ([^)\\s]+)\\)").find(first)?.groupValues?.get(1) ?: throw Missing("${list.name}:${at + 1} names no branch '(PR: <branch>)'")
         val main = entry.repos[repo]?.let(Seats::home) ?: throw Missing("the office holds no repository '$repo'")
         val defaultBranch = defaultBranch(effort) ?: throw Missing("no profile in docs/profiles names the effort $effort and its default_branch")
         val roots = Roots.of(entry.roots)
@@ -709,6 +710,14 @@ class OfficeOperations(
         }
     }
 }
+
+/**
+ * A stage list's title (contracts.md §2.2 "For S4.34", Amendment 121): the first line of its head — the lines before its first
+ * `## ` heading — that begins `# `, with its index (from 0); null when the head holds none. Front matter may stand before it: a
+ * list cut before S4.34 has it on its first line. What `worktree.create` and the board read the repository and the branch from.
+ */
+internal fun listTitle(lines: List<String>): IndexedValue<String>? =
+    lines.withIndex().takeWhile { !it.value.startsWith("## ") }.firstOrNull { it.value.startsWith("# ") }
 
 /** A performer's answer as the mailroom takes it: what these performers give back is text — a push's `sha`. */
 /**

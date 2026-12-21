@@ -7,7 +7,8 @@ list's (`list.fence_complete`, `list.tasks_total`, `list.lines`), compared as th
 `rules/engagement.yaml`; a requirement of the world (`plan.predecessors_exited`, `pool.seat_available`, `budget.slot_open`)
 is named as not read here. The list is read as `kp-facts` reads it (`StageList.kt`, `Text.kt`): its lines split at line
 feeds, the last one's dropped; a section from a line that begins `## ` to the next, named up to the first ` (`; the header's
-values on the one line that begins `rolls:`, each up to the next ` · `; the stop conditions `SC-<n>` of `Scope fence`; a
+values on the one line that begins `rolls:`, each up to the next ` · `; the title, the first line of the head that begins `# `
+— front matter may stand before it — and the two lines after it (S4.34); the stop conditions `SC-<n>` of `Scope fence`; a
 task each line of `Tasks` that begins `- [ ] T<n>` or `- [x] T<n>`.
 
 Then every path the list cites between backticks — `path`, and a line of it, `path:12` or `path` followed by `:12` — against
@@ -76,6 +77,18 @@ def section(lines, name):
     if len(named) > 1:
         raise Unreadable(f"the list has {len(named)} sections '{name}', at lines " + ", ".join(str(r[0] + 1) for r in named))
     return named[0]
+
+
+def title(lines):
+    """The list's title (contracts.md §2.2 "For S4.34", Amendment 121), as the daemon reads it for `worktree.create` and the board:
+    the first line of the head — the lines before the first `## ` — that begins `# `; front matter may stand before it. Its index
+    (from 0), or None when the head holds none."""
+    for at, line in enumerate(lines):
+        if line.startswith("## "):
+            return None
+        if line.startswith("# "):
+            return at
+    return None
 
 
 def fence_complete(lines):
@@ -274,6 +287,14 @@ def main(argv):
     lines = lines_of(text)
     print(f"list-check: {listed} against {ref} ({sha[:12]}), as assignment-proposal asks there")
     failures = []
+    # The title and the two lines after it (S4.34): what `worktree.create` reads the repository and the branch from, and the head's lines.
+    at = title(lines)
+    if at is None:
+        failures.append("title")
+        print(f"FAIL title: {listed.name} has no title — no line of its head begins '# '")
+    else:
+        after = " | ".join(lines[at + 1:at + 3]) or "nothing"
+        print(f"ok   title: line {at + 1}, {lines[at]}" + (f" (after {at} line(s) of front matter)" if at else "") + f"; then: {after}")
     readers = {"list.fence_complete": lambda: fence_complete(lines), "list.tasks_total": lambda: tasks_total(lines),
                "list.lines": lambda: (len(lines), f"{len(lines)} lines")}
     for requirement in proposal.get("require") or []:
