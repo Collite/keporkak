@@ -34,8 +34,8 @@ internal fun Reading.buildsTheOffice(): Observation {
 /**
  * `office.install_owed` (Amendment 104): true from a carried stage's `git.merge` that ended `ok` on the repository the daemon
  * is installed from — a stage of the effort the pool names under `installs`, where it names one (S4.34, Amendment 121): another
- * effort's merge into the same repository owes nothing — until the office runs that commit — the one `scripts/install.py` wrote, or one it descends from — or an
- * `office.build` or `office.swap` for that stage ended `failed` after the merge. The last such merge counts. Unknown when the
+ * effort's merge into the same repository owes nothing — until the office runs that commit — the one `scripts/install.py` wrote, or one it descends from — or that stage's
+ * `office.build`, or an `office.swap` whichever stage asked it (S4.34), ended `failed` after the merge. The last such merge counts. Unknown when the
  * install names no commit: nothing is guessed. False when the daemon names no checkout of its own: no stage merged into it.
  */
 internal fun Reading.installOwed(): Observation {
@@ -49,7 +49,9 @@ internal fun Reading.installOwed(): Observation {
     }
     val (stage, merge) = merges.maxByOrNull { it.second.seq } ?: return Observation.Value(false, "no carried stage${where.installs?.let { " of $it, the effort the office installs," }.orEmpty()} merged into ${own.checkout}, the checkout the daemon is installed from")
     val sha = merge.result.getValue(SHA)
-    val failed = (log.ended(stage, OFFICE_BUILD) + log.ended(stage, OFFICE_SWAP)).filter { !it.ok && it.seq > merge.seq }.maxByOrNull { it.seq }
+    // A swap is asked by whichever stage's exit, or ruling, finds the daemon kept (S4.34): one that failed after the merge, of any stage.
+    val swaps = log.stages().keys.flatMap { log.ended(it, OFFICE_SWAP) }
+    val failed = (log.ended(stage, OFFICE_BUILD) + swaps).filter { !it.ok && it.seq > merge.seq }.maxByOrNull { it.seq }
     if (failed != null) return Observation.Value(false, "${merge.record}; ${failed.record}: the install is Bora's hand's or a mending stage's")
     val runs = own.runs() ?: throw Missing("${own.commit} names no commit the office runs: ${merge.record}")
     val held = held(own, runs, sha)
@@ -74,8 +76,11 @@ internal fun Reading.swapOwed(): Observation {
     swaps.filter { it.ok && it.result[SHA] == to || !it.ok && it.seq > build.seq }.maxByOrNull { it.seq }?.let { swap ->
         return Observation.Value(false, "${build.record}; ${swap.record}: the kept daemon's swap has ended")
     }
-    inFlight()?.let { return Observation.Value(false, "${build.record}, kept; $it: the swap waits for the exit that leaves none") }
-    return Observation.Value(true, "${build.record}: a daemon of $to is kept, the office runs $runs (${own.commit}), no swap to it has ended, and no stage is in an active state or $PAUSED")
+    // The stage whose exit is judged is still `merged` or `released` while its exit's facts are read: it is none (Amendment 121).
+    val judged = asked.optionalText(Fact.JUDGED)
+    inFlight(except = judged)?.let { return Observation.Value(false, "${build.record}, kept; $it: the swap waits for the exit that leaves none") }
+    return Observation.Value(true, "${build.record}: a daemon of $to is kept, the office runs $runs (${own.commit}), no swap to it has ended, and no stage is in an active state or $PAUSED" +
+        judged?.let { ", $it apart, whose exit is judged" }.orEmpty())
 }
 
 /** The last `office.build` that ended `ok` with a commit, of any stage, and that commit; null when none did. */
@@ -90,13 +95,13 @@ private fun Reading.noInstall(): String? {
 }
 
 /**
- * The stages in an active state or `paused`, with their states, as evidence; null — none. The same set `office.work_in_flight`
+ * The stages in an active state or `paused`, [except] the one named, with their states, as evidence; null — none. The same set `office.work_in_flight`
  * reads — the engine answers that fact itself, its source being L alone (`kp-engine` `Answers`) — and the swap's performer is
  * held by (`OfficeOperations.holding`).
  */
-private fun Reading.inFlight(): String? {
+private fun Reading.inFlight(except: String? = null): String? {
     val holding = log.activeStates() + PAUSED
-    val stages = log.stages().filterValues { it.state in holding }.toSortedMap()
+    val stages = log.stages().filter { (stage, at) -> stage != except && at.state in holding }.toSortedMap()
     return stages.takeIf { it.isNotEmpty() }?.entries?.joinToString(", ") { "${it.key} is ${it.value.state} since ${it.value.since}" }
 }
 

@@ -250,7 +250,8 @@ class OfficeOperations(
     /**
      * The one result a start writes for an operation it did not perform (Amendment 104): `office.swap`'s, from the helper's
      * `<data home>/keporkak/swap/last.json` — only when that file names the request's commit, the one the stage's
-     * `office.build` that ended `ok` built, and the message that asked it. `ok(sha, rules)`: the commit, and the hash of the
+     * `office.build` that ended `ok` built — or the kept one, for a stage that built none ([buildFor], S4.34) — and the message
+     * that asked it. `ok(sha, rules)`: the commit, and the hash of the
      * rules now in force; `failed`: what the helper says failed. Null — every other operation, and a file that is not there or
      * names another swap: the start records it `interrupted`, as before. A result told here is pushed once the start is done
      * ([pushRecorded]).
@@ -259,7 +260,7 @@ class OfficeOperations(
         if (request.operation != OFFICE_SWAP) return null
         val stage = stageOf(request) ?: return null
         val office = reading ?: return null
-        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA) ?: return null
+        val (_, to) = buildFor(office.counted(), stage) ?: return null
         val swapped = Swapped.read(own.swap.resolve(Swap.LAST)) ?: return null
         if (swapped.to != to || swapped.cause != request.cause) return null
         recorded = request.cause
@@ -419,7 +420,8 @@ class OfficeOperations(
 
     /**
      * `office.swap`: to the launcher the stage's `office.build` that ended `ok` kept, of the commit its result names, read from
-     * the log. It waits, up to [swapWait], while another operation is in flight — a swap queued behind it apart — or a stage is
+     * the log — or, for a stage that built none, the kept one ([buildFor], S4.34): the helper's request names the build's stage
+     * and the asking message. It waits, up to [swapWait], while another operation is in flight — a swap queued behind it apart — or a stage is
      * in an active state or `paused` ([holding]); then it leaves the helper its request and starts `keporkak-swap.service`, and
      * the daemon ends ([ending]): **no result is given** — the start after the swap records it. A failure is answered, and
      * said in the journal.
@@ -427,9 +429,10 @@ class OfficeOperations(
     private fun swapped(request: OperationRequest, done: (OperationResult) -> Unit) {
         val stage = stageOf(request) ?: return done(OperationResult.Failed("${request.operation} names no stage"))
         val office = reading ?: return done(OperationResult.Failed("the daemon has not read its log yet"))
-        val to = lastOk(office.counted(), stage, OFFICE_BUILD, SHA)
-            ?: return done(OperationResult.Failed("no office.build of $stage ended ok: there is no launcher to swap to — nothing was swapped"))
-        val swap = Swap(stage, request.cause, own.checkout, to, own.next.resolve(to), own.runs(), own.swap, swapWait)
+        val (built, to) = buildFor(office.counted(), stage)
+            ?: return done(OperationResult.Failed("no office.build of $stage or of any stage ended ok: there is no launcher to swap to — nothing was swapped"))
+        if (built != stage) say("${request.operation} for ${request.cause}: $stage built no daemon of its own — the kept one, $built's of $to, is swapped to")
+        val swap = Swap(built, request.cause, own.checkout, to, own.next.resolve(to), own.runs(), own.swap, swapWait)
         when (val performed = OfficeSwap(environment).perform(swap) { holding(request) }) {
             is Performed.Failed -> {
                 say("${request.operation} for ${request.cause} failed — ${performed.reason}")
@@ -440,6 +443,29 @@ class OfficeOperations(
                 ending?.invoke() ?: say("${request.operation} for ${request.cause}: the daemon has no way to end itself here — the helper stops it")
             }
         }
+    }
+
+    /**
+     * The build a swap asked for [stage] goes to (S4.34, Amendment 121): the stage's own `office.build` that ended `ok`, else the
+     * kept one — the last `office.build` of any stage that ended `ok`, as `office.swap_owed` reads it — with the stage that built
+     * it; null: none did. A swap asked at another stage's exit, or by Bora's ruling for it, is recorded under the asking message.
+     */
+    private fun buildFor(counted: List<kp.model.Envelope>, stage: String): Pair<String, String>? =
+        lastOk(counted, stage, OFFICE_BUILD, SHA)?.let { stage to it } ?: keptBuild(counted)
+
+    /** The last `office.build` of any stage that ended `ok` with a commit: the stage its request named, and the commit. */
+    private fun keptBuild(counted: List<kp.model.Envelope>): Pair<String, String>? {
+        val about = HashMap<String, String>()
+        counted.filterIsInstance<kp.model.Message>().forEach { message -> message.stage?.let { about[message.id.value] = it.value } }
+        var last: Pair<String, String>? = null
+        for (op in counted.filterIsInstance<kp.model.Op>()) {
+            if (op.op != OFFICE_BUILD) continue
+            if (op.phase == "requested") (op.with?.get(STAGE) as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.let { about[op.cause] = it.content }
+            if (op.phase != "ok") continue
+            val sha = (op.result?.get(SHA) as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+            about[op.cause]?.let { last = it to sha }
+        }
+        return last
     }
 
     /** What holds a swap back now: another operation in flight — another swap apart — or a stage in an active state or `paused`; null: nothing. */

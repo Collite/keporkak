@@ -70,7 +70,9 @@ class ProjectWorld private constructor(
         val asked = FactRef(fact.name, fact.params + known?.params.orEmpty().filterNot { it in fact.params }.mapNotNull { name -> left(name, stage)?.let { name to Datum.Text(it) } })
         if (known?.readsTheLog == true && fold == null) return asked to Observation.Unknown("the daemon has not folded its log yet")
         val answer = try {
-            project.observe(fact.name, asked.params.mapValues { (_, value) -> plain(value) })
+            // S4.34: the stage the judgement is about, handed over apart from the parameters to a fact that reads it.
+            val judged = stage?.takeIf { known?.judged == true }?.let { mapOf(kp.facts.Fact.JUDGED to it) }.orEmpty()
+            project.observe(fact.name, asked.params.mapValues { (_, value) -> plain(value) } + judged)
         } catch (error: Exception) {
             Observation.Unknown(error.toString())
         }
