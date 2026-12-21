@@ -764,13 +764,25 @@ class Refusal(WalkError):
         super().__init__(text)
         self.rule=rule
 
-def fires_key(kind, window, stage, sender, session):
+def fires_key(kind, window, stage, sender, session, seat=None):
     """The window a message of [kind] from [sender] about [stage] is counted in (contracts.md §4.2): a stage's — for a
     message about no stage, the sender's day (Amendment 58); the walker has no clock and keeps one day — the sender's
-    session, or the sender's own day or return."""
+    session, or the sender's own day or return. Amendment 120 (S4.33): a message about no stage whose `seat` argument
+    names a seat is counted in that seat's day of the sender's — [fires_in] counts one that names none as before."""
     if window == "stage" and stage is not None:
         return (kind, stage)
+    if window == "stage" and isinstance(seat, str):
+        return (kind, (sender, "day", seat))
     return (kind, (sender, session)) if window == "session" else (kind, (sender, "day" if window == "stage" else window))
+
+def fires_in(fires, window, key):
+    """How many of the deliveries [fires] counts are in [key]'s window (contracts.md §4.2): a message about no stage that
+    names no seat counts, as before Amendment 120, every one of the sender's deliveries of the kind about no stage that day —
+    those that named a seat among them; any other window, its own count."""
+    kind, where = key
+    if window == "stage" and isinstance(where, tuple) and len(where) == 2 and where[1] == "day":
+        return sum(count for (named, counted), count in fires.items() if named == kind and isinstance(counted, tuple) and counted[:2] == where)
+    return fires.get(key, 0)
 
 class Walk:
     def __init__(self, definition):
@@ -1125,11 +1137,11 @@ class Walk:
             failure=self.require(kind["require"])
             if failure is not None:raise Refusal(kind_name,f"kind {kind_name} requirement failed: {failure}")
             window=kind.get("window","stage")
-            key=fires_key(kind_name,window,self.stage,who,step.get("session","default"))
+            key=fires_key(kind_name,window,self.stage,who,step.get("session","default"),args.get("seat"))
             maximum=kind.get("max_fires")
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
-            if isinstance(maximum,int) and self.kind_fires.get(key,0)>=maximum:raise Refusal(kind_name,f"kind {kind_name} cap exhausted")
+            if isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum:raise Refusal(kind_name,f"kind {kind_name} cap exhausted")
             self.kind_fires[key]=self.kind_fires.get(key,0)+1
             if len(step.get("body","").splitlines())>E.get("caps",{}).get("body_lines",float("inf")):raise Refusal(kind_name,"body line cap exhausted")
             self.ctx.update(id=request_id,status="delivered",tick=self.index)
@@ -1164,10 +1176,10 @@ class Walk:
             self.set_stage(held["stage"])
             self.ctx=copy.deepcopy(held);kind_name=held["kind"];kind=K[kind_name]
             window=kind.get("window","stage")
-            key=fires_key(kind_name,window,self.stage,held["from"],"default")
+            key=fires_key(kind_name,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"))
             maximum=kind.get("max_fires")
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
-            if self.require(kind["require"]) is not None or (isinstance(maximum,int) and self.kind_fires.get(key,0)>=maximum):
+            if self.require(kind["require"]) is not None or (isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum):
                 self.ctx.update(status="refused",tick=self.index)
                 self.messages[request_id]=copy.deepcopy(self.ctx)
                 continue
