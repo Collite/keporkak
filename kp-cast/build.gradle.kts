@@ -20,6 +20,12 @@ kotlin {
             entryPoint = "kp.cast.main"
         }
     }
+    // AF-17: on the Mac the default link asks for full Xcode; the Command Line Tools link this program when the compiler
+    // skips its Xcode version check. For this module's macOS binaries only, its test binary among them — no Linux target
+    // and no other module sees the flag.
+    macosArm64 {
+        binaries.configureEach { freeCompilerArgs += "-Xoverride-konan-properties=ignoreXcodeVersionCheck=true" }
+    }
     sourceSets {
         commonMain.dependencies { implementation(libs.okio) }
         // Kotest's engine at the catalog's Kotest, for the specs of commonTest; they run on the JVM. Its native runner
@@ -40,7 +46,7 @@ kotlin {
 }
 
 // The native programs are not unit-tested (architecture §3): without KSP, Kotest's native runner finds no spec, and a run
-// that finds none is no pass. Their test binaries still compile and link and are not run.
+// that finds none is no pass. Their test binaries still compile and link — the macOS one with AF-17's flag — and are not run.
 tasks.withType<KotlinNativeTest>().configureEach { enabled = false }
 
 // The module depends on no other module of the build (architecture §3): a project dependency in any of its
