@@ -27,6 +27,10 @@ ktor = "3.5.2"
 # parses the main sources with its parser (~/Dev/_scratch/keporkak/S3.0/probe.md: Konsist 0.18.1 has no expression model;
 # detekt 2.0.0-alpha.6 is an alpha).
 detekt = "1.23.8"
+# Checked 2026-12-23: Maven Central okio maven-metadata.xml and okio-3.18.2.pom (published 2026-09-04), with its native artefacts
+# okio-linuxx64, -linuxarm64, -macosarm64 at 3.18.2; 3.19.0 (2026-12-23) is newer and kept out (KT-a S0.1, triage m-dsk-021694).
+# Files and SHA-256 of kp-cast (KT-a architecture §3; spike Q1); kaml resolves its okio to this one on the JVM.
+okio = "3.18.2"
 
 [libraries]
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
@@ -43,7 +47,11 @@ kaml = { module = "com.charleskorn.kaml:kaml", version.ref = "kaml" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 detekt-test = { module = "io.gitlab.arturbosch.detekt:detekt-test", version.ref = "detekt" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
+okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+# Checked 2026-12-23: Gradle Plugin Portal maven-metadata.xml of org.jetbrains.kotlin.multiplatform.gradle.plugin (2.4.21 there;
+# 2.5.0 is not this catalog's Kotlin). kp-cast's plugin, at the catalog's Kotlin (KT-a architecture §3).
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
