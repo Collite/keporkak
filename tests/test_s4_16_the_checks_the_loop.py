@@ -6,8 +6,9 @@ Seam: `scripts/kp-times.py` and `scripts/kp-grab.py` run on logs and transcripts
 given its last figure less its last before that record — failing one, less its first after it — and a seat whose session
 began in the stage its last figure. A stage's figures run to the next stage's first record.
 
-T8 — the checks run to their end: `just check`'s own recipe, its steps stubbed, runs the static steps first and every step
-whatever one before it did, and names each that failed; `just mutant` takes a test of the Python suite and shows it red.
+T8 — the checks run to their end: `just check`'s own recipe, its steps stubbed, runs every step after the lint whatever one
+before it did, and names each that failed; `just mutant` takes a test of the Python suite and shows it red. S5.1 T5 (D-362):
+the lint runs first, and a red lint ends the check before the build, the tests and the hero.
 """
 import difflib
 import json
@@ -128,7 +129,9 @@ class TheRunsFolder(unittest.TestCase):
 
 # ---- T8: `just check` runs to its end; `just mutant` takes a Python test
 
-STEPS = ("rules", "changelog", "schema-check", "build", "test", "hero")
+# S5.1 T5: the lint is the check's first step — `rules`, `changelog` and `schema-check` are its parts, not run again.
+STEPS = ("lint", "build", "test", "hero")
+LINT_PARTS = ("rules", "changelog", "schema-check")
 
 
 def check_recipe():
@@ -155,27 +158,38 @@ class TheCheckRunsToItsEnd(unittest.TestCase):
 
     def check(self, failing):
         """The recipe run on a justfile of its own, each step a stub that says it ran and fails when [failing] names it."""
-        stubs = "".join(f"\n{step}:\n    @echo '{step} ran'{'; exit 3' if step in failing else ''}\n" for step in STEPS)
+        stubs = "".join(f"\n{step}:\n    @echo '{step} ran'{'; exit 3' if step in failing else ''}\n" for step in STEPS + LINT_PARTS)
         (self.folder / "justfile").write_text(check_recipe() + stubs)
         just = shutil.which("just")
         self.assertIsNotNone(just, "just is not on PATH")
         return subprocess.run([just, "--justfile", str(self.folder / "justfile"), "--working-directory", str(self.folder), "check"],
                               text=True, capture_output=True)
 
-    def test_the_static_steps_run_first_and_every_step_runs_whatever_one_before_it_did_naming_each_that_failed(self):
-        said = self.check(failing={"rules", "test"})
+    def test_after_a_green_lint_every_step_runs_whatever_one_before_it_did_naming_each_that_failed(self):
+        said = self.check(failing={"build", "test"})
         ran = [line.split(" ")[0] for line in said.stdout.splitlines() if line.endswith(" ran")]
         self.assertEqual(ran, list(STEPS), said.stdout + said.stderr)
         self.assertEqual(said.returncode, 1)
         last = said.stdout.strip().splitlines()[-1]
-        self.assertTrue(last.startswith("== just check failed: rules test — "), last)
-        self.assertIn("== just rules failed after ", said.stdout)
+        self.assertTrue(last.startswith("== just check failed: build test — "), last)
+        self.assertIn("== just build failed after ", said.stdout)
         self.assertIn("== just test failed after ", said.stdout)
 
-    def test_with_none_failing_it_ends_green(self):
+    def test_the_lint_runs_first_and_a_red_lint_ends_the_check_without_the_build_the_tests_and_the_hero(self):
+        said = self.check(failing={"lint"})
+        ran = [line.split(" ")[0] for line in said.stdout.splitlines() if line.endswith(" ran")]
+        self.assertEqual(ran, ["lint"], said.stdout + said.stderr)
+        self.assertEqual(said.returncode, 1)
+        self.assertIn("== just lint failed after ", said.stdout)
+        last = said.stdout.strip().splitlines()[-1]
+        self.assertTrue(last.startswith("== just check failed: lint — "), last)
+
+    def test_the_lints_parts_are_not_run_a_second_time_in_the_check(self):
         said = self.check(failing=set())
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
-        self.assertTrue(said.stdout.strip().splitlines()[-1].startswith("== just check: "))
+        ran = [line.split(" ")[0] for line in said.stdout.splitlines() if line.endswith(" ran")]
+        for part in LINT_PARTS:
+            self.assertNotIn(part, ran, said.stdout)
 
 
 def patch_of(file, old, new):

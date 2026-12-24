@@ -75,8 +75,10 @@ hero:
 
 # Engine fences are part of Gradle's check/build. Each step ends with the time it took, and the last line with the
 # whole (S2.8) — beside the machine's load and the Gradle daemons at work on another build (S3.0 T4): a slowdown shows
-# in the hand-off, and so does whether the machine was busy. The static steps, which need no build, run first; every step
-# runs, whatever one before it did, and the last line names each step that failed — exit 1 when one did (S4.16).
+# in the hand-off, and so does whether the machine was busy. The lint runs first (S5.1 T5, D-362) — `rules`, `changelog` and
+# `schema-check` are its parts and are not run again — and a red lint ends the check: its last line names it, exit 1, and
+# the build, the tests and the hero are not run. After a green lint every step runs, whatever one before it did, and the
+# last line names each step that failed — exit 1 when one did (S4.16).
 # The front door used by CI.
 check:
     #!/usr/bin/env sh
@@ -87,10 +89,17 @@ check:
         daemons=$(./gradlew --status --console=plain 2>/dev/null | grep -cE '^ *[0-9]+ +BUSY')
         echo "load $load · Gradle daemons busy on another build: $daemons"
     }
+    start=$(date +%s)
+    if ! "{{just_executable()}}" --justfile "{{justfile()}}" lint; then
+        echo "== just lint failed after $(( $(date +%s) - start )) s · $(busy)"
+        echo "== just check failed: lint — $(( $(date +%s) - began )) s · $(busy)"
+        exit 1
+    fi
+    echo "== just lint: $(( $(date +%s) - start )) s · $(busy)"
     failed=""
     # One check runs a Kotlin spec once (S4.28 T6): `build` runs every module's specs; `test` then runs the Python suite only.
     export KP_CHECK_BUILT=1
-    for step in rules changelog schema-check build test hero; do
+    for step in build test hero; do
         start=$(date +%s)
         "{{just_executable()}}" --justfile "{{justfile()}}" "$step"
         status=$?
