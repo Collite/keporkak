@@ -17,6 +17,12 @@ object Exit {
 /** The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1. */
 val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
 
+/**
+ * The system's files, okio's `FileSystem.SYSTEM`: each platform has it, the common source set does not see it. Each
+ * `main` hands it to [entry]; the default lets a spec that reads no cast call [entry] with its arguments alone.
+ */
+expect val systemFiles: FileSystem
+
 /** What a run printed, one line each — on standard output, and on standard error — and the code it exits with. */
 data class Ran(val printed: List<String>, val exit: Int, val errors: List<String> = emptyList())
 
@@ -26,7 +32,7 @@ data class Ran(val printed: List<String>, val exit: Int, val errors: List<String
  * it prints the commands and exits 2, with `--help` the same and 0; a command it does not know, or one of the contract
  * not built yet, exits 2 and says which. A spec gives an environment of its own and never reads the real one.
  */
-fun entry(arguments: List<String>, files: FileSystem = FileSystem.SYSTEM, environment: (String) -> String? = { null }): Ran {
+fun entry(arguments: List<String>, files: FileSystem = systemFiles, environment: (String) -> String? = { null }): Ran {
     val command = arguments.firstOrNull() ?: return Ran(COMMANDS, Exit.UNREADABLE)
     return when (command) {
         "--help", "-h" -> Ran(COMMANDS, Exit.HOLDS)
