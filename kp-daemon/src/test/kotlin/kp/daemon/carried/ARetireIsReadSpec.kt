@@ -131,6 +131,34 @@ class ARetireIsReadSpec : StringSpec({
         }
     }
 
+    // review-080 B1 — T2 [a standing seat gone with the daemon · its re-seat failed: no session · session-request remove · POOL-8 · seat.retire of a seat with no session · Office.read · no start sweep: the seat is not scheduled]
+    "a standing seat with no session — its re-seat failed after the daemon's restart — is removed, and its retire is read by the retire itself, not by the start".config(timeout = 15.minutes) {
+        val noReseat = object : Seated.Hold {
+            @Volatile var armed = false
+            override fun operation(request: OperationRequest): String? =
+                if (armed && request.operation == "seat.reseat" && request.with.fields["seat"] == kp.engine.Datum.Text("principal-1")) "the spec's: principal-1 is not re-seated" else null
+        }
+        val office = FixtureOffice(standing = true)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false)), hold = noReseat).use { s ->
+            s.start()
+            s.standingReady()
+            s.stop()
+            noReseat.armed = true
+            s.start()
+            s.until("principal-1's re-seat failed") { s.lines().filterIsInstance<Op>().any { it.op == "seat.reseat" && it.phase == "failed" && it.reason?.contains("principal-1 is not re-seated") == true } }
+            s.running!!.seated!!.seats.idle("principal-1") shouldBe false
+            s.byTheTeamLead("""{"kind": "session-request", "subject": "remove principal-1", "args": {"action": "remove", "seat": "principal-1"}}""")
+            s.until("principal-1 retired") { s.fold().machine("seat", "principal-1")?.state == "retired" }
+            val retire = s.messages().last { it.kind == "retire" && it.arg("seat") == "principal-1" }.id.value
+            s.until("the retire of principal-1 ended") { s.retireEnded(retire) }
+            s.fold().unread("principal-1") shouldNotContain retire
+            s.lines().filterIsInstance<Read>().filter { it.seat == "principal-1" && retire in it.ids }.single().ids shouldBe listOf(retire)
+            // The start's sweep reads only scheduled seats: it said nothing of this one.
+            s.said.none { "principal-1" in it && "unread retires" in it } shouldBe true
+        }
+    }
+
     // T3 [Seats.start after the fold · a scheduled seat the log holds retired · its unread retires recorded read, once · the journal]
     "the retires already on a log: two scheduled seats retired with their retires unread, a start reads both and says so, and a second start writes nothing".config(timeout = 15.minutes) {
         // The daemon before this stage: a retire carried out, read by no one. Here its operation fails before it begins, which
@@ -225,3 +253,10 @@ private fun Serviced.mailIn(prompts: List<String>): List<String> {
 }
 
 private fun Message.arg(name: String): String? = (args?.get(name) as? JsonPrimitive)?.contentOrNull
+
+/** [json] sent by the TeamLead's seat, as its `send` sends it: the message's id. */
+private fun Serviced.byTheTeamLead(json: String): String {
+    val before = messages().size
+    running!!.office.submit(kp.mailroom.Sender.Seat("teamlead-1"), kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject)
+    return messages().drop(before).first { it.by == "seat:teamlead-1" }.id.value
+}
