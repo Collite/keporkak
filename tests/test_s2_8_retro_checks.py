@@ -21,7 +21,7 @@ class TheChecksP1sRetroAskedFor(unittest.TestCase):
         one_of_each = {"rules/stage-lifecycle.yaml", "robots/pool.yaml", "pool/roster.yaml", "agents/coder/AGENT.md"}
 
         self.assertEqual(sorted(inputs), [
-            ":kp-board:test", ":kp-daemon:hero", ":kp-daemon:test", ":kp-driver:test", ":kp-engine:test", ":kp-facts:test",
+            ":kp-board:test", ":kp-cast:jvmTest", ":kp-daemon:hero", ":kp-daemon:test", ":kp-driver:test", ":kp-engine:test", ":kp-facts:test",
             ":kp-log:test", ":kp-mailroom:test", ":kp-model:test", ":kp-ops:test", ":kp-rules:test", ":kp-seat-api:test"])
         self.assertEqual({task: one_of_each - files for task, files in inputs.items()}, {task: set() for task in inputs})
 
