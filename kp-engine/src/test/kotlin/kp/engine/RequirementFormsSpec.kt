@@ -131,8 +131,9 @@ class ValueFormsSpec : StringSpec({
     }
     "{cap: …} is the cap's value in engagement.yaml" {
         val engine = requiring("{fact: list.tasks_total, lte: {cap: stage_tasks_max}}")
-        engine.failure(table("now" to NOW, "list.tasks_total" to 8)) shouldBe null
-        engine.failure(table("now" to NOW, "list.tasks_total" to 9)) shouldBe "{fact: list.tasks_total, lte: {cap: stage_tasks_max}}"
+        // S5.1 T7 (D-362): the worked edit moves stage_tasks_max to 16.
+        engine.failure(table("now" to NOW, "list.tasks_total" to 16)) shouldBe null
+        engine.failure(table("now" to NOW, "list.tasks_total" to 17)) shouldBe "{fact: list.tasks_total, lte: {cap: stage_tasks_max}}"
     }
     "{arg: …} is the message's argument, also as a fact's parameter" {
         val engine = requiring("{fact: plan.stage_has_list, stage: {arg: name}}")

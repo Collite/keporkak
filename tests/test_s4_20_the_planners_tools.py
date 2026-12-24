@@ -185,13 +185,14 @@ class ListCheck(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL list.tasks_total = 5 — gte 6 (stage_tasks_min)", out)
 
-    def test_151_lines_fail_the_cap(self):
+    def test_301_lines_fail_the_cap(self):
+        # S5.1 T7 (D-362): the cap is 300 lines.
         text = SOUND.format(tasks=tasks(6))
-        text += "a retro note\n" * (151 - len(text.removesuffix("\n").split("\n")))
-        self.assertEqual(len(text.removesuffix("\n").split("\n")), 151)
+        text += "a retro note\n" * (301 - len(text.removesuffix("\n").split("\n")))
+        self.assertEqual(len(text.removesuffix("\n").split("\n")), 301)
         code, out = self.checked(text)
         self.assertEqual(code, 1, out)
-        self.assertIn("FAIL list.lines = 151 — lte 150 (stage_list_lines)", out)
+        self.assertIn("FAIL list.lines = 301 — lte 300 (stage_list_lines)", out)
 
     def test_a_fence_with_no_stop_condition_fails(self):
         code, out = self.checked(SOUND.format(tasks=tasks(6)).replace("- Stop conditions: SC-1 another repo must change · SC-2 the contract must change\n", ""))

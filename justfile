@@ -32,6 +32,36 @@ schema-check contracts="": _python-env
         build/python/bin/python build-support/check_schemas.py
     fi
 
+# The lints, in a minute and with no Gradle build of the daemon (S5.1 T4, D-362): `rules`, `changelog`, `schema-check`, then
+# the specs that are lints — kp-rules' DecidesNothingSpec, kp-engine's WalksCoveredSpec, kp-mailroom's EveryRobotRuleSpec —
+# in one run of `just spec`. Every part runs, whatever one before it did; each ends with its seconds, and the last line names
+# each part that failed — exit 1 when one did. A seat runs it before every push; `just check` runs it first.
+lint: _python-env
+    #!/usr/bin/env sh
+    set -u
+    began=$(date +%s)
+    failed=""
+    for part in rules changelog schema-check specs; do
+        start=$(date +%s)
+        if [ "$part" = specs ]; then
+            build/python/bin/python build-support/spec.py 'kp-rules:DecidesNothingSpec' 'kp-engine:WalksCoveredSpec' 'kp-mailroom:EveryRobotRuleSpec'
+        else
+            "{{just_executable()}}" --justfile "{{justfile()}}" "$part"
+        fi
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "== lint $part failed after $(( $(date +%s) - start )) s"
+            failed="$failed $part"
+        else
+            echo "== lint $part: $(( $(date +%s) - start )) s"
+        fi
+    done
+    if [ -n "$failed" ]; then
+        echo "== just lint failed:$failed — $(( $(date +%s) - began )) s"
+        exit 1
+    fi
+    echo "== just lint: $(( $(date +%s) - began )) s"
+
 # The acceptance specs of phase 1 (S1.6; architecture.md §7, §8): H-1′, H-2′ and H-3 through the real mailroom with seats
 # scripted from rules/walks/, and the refusal sweep generated from the rules. Its report ends with the counts; a run that
 # leaves no report fails.
@@ -45,8 +75,10 @@ hero:
 
 # Engine fences are part of Gradle's check/build. Each step ends with the time it took, and the last line with the
 # whole (S2.8) — beside the machine's load and the Gradle daemons at work on another build (S3.0 T4): a slowdown shows
-# in the hand-off, and so does whether the machine was busy. The static steps, which need no build, run first; every step
-# runs, whatever one before it did, and the last line names each step that failed — exit 1 when one did (S4.16).
+# in the hand-off, and so does whether the machine was busy. The lint runs first (S5.1 T5, D-362) — `rules`, `changelog` and
+# `schema-check` are its parts and are not run again — and a red lint ends the check: its last line names it, exit 1, and
+# the build, the tests and the hero are not run. After a green lint every step runs, whatever one before it did, and the
+# last line names each step that failed — exit 1 when one did (S4.16).
 # The front door used by CI.
 check:
     #!/usr/bin/env sh
@@ -57,10 +89,17 @@ check:
         daemons=$(./gradlew --status --console=plain 2>/dev/null | grep -cE '^ *[0-9]+ +BUSY')
         echo "load $load · Gradle daemons busy on another build: $daemons"
     }
+    start=$(date +%s)
+    if ! "{{just_executable()}}" --justfile "{{justfile()}}" lint; then
+        echo "== just lint failed after $(( $(date +%s) - start )) s · $(busy)"
+        echo "== just check failed: lint — $(( $(date +%s) - began )) s · $(busy)"
+        exit 1
+    fi
+    echo "== just lint: $(( $(date +%s) - start )) s · $(busy)"
     failed=""
     # One check runs a Kotlin spec once (S4.28 T6): `build` runs every module's specs; `test` then runs the Python suite only.
     export KP_CHECK_BUILT=1
-    for step in rules changelog schema-check build test hero; do
+    for step in build test hero; do
         start=$(date +%s)
         "{{just_executable()}}" --justfile "{{justfile()}}" "$step"
         status=$?
@@ -88,9 +127,11 @@ owed log *args: _python-env
     build/python/bin/python build-support/owed.py --from "{{invocation_directory()}}" "$@"
 
 # Runs the specs each <filter> names and no other, in the working tree (S3.0 T4; several filters in one run, S4.17 T6):
-# `just mutant`'s narrowing without a patch.
+# `just mutant`'s narrowing without a patch. `<module>:*` runs one module's specs; `<module>:<Spec>/<case>` the cases of that
+# spec whose name matches, as `just many` reads it, and runs alone (S5.1 T6).
 # Prints each case that ran, passed or failed with its whole message; exit 0 every case passed · 1 one failed · 3 the
-# filter names no spec · 4 the build failed first. KP_SPEC_TIMEOUT sets a spec's default timeout (5m). Stopped, or with
+# filter names no spec — a bare module's name is refused, its spec classes printed — or a filter reached its task and ran
+# no case · 4 the build failed first. KP_SPEC_TIMEOUT sets a spec's default timeout (5m). Stopped, or with
 # `just` gone, it stops its Gradle run and waits for the run's test workers to end (S3.8 T6).
 spec +filters: _python-env
     exec build/python/bin/python build-support/spec.py "$@"

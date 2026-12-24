@@ -902,7 +902,11 @@ class Seats(
         is Outcome.Failed -> OperationResult.Failed(killed.reason)
     }
 
-    /** `seat.retire` (contracts.md §4.4): the session ended, the pane closed, the home kept; its end is reported like any other. */
+    /**
+     * `seat.retire` (contracts.md §4.4): the session ended, the pane closed, the home kept; its end is reported like any other.
+     * S5.1 T2 (§9 "For S5.1", Amendment 123; D-366, #203): a retire is read by being carried out — once the session has ended,
+     * whatever the kill's outcome, and for a seat with no session alike, the seat's unread `retire`s are recorded read.
+     */
     private fun retire(seat: String): OperationResult {
         val session = held[seat]
         session?.ending = true
@@ -911,9 +915,33 @@ class Seats(
         panes.close(seat)
         inTurn(seat, false)
         failKept(seat, "$seat is retired")
+        readRetires(seat)
         return when (ended) {
             is Outcome.Ok -> OperationResult.Ok(Datum.Fields(mapOf(SEAT to Datum.Text(seat))))
             is Outcome.Failed -> OperationResult.Failed(ended.reason)
+        }
+    }
+
+    /**
+     * [seat]'s unread messages of the kind `retire` recorded read by it (S5.1 T2): the `read` record a re-seat's replay writes
+     * ([Office.read]), naming those and no other kind. Those it names.
+     */
+    private fun readRetires(seat: String): List<String> {
+        val office = office ?: return emptyList()
+        val retires = office.unread(seat).filter { it.kind == RETIRE_KIND }.map { it.id.value }
+        if (retires.isEmpty()) return retires
+        return if (runCatching { office.read(seat, retires) }.onFailure { say("seats: $seat's retires were not recorded read: ${it.message}") }.isSuccess) retires else emptyList()
+    }
+
+    /**
+     * At a start (S5.1 T3): each scheduled seat the log holds `retired` has its unread `retire`s recorded read, once — those a
+     * daemon before S5.1 carried out and left unread, which the seat's next start would hand it (#203). Only a seat the log
+     * holds retired, only the kind `retire`: a live seat's mail is never hidden. The journal says how many, per seat.
+     */
+    private fun readRetiredRetires(office: Office) {
+        rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().forEach { (seat, _) ->
+            if (office.state?.machine(SEAT, seat)?.state != RETIRED) return@forEach
+            readRetires(seat).takeIf { it.isNotEmpty() }?.let { read -> say("seats: $seat is retired; its unread retires recorded read: ${read.size} (${read.joinToString()})") }
         }
     }
 
@@ -1194,6 +1222,7 @@ class Seats(
         // with no session, no start or re-seat being performed and none in flight on the log is failed — nothing would
         // perform it. One whose re-seat is in flight is performed when that re-seat ends, or failed when it fails.
         refound(office)
+        readRetiredRetires(office)
         val orphaned = synchronized(kept) {
             startReported = true
             kept.keys.filter { seat -> !held.containsKey(seat) && seat !in opening && !seating(seat) }
@@ -1320,6 +1349,8 @@ class Seats(
         private const val BORA = "bora"
         private const val TELL = "tell"
         private const val BREAK = "break"
+        /** The kind `retire` (contracts.md §2.2): what a seat reads by its being carried out (S5.1 T2). */
+        private const val RETIRE_KIND = "retire"
         private const val RESEAT_KIND = "reseat"
         private const val RETIRED = "retired"
         private const val READY = "ready"

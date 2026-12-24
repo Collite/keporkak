@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainInOrder
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
@@ -160,7 +161,8 @@ class TheScheduledSeatsSpec : StringSpec({
             val retire = s.messages().last { it.kind == "retire" && it.arg("seat") == "reaper-1" }.id.value
             // The retire's operation ended: on 21 December the watch after it read the retire as mail that waits.
             s.until("the retire of reaper-1 ended") { s.lines().filterIsInstance<Op>().any { it.op == "seat.retire" && it.cause == retire && it.phase == "ok" } }
-            s.fold().unread("reaper-1") shouldContain retire
+            // S5.1 T2: the retire is read by being carried out; it waits for nothing, as pool.scheduled_owed reads no retire.
+            s.fold().unread("reaper-1") shouldNotContain retire
             // Three watches, each judged before the next: the retire that ended its job asks no start of it.
             val seats = s.running!!.seated!!.seats
             repeat(3) { n ->

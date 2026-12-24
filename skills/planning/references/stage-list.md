@@ -7,7 +7,7 @@ rolls: none | <image or artefact>  ·  live: none | <target>  ·  touches: none 
 - Out of scope: <neighbouring stages' deliverables, by name>; <anything tempting>
 - Stop conditions — send `stop SC-n`, write the need under "Found while doing", push what compiles, end the turn:
   SC-1 another repo must change · SC-2 contracts.md must change · SC-3 a pin must move · SC-4 a table/endpoint not in
-  contracts is needed · SC-5 a fix round the ladder has not granted · SC-6 the list exceeds 150 lines · SC-7 day <2× the
+  contracts is needed · SC-5 a fix round the ladder has not granted · SC-6 the list exceeds 300 lines · SC-7 day <2× the
   plan, max 16> · SC-8 a border beyond `touches:` · SC-9 the live target is unavailable · SC-10 <stage-specific>
 
 ## Pre-flight
@@ -15,7 +15,7 @@ rolls: none | <image or artefact>  ·  live: none | <target>  ·  touches: none 
 
 ## Tasks (tick right after landing; append one line `done <sha>` per task; edit nothing else)
 - [ ] T1 — Specs. Seam: <the interface the specs observe>. Each named as its sentence: <≤ 5 behaviours, one line each>
-- [ ] T2 — …                                     (6–8 tasks)
+- [ ] T2 — …                                     (6–16 tasks)
 - [ ] T<n> — [QA] <a live check: what to verify, the fixture to save> (send `qa-request`; only QA touches the live target)
 
 ## DONE (observable on the PR's head at the hand-off, all required)
