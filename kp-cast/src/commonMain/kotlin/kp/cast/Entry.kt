@@ -1,5 +1,7 @@
 package kp.cast
 
+import okio.FileSystem
+
 /** The program's exits (kt/contracts.md §8). */
 object Exit {
     /** It holds. */
@@ -15,15 +17,15 @@ object Exit {
 /** The commands of kt/contracts.md §8, in its order. None is built yet (KT-a S0.1): each comes with its stage. */
 val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
 
-/** What a run printed, one line each, and the code it exits with. */
-data class Ran(val printed: List<String>, val exit: Int)
+/** What a run printed, one line each — on standard output, and on standard error — and the code it exits with. */
+data class Ran(val printed: List<String>, val exit: Int, val errors: List<String> = emptyList())
 
 /**
  * The program as a function of its arguments: each `main` prints [Ran.printed] and exits with [Ran.exit]. With no
  * command it prints the commands and exits 2, with `--help` the same and 0; a command it does not know, or one of the
  * contract not built yet, exits 2 and says which.
  */
-fun entry(arguments: List<String>): Ran {
+fun entry(arguments: List<String>, files: FileSystem = FileSystem.SYSTEM, environment: (String) -> String? = { null }): Ran {
     val command = arguments.firstOrNull() ?: return Ran(COMMANDS, Exit.UNREADABLE)
     return when (command) {
         "--help", "-h" -> Ran(COMMANDS, Exit.HOLDS)
