@@ -50,11 +50,13 @@ kotlin {
 tasks.withType<KotlinNativeTest>().configureEach { enabled = false }
 
 // The module depends on no other module of the build (architecture §3): a project dependency in any of its
-// configurations fails the build, naming it.
+// configurations fails the build, naming it. A dependency on the module itself is none: on an Apple host the Kotlin
+// plugin makes configurations for Swift packages that name their own project (seen on the Mac, 2026-12-24).
+val own = path
 configurations.configureEach {
     val configuration = name
     dependencies.configureEach {
-        if (this is ProjectDependency) {
+        if (this is ProjectDependency && path != own) {
             throw GradleException("kp-cast depends on no module of the build: $configuration names project '$path'")
         }
     }

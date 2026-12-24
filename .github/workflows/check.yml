@@ -34,6 +34,13 @@ jobs:
             ~/.gradle/wrapper/dists
           key: gradle-deps-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts') }}
           restore-keys: gradle-deps-${{ runner.os }}-
+      # Kotlin/Native's compiler and toolchain for kp-cast's Linux programs (KT S0.1; by Bora's hand, KP D-292): about 2 GB,
+      # fetched from Maven Central and download.jetbrains.com when absent. Keyed by the catalog alone: a Kotlin pin
+      # that moves brings a new compiler, and no restore key hands an old one to a new pin.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
