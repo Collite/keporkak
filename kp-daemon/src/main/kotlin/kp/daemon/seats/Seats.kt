@@ -934,6 +934,19 @@ class Seats(
     }
 
     /**
+     * At a start (S5.1 T3): each scheduled seat the log holds `retired` has its unread `retire`s recorded read, once — those a
+     * daemon before S5.1 carried out and left unread, which the seat's next start would hand it (#203). Only a seat the log
+     * holds retired, only the kind `retire`: a live seat's mail is never hidden. The journal says how many, per seat.
+     */
+    private fun readRetiredRetires(office: Office) {
+        rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().map { it.seat }.sorted().forEach { seat ->
+            if (office.state?.machine(SEAT, seat)?.state != RETIRED) return@forEach
+            val read = readRetires(seat)
+            if (read > 0) say("seats: $seat is retired and held $read unread retire${if (read == 1) "" else "s"}: recorded read")
+        }
+    }
+
+    /**
      * `seat.compact`, as the probe showed (S2.4 pre-flight): the adapter's `/compact`, sent as a prompt. A seat with a
      * turn in flight is compacted when that turn ends. `ok` when the compaction's turn ends `end_turn`.
      */
@@ -1210,6 +1223,7 @@ class Seats(
         // with no session, no start or re-seat being performed and none in flight on the log is failed — nothing would
         // perform it. One whose re-seat is in flight is performed when that re-seat ends, or failed when it fails.
         refound(office)
+        readRetiredRetires(office)
         val orphaned = synchronized(kept) {
             startReported = true
             kept.keys.filter { seat -> !held.containsKey(seat) && seat !in opening && !seating(seat) }
