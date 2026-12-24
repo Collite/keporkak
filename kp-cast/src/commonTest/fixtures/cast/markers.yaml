@@ -1,0 +1,9 @@
+# Who counts (kt/contracts.md §5): the fixture's one role and the marks it may write.
+form: 1
+roles:
+  project-owner: {identities: ["owner@example.org"]}
+marks:
+  Ratified: [project-owner]
+  Reopened: [project-owner]
+  Granted: by-resource
+  Audited: []
