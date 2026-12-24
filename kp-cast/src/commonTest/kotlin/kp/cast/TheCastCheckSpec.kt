@@ -47,6 +47,47 @@ class TheCastCheckSpec : FunSpec({
         check(named.edit("titles/designer.md", "unwritten: []", "unwritten: [mapping]")) shouldBe Ran(emptyList(), 0)
     }
 
+    test("an id not there fails in each field that names one: own_types, makes, resources, a type's crafts, personality and requires, a title's personality, crafts and lenses (B1)") {
+        check(small.edit("personalities/reviewer.md", "own_types: [findings]", "own_types: [findings, design]")) shouldBe
+            Ran(listOf("personalities/reviewer.md: id-missing: own_types names the type 'design', and types/design/TYPE.md is not there"), 1)
+        check(small.edit("crafts/planning/CRAFT.md", "makes: [plan]", "makes: [plan, design]")) shouldBe
+            Ran(listOf("crafts/planning/CRAFT.md: id-missing: makes names the type 'design', and types/design/TYPE.md is not there"), 1)
+        check(small.edit("crafts/planning/CRAFT.md", "resources: [project-repo]", "resources: [project-repo, code-repo]")) shouldBe
+            Ran(listOf("crafts/planning/CRAFT.md: id-missing: resources names the resource 'code-repo', and resources/code-repo.md is not there"), 1)
+        check(small.edit("types/plan/TYPE.md", "crafts: [planning]", "crafts: [planning, mapping]")) shouldBe
+            Ran(listOf("types/plan/TYPE.md: id-missing: crafts names the craft 'mapping', and crafts/mapping/CRAFT.md is not there"), 1)
+        check(small.edit("types/findings/TYPE.md", "personality: reviewer", "personality: editor")) shouldBe
+            Ran(listOf("types/findings/TYPE.md: id-missing: personality names the personality 'editor', and personalities/editor.md is not there"), 1)
+        check(small.edit("types/plan/TYPE.md", "requires: []", "requires: [design]")) shouldBe
+            Ran(listOf("types/plan/TYPE.md: id-missing: requires names the type 'design', and types/design/TYPE.md is not there"), 1)
+        check(small.edit("titles/designer.md", "personality: author", "personality: editor")) shouldBe
+            Ran(listOf("titles/designer.md: id-missing: personality names the personality 'editor', and personalities/editor.md is not there"), 1)
+        check(small.edit("titles/designer.md", "crafts: [planning]", "crafts: [planning, mapping]")) shouldBe
+            Ran(listOf("titles/designer.md: id-missing: crafts names the craft 'mapping', and crafts/mapping/CRAFT.md is not there"), 1)
+        check(small.edit("titles/designer.md", "lenses: []", "lenses: [skeptic]")) shouldBe
+            Ran(listOf("titles/designer.md: id-missing: lenses names the lens 'skeptic', and lenses/skeptic.md is not there"), 1)
+    }
+
+    test("a kind's file with no front matter fails as front-matter, and is not passed over (B2)") {
+        check(small + ("titles/designer.md" to "# The designer\n\nAll body.\n")) shouldBe
+            Ran(listOf("titles/designer.md: front-matter: has no front matter: a first line '---', a mapping, a line '---'"), 1)
+    }
+
+    test("a file where no form stands fails as place: at the cast's root, not .md in a kind's folder, a type's folder without TYPE.md (B2)") {
+        check(small + ("notes.md" to "notes\n")) shouldBe Ran(listOf(
+            "notes.md: place: stands where no form of the cast is; the cast holds personalities/, crafts/, lenses/, resources/, tones/, types/, titles/ and markers.yaml",
+        ), 1)
+        check(small + ("tones/holmes.txt" to "plainly\n")) shouldBe
+            Ran(listOf("tones/holmes.txt: place: stands where no form is; a tone is tones/<id>.md"), 1)
+        check(small + ("types/design/template.md" to "")) shouldBe
+            Ran(listOf("types/design: place: holds no TYPE.md; a type is types/<id>/TYPE.md"), 1)
+    }
+
+    test("a cast without markers.yaml fails as markers-missing (B2)") {
+        check(small - "markers.yaml") shouldBe
+            Ran(listOf("markers.yaml: markers-missing: the cast has no markers.yaml: who counts (kt/contracts.md §5)"), 1)
+    }
+
     test("makes without the type's crafts, and crafts without the craft's makes, each fail") {
         check(small.edit("crafts/planning/CRAFT.md", "makes: [plan]", "makes: [plan, findings]")).printed shouldBe
             listOf("crafts/planning/CRAFT.md: makes-crafts: makes names the type 'findings', and types/findings/TYPE.md does not name 'planning' in its crafts")
