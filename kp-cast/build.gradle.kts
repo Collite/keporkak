@@ -27,7 +27,12 @@ kotlin {
         binaries.configureEach { freeCompilerArgs += "-Xoverride-konan-properties=ignoreXcodeVersionCheck=true" }
     }
     sourceSets {
-        commonMain.dependencies { implementation(libs.okio) }
+        // kaml for the cast's YAML, read to a tree of nodes (parseToYamlNode): no serializer of ours, so no serialization
+        // plugin. Its okio is resolved to the catalog's.
+        commonMain.dependencies {
+            implementation(libs.okio)
+            implementation(libs.kaml)
+        }
         // Kotest's engine at the catalog's Kotest, for the specs of commonTest; they run on the JVM. Its native runner
         // needs KSP and is left out (architecture §3): the native test binaries link and run no spec.
         commonTest.dependencies {
