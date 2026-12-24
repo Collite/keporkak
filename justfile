@@ -32,6 +32,36 @@ schema-check contracts="": _python-env
         build/python/bin/python build-support/check_schemas.py
     fi
 
+# The lints, in a minute and with no Gradle build of the daemon (S5.1 T4, D-362): `rules`, `changelog`, `schema-check`, then
+# the specs that are lints — kp-rules' DecidesNothingSpec, kp-engine's WalksCoveredSpec, kp-mailroom's EveryRobotRuleSpec —
+# in one run of `just spec`. Every part runs, whatever one before it did; each ends with its seconds, and the last line names
+# each part that failed — exit 1 when one did. A seat runs it before every push; `just check` runs it first.
+lint: _python-env
+    #!/usr/bin/env sh
+    set -u
+    began=$(date +%s)
+    failed=""
+    for part in rules changelog schema-check specs; do
+        start=$(date +%s)
+        if [ "$part" = specs ]; then
+            build/python/bin/python build-support/spec.py 'kp-rules:DecidesNothingSpec' 'kp-engine:WalksCoveredSpec' 'kp-mailroom:EveryRobotRuleSpec'
+        else
+            "{{just_executable()}}" --justfile "{{justfile()}}" "$part"
+        fi
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "== lint $part failed after $(( $(date +%s) - start )) s"
+            failed="$failed $part"
+        else
+            echo "== lint $part: $(( $(date +%s) - start )) s"
+        fi
+    done
+    if [ -n "$failed" ]; then
+        echo "== just lint failed:$failed — $(( $(date +%s) - began )) s"
+        exit 1
+    fi
+    echo "== just lint: $(( $(date +%s) - began )) s"
+
 # The acceptance specs of phase 1 (S1.6; architecture.md §7, §8): H-1′, H-2′ and H-3 through the real mailroom with seats
 # scripted from rules/walks/, and the refusal sweep generated from the rules. Its report ends with the counts; a run that
 # leaves no report fails.
