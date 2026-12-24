@@ -38,7 +38,10 @@ class ARetireIsReadSpec : StringSpec({
             val before = s.prompts("reaper-1").size
             // The next day: the clock's wake of the scan starts the seat again.
             s.clock.pass(Duration.ofDays(1))
-            s.until("reaper-1's second attack-plan") { s.plans().size == 2 }
+            // The fake Reaper sends one attack-plan per wake's trigger, and the clock's reads the same each day: the wake given
+            // to the new session, and its turn ended, is what is waited for.
+            s.until("the clock's wake given to reaper-1's new session") { s.prompts("reaper-1").drop(before).any { "Wake REAP-1: your mode scan." in it } }
+            s.until("reaper-1 idle after the wake") { s.running?.seated?.seats?.idle("reaper-1") == true }
             s.sessions("reaper-1").size shouldBe 2
             val second = s.prompts("reaper-1").drop(before)
             second.first() shouldContain "Wake REAP-1: your mode scan."

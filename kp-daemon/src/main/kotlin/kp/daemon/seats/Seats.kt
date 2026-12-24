@@ -902,7 +902,11 @@ class Seats(
         is Outcome.Failed -> OperationResult.Failed(killed.reason)
     }
 
-    /** `seat.retire` (contracts.md §4.4): the session ended, the pane closed, the home kept; its end is reported like any other. */
+    /**
+     * `seat.retire` (contracts.md §4.4): the session ended, the pane closed, the home kept; its end is reported like any other.
+     * S5.1 T2 (§9 "For S5.1", Amendment 123; D-366, #203): a retire is read by being carried out — once the session has ended,
+     * whatever the kill's outcome, and for a seat with no session alike, the seat's unread `retire`s are recorded read.
+     */
     private fun retire(seat: String): OperationResult {
         val session = held[seat]
         session?.ending = true
@@ -911,10 +915,22 @@ class Seats(
         panes.close(seat)
         inTurn(seat, false)
         failKept(seat, "$seat is retired")
+        readRetires(seat)
         return when (ended) {
             is Outcome.Ok -> OperationResult.Ok(Datum.Fields(mapOf(SEAT to Datum.Text(seat))))
             is Outcome.Failed -> OperationResult.Failed(ended.reason)
         }
+    }
+
+    /**
+     * [seat]'s unread messages of the kind `retire` recorded read by it (S5.1 T2): the `read` record a re-seat's replay writes
+     * ([Office.read]), naming those and no other kind. How many it names.
+     */
+    private fun readRetires(seat: String): Int {
+        val office = office ?: return 0
+        val retires = office.unread(seat).filter { it.kind == RETIRE_KIND }.map { it.id.value }
+        if (retires.isEmpty()) return 0
+        return if (runCatching { office.read(seat, retires) }.onFailure { say("seats: $seat's retires were not recorded read: ${it.message}") }.isSuccess) retires.size else 0
     }
 
     /**
@@ -1320,6 +1336,8 @@ class Seats(
         private const val BORA = "bora"
         private const val TELL = "tell"
         private const val BREAK = "break"
+        /** The kind `retire` (contracts.md §2.2): what a seat reads by its being carried out (S5.1 T2). */
+        private const val RETIRE_KIND = "retire"
         private const val RESEAT_KIND = "reseat"
         private const val RETIRED = "retired"
         private const val READY = "ready"
