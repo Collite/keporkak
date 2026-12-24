@@ -1662,6 +1662,12 @@ what waits for it — a wake of a robot's rule, or mail by kind and id — and w
 open, or `POOL-23's session-reports for it in 24h: <n> of scheduled_starts 12`. At twelve the robot sends no more that day;
 the work waits for the window. "waits: retire … unread" is what the night looked like; it is no longer shown.
 
+**What changed (S5.1).** *A retire is read by being carried out* (#203, D-366): when `seat.retire` ends, the daemon records the
+seat's unread `retire`s read — the `read` a re-seat's replay writes — so a new session is never handed one as its first prompt,
+neither by the clock's wake nor by your `tell`. *The retires already on the log* — `reaper-1`'s and `retro-1`'s of 22 to 24
+December — are recorded read at the first start after the swap, once, for a seat the log holds retired; the journal says how
+many. Nothing of a live seat's mail is touched, and no other kind; a seat may still refuse a job, it no longer ends on a retire.
+
 ## 23. One effort builds the office; a kept daemon (S4.34)
 
 **Who builds.** An office's pool may name one effort under `installs` (dsk: `KP`). Only that effort's stages, in the repository
@@ -1684,3 +1690,17 @@ kept for a scheduled seat that is not live: the start after the swap finds that 
 3. The start recorded the swap `failed`, `interrupted` (`T-109`); the TeamLead told Bora.
 4. The Retro's seat then started once, by the rule, and sent S4.33's stage-retro.
 5. With S4.34 such a wake holds no swap, and the helper keeps the check's own last line.
+
+## 24. `just lint` — before every push (S5.1)
+
+**What it runs** (D-362). `rules`, `changelog` and `schema-check`, then the specs that are lints — kp-rules'
+`DecidesNothingSpec`, kp-engine's `WalksCoveredSpec`, kp-mailroom's `EveryRobotRuleSpec` — in one `just spec`, with no Gradle
+build of the daemon. Every part runs whatever one before it did; each ends with its seconds, and the last line names each part
+that failed, exit 1.
+
+**When.** A seat runs it before every push, and `just check` runs it first: a red lint ends the check there — its last line
+names the lint — and the build, the tests and the hero are not run. `rules`, `changelog` and `schema-check` run once a check.
+
+**What `just spec` now refuses.** A bare module (`just spec kp-rules`): exit 3, and its spec classes printed. A filter that
+reached its task but ran no case: exit 3. It takes `<module>:*` for one module's specs, and `<module>:<Spec>/<case>` for the
+cases whose name matches, as `just many` reads it — such a filter runs alone.

@@ -13,6 +13,10 @@ just schema-check /path/to/project/contracts.md
 just office-check   # on the office: what it has, and what Bora must still do (reads only)
 ```
 
+Before a push, `just lint` (S5.1): the rule, changelog and schema checks and the three specs that are lints, with no build
+of the daemon; `just check` runs it first and ends at a red one. `just spec <module>:<Spec>[/<case>]` runs specs by name and
+refuses a filter that ran nothing (`office/README.md` §24).
+
 The office is described in `pool/` (roster, offices, budgets; `check-rules.py` validates them), Bora's install steps
 and templates are in `office/`, and the ecosystem profiles in `docs/profiles/`.
 
