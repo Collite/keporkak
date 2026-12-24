@@ -114,6 +114,23 @@ class ARetireIsReadSpec : StringSpec({
         }
     }
 
+    // T2 [the daemon stopped in a job · Seats.start reports the seat gone · seat.job_done on gone · POOL-24 · seat.retire of a seat with no session · Office.read]
+    "a seat with no session — its daemon stopped in its job — is retired and its retire read the same way".config(timeout = 15.minutes) {
+        scheduled().use { s ->
+            s.start()
+            s.standingReady()
+            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.until("reaper-1's attack-plan") { s.plans().size == 1 }
+            s.stop()
+            s.start()
+            s.until("reaper-1 retired, gone with the daemon before") { s.fold().machine("seat", "reaper-1")?.state == "retired" }
+            val retire = s.messages().last { it.kind == "retire" && it.arg("seat") == "reaper-1" }.id.value
+            s.until("the retire of reaper-1 ended") { s.retireEnded(retire) }
+            s.fold().unread("reaper-1") shouldNotContain retire
+            s.lines().filterIsInstance<Read>().filter { it.seat == "reaper-1" && retire in it.ids }.single().ids shouldBe listOf(retire)
+        }
+    }
+
     // T3 [Seats.start after the fold · a scheduled seat the log holds retired · its unread retires recorded read, once · the journal]
     "the retires already on a log: two scheduled seats retired with their retires unread, a start reads both and says so, and a second start writes nothing".config(timeout = 15.minutes) {
         // The daemon before this stage: a retire carried out, read by no one. Here its operation fails before it begins, which

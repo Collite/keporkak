@@ -136,6 +136,13 @@ class JustSpecReadsItsFilter(unittest.TestCase):
         self.assertIn("WalksCoveredSpec", run.command)
         self.assertEqual(run.environment, {"kotest_filter_tests": "*/every walk*"})
 
+    def test_a_filter_that_names_a_case_runs_alone(self):
+        run = Run([("kp-engine", "WalksCoveredSpec", "a case", None)])
+        code, said = run(["kp-engine:WalksCoveredSpec/a case", "kp-rules:DecidesNothingSpec"])
+        self.assertEqual(code, 3, said)
+        self.assertIsNone(run.command, "a case filter beside another ran Gradle")
+        self.assertIn("names a case: it runs alone", said)
+
     def test_a_filter_that_reached_a_task_but_ran_no_case_exits_3(self):
         # Two filters: one's cases ran; the other's task ran none of its.
         run = Run([("kp-engine", "WalksCoveredSpec", "a case", None)])
