@@ -91,5 +91,70 @@ class JustLint(unittest.TestCase):
         self.assertNotIn("kp-daemon", recipe("lint"))
 
 
+# ---- T6: a filter that names nothing is red; a filter can name a case
+
+class Run:
+    """spec.py's main, its Gradle run faked: the command and environment it was given, and the cases it reports [cases]."""
+
+    def __init__(self, cases):
+        self.reported, self.command, self.environment = cases, None, None
+
+    def __call__(self, arguments):
+        def gradle(command, environment=None):
+            self.command, self.environment = command, environment
+            return subprocess.CompletedProcess(command, 0, "")
+        out = io.StringIO()
+        with mock.patch.object(spec, "run_gradle", gradle), mock.patch.object(spec, "cases", lambda tasks: self.reported), \
+                mock.patch.object(spec.shutil, "rmtree"), redirect_stdout(out):
+            code = spec.main(arguments)
+        return code, out.getvalue()
+
+
+class JustSpecReadsItsFilter(unittest.TestCase):
+    def test_a_bare_module_exits_3_and_prints_the_modules_spec_classes(self):
+        run = Run([])
+        code, said = run(["kp-rules"])
+        self.assertEqual(code, 3, said)
+        self.assertIsNone(run.command, "a bare module ran Gradle")
+        self.assertIn("error: 'kp-rules' is a module, not a spec", said)
+        self.assertIn("  kp-rules:DecidesNothingSpec", said)
+
+    def test_a_modules_wildcard_runs_that_modules_specs_and_no_other_modules_nor_the_hero(self):
+        run = Run([("kp-engine", "WalksCoveredSpec", "a case", None)])
+        code, said = run(["kp-engine:*"])
+        self.assertEqual(code, 0, said)
+        tasks = [part for part in run.command if part.startswith(":")]
+        self.assertEqual(tasks, [":kp-engine:test"], run.command)
+        self.assertIsNone(run.environment)
+
+    def test_a_filter_names_one_case_as_just_many_reads_it(self):
+        run = Run([("kp-engine", "WalksCoveredSpec", "every walk is covered", None)])
+        code, said = run(["kp-engine:WalksCoveredSpec/every walk*"])
+        self.assertEqual(code, 0, said)
+        tasks = [part for part in run.command if part.startswith(":")]
+        self.assertEqual(tasks, [":kp-engine:test"], run.command)
+        self.assertIn("WalksCoveredSpec", run.command)
+        self.assertEqual(run.environment, {"kotest_filter_tests": "*/every walk*"})
+
+    def test_a_filter_that_reached_a_task_but_ran_no_case_exits_3(self):
+        # Two filters: one's cases ran; the other's task ran none of its.
+        run = Run([("kp-engine", "WalksCoveredSpec", "a case", None)])
+        code, said = run(["kp-engine:WalksCoveredSpec", "kp-rules:DecidesNothingSpec"])
+        self.assertEqual(code, 3, said)
+        self.assertIn("'kp-rules:DecidesNothingSpec' reached its task but ran no case", said)
+        # A case filter whose case matched nothing is the same.
+        code, said = Run([])(["kp-engine:WalksCoveredSpec/no such case"])
+        self.assertEqual(code, 3, said)
+
+    def test_what_just_mutant_accepted_yesterday_tasks_for_still_accepts_alike(self):
+        self.assertEqual(mutant.tasks_for("WalksCoveredSpec"), ([":kp-engine:test"], "WalksCoveredSpec"))
+        self.assertEqual(mutant.tasks_for("kp.engine.WalksCoveredSpec"), ([":kp-engine:test"], "kp.engine.WalksCoveredSpec"))
+        self.assertEqual(mutant.tasks_for("kp-engine:WalksCovered*"), ([":kp-engine:test"], "WalksCovered*"))
+        self.assertEqual(mutant.tasks_for("kp-engine:*")[0], [":kp-engine:test"])
+        self.assertEqual(mutant.tasks_for("kp-rules"), ([], "kp-rules"))
+        self.assertEqual(mutant.tasks_of(["kp-engine:WalksCoveredSpec", "kp-mailroom:EveryRobotRuleSpec"]),
+                         {":kp-engine:test": ["WalksCoveredSpec"], ":kp-mailroom:test": ["EveryRobotRuleSpec"]})
+
+
 if __name__ == "__main__":
     unittest.main()

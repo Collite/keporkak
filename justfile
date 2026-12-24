@@ -127,9 +127,11 @@ owed log *args: _python-env
     build/python/bin/python build-support/owed.py --from "{{invocation_directory()}}" "$@"
 
 # Runs the specs each <filter> names and no other, in the working tree (S3.0 T4; several filters in one run, S4.17 T6):
-# `just mutant`'s narrowing without a patch.
+# `just mutant`'s narrowing without a patch. `<module>:*` runs one module's specs; `<module>:<Spec>/<case>` the cases of that
+# spec whose name matches, as `just many` reads it, and runs alone (S5.1 T6).
 # Prints each case that ran, passed or failed with its whole message; exit 0 every case passed · 1 one failed · 3 the
-# filter names no spec · 4 the build failed first. KP_SPEC_TIMEOUT sets a spec's default timeout (5m). Stopped, or with
+# filter names no spec — a bare module's name is refused, its spec classes printed — or a filter reached its task and ran
+# no case · 4 the build failed first. KP_SPEC_TIMEOUT sets a spec's default timeout (5m). Stopped, or with
 # `just` gone, it stops its Gradle run and waits for the run's test workers to end (S3.8 T6).
 spec +filters: _python-env
     exec build/python/bin/python build-support/spec.py "$@"
