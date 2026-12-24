@@ -14,21 +14,23 @@ object Exit {
     const val UNREADABLE = 2
 }
 
-/** The commands of kt/contracts.md §8, in its order. None is built yet (KT-a S0.1): each comes with its stage. */
+/** The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1. */
 val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
 
 /** What a run printed, one line each — on standard output, and on standard error — and the code it exits with. */
 data class Ran(val printed: List<String>, val exit: Int, val errors: List<String> = emptyList())
 
 /**
- * The program as a function of its arguments: each `main` prints [Ran.printed] and exits with [Ran.exit]. With no
- * command it prints the commands and exits 2, with `--help` the same and 0; a command it does not know, or one of the
- * contract not built yet, exits 2 and says which.
+ * The program as a function of its arguments, the file system and the environment: each `main` hands it its own,
+ * prints [Ran.printed] on standard output and [Ran.errors] on standard error, and exits with [Ran.exit]. With no command
+ * it prints the commands and exits 2, with `--help` the same and 0; a command it does not know, or one of the contract
+ * not built yet, exits 2 and says which. A spec gives an environment of its own and never reads the real one.
  */
 fun entry(arguments: List<String>, files: FileSystem = FileSystem.SYSTEM, environment: (String) -> String? = { null }): Ran {
     val command = arguments.firstOrNull() ?: return Ran(COMMANDS, Exit.UNREADABLE)
     return when (command) {
         "--help", "-h" -> Ran(COMMANDS, Exit.HOLDS)
+        "cast-check" -> castCheck(arguments.drop(1), files, environment)
         in COMMANDS -> Ran(listOf("kp-cast: $command is not built yet"), Exit.UNREADABLE)
         else -> Ran(listOf("kp-cast: '$command' is no command; the commands are ${COMMANDS.joinToString(", ")}"), Exit.UNREADABLE)
     }
