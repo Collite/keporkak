@@ -8,7 +8,7 @@
   `tasks-p<n>-s<n.m>-<slug>.md`, `STATUS.md`, `review-NNN.md`, `retro-*.md`, `_closed/`. Code repos get a pointer. `R1`
 - **PL-2 Three artefacts before any list.** `architecture.md` (components, dependencies, deployment, tech stack, flows),
   `contracts.md` (every wire contract in full — the source of truth across boundaries), `plan.md`. `planning skill`
-- **PL-3 Hierarchy.** *Task*: ½–1 day, one observable result. *Stage*: 6–8 tasks, something testable ships, one PR,
+- **PL-3 Hierarchy.** *Task*: ½–1 day, one observable result. *Stage*: 6–16 tasks, cut by what can be tested together (D-362), something testable ships, one PR,
   ≤ 8 working days. *Phase*: a set of stages, something deployable ships. A specs task names ≤ 5 behaviours. `R4.11`
 - **PL-4 Names.** `P<n>`, `S<n.m>`, `T<n>`; branch `feat/<effort>-<repo>-p<n>-s<n.m>-<short>`; one file per stage. `conv §2`
 - **PL-5 `plan.md` names, per phase,** the pins it builds on and the exact DONE evidence. Every DONE line is attemptable

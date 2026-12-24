@@ -114,12 +114,12 @@ caps:  # defaults; message-kinds.yaml may narrow, never widen
   fix_rounds_with_bora_ruling: 4
   reseats_before_cc: 2
   stage_tasks_min: 6
-  stage_tasks_max: 8
+  stage_tasks_max: 16
   status_entries: 5
   expiries_before_escalation: 2
   body_lines: 40
   stop_gate_blocks: 3
-  stage_list_lines: 150
+  stage_list_lines: 300
   stage_days: 8
   task_days_min: 0.5
   task_days_max: 1

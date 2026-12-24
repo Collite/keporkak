@@ -20,7 +20,7 @@ Ask before writing lists: open questions go in a section with a stated default e
 ## 2. Stage lists — one file per stage, in the skeleton
 Use [references/stage-list.md](references/stage-list.md) exactly. The executor that reads it may add nothing: it
 ticks boxes, appends `done <sha>`, writes Found lines and Retro notes, and stops at the fence.
-- **Size.** 6–8 tasks; a task is ½–1 day with one observable result; a stage is one PR and ≤ 8 working days.
+- **Size.** 6–16 tasks, cut by what can be tested together; a task is ½–1 day with one observable result; a stage is one PR and ≤ 8 working days.
 - **Walk the contract before cutting (PL-18).** The header cites every contract section the tasks touch. Walk each
   task against those sections — what it reads, what it writes, where each value comes from — before cutting the list.
   A task that needs something no contract names means the list is not cut yet: fix the contract first. Walk an
@@ -79,7 +79,7 @@ until both fields are set. Rebuild the register.
 
 ## 4. Keeping a plan alive (Planner in design sessions; Principal at runtime)
 - Triage each Found line: resume · issue · a new stage · drop. Fold the outcome into the list text, move the triaged
-  lines to `_closed/<list>-found-<yymmdd>.md`; Found returns to empty. Keep the list under 150 lines.
+  lines to `_closed/<list>-found-<yymmdd>.md`; Found returns to empty. Keep the list under 300 lines.
 - At runtime you may add, delete, split and merge tasks within the size rules, and cut pin stages. You may not change
   a contract, the architecture, the UX or a library choice — that is a flag for Bora and the design squad.
 - At every phase exit: refresh the chart, check the profile's floors, roll STATUS over.

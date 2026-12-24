@@ -4,7 +4,7 @@
 |---|---|---|
 | **effort** | a thread of work with its own folder, STATUS and control room | project, epic |
 | **phase** | a set of stages after which something deployable ships | milestone |
-| **stage** | 6–8 tasks, one PR, one review, one DONE line | sprint, ticket |
+| **stage** | 6–16 tasks, one PR, one review, one DONE line | sprint, ticket |
 | **task** | ½–1 day, one observable result | sub-task (there are none) |
 | **stage list** | the markdown file of one stage; the executor's only plan | task log |
 | **fence** | a stage's in-scope, out-of-scope and stop conditions | guardrails |
