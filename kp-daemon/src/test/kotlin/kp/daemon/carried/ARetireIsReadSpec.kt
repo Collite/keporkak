@@ -144,16 +144,17 @@ class ARetireIsReadSpec : StringSpec({
             s.start()
             s.until("the start read the retires") { retires.all { (seat, id) -> id !in s.fold().unread(seat) } }
             retires.forEach { (seat, id) -> s.lines().filterIsInstance<Read>().filter { it.seat == seat && id in it.ids }.single().ids shouldBe listOf(id) }
-            s.said.filter { "unread retire" in it } shouldBe listOf(
-                "seats: deputy-1 is retired and held 1 unread retire: recorded read",
-                "seats: reaper-1 is retired and held 1 unread retire: recorded read",
+            // In the pool's order: reaper-1, then deputy-1.
+            s.said.filter { "unread retires" in it } shouldBe listOf(
+                "seats: reaper-1 is retired; its unread retires recorded read: 1 (${retires.getValue("reaper-1")})",
+                "seats: deputy-1 is retired; its unread retires recorded read: 1 (${retires.getValue("deputy-1")})",
             )
             val reads = s.lines().filterIsInstance<Read>().size
             s.stop()
             s.start()
             s.running!!.office.settle()
             s.lines().filterIsInstance<Read>().size shouldBe reads
-            s.said.count { "unread retire" in it } shouldBe 2
+            s.said.count { "unread retires" in it } shouldBe 2
         }
     }
 })

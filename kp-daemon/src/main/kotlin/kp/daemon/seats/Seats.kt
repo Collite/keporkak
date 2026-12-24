@@ -924,13 +924,13 @@ class Seats(
 
     /**
      * [seat]'s unread messages of the kind `retire` recorded read by it (S5.1 T2): the `read` record a re-seat's replay writes
-     * ([Office.read]), naming those and no other kind. How many it names.
+     * ([Office.read]), naming those and no other kind. Those it names.
      */
-    private fun readRetires(seat: String): Int {
-        val office = office ?: return 0
+    private fun readRetires(seat: String): List<String> {
+        val office = office ?: return emptyList()
         val retires = office.unread(seat).filter { it.kind == RETIRE_KIND }.map { it.id.value }
-        if (retires.isEmpty()) return 0
-        return if (runCatching { office.read(seat, retires) }.onFailure { say("seats: $seat's retires were not recorded read: ${it.message}") }.isSuccess) retires.size else 0
+        if (retires.isEmpty()) return retires
+        return if (runCatching { office.read(seat, retires) }.onFailure { say("seats: $seat's retires were not recorded read: ${it.message}") }.isSuccess) retires else emptyList()
     }
 
     /**
@@ -939,10 +939,9 @@ class Seats(
      * holds retired, only the kind `retire`: a live seat's mail is never hidden. The journal says how many, per seat.
      */
     private fun readRetiredRetires(office: Office) {
-        rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().map { it.seat }.sorted().forEach { seat ->
+        rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().forEach { (seat, _) ->
             if (office.state?.machine(SEAT, seat)?.state != RETIRED) return@forEach
-            val read = readRetires(seat)
-            if (read > 0) say("seats: $seat is retired and held $read unread retire${if (read == 1) "" else "s"}: recorded read")
+            readRetires(seat).takeIf { it.isNotEmpty() }?.let { read -> say("seats: $seat is retired; its unread retires recorded read: ${read.size} (${read.joinToString()})") }
         }
     }
 

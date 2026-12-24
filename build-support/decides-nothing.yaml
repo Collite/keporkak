@@ -1275,6 +1275,11 @@ exceptions:
     line: 'private const val BREAK = "break"'
     reason: 'Bora''s hand on a seat (S4.30 T4, Amendment 111): his `break` wakes no seat — the seat stays as the break left it, and the turn the break''s `seat.cancel` ended hands it nothing it held — as the amendment writes the delivery; which message is a `break` the rules say'
   - shape: kind
+    in: Seats.Companion.RETIRE_KIND
+    code: '"retire"'
+    line: 'private const val RETIRE_KIND = "retire"'
+    reason: 'A retire is read by being carried out (S5.1 T2, T3; contracts.md §9 "For S5.1", Amendment 123; #203): once `seat.retire` has ended — the operation the rules asked — the seat''s unread messages of this kind are recorded read, as a re-seat''s replay records what it handed; and at a start, those of a scheduled seat the log holds retired. Which message retires a seat the rules say; the seats read its kind to record it read, and nothing moves on it'
+  - shape: kind
     in: Seats.Companion.RESEAT_KIND
     code: '"reseat"'
     line: 'private const val RESEAT_KIND = "reseat"'
