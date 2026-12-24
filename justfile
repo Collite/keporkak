@@ -132,6 +132,23 @@ launcher folder:
     cp -R kp-daemon/build/install/kp-daemon "$1"
     echo "launcher: $1/bin/kp-daemon"
 
+# The host's kp-cast (KT-a S0.1; KT architecture §3, §8): the native program of the machine it runs on — `linuxX64` on dsk,
+# `macosArm64` on the Mac — linked by `:kp-cast:linkReleaseExecutable<target>`; the last line is its path under
+# kp-cast/build/. Linux on ARM64 has no target of its own: it says so and exits 2 — a Mac builds that program. The first
+# build fetches the compiler's toolchain into ~/.konan. No step of `just check`; `just cast-install` is later's.
+cast:
+    #!/usr/bin/env sh
+    set -eu
+    case "$(uname -s) $(uname -m)" in
+        "Linux x86_64") target=linuxX64; task=LinuxX64 ;;
+        "Darwin arm64") target=macosArm64; task=MacosArm64 ;;
+        *) echo "cast: no target builds here — $(uname -s) on $(uname -m); a Mac builds this machine's program (KT architecture §3)" >&2; exit 2 ;;
+    esac
+    ./gradlew --console=plain -q ":kp-cast:linkReleaseExecutable$task"
+    program="$PWD/kp-cast/build/bin/$target/releaseExecutable/kp-cast.kexe"
+    [ -x "$program" ] || { echo "cast: $program was not linked" >&2; exit 1; }
+    echo "$program"
+
 # The office daemon (S1.5; architecture.md §4, §7). `just install` builds it, installs it and its systemd user unit for
 # the office user, and prints the one step that is Bora's, with sudo — it runs none (office/README.md).
 install: _python-env

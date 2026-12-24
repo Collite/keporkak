@@ -21,17 +21,23 @@ plugins {
     base
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.kotlin.multiplatform) apply false
 }
 subprojects {
-    apply(plugin = "org.jetbrains.kotlin.jvm")
-    extensions.configure<KotlinJvmProjectExtension> {
-        jvmToolchain(21)
-        // Each case on a thread of its own, interrupted at its timeout (S3.10 T2): one extension, `kp.spec.OwnThread`,
-        // compiled into the specs of every module that has specs, and named by the module's own ProjectConfig.
-        if (file("src/test/kotlin").isDirectory) sourceSets.getByName("test").kotlin.srcDir(rootProject.file("build-support/kotest"))
+    // kp-cast (KT-a S0.1) is Kotlin Multiplatform: its own build file applies that plugin, and the JVM plugin, its extension
+    // and the construction check are not this module's. Its JVM test task, `jvmTest`, has what every test task has here.
+    val multiplatform = name == "kp-cast"
+    if (!multiplatform) {
+        apply(plugin = "org.jetbrains.kotlin.jvm")
+        extensions.configure<KotlinJvmProjectExtension> {
+            jvmToolchain(21)
+            // Each case on a thread of its own, interrupted at its timeout (S3.10 T2): one extension, `kp.spec.OwnThread`,
+            // compiled into the specs of every module that has specs, and named by the module's own ProjectConfig.
+            if (file("src/test/kotlin").isDirectory) sourceSets.getByName("test").kotlin.srcDir(rootProject.file("build-support/kotest"))
+        }
     }
     configurations.configureEach { resolutionStrategy { failOnDynamicVersions(); failOnChangingVersions() } }
-    if (name != "kp-engine") {
+    if (name != "kp-engine" && !multiplatform) {
         val module = name
         val script = rootProject.file("build-support/check_decision_construction.py")
         val classesDirectory = layout.buildDirectory.dir("classes")
@@ -103,13 +109,15 @@ subprojects {
     // A module whose test task executes no spec fails `check` (retro of P0, candidate 3), and the log says how many
     // each module ran (issue #2). Counted from the test task's own reports, so an up-to-date test task counts too; an
     // emptied test source set leaves none. A module with no main source has nothing to test yet.
+    // kp-cast's test task is `jvmTest`, made by its own build file after this block: named, and read, when it is there.
     val specsModule = name
-    val mainSources = fileTree("src/main") { include("**/*.kt", "**/*.java") }
-    val testReports = tasks.named<Test>("test").flatMap { it.reports.junitXml.outputLocation }
+    val specsTask = if (multiplatform) "jvmTest" else "test"
+    val mainSources = if (multiplatform) fileTree("src") { include("*Main/kotlin/**/*.kt") } else fileTree("src/main") { include("**/*.kt", "**/*.java") }
+    val testReports = provider { tasks.getByName<Test>(specsTask) }.flatMap { it.reports.junitXml.outputLocation }
     val specsRan = tasks.register("checkSpecsRan") {
         group = "verification"
         description = "Fails when the test task executed no spec; prints how many it executed."
-        dependsOn("test")
+        dependsOn(specsTask)
         doLast {
             val suite = Regex("<testsuite [^>]*\\btests=\"(\\d+)\" skipped=\"(\\d+)\"")
             val executed = testReports.get().asFile.listFiles { file -> file.name.startsWith("TEST-") && file.name.endsWith(".xml") }.orEmpty()
@@ -121,10 +129,10 @@ subprojects {
             }
         }
     }
-    tasks.named("check") { dependsOn(specsRan) }
+    plugins.withType<LifecycleBasePlugin> { tasks.named("check") { dependsOn(specsRan) } }
 }
 tasks.named("build") { dependsOn(subprojects.map { "${it.path}:build" }) }
-tasks.register("test") { dependsOn(subprojects.map { "${it.path}:test" }) }
+tasks.register("test") { dependsOn(subprojects.map { if (it.name == "kp-cast") "${it.path}:jvmTest" else "${it.path}:test" }) }
 tasks.named("check") { dependsOn(subprojects.map { "${it.path}:check" }) }
 
 val checkVersions = tasks.register<Exec>("checkVersions") {
