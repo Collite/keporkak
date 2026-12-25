@@ -16,9 +16,18 @@ Usage: python3 scripts/check-rules.py [--pool DIR] [--render out.md] [--self-tes
                 it was refused, the transitions it fired and every stage's state — the engine's second opinion (S1.2).
                 WALK is a walk's name in rules/walks/, or the path of a walk file: then that walk alone is run (S2.8)
 """
-import sys, re, yaml, pathlib, itertools, subprocess, json, copy
+import sys, re, yaml, pathlib, itertools, subprocess, json, copy, hashlib, shutil, tempfile
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+# The checkout this script is part of: where kp-rules' loader is built from (KP S5.2 T5). --root names another folder whose
+# rule files are checked — a self-test's copy of the checkout's with one edit (rules/fixtures/*.yaml, `given: {edit: …}`).
+CHECKOUT = pathlib.Path(__file__).resolve().parents[1]
+# Every key a walk's step may expect (KP S5.2 T6): kp-engine's Expectations.KEYS, in its order. `--expects` prints them.
+EXPECTS = ("state", "states", "seats", "transitions", "sends", "wakes", "rules", "held", "class", "result",
+           "refused", "refusal_contains", "refused_by")
+if "--expects" in sys.argv:
+    print("\n".join(EXPECTS))
+    sys.exit(0)
+ROOT = pathlib.Path(sys.argv[sys.argv.index("--root") + 1]).resolve() if "--root" in sys.argv else CHECKOUT
 
 # YAML 1.2 booleans: `on` is a field name and `off` is an office value.
 class RulesLoader(yaml.SafeLoader):
@@ -38,10 +47,27 @@ if "--self-test" in sys.argv:
         spec = load_yaml(fixture.read_text())
         for index, scenario in enumerate(spec["scenarios"]):
             total += 1
-            result = subprocess.run(
-                [sys.executable, __file__, "--fixture", str(fixture), "--scenario", str(index)],
-                text=True, capture_output=True,
-            )
+            if "edit" in scenario["given"]:
+                # A scenario that is an edit of the checkout's own rule files (KP S5.2 T5): run whole on a copy, where the
+                # loader is asked too — its verdict and this script's are one.
+                copied = pathlib.Path(tempfile.mkdtemp(prefix="edit-", dir=(CHECKOUT / "build").resolve()))
+                try:
+                    for folder in ("rules", "robots", "pool", "agents"):
+                        shutil.copytree(CHECKOUT / folder, copied / folder, ignore=shutil.ignore_patterns("fixtures"))
+                    for edit in scenario["given"]["edit"]:
+                        edited = copied / edit["file"]
+                        text = edited.read_text()
+                        if edit["replace"] not in text:
+                            raise SystemExit(f"FAIL {fixture.name} / {scenario['name']}: {edit['file']} holds no {edit['replace']!r}")
+                        edited.write_text(text.replace(edit["replace"], edit["with"], 1))
+                    result = subprocess.run([sys.executable, __file__, "--root", str(copied)], text=True, capture_output=True)
+                finally:
+                    shutil.rmtree(copied, ignore_errors=True)
+            else:
+                result = subprocess.run(
+                    [sys.executable, __file__, "--fixture", str(fixture), "--scenario", str(index)],
+                    text=True, capture_output=True,
+                )
             output = result.stdout.splitlines()
             actual_failures = [line.removeprefix("FAIL ") for line in output if line.startswith("FAIL ")]
             actual_warnings = [line.removeprefix("WARN ") for line in output if line.startswith("WARN ")]
@@ -65,6 +91,121 @@ if "--self-test" in sys.argv:
         print("FAIL no self-test fixtures found")
     print(f"SELF-TEST: {'FAIL' if failures else 'PASS'} ({total} scenarios, {failures} failures)")
     sys.exit(1 if failures else 0)
+
+# ---- One validator (KP S5.2 T5; spike 2 §5): kp-rules' loader is asked first, and its problems are this script's.
+# What the daemon loads is what passes here: a field, a block or a form the loader refuses fails the check too. The loader is
+# kp-rules' `Rules.load`, run on the JVM from the jar `:kp-rules:jar` builds — kp-rules and kp-model, never the daemon (the
+# lint builds no daemon, S5.1 T4) — through a Java source file of one class. Its verdict is kept under build/rules-loader/,
+# keyed by the rule files' hash and the loader's own sources: a second lint of the same files starts no JVM and no Gradle.
+# It is asked where this script checks a checkout's rules whole — `just rules`, an edit scenario of the self-test — and the
+# checkout it is part of can build it. It is not asked by --fixture (a partial rule set no loader reads), by --trace (the
+# walker's second opinion, run by the specs inside Gradle), nor by --pool (a spec's pool beside master's rules; those specs
+# hold the two validators' words side by side), nor in a copy of the scripts with no build beside them: there the checks
+# below are this script's alone, and it says so.
+#
+# What below is the loader's too, and why it stays (S5.2 T5): the form and reference checks of the four rules files, the
+# robots and the personas (kp-rules Read.kt, ReadRobots.kt, Check.kt — "in its words"), the chart's exits, reachability and
+# capped cycles (Check.kt), P-10 and the blocks (Check.kt), and pool/ (ReadPool.kt) — each says what the loader says, and a
+# line the loader said already is said once (`fail`). They stay for the three seams where the loader is not asked: the
+# self-test's --fixture scenarios (a partial set), --pool (the specs that hold both validators to the same words, among them
+# TheOfficeIsDskSpec, ThePoolsTwoKeysSpec and test_pool_validation.py), and the tests' copies of the scripts. Taking them out is
+# a stage of its own: those seams first ask the loader.
+# What below is this script's alone — the loader makes none of it: the walker (rules/walks/, `--trace`: the second opinion on
+# every walk, the engine's being the first), the warning on overlapping transitions (a satisfiability guess the loader does
+# not make: it judges, it does not warn), and the catalogue (`--render`).
+LOADER = CHECKOUT / "build/rules-loader"
+LOADER_SOURCE = r"""
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** check-rules.py's way to kp-rules' loader (KP S5.2 T5): the files a manifest names, loaded; each problem on a line. */
+public class RulesLoader {
+    public static void main(String[] args) throws Exception {
+        Map<String, String> texts = new LinkedHashMap<>();
+        for (String line : Files.readAllLines(Path.of(args[0]))) {
+            int tab = line.indexOf('\t');
+            texts.put(line.substring(0, tab), Files.readString(Path.of(line.substring(tab + 1))));
+        }
+        for (Object problem : kp.rules.Rules.INSTANCE.load(texts).getProblems()) System.out.println(problem);
+    }
+}
+"""
+LOADER_INIT = r"""
+gradle.projectsEvaluated {
+    def rules = rootProject.project(':kp-rules')
+    rules.tasks.register('rulesLoaderClasspath') {
+        dependsOn rules.tasks.named('jar'), rules.configurations.runtimeClasspath
+        def out = new File(rootProject.layout.buildDirectory.get().asFile, 'rules-loader/classpath')
+        doLast {
+            out.parentFile.mkdirs()
+            out.text = ([rules.tasks.named('jar').get().archiveFile.get().asFile] + rules.configurations.runtimeClasspath.files).join(File.pathSeparator) + '\n' + System.getProperty('java.home') + '\n'
+        }
+    }
+}
+"""
+
+def rule_files(root):
+    """The files the daemon reads as the rule set (kp-daemon's RuleFiles), by their path in the checkout."""
+    files = [f"rules/{name}.yaml" for name in ("stage-lifecycle", "message-kinds", "engagement", "vocabulary")]
+    files += [f"robots/{path.name}" for path in sorted((root / "robots").glob("*.yaml"), key=lambda path: path.name)]
+    files += [f"pool/{name}.yaml" for name in ("roster", "offices", "budgets")]
+    agents = root / "agents"
+    files += [f"agents/{path.name}/AGENT.md" for path in sorted(agents.iterdir(), key=lambda path: path.name) if (path / "AGENT.md").is_file()] if agents.is_dir() else []
+    return files
+
+def digest(lines):
+    return hashlib.sha256("".join(line + "\n" for line in lines).encode()).hexdigest()
+
+def loader_sources():
+    """What the loader's verdict also depends on: its own sources and its build."""
+    paths = [path for folder in ("kp-rules/src/main", "kp-model/src/main") for path in sorted((CHECKOUT / folder).rglob("*")) if path.is_file()]
+    paths += [CHECKOUT / name for name in ("kp-rules/build.gradle.kts", "kp-model/build.gradle.kts", "gradle/libs.versions.toml")]
+    return digest(f"{path.relative_to(CHECKOUT)} {hashlib.sha256(path.read_bytes()).hexdigest()}" for path in paths if path.is_file())
+
+def ask_the_loader(root):
+    """The loader's problems with the rule files of [root], each as `Problem.toString()` gives it; a list."""
+    files = rule_files(root)
+    missing = [name for name in files if not (root / name).is_file()]
+    if missing:
+        return [f"{name}: missing" for name in missing]
+    sources = loader_sources()
+    key = digest([f"{name} {hashlib.sha256((root / name).read_bytes()).hexdigest()}" for name in sorted(files)] + [sources])
+    verdict = LOADER / "verdicts" / key
+    if verdict.is_file():
+        return verdict.read_text().splitlines()
+    LOADER.mkdir(parents=True, exist_ok=True)
+    classpath, built = LOADER / "classpath", LOADER / "classpath.key"
+    if not (classpath.is_file() and built.is_file() and built.read_text() == sources):
+        (LOADER / "classpath.gradle").write_text(LOADER_INIT)
+        made = subprocess.run([str(CHECKOUT / "gradlew"), "--console=plain", "-q", "--init-script", str(LOADER / "classpath.gradle"), ":kp-rules:rulesLoaderClasspath"],
+                              cwd=CHECKOUT, text=True, capture_output=True)
+        if made.returncode != 0 or not classpath.is_file():
+            return [f"the loader could not be built: {(made.stdout + made.stderr).strip().splitlines()[-1:] or ['no output']}"]
+        built.write_text(sources)
+    jars, java_home = classpath.read_text().splitlines()[:2]
+    (LOADER / "RulesLoader.java").write_text(LOADER_SOURCE)
+    manifest = LOADER / f"manifest-{key}"
+    manifest.write_text("".join(f"{name}\t{root / name}\n" for name in files))
+    try:
+        asked = subprocess.run([str(pathlib.Path(java_home) / "bin/java"), "-cp", jars, str(LOADER / "RulesLoader.java"), str(manifest)], text=True, capture_output=True)
+    finally:
+        manifest.unlink(missing_ok=True)
+    if asked.returncode != 0:
+        return [f"the loader could not be asked: {(asked.stderr.strip().splitlines() or ['exit ' + str(asked.returncode)])[0]}"]
+    verdict.parent.mkdir(parents=True, exist_ok=True)
+    verdict.write_text(asked.stdout)
+    return asked.stdout.splitlines()
+
+LOADER_PROBLEMS = []
+if "--fixture" not in sys.argv and "--trace" not in sys.argv and "--pool" not in sys.argv:
+    if (CHECKOUT / "gradlew").is_file() and (CHECKOUT / "kp-rules/build.gradle.kts").is_file():
+        LOADER_PROBLEMS = ask_the_loader(ROOT)
+        for problem in LOADER_PROBLEMS: print("FAIL", problem)
+        if not LOADER_PROBLEMS: print("ok   kp-rules' loader takes the rule files")
+    else:
+        print("ok   kp-rules' loader is not asked: no build beside this copy of the script — the checks below are its own")
 
 L = load_yaml((ROOT / "rules/stage-lifecycle.yaml").read_text())
 K = load_yaml((ROOT / "rules/message-kinds.yaml").read_text())["kinds"]
@@ -109,8 +250,11 @@ ROBOTS = ([(f"fixture-{index}.yaml", robot) for index, robot in enumerate(given.
           if FIXTURE else sorted(((path.name, load_yaml(path.read_text())) for path in sorted((ROOT / "robots").glob("*.yaml"))),
                                  key=lambda item:(robot_order(item[1]) is None, robot_order(item[1]) or 0, item[0])))
 ROBOT_THRESHOLDS = {name:value for _,robot in ROBOTS for name,value in robot.get("thresholds",{}).items()}
-fails = []
-def fail(m): fails.append(m); print("FAIL", m)
+# The loader's problems are the check's first failures; a check below that says one in the same words says it once.
+fails = list(LOADER_PROBLEMS)
+def fail(m):
+    if m in LOADER_PROBLEMS: return
+    fails.append(m); print("FAIL", m)
 def ok(m): print("ok  ", m)
 
 states = set(L["states"])
@@ -1473,6 +1617,21 @@ if not FIXTURE:
     if TRACE is not None and TRACE.endswith(".yaml") and pathlib.Path(TRACE).is_file():
         W=[tabled(pathlib.Path(TRACE))]
         TRACE=W[0]["name"]
+# What a step may expect is one list for both players of a walk (KP S5.2 T6): the daemon's harness reads a step's `expect:`
+# with kp-engine's Expectations, whose KEYS this list is — a spec holds the two to each other (`--expects`). A key outside it
+# fails the walk's loading here, as it does there: a key one player reads and the other leaves out is never silence.
+def unjudged(walk):
+    """The first key a step of [walk] expects that no player judges, with its step; None when there is none."""
+    for at,step in enumerate(walk.get("steps") or [],1):
+        events=[(f"{at}",step)]+[(f"{at}.{number}",event) for number,event in enumerate(step.get("unordered") or [],1) if isinstance(step,dict)]
+        for label,event in events:
+            for key in ((event.get("expect") or {}) if isinstance(event,dict) else {}):
+                if key not in EXPECTS:return label,key
+    return None
+for walk in W:
+    found=unjudged(walk)
+    if found:fail(f"{walk.get('name')}: step {found[0]} expects '{found[1]}', which no player of a walk judges")
+W=[walk for walk in W if not unjudged(walk)]
 for walk in W:
     if TRACE is None or walk["name"]==TRACE:Walk(walk).run()
 if W and not fails:ok(f"the walks pass ({len(W)} walks)")

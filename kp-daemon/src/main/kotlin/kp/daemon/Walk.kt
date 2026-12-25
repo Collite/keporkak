@@ -8,6 +8,7 @@ import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
 import com.charleskorn.kaml.YamlTaggedNode
 import kp.engine.Datum
+import kp.engine.Expectations
 import kp.engine.FactRef
 import kp.mailroom.FactSource
 import java.math.BigDecimal
@@ -56,7 +57,8 @@ class Walk(
         val kind: String? get() = text("kind")
         val operation: String? get() = text("operation")
         val facts: Map<String, Datum> get() = fields("facts")
-        val expect: Map<String, Datum> get() = fields("expect")
+        /** What the step expects, read by the one reader both players of a walk read it with (KP S5.2 T6). */
+        val expect: Map<String, Datum> get() = Expectations.read(fields["expect"], "step ${id ?: kind ?: operation ?: "?"}")
 
         /** This step with [key] set to [value]: what a spec adds to a walk that leaves it out. */
         fun with(key: String, value: Datum): Step = Step(fields + (key to value))
@@ -132,7 +134,15 @@ class Walk(
                 text("stage") ?: error("$path names no stage"),
                 fields(walk["seats"]).mapValues { (it.value as Datum.Text).value },
                 fields(walk["facts"]),
-                (walk["steps"] as? Datum.Items)?.items.orEmpty().map { Step((it as Datum.Fields).fields) },
+                (walk["steps"] as? Datum.Items)?.items.orEmpty().map { Step((it as Datum.Fields).fields) }.also { steps ->
+                    // What a step expects is read when the walk is (KP S5.2 T6): a key no player judges fails the loading, not the step.
+                    steps.forEachIndexed { at, step ->
+                        Expectations.read(step.fields["expect"], "$path: step ${at + 1}")
+                        (step.fields[UNORDERED] as? Datum.Items)?.items.orEmpty().forEachIndexed { number, event ->
+                            Expectations.read((event as? Datum.Fields)?.fields?.get("expect"), "$path: step ${at + 1}.${number + 1}")
+                        }
+                    }
+                },
                 text("initial") ?: PLANNED,
                 fields(walk["stages"]).mapValues { (_, setting) ->
                     val values = fields(setting)

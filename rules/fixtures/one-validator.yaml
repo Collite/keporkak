@@ -1,0 +1,48 @@
+# KP S5.2 T5 — the five disagreements of spike 2 (design/41 §5): what check-rules.py let through and the daemon's loader
+# refused. Each scenario is an edit of master's own rule files, checked whole on a copy where the loader is asked first: the
+# same verdict from both. The expected failures are the loader's, in its words.
+name: one validator — what the loader refuses, check-rules.py refuses
+scenarios:
+  - name: a role's reports_to
+    given:
+      edit:
+        - file: rules/engagement.yaml
+          replace: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n"
+          with: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n    reports_to: teamlead\n"
+    expect:
+      failures: ["rules/engagement.yaml: coder: unknown field 'reports_to'"]
+  - name: a role's outside
+    given:
+      edit:
+        - file: rules/engagement.yaml
+          replace: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n"
+          with: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n    outside: merge · pick a reviewer\n"
+    expect:
+      failures: ["rules/engagement.yaml: coder: unknown field 'outside'"]
+  - name: a role's beside
+    given:
+      edit:
+        - file: rules/engagement.yaml
+          replace: "  principal:\n    host: CLI seat, frontier model; loop on a cheaper subagent\n"
+          with: "  principal:\n    host: CLI seat, frontier model; loop on a cheaper subagent\n    beside: teamlead\n"
+    expect:
+      failures: ["rules/engagement.yaml: principal: unknown field 'beside'"]
+  - name: the blocks budgets and refusals
+    given:
+      edit:
+        - file: rules/engagement.yaml
+          replace: "profile: supervised"
+          with: "budgets:\n  review_requests_per_stage: {tops_up: teamlead}\nrefusals: {ask: reports_to}\nprofile: supervised"
+    expect:
+      failures: ["rules/engagement.yaml: unknown field 'budgets'", "rules/engagement.yaml: unknown field 'refusals'"]
+  - name: "a kind addressed to {manager: from}"
+    given:
+      edit:
+        - file: rules/message-kinds.yaml
+          replace: "  stop:\n    from: coder\n    to: principal\n"
+          with: "  stop:\n    from: coder\n    to: {manager: from}\n"
+    expect:
+      # The kind is not read, so the transitions it fires name an unknown kind: the loader says so, and so does the check.
+      failures: ["rules/message-kinds.yaml: stop: to must be roles, {re: from} or 'a seat'", "rules/stage-lifecycle.yaml: T-09: unknown kind 'stop'",
+                 "rules/stage-lifecycle.yaml: T-10: unknown kind 'stop'", "rules/stage-lifecycle.yaml: T-11: unknown kind 'stop'",
+                 "rules/stage-lifecycle.yaml: T-12: unknown kind 'stop'"]

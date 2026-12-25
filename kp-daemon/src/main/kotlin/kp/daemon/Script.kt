@@ -893,6 +893,8 @@ class Player internal constructor(
                     if (liveEnd(played)) heardAsTheWalkSays(fired, value) else fired
                 }
                 HELD -> Datum.Bool(played.outcome == HELD)
+                // The class the step's message went under, as its `delivered` record says (KP S5.2 T6): the walker judges it too.
+                CLASS_KEY -> Datum.Text(played.message?.let { id -> lines().filterIsInstance<kp.model.Delivered>().lastOrNull { it.id == id }?.deliveryClass } ?: "-")
                 // An operation's result, as its step ended it (S3.16): on the office a step expects a failure so, never gives one.
                 RESULT -> Datum.Text(played.outcome?.takeIf { step.operation != null } ?: "-")
                 REFUSED_KEY -> Datum.Bool(refused)
@@ -902,6 +904,7 @@ class Player internal constructor(
                 // The rule that refuses the step: the walker, the engine's walk harness and here a rehearsal and a hero hold
                 // the step to it — another rule refusing it fails the step (S2.8; S2.9 T6).
                 REFUSED_BY -> Datum.Text(refusal(played)?.rule ?: "-")
+                // Never reached: a key no player judges fails the walk's loading (Expectations, KP S5.2 T6).
                 else -> throw WalkFailure(at(played.number, step) + ": expects '$key', which the harness does not read")
             }
             if (actual != value) fail(played, value.shown(), actual.shown(), key)
@@ -1140,6 +1143,7 @@ class Player internal constructor(
         const val REFUSED = "refused"
         const val STATE_KEY = "state"
         const val STATES_KEY = "states"
+        const val CLASS_KEY = "class"
         const val SEATS_KEY = "seats"
         const val TRANSITIONS = "transitions"
         /** `<an unordered step's id>/<kind>`, or `…/<kind>/<n>`: a message its events made a robot or the mailroom send. */
