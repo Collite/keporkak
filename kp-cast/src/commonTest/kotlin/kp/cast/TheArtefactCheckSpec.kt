@@ -112,6 +112,11 @@ class TheArtefactCheckSpec : FunSpec({
         check(plan("One phase.", "~~~text\nOne phase.   \n~~~"), "kt/plan.md") shouldBe Ran(emptyList(), 0)
     }
 
+    test("a front-matter line ending in two blanks fails with its number in the file, as a body line does (review-004 B1)") {
+        check(plan("effort: KT-a", "effort: KT-a  "), "kt/plan.md") shouldBe
+            Ran(listOf("kt/plan.md: line-break: line 3 ends in two blanks, a line break the hash does not see (kt/contracts.md §4)"), 1)
+    }
+
     test("a file with CRLF line ends is read as one with LF (flag 6)") {
         check(mapOf("kt/plan.md" to Artefacts.plan.replace("\n", "\r\n")), "kt/plan.md") shouldBe Ran(emptyList(), 0)
     }

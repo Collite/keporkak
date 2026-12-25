@@ -137,7 +137,10 @@ private class Holder(val cast: Cast, val checkout: Path, val project: Path, val 
                 found.size > 1 -> fail("section-twice", "the section $section stands at lines ${spoken(found.map { it.first.toString() })}; an id stands once")
             }
         }
-        body.lines.filter { !it.code && it.text.endsWith("  ") }.forEach {
+        // §4's last point holds for the whole artefact: the front matter's lines, from the opening --- to the closing one,
+        // are no code block, and a YAML block scalar keeps blanks the hash drops (review-004 B1).
+        val head = text.split("\n").take(split.bodyLine - 1).mapIndexed { at, line -> BodyLine(at + 1, line.removeSuffix("\r"), false) }
+        (head + body.lines).filter { !it.code && it.text.endsWith("  ") }.forEach {
             fail("line-break", "line ${it.number} ends in two blanks, a line break the hash does not see (kt/contracts.md §4)")
         }
 
