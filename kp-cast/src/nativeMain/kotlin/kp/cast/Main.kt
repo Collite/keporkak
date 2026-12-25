@@ -16,7 +16,7 @@ import kotlin.system.exitProcess
  */
 @OptIn(ExperimentalForeignApi::class)
 fun main(arguments: Array<String>) {
-    val ran = entry(arguments.toList(), FileSystem.SYSTEM) { name -> getenv(name)?.toKString() }
+    val ran = entry(arguments.toList(), FileSystem.SYSTEM, { name -> getenv(name)?.toKString() })
     ran.printed.forEach(::println)
     fflush(stdout)
     ran.errors.forEach { fprintf(stderr, "%s\n", it) }
