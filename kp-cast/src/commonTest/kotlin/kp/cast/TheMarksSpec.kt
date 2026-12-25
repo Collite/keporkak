@@ -183,6 +183,22 @@ class TheMarksSpec : FunSpec({
         }
     }
 
+    test("made_from: an at that is no hash is free text (§3): no version recorded, never compared") {
+        withRepo { repo, folder ->
+            repo.write("kt/one.md", "one\n")
+            val artefact = "---\ntype: design\nmade_from:\n  - {path: kt/one.md, at: draft of 2026-12-21}\n  - {path: kt/one.md, at: 8fbba0b}\n---\n# D\n"
+            repo.write("d.md", artefact)
+            repo.commit("Ratified: d.md ${hash(artefact)}")
+            marks(folder, "d.md").let {
+                it.printed.drop(1) shouldBe listOf(
+                    "  kt/one.md no version recorded: at is 'draft of 2026-12-21', no hash",
+                    "  kt/one.md no version recorded: at is '8fbba0b', no hash",
+                )
+                it.exit shouldBe 0
+            }
+        }
+    }
+
     test("marks exits 0 only when every answer is ratified and every compared entry same; else 1; flag 7's 2") {
         withRepo { repo, folder ->
             repo.write("a.md", text)

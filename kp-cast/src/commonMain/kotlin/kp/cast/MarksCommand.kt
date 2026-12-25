@@ -180,6 +180,9 @@ private fun madeFrom(text: String): List<Source> {
     }
 }
 
+/** A hash of §4: 12 hex digits, lower case. */
+private val versionHash = Regex("[0-9a-f]{12}")
+
 /** A path outside the project repo: `<owner>/<repo>:<path>` (kt/contracts.md §1). */
 private val elsewhere = Regex("^[^/:#\\s]+/[^/:#\\s]+:")
 
@@ -194,6 +197,8 @@ private fun stand(entry: Source, root: Path, files: FileSystem): Pair<String, St
         return "note" to (if (entry.at == null) "$path: outside the project, not compared" else "$path at ${entry.at}: outside the project, not compared")
     }
     val at = entry.at ?: return "note" to "$path no version recorded"
+    // §3: an `at` that is no hash of §4 is free text, and marks compares only hashes.
+    if (!versionHash.matches(at)) return "note" to "$path no version recorded: at is '$at', no hash"
     val id = sectionOf.find(path)?.groupValues?.get(1)
     val plain = plainPath(if (id == null) path else path.removeSuffix("#$id"))
     val file = plain?.let { inside(root, it) }
