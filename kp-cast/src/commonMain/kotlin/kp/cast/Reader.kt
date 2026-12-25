@@ -67,8 +67,26 @@ fun frontMatter(text: String): Split {
     return Split(front, lines.drop(closing + 1).joinToString("\n"), closing + 2)
 }
 
-/** Whether a line opens or closes a fenced code block (§4): it begins with three backticks or three tildes. */
-private fun fence(line: String) = line.startsWith("```") || line.startsWith("~~~")
+/** A fence's line (S2.1, flag 8): its character, a backtick or a tilde, how many stand in a row, and what follows them. */
+private class Fence(val char: Char, val length: Int, val rest: String)
+
+/**
+ * [line] as a fence, or null (S2.1, flag 8; CommonMark's fenced code block): after at most three blanks, three or more
+ * backticks or tildes in a row.
+ */
+private fun fence(line: String): Fence? {
+    val indent = line.length - line.trimStart(' ').length
+    if (indent > 3) return null
+    val char = line.getOrNull(indent)?.takeIf { it == '`' || it == '~' } ?: return null
+    val length = line.drop(indent).takeWhile { it == char }.length
+    return if (length < 3) null else Fence(char, length, line.drop(indent + length))
+}
+
+/** Whether [line] closes the block [open] opened: the same character, at least as long, nothing after it but blanks. */
+private fun closes(open: Fence, line: String): Boolean {
+    val fence = fence(line) ?: return false
+    return fence.char == open.char && fence.length >= open.length && fence.rest.isBlank()
+}
 
 /** One line of a body: its [number] in the file, its [text], and whether it is [code] — a fence's line, or one between fences. */
 data class BodyLine(val number: Int, val text: String, val code: Boolean)
@@ -97,17 +115,20 @@ class Body(val lines: List<BodyLine>, val headings: List<Heading>) {
     }
 }
 
-/** Reads [body], whose first line is line [first] of its file. */
+/**
+ * Reads [body], whose first line is line [first] of its file. A code block is read as Markdown reads it (S2.1, flag 8):
+ * it opens on a fence and closes only on a line that [closes] it; one never closed runs to the body's end.
+ */
 fun readBody(body: String, first: Int = 1): Body {
-    var fenced = false
+    var open: Fence? = null
     val lines = body.split("\n").mapIndexed { at, text ->
-        val code = if (fence(text)) {
-            fenced = !fenced
-            true
-        } else {
-            fenced
+        val inside = open
+        if (inside == null) {
+            open = fence(text)
+        } else if (closes(inside, text)) {
+            open = null
         }
-        BodyLine(first + at, text, code)
+        BodyLine(first + at, text, inside != null || open != null)
     }
     val headings = lines.filter { !it.code && it.text.startsWith("## ") }.map { line ->
         val text = line.text.trimEnd()
