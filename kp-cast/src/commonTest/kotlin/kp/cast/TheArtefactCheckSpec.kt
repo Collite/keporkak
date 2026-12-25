@@ -54,6 +54,11 @@ class TheArtefactCheckSpec : FunSpec({
         check(mapOf("kt/design.md" to "---\ntype: design\npersona: designer\nsize: S\nchecked: yes\n---\n"), "kt/design.md") shouldBe Ran(emptyList(), 0)
     }
 
+    test("effort that is no scalar fails") {
+        check(plan("effort: KT-a", "effort: [KT-a, KP]"), "kt/plan.md") shouldBe
+            Ran(listOf("kt/plan.md: field-shape: effort is a list, not a scalar"), 1)
+    }
+
     test("state other than draft or checked fails") {
         check(plan("state: draft", "state: checked"), "kt/plan.md") shouldBe Ran(emptyList(), 0)
         check(plan("state: draft", "state: ratified"), "kt/plan.md") shouldBe

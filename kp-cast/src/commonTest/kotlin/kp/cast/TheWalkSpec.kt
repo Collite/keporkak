@@ -65,6 +65,10 @@ class TheWalkSpec : FunSpec({
             "plan: crafts planning, mapping · designer: not made, it lacks the craft 'mapping' (unwritten)",
             "cast/types/plan/TYPE.md: walk-craft: the type 'plan' names the craft 'mapping', and it is unwritten (titles/designer.md)",
         )
+        // The title names mapping among its crafts and under unwritten, as the fixture cast's designer does: still not made.
+        val named = mapOf("cast/titles/designer.md" to Artefacts.cast.getValue("cast/titles/designer.md").replace("crafts: [planning]", "crafts: [planning, mapping]"))
+        walk("plan", "--title", "designer", files = mapped + named + type("design", "crafts: [design]", "crafts: [planning]")).printed[1] shouldBe
+            "plan: crafts planning, mapping · designer: not made, it lacks the craft 'mapping' (unwritten)"
         val reviewer = mapOf("cast/titles/reviewer.md" to "---\nform: 1\nkind: title\nid: reviewer\npersonality: reviewer\ncrafts: []\nunwritten: []\nlenses: []\n---\n")
         walk("findings", "--title", "reviewer", "--title", "designer", files = reviewer + type("plan", "requires: [design]", "requires: []")) shouldBe Ran(listOf(
             "plan: crafts planning · reviewer: not made, it lacks the craft 'planning' · designer: made",

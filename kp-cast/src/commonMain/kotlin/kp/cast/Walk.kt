@@ -96,7 +96,7 @@ fun walk(options: List<String>, files: FileSystem, environment: (String) -> Stri
 
 /**
  * Whether [title] makes [type]: an own type when the title's personality is the type's; any other when every craft of
- * the type is a craft of the title that the cast holds and is not under its `unwritten` (D-19: all of one worker's).
+ * the type is a craft of the title that the cast holds — one under `unwritten` is not in it (D-19: all of one worker's).
  * Null when it does; else why not.
  */
 private fun makes(title: CastFile, type: CastFile, cast: Cast): String? {
@@ -106,7 +106,7 @@ private fun makes(title: CastFile, type: CastFile, cast: Cast): String? {
         return if (title.text("personality") == owner) null else "not made, it is the $owner's own"
     }
     val unwritten = title.list("unwritten")
-    val lacking = crafts.filter { it !in title.list("crafts") || it in unwritten || cast.find("craft", it) == null }
+    val lacking = crafts.filter { it !in title.list("crafts") || cast.find("craft", it) == null }
     if (lacking.isEmpty()) return null
     return "not made, it lacks " + lacking.joinToString(" and ") { "the craft '$it'" + if (it in unwritten) " (unwritten)" else "" }
 }
