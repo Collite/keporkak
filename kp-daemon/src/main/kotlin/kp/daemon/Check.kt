@@ -17,11 +17,15 @@ import kp.engine.UNKNOWN_FACT
 import kp.engine.fold
 import kp.engine.settled
 import kp.log.LogLine
+import kp.log.LogReader
+import kp.log.Unparseable
 import kp.log.counted
+import kp.log.passedOver
 import kp.model.Delivered
 import kp.model.Envelope
 import kp.model.Held
 import kp.model.Message
+import kp.model.OfficeId
 import kp.model.Record
 import kp.model.Refused
 import kp.model.Rules
@@ -38,10 +42,14 @@ import kotlin.io.path.readLines
 import kotlin.io.path.walk
 
 /**
- * `kp check <log…>` (contracts.md §6, Amendment 5): re-judges log files under the rules in force and prints every
+ * `kp check <log…>` (contracts.md §6, Amendment 5; Amendment 122 §6, KP S5.2 T7): re-judges log files and prints every
  * difference. A daemon's log — its files merged in `seq` order — has each message fed back through the engine with the
- * facts its record says were observed, on the state folded from the recorded lines before it; where the outcome differs,
- * the message's line is printed with both. A `rules` record naming another rule set is announced first. A hand log
+ * facts its record says were observed, on the state folded from the recorded lines before it, under the rule set of the
+ * `rules` record before it: read from git at the record's `commit`, in the checkout the rules in force were read from. A
+ * record with no `commit` — every one written before S5.2 — leaves its messages to the rules in force, as before, and the
+ * check counts them; a set git cannot give (a commit it does not hold, files that were not the commit's) is named, and its
+ * messages are counted "not judged" — no difference. Where the outcome differs, the message's line is printed with both. A
+ * `rules` record naming another rule set, judged under the rules in force, is announced first. A hand log
  * (`by: hand:…`) has no observed fact: it is judged for what needs none — the sender's role, the `args`, the addressee
  * against the kind's declaration, the caps and windows, the state the stage is in — and what it could not check is
  * listed; the check says in which state it leaves each stage. A hand log that starts in the middle of a stage is said
@@ -110,8 +118,37 @@ internal class Check(private val rules: InForceRules) {
 
     // ---- a daemon's log
 
+    /** The rule set a stretch of the log is judged under: its engine, or why it is not judged. */
+    private sealed interface Stretch {
+        /** Judged under the set at [commit] ([rules] its record). */
+        class AtCommit(val engine: Engine, val rules: InForceRules) : Stretch
+        /** No `commit` on its record, or before any record: judged under the rules in force, as before S5.2. */
+        data object InForce : Stretch
+        class NotJudged(val why: String) : Stretch
+    }
+
+    /** Each `rules` record's set, read once. */
+    private val sets = HashMap<Pair<String, String>, Stretch>()
+
+    private fun stretch(record: Rules): Stretch {
+        val commit = record.commit ?: return Stretch.InForce
+        val named = "rules ${record.hash.take(HASH)} at ${commit.take(HASH)}"
+        if (record.dirty) return Stretch.NotJudged("$named were read with a rule file changed since that commit: git does not hold them")
+        return sets.getOrPut(commit to record.hash) {
+            val root = rules.root ?: return@getOrPut Stretch.NotJudged("$named: the rules in force were read from no checkout, and git is not asked")
+            val texts = textsAt(root, commit, record.files.keys) ?: return@getOrPut Stretch.NotJudged("$named: $root holds no such commit, or not its files")
+            val (set, loaded) = InForceRules.of(texts)
+            when {
+                set == null -> Stretch.NotJudged("$named do not load: ${loaded.problems.firstOrNull()}")
+                set.hash != record.hash -> Stretch.NotJudged("$named: the files of that commit hash to ${set.hash.take(HASH)}, not to the record's")
+                else -> Stretch.AtCommit(if (set.hash == rules.hash) engine else Engine(set.ruleSet), set)
+            }
+        }
+    }
+
     private fun daemonLog(all: List<LogLine>) {
-        all.mapNotNull { it.entry as? Rules }.map { it.hash }.distinct().filter { it != rules.hash }.forEach { hash ->
+        // A record with no commit is judged under the rules in force: a set other than theirs is said first, as before S5.2.
+        all.mapNotNull { it.entry as? Rules }.filter { it.commit == null }.map { it.hash }.distinct().filter { it != rules.hash }.forEach { hash ->
             out += "the log was written under rules ${hash.take(HASH)}, not those in force: a difference may come from that"
         }
         // A voided judgement's lines but its first count for nothing (contracts.md §2.2, §3): they are not re-judged, and no
@@ -124,9 +161,18 @@ internal class Check(private val rules: InForceRules) {
         var judged = 0
         var differ = 0
         val notJudged = ArrayList<String>()
+        // The set each message is judged under (KP S5.2 T7): that of the last `rules` record before it.
+        var stretch: Stretch = Stretch.InForce
+        val inForce = ArrayList<String>()
+        val unjudged = LinkedHashMap<String, Int>()
         lines.forEachIndexed { index, line ->
+            (line.entry as? Rules)?.let { record -> stretch = stretch(record).also { if (it is Stretch.NotJudged) unjudged.putIfAbsent(it.why, 0) } }
             val message = line.entry as? Message
-            if (message != null && !message.by.startsWith(HAND)) {
+            val under = stretch
+            if (message != null && !message.by.startsWith(HAND) && under is Stretch.NotJudged) {
+                unjudged[under.why] = unjudged.getValue(under.why) + 1
+            } else if (message != null && !message.by.startsWith(HAND)) {
+                val judging = (under as? Stretch.AtCommit)?.engine ?: engine.also { inForce += message.id.value }
                 val record = lines.drop(index + 1).firstOrNull { (it.entry as? Record)?.let(::about) == message.id.value }?.entry
                 when (record) {
                     null -> notJudged += "${line.file}:${line.number} ${message.id.value}: no record says what happened to it"
@@ -134,7 +180,7 @@ internal class Check(private val rules: InForceRules) {
                     else -> {
                         judged++
                         val recorded = recorded(record, lines.drop(lines.indexOfFirst { it.entry === record } + 1))
-                        val rejudged = rejudged(judge(state, message, (record.json[OBSERVED] as? JsonObject)))
+                        val rejudged = rejudged(judge(judging, state, message, (record.json[OBSERVED] as? JsonObject)))
                         if (recorded != rejudged) {
                             differ++
                             finding("${line.file}:${line.number} ${message.id.value} ${message.kind}: recorded $recorded; re-judged $rejudged")
@@ -148,12 +194,17 @@ internal class Check(private val rules: InForceRules) {
             state = fold(listOf(line.entry), state).settled()
         }
         out += "$judged message${if (judged == 1) "" else "s"} re-judged: " + if (differ == 0) "every recorded outcome is reproduced" else "$differ differ${if (differ == 1) "s" else ""}"
+        // Said with no count compared (the daemon decides nothing, build-support/decides-nothing.yaml): a count is only printed.
+        val commits = lines.mapNotNull { (it.entry as? Rules)?.commit }
+        if (inForce.isNotEmpty()) out += "messages judged under the rules in force, " +
+            (if (commits.isEmpty()) "the log's rules records naming no commit" else "no rules record before them naming a commit") + ": ${inForce.size}"
+        unjudged.forEach { (why, count) -> out += "not judged: $why — messages: $count" }
         notJudged.forEach { out += "not re-judged: $it" }
         out += "not re-judged: the results of operations and the expiries — their records carry no observed facts"
     }
 
     /** The message fed back through the engine with the facts its record observed; a fact it did not observe is unknown. */
-    private fun judge(state: State, message: Message, observed: JsonObject?): Decision {
+    private fun judge(engine: Engine, state: State, message: Message, observed: JsonObject?): Decision {
         val trigger = Trigger.Arrival(message)
         val recorded = observed.orEmpty().mapValues { Datum.of(plain(it.value.toString())) }.filterValues { it != UNKNOWN_FACT }
         return engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger)) { ref: FactRef -> recorded[ref.toString()] })
@@ -324,4 +375,33 @@ internal class Check(private val rules: InForceRules) {
         const val COUNTED = "counted"
         const val REQUIREMENT = "requirement"
     }
+}
+
+/**
+ * `kp-daemon fold --check <project>` (Amendment 122 §2.2, §6; KP S5.2 T4): folds [office]'s log of the project checkout as a
+ * start would — every stage file and the office's — with no socket, no seat and no write. It prints the last `seq`, the rules
+ * in force (the last `rules` record's hash) and what it passed over, and ends 0; on the first line it cannot read it prints
+ * the line's place and why, and ends 1. What `kp swap-back` asks of the kept daemon before it swaps (S5.8), and what a
+ * person asks after a hand edit of a log. It is tried on a copy of a log: it opens the files for reading only.
+ */
+internal object FoldCheck {
+    fun run(project: Path, office: String, out: (String) -> Unit): Int {
+        val read = LogReader(project, OfficeId(office)).read()
+        // A line that does not read comes first, before a gap or a repeat the reader found around it.
+        (read.problems.firstOrNull { it is Unparseable } ?: read.problems.firstOrNull())?.let { problem ->
+            out("fold --check: $problem")
+            return 1
+        }
+        if (read.lines.isEmpty()) {
+            out("fold --check: ${project.resolve("mail")} holds no line of office $office")
+            return 1
+        }
+        val state = fold(read.lines.map { it.entry })
+        out("last seq ${state.seq}")
+        out("rules ${state.rules?.take(HASH_SHOWN) ?: "none: no rules record"}")
+        out(read.passedOver.toString())
+        return 0
+    }
+
+    private const val HASH_SHOWN = 12
 }

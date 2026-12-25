@@ -348,6 +348,16 @@ facts stage *args:
     ./gradlew --console=plain -q :kp-daemon:installDist
     exec kp-daemon/build/install/kp-daemon/bin/kp-daemon facts "$@" --root "$PWD"
 
+# Folds the office's log of <project> as a start would, with no socket, no seat and no write (KP S5.2 T4; Amendment 122 §2.2):
+# prints the last seq, the rules in force and what it passed over — events and fields this daemon does not know — and ends 0;
+# on the first line it cannot read it prints that line's place and why, and ends 1. Before a swap back, after a hand edit of a
+# log (office/README.md). Try it on a copy of a log. `--office NAME` reads another office's files (default: the host's).
+fold-check project *args:
+    #!/usr/bin/env sh
+    set -eu
+    ./gradlew --console=plain -q :kp-daemon:installDist
+    exec kp-daemon/build/install/kp-daemon/bin/kp-daemon fold --check "$@"
+
 # A worked rule edit tried before it is proposed (S4.20 T5; contracts.md §12, Amendment 89): `just try-edit <folder> [--on <ref>]`
 # applies every *.diff of <folder> to a copy of <ref> (master unless said), puts its *.yaml walks under rules/walks/, runs
 # `just check`'s static steps there in their order — rules, changelog, schema-check — and each walk by name, and prints the
