@@ -79,6 +79,16 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
         if (reading.answer !is Answer.Ratified) holds = false
         printed += line(if (reading.answer is Answer.Ratified) "ok" else "fail", looked.target, ANSWER, "${looked.hash} ${spoken(reading.answer)}")
         reading.uncounted.forEach { printed += line("note", looked.target, NOT_COUNTED, "${it.key} in ${it.commit.take(12)}: written by ${it.email}, not counted") }
+        val entries = try {
+            madeFrom(looked.text).map { stand(it, root, files) }
+        } catch (refused: Unreadable) {
+            errors += line("unreadable", looked.target, "unreadable", "its made_from cannot be read: ${refused.message}")
+            continue
+        }
+        entries.forEach { (level, text) ->
+            if (level == "fail") holds = false
+            printed += line(level, looked.target, MADE_FROM, text)
+        }
     }
     val exit = when {
         errors.isNotEmpty() -> Exit.UNREADABLE
@@ -149,9 +159,70 @@ internal fun plainPath(written: String): String? {
  */
 internal fun inside(root: Path, plain: String): Path = "${root.toString().trimEnd('/')}/$plain".toPath()
 
-/** The project's root (flag 1): `--project`, else `$KP_PROJECT`, each from the working folder; else the git work tree of the working folder. */
+/** One entry of §3's `made_from`: its [path] as written, and its [at] when it has one. Null for an entry of another shape, with what it is. */
+private class Source(val path: String?, val at: String?, val shown: String)
+
+/** The `made_from` entries of the file [text]: none when it has no front matter or no `made_from`. */
+private fun madeFrom(text: String): List<Source> {
+    val front = frontMatter(text.removePrefix("﻿")).front ?: return emptyList()
+    val listed = front.entries["made_from"] ?: return emptyList()
+    val items = (listed as? Tree.Sequence)?.items ?: return listOf(Source(null, null, "made_from is ${show(listed)}, not a list"))
+    return items.mapIndexed { at, item ->
+        when {
+            item is Tree.Scalar -> Source(item.text, null, item.text)
+            item is Tree.Mapping && item.entries["path"] is Tree.Scalar -> {
+                val path = (item.entries["path"] as Tree.Scalar).text
+                Source(path, (item.entries["at"] as? Tree.Scalar)?.text, path)
+            }
+            else -> Source(null, null, "made_from[$at] is ${show(item)}, not a path nor a mapping of path and at")
+        }
+    }
+}
+
+/** A path outside the project repo: `<owner>/<repo>:<path>` (kt/contracts.md §1). */
+private val elsewhere = Regex("^[^/:#\\s]+/[^/:#\\s]+:")
+
+/**
+ * How [entry] stands (flag 5), as a level and a line: `same` when the hash of its file — or of its section — now equals
+ * its `at`, else `changed since` (and a file that is not there is gone); `no version recorded` with no `at`; outside the
+ * project, its `at` printed as text and never compared. Only `changed since` fails.
+ */
+private fun stand(entry: Source, root: Path, files: FileSystem): Pair<String, String> {
+    val path = entry.path ?: return "fail" to entry.shown
+    if (elsewhere.containsMatchIn(path)) {
+        return "note" to (if (entry.at == null) "$path: outside the project, not compared" else "$path at ${entry.at}: outside the project, not compared")
+    }
+    val at = entry.at ?: return "note" to "$path no version recorded"
+    val id = sectionOf.find(path)?.groupValues?.get(1)
+    val plain = plainPath(if (id == null) path else path.removeSuffix("#$id"))
+    val file = plain?.let { inside(root, it) }
+    if (file == null || files.metadataOrNull(file)?.isRegularFile != true) return "fail" to "$path changed since $at: it is gone"
+    val now = try {
+        hashOf(files.read(file) { readUtf8() }, id)
+    } catch (failed: Unreadable) {
+        return "fail" to "$path changed since $at: ${failed.message}"
+    } catch (failed: IOException) {
+        return "fail" to "$path changed since $at: it cannot be read: ${failed.message}"
+    }
+    return if (now == at) "ok" to "$path same" else "fail" to "$path changed since $at"
+}
+
+/**
+ * The project's root (flag 1): `--project`, else `$KP_PROJECT`, each from the working folder; else the git work tree of
+ * the working folder, as `git rev-parse --show-toplevel` run there says. [Unreadable] when it is in none.
+ */
 internal fun projectRoot(given: String?, files: FileSystem, environment: (String) -> String?, run: Runner): Path {
     val here = files.canonicalize(".".toPath())
-    val named = given ?: environment("KP_PROJECT")?.takeIf { it.isNotEmpty() } ?: return here
-    return (here / named).normalized()
+    val named = given ?: environment("KP_PROJECT")?.takeIf { it.isNotEmpty() }
+    if (named != null) return (here / named).normalized()
+    val output = try {
+        run(Call("git", listOf("rev-parse", "--show-toplevel"), "$here"))
+    } catch (refused: Unstartable) {
+        throw Unreadable("no project: git cannot be started to find the work tree of $here (${refused.message}); give --project DIR or set KP_PROJECT")
+    }
+    val top = lastLine(output.out)
+    if (output.exit != 0 || top == null) {
+        throw Unreadable("no project: $here is in no git work tree" + (lastLine(output.err)?.let { " ($it)" } ?: "") + "; give --project DIR or set KP_PROJECT")
+    }
+    return top.toPath()
 }

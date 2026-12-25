@@ -22,7 +22,7 @@ class TheFixtureArtefactsSpec : FunSpec({
     }
 
     test("with -v, one ok line each") {
-        entry(listOf("artefact-check", "--cast", cast, "-v") + artefacts, disk, { null }, StandIn()).printed shouldHaveSize 3
+        entry(listOf("artefact-check", "--cast", cast, "--project", "src/commonTest/fixtures", "-v") + artefacts, disk, { null }, StandIn()).printed shouldHaveSize 3
     }
 
     test("the fixture's script, run for real: the stage list passes, and a plan given to it fails with its last line") {
