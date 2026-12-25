@@ -1,0 +1,8 @@
+form: 1
+roles:
+  project-owner: {identities: ["bora@post.cz", "bora@collite.cz"]}
+marks:
+  Ratified: [project-owner]
+  Reopened: [project-owner]
+  Granted: by-resource             # the role the resource's `granted_by` names
+  Audited: []                      # nobody yet (FC-4)
