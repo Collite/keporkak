@@ -16,5 +16,6 @@
 {"v":1,"seq":16,"at":"2026-12-02T11:00:00Z","event":"service","act":"restarted","by":"bora","when":"2026-12-02T10:59:58Z"}
 {"v":1,"seq":17,"at":"2026-12-02T11:00:00Z","event":"judged","first":16}
 {"v":1,"seq":18,"at":"2026-12-02T11:00:05Z","event":"fact","fact":"budget.slots_over","subject":"office","value":0,"evidence":"office panda: in use 1","params":{"dimension":"office"}}
-{"v":1,"seq":19,"at":"2026-12-02T11:00:05Z","event":"budget","budget":"wake.retro","subject":"KP/P5","move":"spent","units":1,"cause":"m-panda-000006","left":2,"light":false}
-{"v":1,"seq":20,"at":"2026-12-02T11:00:05Z","event":"judged","first":18}
+{"v":1,"seq":19,"at":"2026-12-02T11:00:05Z","event":"transition","machine":"seat","subject":"teamlead-1","from":"ready","to":"busy","rule":"SEAT-03","cause":"m-panda-000006"}
+{"v":1,"seq":20,"at":"2026-12-02T11:00:05Z","event":"budget","budget":"wake.retro","subject":"KP/P5","move":"spent","units":1,"cause":"m-panda-000006","left":2,"light":false}
+{"v":1,"seq":21,"at":"2026-12-02T11:00:05Z","event":"judged","first":18}

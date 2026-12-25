@@ -898,9 +898,9 @@ class Player internal constructor(
                 // An operation's result, as its step ended it (S3.16): on the office a step expects a failure so, never gives one.
                 RESULT -> Datum.Text(played.outcome?.takeIf { step.operation != null } ?: "-")
                 REFUSED_KEY -> Datum.Bool(refused)
-                // The walker's own words for a refusal ("no arrow", "body line cap exhausted"): the engine writes others, and
-                // the refusal itself is what `refused` checks.
-                REFUSAL_CONTAINS -> value
+                // The refusal in the walker's words ("no arrow from …", "body line cap exhausted"), as the walker says it of
+                // the engine's `refused` record; the walk names a part of them (KP S5.2 review-081 B1).
+                REFUSAL_CONTAINS -> refusalWords(played).let { words -> if (words != null && (value as? Datum.Text)?.value?.let(words::contains) == true) value else Datum.Text(words ?: "-") }
                 // The rule that refuses the step: the walker, the engine's walk harness and here a rehearsal and a hero hold
                 // the step to it — another rule refusing it fails the step (S2.8; S2.9 T6).
                 REFUSED_BY -> Datum.Text(refusal(played)?.rule ?: "-")
@@ -948,6 +948,24 @@ class Player internal constructor(
     }
 
     private fun refusal(played: Played): Refused? = played.message?.let { id -> lines().filterIsInstance<Refused>().lastOrNull { it.id == id } }
+
+    /**
+     * The step's refusal as the walker words it (`scripts/check-rules.py`, `Refusal`), read from the engine's `refused`
+     * record: refused by a transition — no arrow of the step's kind left the stage's state; by the kind, for the body's
+     * line cap, for its `max_fires`, or for a requirement, the rules' own words then. Null: the step was not refused.
+     */
+    private fun refusalWords(played: Played): String? {
+        val refused = refusal(played) ?: return null
+        val kind = played.step.kind ?: "-"
+        val requirement = refused.requirement.orEmpty()
+        val arrows = office.rules.ruleSet.lifecycle.machines.values.flatMap { machine -> machine.transitions.map { it.id } }
+        return when {
+            refused.rule in arrows -> "no arrow from ${ownState(played).stage(played.stage) ?: Walk.PLANNED} for $kind"
+            requirement.startsWith("caps.body_lines") -> "body line cap exhausted"
+            requirement.startsWith("max_fires") || requirement.startsWith("caps.max_fires_default") -> "kind $kind cap exhausted"
+            else -> "kind $kind requirement failed: $requirement"
+        }
+    }
 
     /**
      * The state the step's own judgement left: the log folded through the record of its message — or its operation's

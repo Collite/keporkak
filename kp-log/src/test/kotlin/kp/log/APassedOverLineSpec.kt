@@ -3,6 +3,7 @@ package kp.log
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.JsonObject
 import kp.engine.State
@@ -44,7 +45,7 @@ private fun without(entry: Envelope, name: String): Envelope = parseLine(JsonObj
  * unknown field of a message's envelope, a message of a kind master's rules do not declare.
  */
 class APassedOverLineSpec : StringSpec({
-    "(a) a record of an unknown event is read, kept as read, and folds into nothing" {
+    "(a) a record of an unknown event is read, kept as read, and folds into nothing — alone in a judgement, or inside one with a line the fold keeps" {
         val project = passedOver("a-unknown-event")
         val texts = project.resolve(FILE).readLines()
 
@@ -52,9 +53,13 @@ class APassedOverLineSpec : StringSpec({
 
         read.problems.shouldBeEmpty()
         val unknown = read.lines.filter { val entry = it.entry; entry is Record && entry.event !in KNOWN }
-        unknown.map { (it.entry as Record).event to it.entry.seq.toLong() } shouldBe listOf("service" to 16L, "budget" to 19L)
+        unknown.map { (it.entry as Record).event to it.entry.seq.toLong() } shouldBe listOf("service" to 16L, "budget" to 20L)
         unknown.forEach { it.entry.toLine() shouldBe texts[it.number - 1] }
         folded(read.lines.map { it.entry }) shouldBe folded(read.lines.map { it.entry } - unknown.map { it.entry }.toSet())
+        // The judgement that holds `budget` (seq 18-21) holds before it a seat's transition, which the fold keeps, so a reader that
+        // dropped the judgement with its unknown line would fold to another state (review-081 B2).
+        val kept = read.lines.single { it.entry.seq.toLong() == 19L }.entry
+        folded(read.lines.map { it.entry }) shouldNotBe folded(read.lines.map { it.entry } - kept)
     }
 
     "(b) a known record with an unknown field folds as if the field were absent, and keeps the field as read" {
