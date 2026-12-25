@@ -8,7 +8,7 @@ import okio.ByteString.Companion.encodeUtf8
  * left is empty: it has no line to end.
  */
 fun normalised(text: String): String {
-    val lines = lineEnds(text.removePrefix("﻿")).split("\n").map { it.trimEnd(' ', '\t') }
+    val lines = lineEnds(text.removePrefix("\uFEFF")).split("\n").map { it.trimEnd(' ', '\t') }
     val first = lines.indexOfFirst { it.isNotEmpty() }
     if (first < 0) return ""
     return lines.subList(first, lines.indexOfLast { it.isNotEmpty() } + 1).joinToString("\n") + "\n"
@@ -23,7 +23,7 @@ fun hash(text: String): String = normalised(text).encodeUtf8().sha256().hex().ta
  * body, after the front matter. An id that is not there, or is there twice, is [Unreadable], naming it.
  */
 fun section(text: String, id: String): String {
-    val split = frontMatter(lineEnds(text.removePrefix("﻿")))
+    val split = frontMatter(lineEnds(text.removePrefix("\uFEFF")))
     val body = readBody(split.body, split.bodyLine)
     val found = body.sections(id)
     when {

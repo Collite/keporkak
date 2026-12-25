@@ -165,7 +165,7 @@ private class Source(val path: String?, val at: String?, val shown: String)
 
 /** The `made_from` entries of the file [text]: none when it has no front matter or no `made_from`. */
 private fun madeFrom(text: String): List<Source> {
-    val front = frontMatter(text.removePrefix("﻿")).front ?: return emptyList()
+    val front = frontMatter(text.removePrefix("\uFEFF")).front ?: return emptyList()
     val listed = front.entries["made_from"] ?: return emptyList()
     val items = (listed as? Tree.Sequence)?.items ?: return listOf(Source(null, null, "made_from is ${show(listed)}, not a list"))
     return items.mapIndexed { at, item ->

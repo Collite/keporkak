@@ -21,7 +21,7 @@ class TheHashSpec : FunSpec({
 
     test("each rule of §4 alone leaves the hash as it was") {
         mapOf(
-            "a byte-order mark" to "﻿# Design\nPlan.\n",
+            "a byte-order mark" to "\uFEFF# Design\nPlan.\n",
             "CRLF" to "# Design\r\nPlan.\r\n",
             "CR" to "# Design\rPlan.\r",
             "blanks at a line's end" to "# Design  \nPlan. \n",
