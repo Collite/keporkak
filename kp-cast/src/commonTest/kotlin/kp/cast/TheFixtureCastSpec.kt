@@ -13,7 +13,7 @@ class TheFixtureCastSpec : FunSpec({
         entry(listOf("cast-check", "--cast", "src/commonTest/fixtures/cast"), disk) { null } shouldBe Ran(emptyList(), 0)
     }
 
-    test("with -v it prints one ok line for each of its sixteen files but the templates") {
+    test("with -v it prints one ok line for each of its thirteen files: sixteen but the three templates") {
         val ran = entry(listOf("cast-check", "--cast", "src/commonTest/fixtures/cast", "-v"), disk) { null }
         ran.exit shouldBe 0
         ran.printed.size shouldBe 13
