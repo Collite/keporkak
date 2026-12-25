@@ -20,7 +20,9 @@ class TheMarksSpec : FunSpec({
         entry(listOf("marks", "--cast", "$folder/cast", "--project", "$folder/project") + arguments, disk, { null }, Repos.runner)
 
     fun short(commit: String) = commit.take(12)
-    fun day(n: Int) = "2026-12-${n.toString().padStart(2, '0')}T10:00:00+00:00"
+    /** The day of the [n]th commit a [Repo] makes, as an answer prints it; [at] the same day as a commit is given it. */
+    fun day(n: Int) = "2026-12-${n.toString().padStart(2, '0')}"
+    fun at(n: Int) = "${day(n)}T10:00:00+00:00"
 
     test("the four answers, each with its commit: not ratified, ratified, claimed since, ratified again, reopened") {
         withRepo { repo, folder ->
@@ -52,7 +54,7 @@ class TheMarksSpec : FunSpec({
             older.isNotEmpty() shouldBe true
 
             // The newest commit carries the oldest date: newer is earlier in --topo-order from HEAD, never the date.
-            val newer = repo.commit("Ratified: a.md $h", date = day(1))
+            val newer = repo.commit("Ratified: a.md $h", date = at(1))
             marks(folder, "a.md") shouldBe Ran(listOf("a.md $h ratified ${short(newer)} ${day(1)}"), 0)
         }
     }
@@ -129,7 +131,7 @@ class TheMarksSpec : FunSpec({
 
     test("a path with a blank, with a ':' and with a non-ASCII letter in its name") {
         withRepo { repo, folder ->
-            val names = listOf("kt/a b.md", "kt/a:b.md", "kt/žluťoučký.md")
+            val names = listOf("kt/a b.md", "kt/plan:v2.md", "kt/žluťoučký.md")
             names.forEach { repo.write(it, text) }
             val ratified = repo.commit(*names.map { "Ratified: $it $h" }.toTypedArray())
             marks(folder, *names.toTypedArray()) shouldBe Ran(names.map { "$it $h ratified ${short(ratified)} ${day(1)}" }, 0)

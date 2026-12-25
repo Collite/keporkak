@@ -3,14 +3,14 @@ package kp.cast
 /** A trailer of a commit's message: its key and its value, apart, as git reads them — the value unfolded. */
 data class Trailer(val key: String, val value: String)
 
-/** A commit of the project's history: its whole [id], its author's e-mail as written, its author date (ISO 8601) and its trailers in their order. */
+/** A commit of the project's history: its whole [id], its author's e-mail as written, its author date, a day (`%as`: the same on every git) and its trailers in their order. */
 data class Commit(val id: String, val email: String, val date: String, val trailers: List<Trailer>)
 
 /**
  * The format of one commit: id, e-mail and date, then each trailer's key and value, every field on a line of its own.
  * A key holds no line end, and an unfolded value none: a line is one field. `-z` ends each commit with a NUL.
  */
-private const val FORMAT = "--format=%H%n%ae%n%aI%n%(trailers:only,unfold,separator=%n,key_value_separator=%n)"
+private const val FORMAT = "--format=%H%n%ae%n%as%n%(trailers:only,unfold,separator=%n,key_value_separator=%n)"
 
 /** kt/contracts.md §5's one call of git, from `HEAD`, run in [project]. */
 fun historyCall(project: String): Call =
