@@ -10,10 +10,24 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
 import java.math.BigDecimal
 
-/** A line of the log (contracts.md §2): a message when it has `kind`, a record when it has `event`. */
+/**
+ * A line of the log as read back (contracts.md §2): a message when it has `kind`, a record when it has `event`. What a
+ * later daemon wrote and this one does not know — an event, a field — is kept as read (Amendment 122 §2.2, KP S5.2).
+ */
 fun readEnvelope(value: JsonObject): Envelope = when {
-    "kind" in value -> Message.read(value)
+    "kind" in value -> Message.read(value, logged = true)
     "event" in value -> Record.read(value)
+    else -> throw IllegalArgumentException("a line is a message (it has kind) or a record (it has event)")
+}
+
+/**
+ * A line as the office's writer may write it (contracts.md §2), judged as before Amendment 122's reader: a message with a
+ * field §2.1 does not name, and a record of an event with no shape, are refused. Reading passes them over; writing never
+ * makes one — so a known record mistyped by a later stage is refused here, not passed over at the next start.
+ */
+fun writtenEnvelope(value: JsonObject): Envelope = when {
+    "kind" in value -> Message.read(value)
+    "event" in value -> Record.read(value).also { require(it !is UnknownEvent) { "unknown record event" } }
     else -> throw IllegalArgumentException("a line is a message (it has kind) or a record (it has event)")
 }
 

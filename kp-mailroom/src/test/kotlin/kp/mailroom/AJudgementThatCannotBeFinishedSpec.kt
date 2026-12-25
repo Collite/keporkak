@@ -38,7 +38,7 @@ class AJudgementThatCannotBeFinishedSpec : StringSpec({
         office.mailroom = Mailroom.start(office.project, panda, office.texts,
             FactSource { fact, stage -> if (started && fact.name == "live.namespace_absent") { started = false; error("the world cannot say") } else office.facts.observe(fact, stage) },
             Operations { asked, done -> if (asked.operation == "seat.start") started = true; office.operations.perform(asked, done) },
-            office.seats, office.clock, robots = true, journal = office.journal::add)
+            office.seats, office.clock, robots = true, journal = { if (!it.startsWith(PASSED_OVER)) office.journal.add(it) })
 
         // The session-report requests coder-3's start; its result arrives while the report is being answered, and its
         // judgement — which asks for coder-3's token — cannot be finished.
@@ -62,7 +62,7 @@ class AJudgementThatCannotBeFinishedSpec : StringSpec({
         office.stop()
         office.mailroom = Mailroom.start(office.project, panda, office.texts,
             FactSource { fact, stage -> if (failing && fact.name == "seat.name" && fact.params["of"] == Datum.Text("coder-1")) error("the world cannot say") else office.facts.observe(fact, stage) },
-            office.operations, office.seats, office.clock, robots = true, journal = office.journal::add)
+            office.operations, office.seats, office.clock, robots = true, journal = { if (!it.startsWith(PASSED_OVER)) office.journal.add(it) })
         val remove = """{"kind": "session-request", "stage": "$STAGE", "args": {"action": "remove", "seat": "coder-1"}}"""
 
         shouldThrow<IllegalStateException> { office.send("teamlead", remove) }
@@ -79,7 +79,7 @@ class AJudgementThatCannotBeFinishedSpec : StringSpec({
         office.stop()
         office.mailroom = Mailroom.start(office.project, panda, office.texts,
             FactSource { fact, stage -> if (fact.name == "seat.tool_call_open_for") error("the world cannot say") else office.facts.observe(fact, stage) },
-            office.operations, office.seats, office.clock, robots = true, journal = office.journal::add)
+            office.operations, office.seats, office.clock, robots = true, journal = { if (!it.startsWith(PASSED_OVER)) office.journal.add(it) })
 
         office.mailroom.changed(FactRef("seat.process_gone", mapOf("seat" to Datum.Text("coder-1"))), Datum.Bool(true), STAGE)
 

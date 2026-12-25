@@ -39,9 +39,13 @@ class Message private constructor(override val json: JsonObject) : Envelope {
     val signed get() = json["signed"]?.jsonPrimitive?.boolean ?: false
     val by get() = json.string("by")
     companion object {
-        fun read(value: JsonObject): Message {
+        /**
+         * A message as a sender's input made it, or as the office's writer writes it: a field §2.1 does not name is refused.
+         * With [logged], a line read back from the log: such a field passes and is kept as read (KP S5.2 T3).
+         */
+        fun read(value: JsonObject, logged: Boolean = false): Message {
             val snapshot = freeze(value).jsonObject
-            validateMessage(snapshot)
+            validateMessage(snapshot, logged)
             return Message(snapshot)
         }
     }
@@ -65,10 +69,17 @@ sealed class Record protected constructor(value: JsonObject) : Envelope {
             "read" -> Read(value)
             "judged" -> Judged(value)
             "voided" -> Voided(value)
-            else -> throw IllegalArgumentException("unknown record event")
+            else -> UnknownEvent(value)
         }
     }
 }
+/**
+ * A record of an event this reader does not know — one a later daemon wrote (Amendment 122 §2.2, KP S5.2 T2): its common
+ * fields judged, the line kept as read. It folds into nothing: every reader of records passes it over, and a start counts
+ * it in one line of its journal. The office's writer never writes one ([writtenEnvelope]).
+ */
+class UnknownEvent internal constructor(value: JsonObject) : Record(value)
+
 @Serializable(with = DeliveredSerializer::class)
 class Delivered internal constructor(value: JsonObject) : Record(value) {
     val id get() = json.string("id")
@@ -156,6 +167,10 @@ class Op internal constructor(value: JsonObject) : Record(value) {
 class Rules internal constructor(value: JsonObject) : Record(value) {
     val hash get() = json.string("hash")
     val files get() = json.getValue("files").jsonObject.mapValues { it.value.jsonPrimitive.content }
+    /** The product checkout's commit the files were read at (KP S5.2 T7); null on a record written before, or from no checkout. */
+    val commit get() = json.optionalString("commit")
+    /** Whether a rule file differed from [commit] when it was read. Absent is false. */
+    val dirty get() = json["dirty"]?.jsonPrimitive?.boolean ?: false
 }
 /** A seat has seen these messages: its `inbox` returned them, or it was woken with one (Amendment 5). */
 @Serializable(with = ReadSerializer::class)

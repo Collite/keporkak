@@ -8,7 +8,7 @@ import java.time.Instant
 import kotlin.io.path.readBytes
 
 private const val FILE = "mail/_office/panda-2026-12.jsonl"
-private const val SAID = "the log at the start:"
+private const val SAID = PASSED_OVER
 
 /**
  * An office whose log is the fixture [name] of `kp-log`'s `fixtures/passed-over/` — master's lines with what a later
@@ -16,6 +16,7 @@ private const val SAID = "the log at the start:"
  */
 private fun startedOn(name: String): Office = Office(seats = emptyList(), at = "2026-12-02T11:30:00Z").also { office ->
     office.stop()
+    office.starts.clear()
     val mail = office.project.resolve("mail").toFile()
     mail.deleteRecursively()
     File(root, "kp-log/src/test/resources/fixtures/passed-over/$name/mail").copyRecursively(mail)
@@ -43,7 +44,7 @@ class AStartPassesOverSpec : StringSpec({
             val after = office.project.resolve(FILE).readBytes()
             (after.size > before.size) shouldBe true
             after.copyOf(before.size).contentEquals(before) shouldBe true
-            office.journal.filter { it.startsWith(SAID) } shouldBe listOf(said)
+            office.starts shouldBe listOf(said)
         }
     }
 
@@ -52,7 +53,7 @@ class AStartPassesOverSpec : StringSpec({
 
         office.restart()
 
-        office.journal.filter { it.startsWith(SAID) } shouldBe listOf("$SAID passed over none · unknown fields kept: none", "$SAID passed over none · unknown fields kept: none")
+        office.starts shouldBe listOf("$SAID passed over none · unknown fields kept: none", "$SAID passed over none · unknown fields kept: none")
     }
 
     "(d) the wait of a delivered message of an undeclared kind stands after the start, and no expiry of it is judged" {
@@ -61,7 +62,7 @@ class AStartPassesOverSpec : StringSpec({
         office.start()
 
         office.mailroom.nextDeadline() shouldBe Instant.parse("2026-12-02T12:00:00Z")
-        office.journal.filterNot { it.startsWith(SAID) }.shouldBeEmpty()
+        office.journal.shouldBeEmpty()
     }
 
 })
