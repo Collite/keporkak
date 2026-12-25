@@ -1,6 +1,7 @@
 # The slow specs (KP S5.2 T8; D-453, D-463): what `just gate` — the check's fast part, a pull request's — leaves to `just check`.
-# Slow is named, not guessed: a spec class or a Python test module whose run took over 20 s (the principal's triage of SC-9,
-# m-dsk-024048: D-453's fast part is the build, the lints and the unit specs — kp-daemon's carried specs are not unit specs).
+# Slow is named, not guessed: a spec class or a Python test module whose run took over 10 s (the principal's triage of SC-9,
+# m-dsk-024048: D-453's fast part is the build, the lints and the unit specs — kp-daemon's carried specs are not unit specs;
+# the line was 20 s, and lowered once to 10 s when the push run's gate at 20 s took over 900 s: CI run 51789512756).
 # Measured on dsk (a coder's seat, 2026-12-25) from the JUnit reports of the whole check, of the module's own run and of the
 # gate's, the larger; a Python module run alone. And the lint's own specs, which the gate's lint has run. A spec not named
 # here runs in the gate. One a line: `<module>:<SpecClass>` or `python:<test module>`, then its seconds or why. The heroes
@@ -38,7 +39,30 @@ kp-daemon:WhatStopsAStallSpec             24 s
 kp-rules:RulesLoadSpec                    24 s
 kp-daemon:BorasHandOnTheOfficeSpec        23 s
 #
-# The Python suite's modules over 20 s (each module run alone)
+# Over 10 s
+kp-daemon:ThePoolsTwoKeysSpec             19 s
+kp-daemon:TheBoardSpec                    18 s
+kp-daemon:AReleaseStoppedInTheMiddleSpec  17 s
+kp-daemon:ASeatsGitHubIdentitySpec        15 s
+kp-daemon:TheOfficeIsDskSpec              14 s
+kp-daemon:DaemonProcessSpec               14 s
+kp-driver:AFixturesHomeSpec               14 s
+kp-daemon:AfterTheThirdWaveSpec           13 s
+kp-daemon:TheRehearsalsRecordSpec         12 s
+kp-daemon:TheThinThreadSpec               12 s
+kp-ops:TheWaysOutSpec                     12 s
+kp-daemon:AfterTheFirstWaveSpec           12 s
+kp-daemon:TheSeatsSpec                    12 s
+kp-daemon:OperationsOnTheOfficeSpec       11 s
+kp-daemon:ThePoolNamesWhoBuildsSpec       11 s
+kp-daemon:PoolAndBudgetFactsSpec          11 s
+kp-daemon:ARehearsalASeatCanPlaySpec      11 s
+kp-daemon:TheFakesFollowTheirRendersSpec  11 s
+kp-daemon:TheFirstCarriedStageSpec        10 s
+kp-daemon:AStagesQuietReachesTheWatchSpec 10 s
+kp-daemon:AfterTheReviewsSpec             10 s
+#
+# The Python suite's modules over 10 s (each module run alone)
 python:test_s3_8_after_the_first_wave    316 s
 python:test_s3_0_retro_checks            218 s
 python:test_s4_20_the_planners_tools     155 s
@@ -47,3 +71,10 @@ python:test_s4_23_a_qa_job_that_can_end   45 s
 python:test_s4_28_fence_key               33 s
 python:test_s3_6_walker                   22 s
 python:test_rules_hygiene                 21 s
+python:test_recorder                      19 s
+python:test_s3_10_specs_that_fail_by_chance 18 s
+python:test_s4_18_what_s4_19_and_s4_1_left 14 s
+python:test_office_check                  13 s
+python:test_s4_26_keep_runs_key           12 s
+python:test_s4_3_kp_cred_and_just_as      11 s
+python:test_s4_2_gitops_key               11 s

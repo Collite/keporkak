@@ -130,10 +130,12 @@ gate: _python-env
         exit 1
     fi
     mkdir -p build/gate
-    # What the gate leaves out, as Gradle's filter reads it: per module, each slow spec class by its simple name.
+    # What the gate leaves out: per module, each slow spec class's files, the class and its nested ones, are no candidate
+    # of the test task. Not Gradle's name filter: for a spec with a nested class (a companion) Gradle hands Kotest the spec
+    # whatever the filter excludes, and Kotest 6.2 applies no exclusion of its own (`kotest.filter.specs` is read nowhere).
     printf '%s\n' \
         "def slow = new File(gradle.startParameter.currentDir, 'build-support/slow-specs.txt').readLines()*.trim().findAll { it && !it.startsWith('#') && !it.startsWith('python:') }*.split(/\\s+/)*.getAt(0)" \
-        "allprojects { p -> p.tasks.withType(Test).configureEach { t -> slow.findAll { it.startsWith(p.name + ':') }.each { t.filter.excludeTestsMatching('*.' + it.substring(it.indexOf(':') + 1)) } } }" \
+        "allprojects { p -> p.tasks.withType(Test).configureEach { t -> slow.findAll { it.startsWith(p.name + ':') }.each { def c = it.substring(it.indexOf(':') + 1); t.exclude('**/' + c + '.class', '**/' + c + '\$*.class') } } }" \
         > build/gate/slow.gradle
     failed=""
     for step in compile specs python; do
