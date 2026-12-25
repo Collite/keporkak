@@ -14,7 +14,7 @@ sealed interface Shape {
     /** `true` or `false`. */
     data object Flag : Shape
 
-    /** A day, `yyyy-mm-dd`. */
+    /** A day of the calendar, `yyyy-mm-dd`. */
     data object Day : Shape
 
     data class OneOf(val values: List<String>) : Shape
@@ -67,7 +67,8 @@ val FORMS: List<Form> = listOf(
         required("granted_by", Shape.Id),
         required("border", Shape.OneOf(listOf("read-only", "read-write", "scratch"))),
     ), listOf("## What it is", "## How a worker reaches it")),
-    Form("tone", "tones", null, head + listOf(optional("default", Shape.Flag)), listOf("## How you speak")),
+    // §2.6 writes the field `default: ?true`: a tone is the default with it, and is none without it (review-002).
+    Form("tone", "tones", null, head + listOf(optional("default", Shape.OneOf(listOf("true")))), listOf("## How you speak")),
     Form("type", "types", "TYPE.md", head + listOf(
         required("crafts", refs("craft")),
         optional("personality", Shape.Ref("personality")),
@@ -112,17 +113,29 @@ private fun holdFields(what: String, fields: List<Field>, mapping: Tree.Mapping,
 }
 
 private val idPattern = Regex("[a-z0-9-]+")
-private val dayPattern = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+private val dayPattern = Regex("([0-9]{4})-([0-9]{2})-([0-9]{2})")
+
+/**
+ * [text] as a day of the calendar, `yyyy-mm-dd`, given as a number that orders as the days do; null when it is none —
+ * `2026-13-45` among them. YAML gives a date and a quoted date as the same text: days are compared as days, never as text.
+ */
+fun day(text: String?): Int? {
+    val (year, month, date) = dayPattern.matchEntire(text ?: return null)?.destructured?.let { (y, m, d) -> Triple(y.toInt(), m.toInt(), d.toInt()) } ?: return null
+    val leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    val days = listOf(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    if (month !in 1..12 || date !in 1..days[month - 1]) return null
+    return year * 10000 + month * 100 + date
+}
 
 /** What [value] at [at] breaks of [shape]; nothing when it keeps it. */
-private fun holdShape(shape: Shape, value: Tree, at: String): List<Breach> {
+internal fun holdShape(shape: Shape, value: Tree, at: String): List<Breach> {
     fun wrong(expected: String) = listOf(Breach("field-shape", "$at is ${show(value)}, not $expected"))
     val text = (value as? Tree.Scalar)?.text
     return when (shape) {
         Shape.Id, is Shape.Ref -> if (text != null && idPattern.matches(text)) emptyList() else wrong("an id (lower-case letters, digits and -)")
         Shape.Text -> if (text != null) emptyList() else wrong("a scalar")
         Shape.Flag -> if (text == "true" || text == "false") emptyList() else wrong("true or false")
-        Shape.Day -> if (text != null && dayPattern.matches(text)) emptyList() else wrong("a day (yyyy-mm-dd)")
+        Shape.Day -> if (day(text) != null) emptyList() else wrong("a day (yyyy-mm-dd)")
         is Shape.OneOf -> if (text in shape.values) emptyList() else wrong("one of ${shape.values.joinToString(", ")}")
         is Shape.ListOf -> if (value is Tree.Sequence) {
             value.items.flatMapIndexed { index, item -> holdShape(shape.item, item, "$at[$index]") }
@@ -157,7 +170,7 @@ fun show(value: Tree): String = when (value) {
  * The headings named must be there, in this order; more may follow them. A named heading that is absent is missing; when
  * none is, they must be the body's first headings, in the form's order — so a missing one is not named twice.
  */
-private fun holdHeadings(named: List<String>, found: List<String>): List<Breach> {
+internal fun holdHeadings(named: List<String>, found: List<String>): List<Breach> {
     val missing = named.filter { it !in found }.map { Breach("heading-missing", "the heading '$it' is missing") }
     val order = if (missing.isNotEmpty() || found.take(named.size) == named) emptyList() else listOf(
         Breach("heading-order", "the headings begin ${found.take(named.size).joinToString(" · ") { "'$it'" }}; they begin ${named.joinToString(" · ") { "'$it'" }}, in this order"),
