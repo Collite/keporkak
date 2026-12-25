@@ -1,7 +1,11 @@
 name: check
 
+# The fast part, a pull request's required check (D-453): the lints, the compile of every module and its specs, and
+# `just gate` once the justfile has it (KP S5.2). The whole check runs on master after the merge: `check-full.yml`.
 # Push checks allow a green head before the stage PR is opened as ready.
-on: [push]
+on:
+  push:
+    branches-ignore: [master]
 
 permissions:
   contents: read
@@ -13,8 +17,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    # `just check` took 919 to 1187 s here at S3.11, at the edge of 20 minutes (S3.14 T6; D-123).
-    timeout-minutes: 60
+    timeout-minutes: 25
     steps:
       # Release commits verified through GitHub on 2026-11-13.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,4 +56,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: just check
+      - run: |
+          if just --summary | tr ' ' '\n' | grep -qx gate; then
+            just gate
+          else
+            just lint
+            ./gradlew --console=plain --continue assemble testClasses
+          fi

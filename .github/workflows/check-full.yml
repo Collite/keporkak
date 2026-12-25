@@ -1,0 +1,60 @@
+name: check-full
+
+# The whole check, after the merge (D-453): every spec, the Python suite, the hero. A pull request's required check is
+# the fast part, `check.yml`. Run by hand from the Actions page when a branch wants the whole check before its merge.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-full-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  full:
+    runs-on: ubuntu-24.04
+    # `just check` took 919 to 1187 s here at S3.11, at the edge of 20 minutes (S3.14 T6; D-123).
+    timeout-minutes: 60
+    steps:
+      # Release commits verified through GitHub on 2026-11-13.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # The changelog check compares the head with its merge base with master: the history must reach it (S2.8).
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Gradle's downloaded dependencies and its wrapper, keyed by the files that pin them (S3.0 T4; v6.1.0's commit,
+      # verified through GitHub on 2026-11-20). Not the build cache: CI starts with an empty one (gradle.properties).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-deps-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', '**/*.gradle.kts') }}
+          restore-keys: gradle-deps-${{ runner.os }}-
+      # Kotlin/Native's compiler and toolchain for kp-cast's Linux programs (KT S0.1; by Bora's hand, KP D-292): about 2 GB,
+      # fetched from Maven Central and download.jetbrains.com when absent. Keyed by the catalog alone: a Kotlin pin
+      # that moves brings a new compiler, and no restore key hands an old one to a new pin.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: '1.59.0'
+      # The fence's real cases run here and none is skipped (S4.29 T5, Amendment 109): bubblewrap, and Ubuntu
+      # 24.04's AppArmor setting that refuses an unprivileged user namespace, lifted for this job.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: just check
