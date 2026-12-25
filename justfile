@@ -116,6 +116,47 @@ check:
     fi
     echo "== just check: $(( $(date +%s) - began )) s · $(busy)"
 
+# The fast part of the check (KP S5.2 T8; D-453, D-463), a pull request's required check: `just lint`, the compile of every
+# module and its specs, and every spec and Python test that is not slow. Slow is named, not guessed: build-support/slow-specs.txt
+# lists the specs over 60 s — the heroes are `just hero`'s and never here — and a spec not in it runs here. `just check` stays
+# the whole check. Each step ends with its seconds; a red lint ends the gate, as it ends the check; after it every step runs,
+# and the last line names each that failed, with the gate's seconds — exit 1 when one did.
+gate: _python-env
+    #!/usr/bin/env sh
+    set -u
+    began=$(date +%s)
+    if ! "{{just_executable()}}" --justfile "{{justfile()}}" lint; then
+        echo "== just gate failed: lint — $(( $(date +%s) - began )) s"
+        exit 1
+    fi
+    mkdir -p build/gate
+    # What the gate leaves out, as Gradle's filter reads it: per module, each slow spec class by its simple name.
+    printf '%s\n' \
+        "def slow = new File(gradle.startParameter.currentDir, 'build-support/slow-specs.txt').readLines()*.trim().findAll { it && !it.startsWith('#') && !it.startsWith('python:') }*.split(/\\s+/)*.getAt(0)" \
+        "allprojects { p -> p.tasks.withType(Test).configureEach { t -> slow.findAll { it.startsWith(p.name + ':') }.each { t.filter.excludeTestsMatching('*.' + it.substring(it.indexOf(':') + 1)) } } }" \
+        > build/gate/slow.gradle
+    failed=""
+    for step in compile specs python; do
+        start=$(date +%s)
+        case "$step" in
+            compile) ./gradlew --console=plain --continue assemble testClasses ;;
+            specs) ./gradlew --console=plain --continue --init-script build/gate/slow.gradle test ;;
+            python) build/python/bin/python -c 'import pathlib, sys, unittest; root = pathlib.Path("tests").resolve(); slow = {line.split()[0].removeprefix("python:") for line in pathlib.Path("build-support/slow-specs.txt").read_text().splitlines() if line.startswith("python:")}; loader = unittest.defaultTestLoader; suite = unittest.TestSuite(loader.discover(str(root), pattern=path.name, top_level_dir=str(root)) for path in sorted(root.glob("test_*.py")) if path.stem not in slow); result = unittest.TextTestRunner().run(suite); print(f"the Python suite executed {result.testsRun} tests, {len(slow)} slow ones left to just check"); sys.exit(0 if result.wasSuccessful() and result.testsRun else 1)' ;;
+        esac
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "== gate $step failed after $(( $(date +%s) - start )) s"
+            failed="$failed $step"
+        else
+            echo "== gate $step: $(( $(date +%s) - start )) s"
+        fi
+    done
+    if [ -n "$failed" ]; then
+        echo "== just gate failed:$failed — $(( $(date +%s) - began )) s"
+        exit 1
+    fi
+    echo "== just gate: $(( $(date +%s) - began )) s"
+
 # S2.8, the retro of P1's candidate 8: rules/walks/ and fixtures are exempt; CI's checkout reaches the merge base.
 # A change to rules/*.yaml, robots/, pool/ or docs/wow/ since the merge base with master names its decision in docs/wow/CHANGELOG.md.
 changelog: _python-env

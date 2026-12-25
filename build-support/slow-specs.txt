@@ -1,0 +1,25 @@
+# The slow specs (KP S5.2 T8; D-453, D-463): what `just gate` — the check's fast part, a pull request's — leaves to `just check`.
+# Slow is named, not guessed: a spec class whose run took over 60 s, measured on dsk (a coder's seat, 2026-12-25) from the
+# JUnit reports of the whole check, and the lint specs, which the gate's lint has run already. A spec not named here runs in
+# the gate. One a line: `<module>:<SpecClass>` or `python:<test module>`, then its seconds and why. The heroes are `just hero`'s
+# and are never in a module's `test`.
+#
+# The lint's own specs (`just lint` ran them a moment before)
+kp-rules:DecidesNothingSpec              lint
+kp-engine:WalksCoveredSpec               lint · 130 s
+kp-mailroom:EveryRobotRuleSpec           lint
+#
+# Over 60 s (two runs: the module's alone, then the whole check's; the larger)
+kp-daemon:TheOfficeDoesItsOwnChoresSpec  173 s
+kp-daemon:TheScheduledSeatsSpec          125 s
+kp-daemon:TheCarriedStageEndsCleanSpec    88 s
+kp-daemon:TheRolesGetSeatsSpec            80 s
+kp-daemon:NoStateRefusesBorasHandSpec     79 s
+kp-daemon:ASeatCanBuildSpec               72 s
+kp-daemon:ThePrincipalTriagesSpec         67 s
+kp-mailroom:OperationsOutsideTheLockSpec  67 s
+#
+# The Python suite's modules over 60 s (each module run alone)
+python:test_s3_8_after_the_first_wave    316 s
+python:test_s3_0_retro_checks            218 s
+python:test_s4_20_the_planners_tools     155 s
