@@ -250,11 +250,13 @@ ROBOTS = ([(f"fixture-{index}.yaml", robot) for index, robot in enumerate(given.
           if FIXTURE else sorted(((path.name, load_yaml(path.read_text())) for path in sorted((ROOT / "robots").glob("*.yaml"))),
                                  key=lambda item:(robot_order(item[1]) is None, robot_order(item[1]) or 0, item[0])))
 ROBOT_THRESHOLDS = {name:value for _,robot in ROBOTS for name,value in robot.get("thresholds",{}).items()}
-# The loader's problems are the check's first failures; a check below that says one in the same words says it once.
+# The loader's problems are the check's first failures; a check below that says one in the same words says it once, and one
+# that says it at more length ("<the loader's words> — <why>") is printed and counted as the same failure.
 fails = list(LOADER_PROBLEMS)
 def fail(m):
     if m in LOADER_PROBLEMS: return
-    fails.append(m); print("FAIL", m)
+    if not any(m.startswith(problem + " — ") for problem in LOADER_PROBLEMS): fails.append(m)
+    print("FAIL", m)
 def ok(m): print("ok  ", m)
 
 states = set(L["states"])
