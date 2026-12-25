@@ -14,7 +14,7 @@ object Exit {
     const val UNREADABLE = 2
 }
 
-/** The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1. */
+/** The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1, `marks` with S2.1. */
 val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
 
 /**
@@ -36,7 +36,7 @@ data class Ran(val printed: List<String>, val exit: Int, val errors: List<String
 fun entry(arguments: List<String>, files: FileSystem = systemFiles, environment: (String) -> String? = { null }): Ran =
     entry(arguments, files, environment, Runner(::runProgram))
 
-/** [entry] with [run], the one way a command starts a program (S1.3: `artefact-check`'s check command); a spec's is a stand-in. */
+/** [entry] with [run], the one way a command starts a program (S1.3: `artefact-check`'s check command; S2.1: `git` for `marks` and the project); a spec's is a stand-in. */
 fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran {
     val command = arguments.firstOrNull() ?: return Ran(COMMANDS, Exit.UNREADABLE)
     return when (command) {

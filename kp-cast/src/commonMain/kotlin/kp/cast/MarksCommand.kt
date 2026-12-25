@@ -25,6 +25,7 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
             "--cast" -> cast = options.getOrNull(++at) ?: return refused("--cast names no folder")
             "--project" -> project = options.getOrNull(++at) ?: return refused("--project names no folder")
             "--json" -> json = true
+            // Every answer is printed already, a `ratified` one too (flag 6): -v is taken, as every command takes it, and adds nothing.
             "-v" -> {}
             else -> if (option.startsWith("-")) {
                 return refused("'$option' is no option; marks takes --cast DIR, --project DIR, --json, -v and <path>[#id]…")
