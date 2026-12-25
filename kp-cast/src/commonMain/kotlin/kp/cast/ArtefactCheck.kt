@@ -8,8 +8,9 @@ import okio.Path.Companion.toPath
 /**
  * `artefact-check [--cast DIR] [--project DIR] [--json] [-v] <file>…` (kt/contracts.md §2.7, §3, §4, §8): each file is
  * bound to the type its `type:` names and keeps that type's `check`. The cast is found as `cast-check` finds it; its own
- * breaches are `cast-check`'s and not repeated here. The project is `--project`, else `$KP_PROJECT`, else the working
- * folder (flag 3); it is handed to a check command and read for nothing else. A file is named as it was given.
+ * breaches are `cast-check`'s and not repeated here. The project is `--project`, else `$KP_PROJECT`, else the git work
+ * tree of the working folder (S2.1's flag 1, which replaces S1.3's flag 3); it is handed to a check command and read for
+ * nothing else. A file is named as it was given.
  *
  * Levels: `fail` (exit 1), `note` (`no-artefact`, `older-than-type`: exit 0, flags 2 and 4), `ok` with `-v`, and
  * `unreadable` on the errors (exit 2): a file, the cast, a check command that is not there or cannot be started. Every
@@ -54,7 +55,7 @@ fun artefactCheck(options: List<String>, files: FileSystem, environment: (String
     val held = Holder(
         cast = read.cast,
         checkout = files.canonicalize(folder).parent ?: return refused("$named has no parent folder to run a check command in"),
-        project = (here / (project ?: environment("KP_PROJECT")?.takeIf { it.isNotEmpty() } ?: ".")).normalized(),
+        project = lazy { projectRoot(project, files, environment, run) },
         files = files,
         runner = run,
     )
@@ -87,7 +88,8 @@ private class Verdict(val path: String, val lines: List<Pair<String, Finding>>, 
 /** The states §3 allows. */
 private val STATES = Shape.OneOf(listOf("draft", "checked"))
 
-private class Holder(val cast: Cast, val checkout: Path, val project: Path, val files: FileSystem, val runner: Runner) {
+/** [project] is found the first time a check command is to run, and once (S2.1, flag 1): a file with no command needs none. */
+private class Holder(val cast: Cast, val checkout: Path, val project: Lazy<Path>, val files: FileSystem, val runner: Runner) {
     /** The file given as [shown], at [path]: held to the type its `type:` names. */
     fun judge(shown: String, path: Path): Verdict {
         val lines = mutableListOf<Pair<String, Finding>>()
@@ -157,8 +159,13 @@ private class Holder(val cast: Cast, val checkout: Path, val project: Path, val 
         val command = (check?.entries?.get("command") as? Tree.Scalar)?.text ?: return Verdict(shown, lines, emptyList(), id)
         val program = (checkout / command).normalized()
         if (files.metadataOrNull(program) == null) return cannot("the check command of the type '$id' is not there: $program")
+        val root = try {
+            project.value
+        } catch (refused: Unreadable) {
+            return cannot("the check command $command needs the project: ${refused.message}")
+        }
         val output = try {
-            runner(Call("$program", listOf("--project", "$project", "${files.canonicalize(path)}"), "$checkout"))
+            runner(Call("$program", listOf("--project", "$root", "${files.canonicalize(path)}"), "$checkout"))
         } catch (refused: Unstartable) {
             return cannot("the check command $command cannot be started: ${refused.message}")
         }

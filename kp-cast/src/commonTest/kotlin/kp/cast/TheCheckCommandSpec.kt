@@ -3,6 +3,7 @@ package kp.cast
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import okio.Path.Companion.toPath
 
 /**
@@ -29,13 +30,25 @@ class TheCheckCommandSpec : FunSpec({
         stand.calls shouldBe listOf(Call("$folder/scripts/list-check", listOf("--project", "$folder/project", "$folder/project/kt/list.md"), folder))
     }
 
-    test("with no --project the project is \$KP_PROJECT, else the working folder") {
+    test("with no --project the project is \$KP_PROJECT, else the git work tree of the working folder (S2.1, flag 1)") {
         withCast(Artefacts.cast + mapOf("kt/list.md" to list, "scripts/list-check" to "#!/bin/sh\n")) { temporary ->
             val folder = disk.canonicalize(temporary)
-            val stand = StandIn()
+            val here = "${disk.canonicalize(".".toPath())}"
+            val stand = StandIn { call -> if (call.program == "git") answer(0, out = "/the/work/tree\n") else answer(0) }
             entry(listOf("artefact-check", "--cast", "$folder/cast", "$folder/kt/list.md"), disk, mapOf("KP_PROJECT" to "/elsewhere")::get, stand).exit shouldBe 0
             entry(listOf("artefact-check", "--cast", "$folder/cast", "$folder/kt/list.md"), disk, { null }, stand).exit shouldBe 0
-            stand.calls.map { it.arguments[1] } shouldBe listOf("/elsewhere", "${disk.canonicalize(".".toPath())}")
+            stand.calls.map { it.program to it.arguments } shouldBe listOf(
+                "$folder/scripts/list-check" to listOf("--project", "/elsewhere", "$folder/kt/list.md"),
+                "git" to listOf("rev-parse", "--show-toplevel"),
+                "$folder/scripts/list-check" to listOf("--project", "/the/work/tree", "$folder/kt/list.md"),
+            )
+            stand.calls[1].folder shouldBe here
+
+            val nowhere = StandIn { call -> if (call.program == "git") answer(128, err = "fatal: not a git repository\n") else answer(0) }
+            entry(listOf("artefact-check", "--cast", "$folder/cast", "$folder/kt/list.md"), disk, { null }, nowhere).let {
+                it.exit shouldBe 2
+                it.errors.single() shouldContain "not a git repository"
+            }
         }
     }
 

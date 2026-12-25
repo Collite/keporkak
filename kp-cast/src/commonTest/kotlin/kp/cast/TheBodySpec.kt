@@ -34,8 +34,10 @@ class TheBodySpec : FunSpec({
         readBody("## A {#a}\nx\n## B {#a}\n").sections("a") shouldBe listOf(1..2, 3..4)
     }
 
-    test("a fence opens and closes by backticks or by tildes, as §4 writes it") {
-        readBody("```\n## In\n~~~\n## Out\n").headings.map { it.text } shouldBe listOf("## Out")
+    test("a fence opens by backticks or by tildes, and closes only by its own character (S2.1, flag 8)") {
+        readBody("```\n## In\n```\n## Out\n").headings.map { it.text } shouldBe listOf("## Out")
+        readBody("~~~\n## In\n~~~\n## Out\n").headings.map { it.text } shouldBe listOf("## Out")
+        readBody("```\n## In\n~~~\n## Still in\n").headings.map { it.text } shouldBe emptyList()
     }
 
     test("front matter's lines are counted: the body begins on the line after the closing ---") {

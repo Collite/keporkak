@@ -1,0 +1,89 @@
+package kp.cast
+
+/**
+ * Who counts (kt/contracts.md §5): for each key of the markers file's `marks`, the identities of the roles it lists. A
+ * key that is not there, or names no role, counts nobody (flag 4); `Granted: by-resource` is read and judged in S2.3.
+ * An identity is compared as the contract writes it, e-mail for e-mail: case counts.
+ */
+class Markers(private val counted: Map<String, Set<String>>) {
+    /** Whether a trailer of [key] written by [email] counts. */
+    fun counts(key: String, email: String): Boolean = email in (counted[key] ?: emptySet())
+
+    companion object {
+        /** The markers of [cast]; with no markers file, nobody counts for anything. */
+        fun of(cast: Cast): Markers {
+            val file = cast.markers ?: return Markers(emptyMap())
+            val roles = (file.fields["roles"] as? Tree.Mapping)?.entries ?: emptyMap()
+            fun identities(role: String): List<String> =
+                (((roles[role] as? Tree.Mapping)?.entries?.get("identities") as? Tree.Sequence)?.items ?: emptyList()).mapNotNull { (it as? Tree.Scalar)?.text }
+            val marks = (file.fields["marks"] as? Tree.Mapping)?.entries ?: emptyMap()
+            return Markers(marks.mapValues { (_, listed) -> ((listed as? Tree.Sequence)?.items ?: emptyList()).mapNotNull { (it as? Tree.Scalar)?.text }.flatMap(::identities).toSet() })
+        }
+    }
+}
+
+/** §5's four answers for `path[#id]`. */
+sealed interface Answer {
+    data class Reopened(val commit: String) : Answer
+    data class Ratified(val commit: String, val date: String) : Answer
+    data class ClaimedSince(val commit: String) : Answer
+    data object NotRatified : Answer
+}
+
+/** A trailer for the path whose author is not listed for its key: §5 says it, never drops it. */
+data class Uncounted(val key: String, val commit: String, val email: String)
+
+/** What the history says of one `path[#id]`: its answer, and the trailers for it that do not count, newest first. */
+data class Reading(val answer: Answer, val uncounted: List<Uncounted>)
+
+const val RATIFIED = "Ratified"
+const val REOPENED = "Reopened"
+const val AUDITED = "Audited"
+
+private val markHash = Regex("[0-9a-f]{12}")
+
+/**
+ * The path a trailer is for, or null: `Reopened:` is `<path>`; `Ratified:` and `Audited:` are `<path> <hash>` — the hash
+ * the last word, the path the rest (a path may hold a blank). One whose last word is no hash of §4 is for no path.
+ */
+private fun Trailer.path(): String? = when (key) {
+    REOPENED -> value.trim().ifEmpty { null }
+    RATIFIED, AUDITED -> value.trim().substringBeforeLast(' ', "").trimEnd().takeIf { it.isNotEmpty() && markOf() != null }
+    else -> null
+}
+
+/** The hash a `Ratified:` or an `Audited:` holds: its last word, when it is 12 hex digits, lower case. */
+private fun Trailer.markOf(): String? = value.trim().substringAfterLast(' ', "").takeIf { markHash.matches(it) }
+
+/**
+ * §5's answer for [target], `path` or `path#id`, whose text now hashes to [hash], from [history] newest first and
+ * [markers] — a function of these alone: no git and no file in it (AF-15, AF-16). A trailer is for [target] when it
+ * names that path, never by its hash: a `Ratified:` names [target] itself, a `Reopened:` [target] or, for a section,
+ * its file. "Newer" is earlier in [history]; a `Ratified:` in the same commit as a `Reopened:` is not newer than it.
+ */
+fun answer(target: String, hash: String, history: List<Commit>, markers: Markers): Reading {
+    val file = target.substringBefore('#').takeIf { '#' in target }
+    data class Mark(val at: Int, val commit: Commit, val trailer: Trailer)
+
+    val marks = history.flatMapIndexed { at, commit -> commit.trailers.map { Mark(at, commit, it) } }.filter { mark ->
+        val path = mark.trailer.path()
+        when (mark.trailer.key) {
+            RATIFIED, AUDITED -> path == target
+            REOPENED -> path == target || (file != null && path == file)
+            else -> false
+        }
+    }
+    val (counted, uncounted) = marks.partition { markers.counts(it.trailer.key, it.commit.email) }
+    val notes = uncounted.map { Uncounted(it.trailer.key, it.commit.id, it.commit.email) }
+
+    val ratifications = counted.filter { it.trailer.key == RATIFIED }
+    val reopened = counted.firstOrNull { it.trailer.key == REOPENED }
+    val newer = ratifications.filter { reopened == null || it.at < reopened.at }
+    val result = when {
+        reopened != null && newer.isEmpty() -> Answer.Reopened(reopened.commit.id)
+        else -> newer.firstOrNull { it.trailer.markOf() == hash }?.let { Answer.Ratified(it.commit.id, it.commit.date) }
+            ?: ratifications.firstOrNull()?.let { Answer.ClaimedSince(it.commit.id) }
+            ?: Answer.NotRatified
+    }
+    return Reading(result, notes)
+}

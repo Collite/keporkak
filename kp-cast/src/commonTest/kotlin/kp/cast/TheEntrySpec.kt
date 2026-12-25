@@ -25,7 +25,7 @@ class TheEntrySpec : FunSpec({
     }
 
     test("a command of the contract that is not built yet exits 2 and says that it is not built") {
-        contract.filter { it !in listOf("cast-check", "artefact-check", "walk") }.forEach { command ->
+        contract.filter { it !in listOf("cast-check", "artefact-check", "walk", "marks") }.forEach { command ->
             val ran = entry(listOf(command))
             ran.exit shouldBe 2
             ran.printed.joinToString("\n") shouldContain "$command is not built"
