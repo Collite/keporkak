@@ -1,7 +1,10 @@
 package kp.log
 
 import kp.model.Envelope
+import kp.model.Record
+import kp.model.UnknownEvent
 import kp.model.Voided
+import kp.model.unknownFields
 import java.nio.file.Path
 
 /** One line of a log file: where it is and what it holds (a message or a record). */
@@ -49,3 +52,27 @@ data class Repeat(val seq: Long, val file: Path, val line: Int) : Problem {
 
 /** The log would not take a line, or a writer could not start. Nothing was written. */
 class LogRefusal(message: String) : RuntimeException(message)
+
+/**
+ * What a read passed over (Amendment 122 §2.2, KP S5.2 T2): the lines of an event this reader does not know, by event, and
+ * the fields it does not know on the lines it read, by `<message|event>.<field>` — each kept as read, each folding into
+ * nothing. Its text is the start's one line of the journal, and `fold --check`'s: never empty, "none" when nothing was.
+ */
+data class PassedOver(val events: Map<String, Int>, val fields: Map<String, Int>) {
+    override fun toString() = "passed over ${said(events)} · unknown fields kept: ${said(fields)}"
+
+    private fun said(counts: Map<String, Int>) = if (counts.isEmpty()) "none" else counts.entries.joinToString(", ") { "${it.key} ${it.value}" }
+
+    companion object {
+        fun of(entries: List<Envelope>): PassedOver = PassedOver(
+            entries.filterIsInstance<UnknownEvent>().groupingBy { it.event }.eachCount().toSortedMap(),
+            entries.flatMap { entry ->
+                val owner = if (entry is Record) entry.event else "message"
+                entry.unknownFields().map { "$owner.$it" }
+            }.groupingBy { it }.eachCount().toSortedMap(),
+        )
+    }
+}
+
+/** What [LogRead.lines] passed over. */
+val LogRead.passedOver: PassedOver get() = PassedOver.of(lines.map { it.entry })

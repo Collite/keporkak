@@ -23,8 +23,12 @@ private val oracle: JsonObject by lazy {
     Json.parseToJsonElement(result.output).jsonObject
 }
 fun schemaAccepts(example: Example) = oracle.getValue(example.name).jsonPrimitive.boolean
+/**
+ * Whether the model takes [example] as a line the office writes: the schemas are of what is written (KP S5.2 T2, T3). A line
+ * read back from the log may be more — an event or a field a later daemon wrote — and is kept as read (Amendment 122 §2.2).
+ */
 fun modelAccepts(example: Example) = runCatching {
-    when (example.schema) { "message" -> Message.read(example.value.jsonObject); else -> Record.read(example.value.jsonObject) }
+    when (example.schema) { "message" -> Message.read(example.value.jsonObject); else -> Record.read(example.value.jsonObject).also { require(it !is UnknownEvent) } }
 }.isSuccess
 data class CommandResult(val exitCode: Int, val output: String)
 fun runCommand(command: List<String>, directory: File = root): CommandResult {

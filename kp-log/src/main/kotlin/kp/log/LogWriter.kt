@@ -7,7 +7,7 @@ import kp.model.Envelope
 import kp.model.Message
 import kp.model.OfficeId
 import kp.model.StageId
-import kp.model.readEnvelope
+import kp.model.writtenEnvelope
 import kp.model.toLine
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -176,7 +176,7 @@ class LogWriter private constructor(
         spent?.let { throw LogRefusal(it) }
         if ("seq" in draft) throw LogRefusal("the log assigns seq; a draft must not carry one")
         val entry = try {
-            readEnvelope(withSeq(draft, last + 1))
+            writtenEnvelope(withSeq(draft, last + 1))
         } catch (error: IllegalArgumentException) {
             throw LogRefusal("not a line of contracts.md §2: ${error.message}")
         }

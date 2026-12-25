@@ -116,6 +116,49 @@ check:
     fi
     echo "== just check: $(( $(date +%s) - began )) s · $(busy)"
 
+# The fast part of the check (KP S5.2 T8; D-453, D-463), a pull request's required check: `just lint`, the compile of every
+# module and its specs, and every spec and Python test that is not slow. Slow is named, not guessed: build-support/slow-specs.txt
+# lists the specs over 60 s — the heroes are `just hero`'s and never here — and a spec not in it runs here. `just check` stays
+# the whole check. Each step ends with its seconds; a red lint ends the gate, as it ends the check; after it every step runs,
+# and the last line names each that failed, with the gate's seconds — exit 1 when one did.
+gate: _python-env
+    #!/usr/bin/env sh
+    set -u
+    began=$(date +%s)
+    if ! "{{just_executable()}}" --justfile "{{justfile()}}" lint; then
+        echo "== just gate failed: lint — $(( $(date +%s) - began )) s"
+        exit 1
+    fi
+    mkdir -p build/gate
+    # What the gate leaves out: per module, each slow spec class's files, the class and its nested ones, are no candidate
+    # of the test task. Not Gradle's name filter: for a spec with a nested class (a companion) Gradle hands Kotest the spec
+    # whatever the filter excludes, and Kotest 6.2 applies no exclusion of its own (`kotest.filter.specs` is read nowhere).
+    printf '%s\n' \
+        "def slow = new File(gradle.startParameter.currentDir, 'build-support/slow-specs.txt').readLines()*.trim().findAll { it && !it.startsWith('#') && !it.startsWith('python:') }*.split(/\\s+/)*.getAt(0)" \
+        "allprojects { p -> p.tasks.withType(Test).configureEach { t -> slow.findAll { it.startsWith(p.name + ':') }.each { def c = it.substring(it.indexOf(':') + 1); t.exclude('**/' + c + '.class', '**/' + c + '\$*.class') } } }" \
+        > build/gate/slow.gradle
+    failed=""
+    for step in compile specs python; do
+        start=$(date +%s)
+        case "$step" in
+            compile) ./gradlew --console=plain --continue assemble testClasses ;;
+            specs) ./gradlew --console=plain --continue --init-script build/gate/slow.gradle test ;;
+            python) build/python/bin/python -c 'import pathlib, sys, unittest; root = pathlib.Path("tests").resolve(); slow = {line.split()[0].removeprefix("python:") for line in pathlib.Path("build-support/slow-specs.txt").read_text().splitlines() if line.startswith("python:")}; loader = unittest.defaultTestLoader; suite = unittest.TestSuite(loader.discover(str(root), pattern=path.name, top_level_dir=str(root)) for path in sorted(root.glob("test_*.py")) if path.stem not in slow); result = unittest.TextTestRunner().run(suite); print(f"the Python suite executed {result.testsRun} tests, {len(slow)} slow ones left to just check"); sys.exit(0 if result.wasSuccessful() and result.testsRun else 1)' ;;
+        esac
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "== gate $step failed after $(( $(date +%s) - start )) s"
+            failed="$failed $step"
+        else
+            echo "== gate $step: $(( $(date +%s) - start )) s"
+        fi
+    done
+    if [ -n "$failed" ]; then
+        echo "== just gate failed:$failed — $(( $(date +%s) - began )) s"
+        exit 1
+    fi
+    echo "== just gate: $(( $(date +%s) - began )) s"
+
 # S2.8, the retro of P1's candidate 8: rules/walks/ and fixtures are exempt; CI's checkout reaches the merge base.
 # A change to rules/*.yaml, robots/, pool/ or docs/wow/ since the merge base with master names its decision in docs/wow/CHANGELOG.md.
 changelog: _python-env
@@ -347,6 +390,16 @@ facts stage *args:
     set -eu
     ./gradlew --console=plain -q :kp-daemon:installDist
     exec kp-daemon/build/install/kp-daemon/bin/kp-daemon facts "$@" --root "$PWD"
+
+# Folds the office's log of <project> as a start would, with no socket, no seat and no write (KP S5.2 T4; Amendment 122 §2.2):
+# prints the last seq, the rules in force and what it passed over — events and fields this daemon does not know — and ends 0;
+# on the first line it cannot read it prints that line's place and why, and ends 1. Before a swap back, after a hand edit of a
+# log (office/README.md). Try it on a copy of a log. `--office NAME` reads another office's files (default: the host's).
+fold-check project *args:
+    #!/usr/bin/env sh
+    set -eu
+    ./gradlew --console=plain -q :kp-daemon:installDist
+    exec kp-daemon/build/install/kp-daemon/bin/kp-daemon fold --check "$@"
 
 # A worked rule edit tried before it is proposed (S4.20 T5; contracts.md §12, Amendment 89): `just try-edit <folder> [--on <ref>]`
 # applies every *.diff of <folder> to a copy of <ref> (master unless said), puts its *.yaml walks under rules/walks/, runs

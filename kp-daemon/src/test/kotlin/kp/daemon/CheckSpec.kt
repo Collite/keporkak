@@ -68,6 +68,8 @@ class CheckSpec : FreeSpec({
             office.send("teamlead", proposal())
             val copy = copyOf(office.office.project.resolve("mail"))
             edit(copy, """"event":"rules"""", """"hash":"""", """"hash":"0000000000000""")
+            // A record as a daemon before S5.2 wrote it, with no commit: judged under the rules in force (S5.2 T7).
+            copy.toFile().walk().filter { it.isFile }.forEach { it.writeText(it.readText().replace(Regex(""","commit":"[0-9a-f]+"(,"dirty":true)?"""), "")) }
 
             val lines = office.kp("check", copy.toString()).text.lines()
 

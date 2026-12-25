@@ -49,8 +49,13 @@ private val messageFields = common + mapOf(
     "signed" to { it is JsonPrimitive && !it.isString && it.booleanOrNull != null },
     "by" to pattern("^(seat:[a-z][a-z0-9-]*|robot:[A-Z]+-[0-9]+|bora-cli|effect:[A-Z][A-Z_]*-[0-9]+|expiry:[a-z][a-z-]*|mailroom|hand:[a-z][a-z0-9-]*|script:[a-z][a-z0-9-]*)$")
 )
-internal fun validateMessage(value: JsonObject) = validateObject(
-    value, setOf("v", "seq", "at", "id", "thread", "from", "to", "kind", "subject", "created", "by"), messageFields, false
+/**
+ * A message's envelope against contracts.md §2.1. [logged]: the line is read back from the log, where a later daemon may
+ * have written a field this one does not know — it passes, and is kept as read (Amendment 122 §2.2, KP S5.2 T3). Not
+ * logged — what a sender's input became, and every line the office's writer writes — a field of its own is refused.
+ */
+internal fun validateMessage(value: JsonObject, logged: Boolean = false) = validateObject(
+    value, setOf("v", "seq", "at", "id", "thread", "from", "to", "kind", "subject", "created", "by"), messageFields, logged
 )
 private data class Shape(val required: Set<String>, val fields: Map<String, Check>)
 private fun shape(required: String, vararg fields: Pair<String, Check>) = Shape(required.split(' ').toSet(), fields.toMap())
@@ -60,18 +65,41 @@ private val recordShapes = mapOf(
     "held" to shape("id by until", "id" to text, "by" to text, "until" to text, "ticket" to nullable(integer()), "deadline" to nullable(timestamp)),
     "expired" to shape("id", "id" to text, "rule" to text, "report" to choice("bora"), "class" to choice("B", "C"), "ticket" to nullable(integer()), "deadline" to nullable(timestamp)),
     "transition" to shape("machine subject from to cause", "machine" to choice("stage", "found", "flag", "seat", "phase", "presence"), "subject" to text, "from" to text, "to" to text, "rule" to text, "cause" to text, "counted" to dictionary(integer())),
-    "fact" to shape("fact subject value", "fact" to text, "subject" to text, "value" to { true }, "evidence" to text, "params" to objectValue, "stage" to nullable(text)),
+    "fact" to shape("fact subject value", "fact" to text, "subject" to text, "value" to { true }, "evidence" to text, "params" to objectValue, "stage" to nullable(text), "cause" to text),
     "op" to shape("op phase cause", "op" to text, "phase" to choice("requested", "ok", "failed"), "cause" to text, "with" to objectValue, "result" to objectValue, "reason" to text, "attempt" to integer(1)),
-    "rules" to shape("hash files", "hash" to text, "files" to dictionary(text)),
+    // `commit` and `dirty` (KP S5.2 T7, Amendment 122 §2.2): the product checkout's commit the files were read at, and whether one differed from it.
+    "rules" to shape("hash files", "hash" to text, "files" to dictionary(text), "commit" to text, "dirty" to { it is JsonPrimitive && !it.isString && it.booleanOrNull != null }),
     "read" to shape("seat ids", "seat" to text, "ids" to array(text, minItems = 1)),
     "judged" to shape("first", "first" to integer(1)),
     "voided" to shape("first last", "first" to integer(1), "last" to integer(1))
 )
+private val envelope = setOf("v", "seq", "at", "event")
+
+/**
+ * A record against its shape (contracts.md §2.2); a field beside the shape's passes and is kept. A record of an event no
+ * shape names is one a later daemon wrote (Amendment 122 §2.2, KP S5.2 T2): only the common fields are judged — `v`,
+ * `seq`, `at` and `event` stay required — and it is read as [UnknownEvent]. Whether a writer may write it is
+ * [writtenEnvelope]'s to say: it may not.
+ */
 internal fun validateRecord(value: JsonObject) {
     val event = value["event"]
     require(event != null && text(event)) { "record event must be a string" }
-    val shape = requireNotNull(recordShapes[event.jsonPrimitive.content]) { "unknown record event" }
-    validateObject(value, shape.required + setOf("v", "seq", "at", "event"), common + shape.fields, true)
+    val shape = recordShapes[event.jsonPrimitive.content] ?: Shape(emptySet(), emptyMap())
+    validateObject(value, shape.required + envelope, common + shape.fields, true)
+}
+
+/** Whether a record of [event] has a shape this reader knows (contracts.md §2.2). */
+internal fun knownEvent(event: String): Boolean = event in recordShapes
+
+/**
+ * The fields of the line this reader does not know, as read (Amendment 122 §2.2): of a message, those §2.1 does not name;
+ * of a known record, those beside its shape. A record of an unknown event has none: the whole line is passed over.
+ */
+fun Envelope.unknownFields(): List<String> = when (this) {
+    is Message -> json.keys.filterNot { it in messageFields }
+    is UnknownEvent -> emptyList()
+    is Record -> recordShapes.getValue(event).let { shape -> json.keys.filterNot { it in envelope || it in shape.fields } }
+    else -> emptyList()
 }
 private fun validateObject(value: JsonObject, required: Set<String>, fields: Map<String, Check>, extra: Boolean) {
     require(value.keys.containsAll(required)) { "missing required fields: ${required - value.keys}" }

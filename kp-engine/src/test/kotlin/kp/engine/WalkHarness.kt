@@ -113,6 +113,8 @@ private class WalkThrough(private val walk: Datum.Fields) {
             write("""{"event":"transition","machine":"seat","subject":"$seat","from":"provisioned","to":"ready","cause":"m-walk-000000"}""")
         }
         val steps = (definition["steps"] as Datum.Items).items.map { it.fields() }
+        // What each step expects is read with the daemon's harness's own reader, before a step is played (KP S5.2 T6).
+        steps.forEachIndexed { index, step -> Expectations.read(step["expect"], "walk ${definition["name"].text()} step ${index + 1}") }
         return steps.mapIndexed { index, step ->
             minute = index + 1
             current = step["stage"].text() ?: current
@@ -129,7 +131,7 @@ private class WalkThrough(private val walk: Datum.Fields) {
      * retro of P1): another rule refusing it, a refusal where the walk names none, or a delivery where it names one fails.
      */
     private fun byItsRule(step: Map<String, Datum>, number: Int, decision: Decision) {
-        val named = step["expect"].fields()["refused_by"].text()
+        val named = Expectations.read(step["expect"], "walk ${definition["name"].text()} step $number")["refused_by"].text()
         val walk = "walk ${definition["name"].text()} step $number"
         if (decision.outcome == Outcome.REFUSE && decision.rule != named) throw AssertionError("$walk: refused by ${decision.rule}, the walk names ${named ?: "no rule"}")
         if (decision.outcome != Outcome.REFUSE && named != null) throw AssertionError("$walk: ${decision.outcome}, the walk expects a refusal by $named")

@@ -48,6 +48,8 @@ val panda = OfficeId("panda")
 /** H-1′'s stage (design/11-c2-converged.md §3: "S2.1, a Python client"). */
 const val STAGE = "KP/P2/S2.1"
 const val START = "2026-11-16T09:00:00Z"
+/** How a start's journal line on what it passed over begins (KP S5.2 T2). */
+const val PASSED_OVER = "the log at the start:"
 
 /** The cause a seeded line names: what an earlier, unseen part of the log did. */
 const val SEEDED = "m-panda-000000"
@@ -351,6 +353,9 @@ class Office(
     private var next = 0
     /** What the mailroom said in the daemon's journal: an arrival with no sender that could not be judged (contracts.md §3). */
     val journal = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** The line every start says of what it passed over (KP S5.2 T2), one a start: kept apart from [journal], which the specs read for what went wrong. */
+    val starts = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private fun said(line: String) { if (line.startsWith(PASSED_OVER)) starts += line else journal += line }
     /** The id of every message submitted through this office: each must have its line and a record about it. */
     val submitted = ArrayList<String>()
     lateinit var mailroom: Mailroom
@@ -373,7 +378,7 @@ class Office(
         start()
     }
 
-    fun start() { mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, journal = journal::add).also { it.settle() } }
+    fun start() { mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, journal = ::said).also { it.settle() } }
     fun stop() = mailroom.close()
     fun restart() { stop(); start() }
 
@@ -385,7 +390,7 @@ class Office(
     fun stopWriterAfter(after: (Envelope) -> Boolean) {
         val disk = StoppingDisk(after)
         stop()
-        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = journal::add)
+        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = ::said)
         disk.armed = true
     }
 
@@ -398,13 +403,13 @@ class Office(
     fun interruptWriterAt(k: Long) {
         val disk = InterruptingDisk()
         stop()
-        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = journal::add)
+        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = ::said)
         disk.target = readBack().lines.last().seq.toLong() + 1 + k
     }
 
     /** As [start], on a disk that stops the writer after the line [after] matches — what the start itself writes included. */
     fun startStoppedAfter(after: (Envelope) -> Boolean) {
-        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = StoppingDisk(after).also { it.armed = true }, journal = journal::add)
+        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = StoppingDisk(after).also { it.armed = true }, journal = ::said)
     }
 
     /**

@@ -27,6 +27,7 @@ import kp.engine.settled
 import kp.log.Channels
 import kp.log.LogLine
 import kp.log.LogReader
+import kp.log.passedOver
 import kp.log.LogWriter
 import kp.model.Delivered
 import kp.model.Envelope
@@ -151,6 +152,9 @@ class Mailroom private constructor(
      */
     private val spent: (from: Long, error: Throwable) -> Unit = { _, _ -> },
 ) : AutoCloseable {
+    /** Where the texts in force were read, when they say it (KP S5.2 T7): what the `rules` record names. */
+    private var readAt: ReadAt? = null
+
     /** The rule set every judgement reads: one per message, replaced only between two (architecture.md §3). */
     private val rules: RuleSet get() = inForce.ruleSet
     private var folded = State()
@@ -369,21 +373,28 @@ class Mailroom private constructor(
      */
     @Synchronized
     fun reload(): Reload {
-        val (next, loaded) = InForce.load(texts.read())
+        val read = texts.read()
+        val (next, loaded) = InForce.load(read)
         if (next == null) {
             judged { request(NOTIFY_BORA, RULES, Datum.Fields(mapOf(PROBLEMS to Datum.Items(loaded.problems.map { Datum.Text("$it") }))), now()) }
             drain()
             return Reload.Rejected(loaded.problems)
         }
         inForce = next
+        readAt = read as? ReadAt
         judged { recordRules() }
         drain()
         return Reload.Accepted(next.hash)
     }
 
-    /** The `rules` record (contracts.md §2.2): the set in force, at start and at every accepted reload. */
+    /**
+     * The `rules` record (contracts.md §2.2): the set in force, at start and at every accepted reload — and, when the texts
+     * say it ([ReadAt], KP S5.2 T7; Amendment 122 §2.2), the product checkout's `commit` they were read at, with `dirty: true`
+     * when a rule file differed from it. Texts read from a folder that is no checkout name none, and the record has neither.
+     */
     private fun recordRules() =
-        write(line(now(), EVENT to text("rules"), HASH to text(inForce.hash), FILES to JsonObject(inForce.files.mapValues { JsonPrimitive(it.value) })))
+        write(line(now(), EVENT to text("rules"), HASH to text(inForce.hash), FILES to JsonObject(inForce.files.mapValues { JsonPrimitive(it.value) }),
+            COMMIT to readAt?.commit?.let(::text), DIRTY to JsonPrimitive(true).takeIf { readAt?.commit != null && readAt?.dirty == true }))
 
     /**
      * Waits, at most [millis], until every operation handed to its performer has been performed — or waits for an answer
@@ -1146,12 +1157,17 @@ class Mailroom private constructor(
             try {
                 val read = LogReader(project, office).read()
                 if (read.problems.isNotEmpty()) throw MailroomRefusal("the log has problems:\n" + read.problems.joinToString("\n"))
-                val (inForce, loaded) = InForce.load(rules.read())
+                // One line at every start, also when nothing was passed over (KP S5.2 T2): a known record mistaken for an unknown
+                // one by a later stage's typo is counted for nothing in every cap and budget, and this line is its only alarm.
+                journal("the log at the start: ${read.passedOver}")
+                val texts = rules.read()
+                val (inForce, loaded) = InForce.load(texts)
                 if (inForce == null) throw MailroomRefusal("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
                 // Under the mailroom's lock, as every other step: a performer that answers from its own thread while the
                 // start is carrying its queue waits for it (issue #21).
                 return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent).apply {
                     synchronized(this) {
+                        readAt = texts as? ReadAt
                         val entries = read.lines.map { it.entry }
                         // The judgement the log ends in begins after the last `judged` line — at the `voided` record after it, when
                         // a start that carried a first line again was stopped too. What counts for nothing: the lines a `voided`
@@ -1310,6 +1326,18 @@ private const val CAUSE = "cause"
 private const val SEAT = "seat"
 private const val HASH = "hash"
 private const val FILES = "files"
+private const val COMMIT = "commit"
+private const val DIRTY = "dirty"
+
+/**
+ * Rule texts that say where they were read (KP S5.2 T7; Amendment 122 §2.2): the product checkout's HEAD — null when the
+ * folder is no checkout of its own (a spec's or a walk's temp folder) — and whether a rule file differed from it. What
+ * [RuleTexts.read] returns may be one; the `rules` record then names the commit.
+ */
+interface ReadAt {
+    val commit: String?
+    val dirty: Boolean
+}
 private const val REPORT = "report"
 private const val IDS = "ids"
 private const val WOKE = "woke"

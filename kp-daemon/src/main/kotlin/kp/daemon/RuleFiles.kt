@@ -26,7 +26,8 @@ class RuleFiles(private val root: Path) : RuleTexts {
         val robots = root.resolve("robots").children { it.name.endsWith(".yaml") }
         val pool = POOL.map { root.resolve("pool/$it.yaml") }
         val personas = root.resolve("agents").children { it.isDirectory() }.map { it.resolve("AGENT.md") }.filter { it.isRegularFile() }
-        return (rules + robots + pool + personas).associate { root.relativize(it).toString() to it.readText() }.also { lastRead = it }
+        val texts = (rules + robots + pool + personas).associate { root.relativize(it).toString() to it.readText() }
+        return ReadTexts(texts, root, commitOf(root), dirty(root, texts.keys)).also { lastRead = it }
     }
 
     private fun Path.children(keep: (Path) -> Boolean): List<Path> = if (!isDirectory()) emptyList() else listDirectoryEntries().filter(keep).sortedBy { it.name }
@@ -37,8 +38,55 @@ class RuleFiles(private val root: Path) : RuleTexts {
     }
 }
 
-/** A rule set in force, with its texts and its hash. */
+/**
+ * The texts [RuleFiles.read] gives, and where they were read (KP S5.2 T7): [root]; [commit], its HEAD when [root] is a git
+ * checkout's own top folder — null in a folder git does not hold, or one inside another checkout (a spec's under `build/`);
+ * [dirty] when a rule file read differs from that commit — changed, or not in it.
+ */
+class ReadTexts(private val texts: Map<String, String>, val root: Path, override val commit: String?, override val dirty: Boolean) :
+    Map<String, String> by texts, kp.mailroom.ReadAt {
+    // A map is equal to a map of the same entries, whatever else it carries.
+    override fun equals(other: Any?): Boolean = texts == other
+    override fun hashCode(): Int = texts.hashCode()
+    override fun toString(): String = texts.toString()
+}
+
+/** [root]'s HEAD when [root] is the top folder of a git checkout; null otherwise. */
+internal fun commitOf(root: Path): String? {
+    val top = git(root, "rev-parse", "--show-toplevel")?.let { Path.of(it).toRealPath() } ?: return null
+    if (top != root.toRealPath()) return null
+    return git(root, "rev-parse", "HEAD")
+}
+
+/** Whether any of [files] (paths in [root]) differs from [root]'s HEAD: changed, staged, or not in it. */
+private fun dirty(root: Path, files: Collection<String>): Boolean {
+    if (commitOf(root) == null || files.isEmpty()) return false
+    return git(root, "status", "--porcelain", "--", *files.toTypedArray())?.isNotEmpty() ?: true
+}
+
+/**
+ * The texts of [files] as the commit [commit] of [root] holds them (`git show <commit>:<path>`), or null when git does not
+ * hold the commit, or one of the files in it: what `kp check` judges a stretch of the log under (KP S5.2 T7).
+ */
+internal fun textsAt(root: Path, commit: String, files: Collection<String>): Map<String, String>? {
+    if (git(root, "cat-file", "-e", "$commit^{commit}") == null) return null
+    return files.associateWith { file -> git(root, "show", "$commit:$file", trim = false) ?: return null }
+}
+
+/** The output of `git -C <root> <arguments…>`, trimmed; null when git fails or is not there. Its error output is not read. */
+private fun git(root: Path, vararg arguments: String, trim: Boolean = true): String? = runCatching {
+    val process = ProcessBuilder(listOf("git", "-C", root.toString()) + arguments).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    val out = process.inputStream.readBytes().toString(Charsets.UTF_8)
+    if (process.waitFor() == 0) (if (trim) out.trim() else out) else null
+}.getOrNull()
+
+/**
+ * A rule set in force, with its texts and its hash — and [root], the checkout they were read from when [RuleFiles] read them:
+ * where `kp check` reads an earlier set from git (KP S5.2 T7).
+ */
 class InForceRules private constructor(val texts: Map<String, String>, val ruleSet: RuleSet, val hash: String) {
+    val root: Path? get() = (texts as? ReadTexts)?.root
+
     companion object {
         /** The texts through `kp-rules`: the set, or null with its problems. */
         fun of(texts: Map<String, String>): Pair<InForceRules?, Loaded> = when (val loaded = Rules.load(texts)) {

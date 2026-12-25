@@ -45,7 +45,7 @@ class LogReaderSpec : StringSpec({
     }
     "a line that is not a message or record is reported with its path and line, and the lines around it are read" {
         val project = throwawayProject()
-        val file = project.file("mail/KP/p1-s1.1.jsonl", fact(1, "2026-11-01T10:00:00Z"), """{"v":1,"seq":2,"at":"2026-11-01T10:00:01Z","event":"nonsense"}""", "{broken",
+        val file = project.file("mail/KP/p1-s1.1.jsonl", fact(1, "2026-11-01T10:00:00Z"), """{"v":1,"seq":2,"event":"nonsense"}""", "{broken",
             fact(4, "2026-11-01T10:00:03Z"), judged(5, 4, "2026-11-01T10:00:03Z"))
 
         val read = LogReader(project, panda).read()

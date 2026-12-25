@@ -1704,3 +1704,30 @@ names the lint — and the build, the tests and the hero are not run. `rules`, `
 **What `just spec` now refuses.** A bare module (`just spec kp-rules`): exit 3, and its spec classes printed. A filter that
 reached its task but ran no case: exit 3. It takes `<module>:*` for one module's specs, and `<module>:<Spec>/<case>` for the
 cases whose name matches, as `just many` reads it — such a filter runs alone.
+
+## 25. A log two generations can read (S5.2)
+
+**What changed (S5.2).** *A reader passes over what it does not know* (Amendment 122 §2.2): a record of an event this daemon
+does not know, and a field it does not know on a message or a record, are kept as read and fold into nothing. Every start says
+so in one line of its journal — `the log at the start: passed over <event n, …> · unknown fields kept: <owner.field n, …>`,
+`none` when nothing was; read it after a swap. What the office writes is judged as before: its writer refuses an unknown event
+and a message with a field of its own. The `rules` record names `commit`, the product checkout's HEAD the rule files were read
+at, and `dirty: true` when one differed from it; `kp check` judges each message under the set of the `rules` record before it,
+read from git at that commit — a record with no commit (all before S5.2) under the rules in force, counted; a commit git does
+not hold is named, its messages "not judged", exit 0. `scripts/check-rules.py` asks kp-rules' loader first (`just rules`). Both
+players of a walk read a step's `expect:` with one list: a key neither judges fails the walk's loading. `just gate` is the
+check's fast part (a pull request's), `just check` the whole.
+
+**A swap back across S5.2 is not possible by `kp swap-back`.** A daemon built before S5.2 does not read past an unknown event:
+on a log this stage's daemon wrote it reads every line (they differ by `commit` on `rules`, a field it passes), but on a log a
+later stage's daemon wrote it stops at the first new record. Back across this border is a hand install of an older build.
+
+**`just fold-check <project>`** — `kp-daemon fold --check`: folds the office's log of a project checkout as a start would, with
+no socket, no seat and no write, and prints the last `seq`, the rules in force and what it passed over, exit 0; on the first
+line it cannot read, that line's place and why, exit 1. Run it **before a swap back** (`kp swap-back` will run the kept daemon's
+own, S5.8) and **after a hand edit of a log**. `--office NAME` reads another office's files. Try it on a copy of a log.
+
+**One validator.** `just rules` (and so `just lint`) asks kp-rules' loader first: a field, a block or a form the daemon would
+refuse at its load fails the lint too — the five disagreements of spike 2 are `rules/fixtures/one-validator.yaml`. It builds
+`:kp-rules:jar`, never the daemon, and keeps the verdict under `build/rules-loader/`, keyed by the rule files and the loader's
+sources: a second lint of the same files starts no JVM.

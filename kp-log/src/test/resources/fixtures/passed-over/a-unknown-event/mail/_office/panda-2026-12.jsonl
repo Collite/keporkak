@@ -1,0 +1,21 @@
+{"v":1,"seq":1,"at":"2026-12-02T10:44:52Z","event":"rules","hash":"a30ab07269fed60fcf56b0b7d29a563d77f518e142847df6d8778ae8b8433e81","files":{"rules/engagement.yaml":"f502ea9c57206e53cef788c4feb56b75e83a5f07461117856925d26aca61a7ef"}}
+{"v":1,"seq":2,"at":"2026-12-02T10:44:52Z","event":"judged","first":1}
+{"v":1,"seq":3,"at":"2026-12-02T10:44:53Z","event":"transition","machine":"seat","subject":"coder-1","from":"provisioned","to":"ready","rule":"SEAT-07","cause":"seeded"}
+{"v":1,"seq":4,"at":"2026-12-02T10:44:53Z","event":"judged","first":3}
+{"v":1,"seq":5,"at":"2026-12-02T10:44:53Z","event":"fact","fact":"pool.standing_missing","subject":"teamlead-1, teamlead","value":true,"evidence":"teamlead-1 is a standing seat of office panda, as teamlead","params":{"seat":"teamlead-1","role":"teamlead"}}
+{"v":1,"seq":6,"at":"2026-12-02T10:44:53Z","id":"m-panda-000006","thread":"m-panda-000006","from":"pool","to":"teamlead","cc":["board"],"kind":"session-report","subject":"session-report (robot:POOL-17)","args":{"seat":"teamlead-1","role":"teamlead"},"created":"2026-12-02T10:44:53Z","by":"robot:POOL-17"}
+{"v":1,"seq":7,"at":"2026-12-02T10:44:53Z","event":"delivered","id":"m-panda-000006","to":["teamlead","board"],"class":"A","rule":"SEAT-01","observed":{"now":"2026-12-02T10:44:53Z","pool.standing(seat=teamlead-1)":true}}
+{"v":1,"seq":8,"at":"2026-12-02T10:44:53Z","event":"transition","machine":"seat","subject":"teamlead-1","from":"provisioned","to":"provisioned","rule":"SEAT-01","cause":"m-panda-000006"}
+{"v":1,"seq":9,"at":"2026-12-02T10:44:53Z","event":"op","op":"seat.start","phase":"requested","cause":"m-panda-000006","with":{"seat":"teamlead-1","role":"teamlead"}}
+{"v":1,"seq":10,"at":"2026-12-02T10:44:53Z","event":"judged","first":5}
+{"v":1,"seq":11,"at":"2026-12-02T10:44:58Z","event":"op","op":"seat.start","phase":"ok","cause":"m-panda-000006","result":{"seat":"teamlead-1"}}
+{"v":1,"seq":12,"at":"2026-12-02T10:44:58Z","event":"transition","machine":"seat","subject":"teamlead-1","from":"provisioned","to":"ready","rule":"SEAT-07","cause":"m-panda-000006"}
+{"v":1,"seq":13,"at":"2026-12-02T10:44:58Z","event":"judged","first":11}
+{"v":1,"seq":14,"at":"2026-12-02T10:45:01Z","event":"read","seat":"teamlead","ids":["m-panda-000006"]}
+{"v":1,"seq":15,"at":"2026-12-02T10:45:01Z","event":"judged","first":14}
+{"v":1,"seq":16,"at":"2026-12-02T11:00:00Z","event":"service","act":"restarted","by":"bora","when":"2026-12-02T10:59:58Z"}
+{"v":1,"seq":17,"at":"2026-12-02T11:00:00Z","event":"judged","first":16}
+{"v":1,"seq":18,"at":"2026-12-02T11:00:05Z","event":"fact","fact":"budget.slots_over","subject":"office","value":0,"evidence":"office panda: in use 1","params":{"dimension":"office"}}
+{"v":1,"seq":19,"at":"2026-12-02T11:00:05Z","event":"transition","machine":"seat","subject":"teamlead-1","from":"ready","to":"busy","rule":"SEAT-03","cause":"m-panda-000006"}
+{"v":1,"seq":20,"at":"2026-12-02T11:00:05Z","event":"budget","budget":"wake.retro","subject":"KP/P5","move":"spent","units":1,"cause":"m-panda-000006","left":2,"light":false}
+{"v":1,"seq":21,"at":"2026-12-02T11:00:05Z","event":"judged","first":18}

@@ -55,8 +55,31 @@ fun sharedFixtureScenarios(): List<Scenario> =
         }
     }.toList()
 
+/** A scenario that is an edit of master's own rule files (KP S5.2 T5, `given: {edit: […]}`): each edit's file, what it replaces and with what. */
+private fun edits(scenario: Scenario): List<Triple<String, String, String>>? = scenario.given.get<YamlList>("edit")?.items?.map { item ->
+    val edit = item as YamlMap
+    Triple(edit.get<YamlScalar>("file")!!.content, edit.get<YamlScalar>("replace")!!.content, edit.get<YamlScalar>("with")!!.content)
+}
+
+/** The failures [scenario]'s `expect:` names, sorted. */
+private fun expectedFailures(scenario: Scenario): List<String> {
+    val document = Yaml.default.parseToYamlNode(scenario.fixture.readText()) as YamlMap
+    val expect = (document.get<YamlList>("scenarios")!!.items[scenario.index] as YamlMap).get<YamlMap>("expect")
+    return expect?.get<YamlList>("failures")?.items.orEmpty().map { (it as YamlScalar).content }.sorted()
+}
+
+/** Master's rule files with [scenario]'s edits made, each once. */
+private fun edited(scenario: Scenario): Map<String, String> = edits(scenario)!!.fold(filesOnMaster()) { files, (file, from, to) ->
+    val text = files.getValue(file)
+    check(from in text) { "'$from' is not in $file" }
+    files + (file to text.replaceFirst(from, to))
+}
+
 /** The Python validator's failures on one scenario, as it prints them; a walk's outcome is the walker's, not the loader's. */
 fun pythonFailures(scenario: Scenario): List<String> {
+    // An edit scenario: the validator's verdict is the one its expect names — `check-rules.py --self-test` holds it to that, on
+    // a copy where it asks the loader (KP S5.2 T5); asked from here, it would start a Gradle build inside this one.
+    if (edits(scenario) != null) return expectedFailures(scenario)
     val result = runCommand(listOf(File(root, "build/python/bin/python").path, "scripts/check-rules.py",
         "--fixture", scenario.fixture.path, "--scenario", scenario.index.toString()))
     return result.output.lines().filter { it.startsWith("FAIL ") }.map { it.removePrefix("FAIL ") }
@@ -65,7 +88,8 @@ fun pythonFailures(scenario: Scenario): List<String> {
 
 /** The loader's problems on the same scenario, in the validator's words: `<id>: <what>` — a robot's own problem is named by its file, as the validator names it. */
 fun loaderFailures(scenario: Scenario): List<String> =
-    Rules.load(fixtureFiles(scenario.given)).problems.map { listOfNotNull(it.id ?: it.file.takeIf { file -> file.startsWith("robots/") }?.substringAfterLast('/'), it.message).joinToString(": ") }.sorted()
+    if (edits(scenario) != null) Rules.load(edited(scenario)).problems.map { it.toString() }.sorted()
+    else Rules.load(fixtureFiles(scenario.given)).problems.map { listOfNotNull(it.id ?: it.file.takeIf { file -> file.startsWith("robots/") }?.substringAfterLast('/'), it.message).joinToString(": ") }.sorted()
 
 /** A scenario's rule documents, completed the way `check-rules.py --fixture` completes them; pool files and personas are master's. */
 fun fixtureFiles(given: YamlMap): Map<String, String> {
