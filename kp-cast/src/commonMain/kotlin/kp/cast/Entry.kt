@@ -30,13 +30,20 @@ data class Ran(val printed: List<String>, val exit: Int, val errors: List<String
  * The program as a function of its arguments, the file system and the environment: each `main` hands it its own,
  * prints [Ran.printed] on standard output and [Ran.errors] on standard error, and exits with [Ran.exit]. With no command
  * it prints the commands and exits 2, with `--help` the same and 0; a command it does not know, or one of the contract
- * not built yet, exits 2 and says which. A spec gives an environment of its own and never reads the real one.
+ * not built yet, exits 2 and says which. A spec gives an environment of its own and never reads the real one. A
+ * program a command starts is started by [runProgram].
  */
-fun entry(arguments: List<String>, files: FileSystem = systemFiles, environment: (String) -> String? = { null }): Ran {
+fun entry(arguments: List<String>, files: FileSystem = systemFiles, environment: (String) -> String? = { null }): Ran =
+    entry(arguments, files, environment, Runner(::runProgram))
+
+/** [entry] with [run], the one way a command starts a program (S1.3: `artefact-check`'s check command); a spec's is a stand-in. */
+fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran {
     val command = arguments.firstOrNull() ?: return Ran(COMMANDS, Exit.UNREADABLE)
     return when (command) {
         "--help", "-h" -> Ran(COMMANDS, Exit.HOLDS)
         "cast-check" -> castCheck(arguments.drop(1), files, environment)
+        "artefact-check" -> artefactCheck(arguments.drop(1), files, environment, run)
+        "walk" -> walk(arguments.drop(1), files, environment)
         in COMMANDS -> Ran(listOf("kp-cast: $command is not built yet"), Exit.UNREADABLE)
         else -> Ran(listOf("kp-cast: '$command' is no command; the commands are ${COMMANDS.joinToString(", ")}"), Exit.UNREADABLE)
     }

@@ -50,7 +50,7 @@ fun castCheck(options: List<String>, files: FileSystem, environment: (String) ->
 private fun refused(why: String) = Ran(emptyList(), Exit.UNREADABLE, listOf("kp-cast: cast-check: $why"))
 
 /** [text] as a JSON string. */
-private fun quote(text: String): String = buildString {
+internal fun quote(text: String): String = buildString {
     append('"')
     for (char in text) {
         when {
