@@ -6,7 +6,7 @@ import io.kotest.matchers.string.shouldContain
 
 /**
  * The program's entry as a function of its arguments (KT-a S0.1 T1): what it printed and its exit code, against the
- * commands and the exits of kt/contracts.md §8. No command of the contract is built yet: each names itself as not built.
+ * commands and the exits of kt/contracts.md §8. A command of the contract not built yet names itself as not built.
  */
 class TheEntrySpec : FunSpec({
     // kt/contracts.md §8, in its order: written here, not read from the program, so a command dropped there is seen.
@@ -25,7 +25,7 @@ class TheEntrySpec : FunSpec({
     }
 
     test("a command of the contract that is not built yet exits 2 and says that it is not built") {
-        contract.filter { it != "cast-check" }.forEach { command ->
+        contract.filter { it !in listOf("cast-check", "artefact-check", "walk") }.forEach { command ->
             val ran = entry(listOf(command))
             ran.exit shouldBe 2
             ran.printed.joinToString("\n") shouldContain "$command is not built"
