@@ -44,42 +44,83 @@ private fun tree(node: YamlNode): Tree = when (node) {
     is YamlTaggedNode -> throw Unreadable("an explicit tag '${node.tag}' at line ${node.path.endLocation.line}; the cast's forms take none")
 }
 
-/** A file split by kt/contracts.md §4's first point: its front matter, if it has one, and its body. */
-class Split(val front: Tree.Mapping?, val body: String)
+/**
+ * A file split by kt/contracts.md §4's first point: its front matter, if it has one, and its body — its lines without
+ * a CR at their end (flag 6 of S1.3) — and the line of the file its body begins on.
+ */
+class Split(val front: Tree.Mapping?, val body: String, val bodyLine: Int = 1)
 
 /**
  * Front matter is there only when the first line is exactly `---`, a later line is exactly `---`, and what stands between
  * is a YAML mapping; the body is what follows the closing line. Any other file is all body. What stands between that is
- * no YAML at all is [Unreadable]: the file meant front matter and it cannot be read.
+ * no YAML at all is [Unreadable]: the file meant front matter and it cannot be read. One CR at each line's end is dropped
+ * first, so a file written with CRLF reads as the same file with LF (S1.3, flag 6).
  */
 fun frontMatter(text: String): Split {
-    val lines = text.split("\n")
-    if (lines.first() != "---") return Split(null, text)
-    val closing = (1 until lines.size).firstOrNull { lines[it] == "---" } ?: return Split(null, text)
+    val lines = text.split("\n").map { it.removeSuffix("\r") }
+    val whole = Split(null, lines.joinToString("\n"))
+    if (lines.first() != "---") return whole
+    val closing = (1 until lines.size).firstOrNull { lines[it] == "---" } ?: return whole
     val between = lines.subList(1, closing).joinToString("\n")
-    if (between.isBlank()) return Split(null, text)
-    val front = readYaml(between) as? Tree.Mapping ?: return Split(null, text)
-    return Split(front, lines.drop(closing + 1).joinToString("\n"))
+    if (between.isBlank()) return whole
+    val front = readYaml(between) as? Tree.Mapping ?: return whole
+    return Split(front, lines.drop(closing + 1).joinToString("\n"), closing + 2)
 }
 
 /** Whether a line opens or closes a fenced code block (§4): it begins with three backticks or three tildes. */
 private fun fence(line: String) = line.startsWith("```") || line.startsWith("~~~")
 
-/** The body's lines outside fenced code blocks. */
-fun prose(body: String): List<String> {
-    var fenced = false
-    return body.split("\n").filter { line ->
-        if (fence(line)) {
-            fenced = !fenced
-            false
-        } else {
-            !fenced
-        }
+/** One line of a body: its [number] in the file, its [text], and whether it is [code] — a fence's line, or one between fences. */
+data class BodyLine(val number: Int, val text: String, val code: Boolean)
+
+/** A `## ` heading outside code: its [line] in the file, its [text] as written but for blanks at its end, and the [id] of a `{#id}` at its end. */
+data class Heading(val line: Int, val text: String, val id: String?) {
+    /** The heading without its ` {#id}`: what a type's `check.headings` names. */
+    val title: String get() = if (id == null) text else text.removeSuffix("{#$id}").trimEnd()
+}
+
+private val sectionId = Regex("""\{#([a-z0-9-]+)}$""")
+
+/**
+ * A body read once (kt/contracts.md §4): its lines, which are code, its headings outside code and its sections. What
+ * `artefact-check` reads, and S2.1's hash of a section will.
+ */
+class Body(val lines: List<BodyLine>, val headings: List<Heading>) {
+    private val end = lines.lastOrNull()?.number ?: 0
+
+    /**
+     * The lines of each section `{#id}`: from its heading to the line before the next heading outside code, or the body's
+     * end. One range is the section; none, or two or more, is §4's error, and the caller's to name.
+     */
+    fun sections(id: String): List<IntRange> = headings.withIndex().filter { it.value.id == id }.map { (at, heading) ->
+        heading.line..((headings.getOrNull(at + 1)?.line ?: (end + 1)) - 1)
     }
 }
 
+/** Reads [body], whose first line is line [first] of its file. */
+fun readBody(body: String, first: Int = 1): Body {
+    var fenced = false
+    val lines = body.split("\n").mapIndexed { at, text ->
+        val code = if (fence(text)) {
+            fenced = !fenced
+            true
+        } else {
+            fenced
+        }
+        BodyLine(first + at, text, code)
+    }
+    val headings = lines.filter { !it.code && it.text.startsWith("## ") }.map { line ->
+        val text = line.text.trimEnd()
+        Heading(line.number, text, sectionId.find(text)?.groupValues?.get(1))
+    }
+    return Body(lines, headings)
+}
+
+/** The body's lines outside fenced code blocks. */
+fun prose(body: String): List<String> = readBody(body).lines.filterNot { it.code }.map { it.text }
+
 /** The body's `## ` headings, outside fenced code blocks, as written but for blanks at the line's end. */
-fun headings(body: String): List<String> = prose(body).filter { it.startsWith("## ") }.map { it.trimEnd() }
+fun headings(body: String): List<String> = readBody(body).headings.map { it.text }
 
 private val span = Regex("`([^`]+)`")
 
