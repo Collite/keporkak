@@ -10,7 +10,6 @@ import io.kotest.matchers.string.shouldMatch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kp.daemon.seats.Seated
-import kp.mailroom.OperationRequest
 import kp.model.Envelope
 import kp.model.Fact
 import kp.model.Message
@@ -138,36 +137,34 @@ class AScheduledSeatsJobSpec : StringSpec({
         }
     }
 
-    // T5 [Seats.start: a retired scheduled seat's unread retires recorded read, then its open job asked again — in that order]
-    "at a start the retires are read first, then the jobs asked again: reaper-1 retired with its retire unread and its job open".config(timeout = 20.minutes) {
-        val hangs = java.nio.file.Files.createTempDirectory("reaper-hangs-").resolve("hangs")
-        val held = object : Seated.Hold {
-            @Volatile var armed = false
-            override fun operation(request: OperationRequest): String? = when {
-                !armed -> null
-                request.operation == "seat.retire" -> "the daemon of master: a retire that reads nothing"
-                request.operation == "seat.start" && request.with.fields["seat"] == kp.engine.Datum.Text("reaper-1") -> "the spec's: reaper-1 is not started again"
-                else -> null
-            }
-        }
-        reaper(schedule = "00:00", hangsOnce = hangs, hold = held).use { s ->
-            s.start()
-            s.until("reaper-1 in the turn of REAP-1's wake") { hangs.exists() }
-            val job = s.jobs().single().text("job")!!
-            held.armed = true
-            s.agents.die("reaper-1") shouldBe true
-            s.until("reaper-1 retired") { s.fold().machine("seat", "reaper-1")?.state == "retired" }
-            val retire = s.messages().last { it.kind == "retire" && it.arg("seat") == "reaper-1" }.id.value
-            s.until("the retire's operation failed") { s.lines().filterIsInstance<Op>().any { it.op == "seat.retire" && it.cause == retire && it.phase == "failed" } }
-            s.fold().unread("reaper-1").contains(retire) shouldBe true
-            s.stop()
-            held.armed = false
+    // T5 [Seats.start: a retired scheduled seat's unread retires recorded read (S5.1 T3), then its open job asked again — in that order]
+    "at a start the retires are read first, then the jobs asked again: reaper-1 retired with its retire unread and its job open — its first prompt the job".config(timeout = 15.minutes) {
+        // The log as a daemon left it that retired reaper-1 in its job and read nothing of the retire: POOL-24's retire delivered and
+        // unread, the seat retired (SEAT-46), REAP-1's wake given, and its job open. Seeded before the daemon's first start.
+        reaper().use { s ->
+            val at = java.time.Instant.now().minus(Duration.ofHours(1)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+            val retire = "m-$FIXTURE_OFFICE-000001"
+            seed(s.office, at, listOf(
+                """{"id":"$retire","thread":"$retire","from":"pool","to":"reaper-1","kind":"retire","subject":"retire (robot:POOL-24)","args":{"seat":"reaper-1"},"created":"$at","by":"robot:POOL-24"}""",
+                """{"event":"delivered","id":"$retire","to":["reaper-1"],"class":"A","rule":"SEAT-46"}""",
+                """{"event":"transition","machine":"seat","subject":"reaper-1","from":"gone","to":"retired","rule":"SEAT-46","cause":"$retire"}""",
+                """{"event":"op","op":"seat.wake","phase":"requested","cause":"clock.due(name=reaper-scan)","with":{"role":"reaper","mode":"scan","rule":"REAP-1"}}""",
+                """{"event":"op","op":"seat.wake","phase":"ok","cause":"clock.due(name=reaper-scan)","result":{"role":"reaper","rule":"REAP-1","mode":"scan"}}""",
+                """{"event":"job","job":"j-$FIXTURE_OFFICE-000006","phase":"asked","seat":"reaper-1","cause":"clock.due(name=reaper-scan)","deadline":"${at.plus(Duration.ofMinutes(30))}","notes":"notes/reaper-1.md"}""",
+            ))
             s.start()
             s.until("the job asked again") { s.jobs().any { it.text("phase") == "asked_again" } }
             val read = s.lines().filterIsInstance<Read>().first { it.seat == "reaper-1" && retire in it.ids }
-            val again = s.jobs().first { it.text("phase") == "asked_again" }
-            again.text("job") shouldBe job
+            val again = s.jobs().single { it.text("phase") == "asked_again" }
+            again.text("job") shouldBe "j-$FIXTURE_OFFICE-000006"
             (read.seq < again.seq) shouldBe true
+            s.said.filter { "asked again at the start" in it } shouldBe listOf("seats: the open jobs asked again at the start: 1 (j-$FIXTURE_OFFICE-000006)")
+            // Started fresh for the job: its first prompt is the job, and no retire.
+            s.until("reaper-1's attack-plan") { s.plans().isNotEmpty() }
+            val first = s.prompts("reaper-1").first()
+            first shouldContain "Wake REAP-1: your mode scan."
+            first shouldContain "j-$FIXTURE_OFFICE-000006"
+            s.mailIn(s.prompts("reaper-1")) shouldNotContainKind "retire"
         }
     }
 })
@@ -180,6 +177,21 @@ private fun reaper(schedule: String? = null, hangsOnce: java.nio.file.Path? = nu
     val markers = office.folder.resolve("markers").createDirectories()
     return Serviced(office, mapOf("reaper-1" to FakeScripts.scheduled(office, markers, "reaper-1", hangsOnce = hangsOnce),
         "teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false)), hold = hold)
+}
+
+/**
+ * [lines] as the office's log holds them before the daemon's first start: each its own judgement, numbered from 1, at [at] — in
+ * the office's file of that month.
+ */
+private fun seed(office: FixtureOffice, at: java.time.Instant, lines: List<String>) {
+    val file = office.project.resolve("mail/_office/$FIXTURE_OFFICE-%04d-%02d.jsonl".format(at.atZone(java.time.ZoneOffset.UTC).year, at.atZone(java.time.ZoneOffset.UTC).monthValue))
+    java.nio.file.Files.createDirectories(file.parent)
+    var seq = 0
+    val text = lines.joinToString("") { line ->
+        val first = ++seq
+        """{"v":1,"seq":$first,"at":"$at",""" + line.removePrefix("{") + "\n" + """{"v":1,"seq":${++seq},"at":"$at","event":"judged","first":$first}""" + "\n"
+    }
+    java.nio.file.Files.writeString(file, text)
 }
 
 /** Waits until the office's three standing seats are ready. */
