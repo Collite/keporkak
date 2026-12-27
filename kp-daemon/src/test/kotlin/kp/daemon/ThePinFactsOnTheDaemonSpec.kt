@@ -31,6 +31,8 @@ class ThePinFactsOnTheDaemonSpec : FreeSpec({
                 // S4.34 (D-339): KT's profile names the repository's whole pin list, as KP's does.
                 "KT" to listOf("gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties", "requirements.txt", ".github/workflows/*.yml", "pool/roster.yaml",
                     "office/adapter/package.json", "office/adapter/package-lock.json"),
+                "KB" to listOf("gradle/libs.versions.toml", "gradle/wrapper/gradle-wrapper.properties", "requirements.txt", ".github/workflows/*.yml", "pool/roster.yaml",
+                    "office/adapter/package.json", "office/adapter/package-lock.json"),
             ),
             setOf("@agentclientprotocol/claude-agent-acp"),
         )

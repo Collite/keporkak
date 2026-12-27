@@ -131,7 +131,7 @@ private class Holder(val cast: Cast, val checkout: Path, val project: Lazy<Path>
 
         // §2.7's headings and sections, and §4's line end, over one reading of the body.
         val body = readBody(split.body, split.bodyLine)
-        holdHeadings(texts("headings"), body.headings.map { it.title }).forEach { fail(it.rule, it.text) }
+        holdArtefactHeadings(texts("headings"), body.headings.map { it.title }).forEach { fail(it.rule, it.text) }
         texts("sections").forEach { section ->
             val found = body.sections(section)
             when {
@@ -156,22 +156,38 @@ private class Holder(val cast: Cast, val checkout: Path, val project: Lazy<Path>
         }
 
         // Flag 1: <command> --project <project> <file>, the command under the cast's checkout, run there.
-        val command = (check?.entries?.get("command") as? Tree.Scalar)?.text ?: return Verdict(shown, lines, emptyList(), id)
-        val program = (checkout / command).normalized()
-        if (files.metadataOrNull(program) == null) return cannot("the check command of the type '$id' is not there: $program")
-        val root = try {
-            project.value
-        } catch (refused: Unreadable) {
-            return cannot("the check command $command needs the project: ${refused.message}")
+        val command = (check?.entries?.get("command") as? Tree.Scalar)?.text
+        if (command != null) {
+            val program = (checkout / command).normalized()
+            if (files.metadataOrNull(program) == null) return cannot("the check command of the type '$id' is not there: $program")
+            val root = try {
+                project.value
+            } catch (refused: Unreadable) {
+                return cannot("the check command $command needs the project: ${refused.message}")
+            }
+            val output = try {
+                runner(Call("$program", listOf("--project", "$root", "${files.canonicalize(path)}"), "$checkout"))
+            } catch (refused: Unstartable) {
+                return cannot("the check command $command cannot be started: ${refused.message}")
+            }
+            if (output.exit != 0) {
+                val last = lastLine(output.out) ?: lastLine(output.err)
+                fail("check-command", if (last == null) "$command exits ${output.exit} and prints nothing" else "$command exits ${output.exit}: $last")
+            }
         }
-        val output = try {
-            runner(Call("$program", listOf("--project", "$root", "${files.canonicalize(path)}"), "$checkout"))
-        } catch (refused: Unstartable) {
-            return cannot("the check command $command cannot be started: ${refused.message}")
-        }
-        if (output.exit != 0) {
-            val last = lastLine(output.out) ?: lastLine(output.err)
-            fail("check-command", if (last == null) "$command exits ${output.exit} and prints nothing" else "$command exits ${output.exit}: $last")
+
+        // KT-a S2.3, flags 1 and 2: a plan of the design phase holds §6 after its type's own check. A section the type
+        // requires is named by the type's check above, once.
+        if (id == PLAN_TYPE) {
+            val read = try {
+                readPlan(text)
+            } catch (refused: Unreadable) {
+                return cannot(refused.message ?: "the block of the section $PLAN_SECTION cannot be read")
+            }
+            read.breaches.filterNot { it.rule.startsWith("section-") && PLAN_SECTION in texts("sections") }.forEach { fail(it.rule, it.text) }
+            read.plan?.let { plan ->
+                planRules(plan, cast) { name -> files.metadataOrNull(checkout / "docs" / "profiles" / "$name.md")?.isRegularFile == true }.forEach { fail(it.rule, it.text) }
+            }
         }
         return Verdict(shown, lines, emptyList(), id)
     }

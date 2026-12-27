@@ -9,7 +9,8 @@
 4. writes the unit, its launcher and working folder made real, to <config home>/systemd/user/keporkak.service, and beside it
    the swap's helper, keporkak-swap.service (S4.26, Amendment 104: what `office.swap` starts, never enabled);
 5. systemctl --user daemon-reload — `just run`, `just stop` and `just logs` drive it from then on;
-6. prints the one step that is Bora's, with sudo: kp, root-owned, where the sudo rule of office/sudoers.d names it.
+6. prints the one step that is Bora's, with sudo: kp, root-owned, where the sudo rule of office/sudoers.d names it — the
+   linked program of this machine when `just kp-cli` has built it, else scripts/kp (KP S5.15).
 
 It runs no sudo and writes nothing as root. It installs from the checkout it runs in: the daemon reads that checkout's
 rules, so run it from the office's checkout (pool/offices.yaml: repos.keporkak), again after a pull that changes it.
@@ -27,6 +28,16 @@ ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "office/systemd/keporkak.service"
 SWAP_TEMPLATE = ROOT / "office/systemd/keporkak-swap.service"
 KP_TARGET = "/usr/local/bin/kp"
+# The linked kp of this machine (KP S5.15, Amendment 126): `just kp-cli` links it here; a machine with no target of its own
+# has none. Where it is built, it is the file the one root step installs as kp; else scripts/kp, the fall-back, as before.
+KP_CLI_TARGETS = {("Linux", "x86_64"): "linuxX64", ("Darwin", "arm64"): "macosArm64"}
+
+
+def kp_source(root=ROOT, host=None):
+    """The file the Admin's root step installs as kp: the linked program of this machine when it is built, else scripts/kp."""
+    target = KP_CLI_TARGETS.get(host or (os.uname().sysname, os.uname().machine))
+    linked = root / f"kp-cli/build/bin/{target}/releaseExecutable/kp.kexe" if target else None
+    return linked if linked is not None and linked.is_file() else root / "scripts/kp"
 
 
 def home():
@@ -120,7 +131,7 @@ def main():
     print("ok     systemctl --user daemon-reload — `just run` starts the daemon, `just stop` stops it, `just logs` follows it")
 
     print("Bora's one step, with sudo — kp, root-owned and not writable by the office user, where the sudo rule names it:")
-    print(f"  sudo install -o root -g root -m 0755 {ROOT / 'scripts/kp'} {KP_TARGET}")
+    print(f"  sudo install -o root -g root -m 0755 {kp_source()} {KP_TARGET}")
     return 0
 
 

@@ -17,6 +17,9 @@ fun verifyDecisionConstruction(module: String, script: File, directories: List<F
     if (output.isNotBlank()) print(output)
 }
 
+/** The modules that are Kotlin Multiplatform, by name: the root's JVM convention is not theirs. */
+val multiplatformModules = setOf("kp-cast", "kp-cli")
+
 plugins {
     base
     alias(libs.plugins.kotlin.jvm) apply false
@@ -24,9 +27,10 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform) apply false
 }
 subprojects {
-    // kp-cast (KT-a S0.1) is Kotlin Multiplatform: its own build file applies that plugin, and the JVM plugin, its extension
-    // and the construction check are not this module's. Its JVM test task, `jvmTest`, has what every test task has here.
-    val multiplatform = name == "kp-cast"
+    // kp-cast (KT-a S0.1) and kp-cli (KP S5.15) are Kotlin Multiplatform: each one's own build file applies that plugin, and
+    // the JVM plugin, its extension and the construction check are not theirs. Their JVM test task, `jvmTest`, has what every
+    // test task has here.
+    val multiplatform = name in multiplatformModules
     if (!multiplatform) {
         apply(plugin = "org.jetbrains.kotlin.jvm")
         extensions.configure<KotlinJvmProjectExtension> {
@@ -109,7 +113,7 @@ subprojects {
     // A module whose test task executes no spec fails `check` (retro of P0, candidate 3), and the log says how many
     // each module ran (issue #2). Counted from the test task's own reports, so an up-to-date test task counts too; an
     // emptied test source set leaves none. A module with no main source has nothing to test yet.
-    // kp-cast's test task is `jvmTest`, made by its own build file after this block: named, and read, when it is there.
+    // kp-cast's and kp-cli's test task is `jvmTest`, made by its own build file after this block: named, and read, when it is there.
     val specsModule = name
     val specsTask = if (multiplatform) "jvmTest" else "test"
     val mainSources = if (multiplatform) fileTree("src") { include("*Main/kotlin/**/*.kt") } else fileTree("src/main") { include("**/*.kt", "**/*.java") }
@@ -132,7 +136,7 @@ subprojects {
     plugins.withType<LifecycleBasePlugin> { tasks.named("check") { dependsOn(specsRan) } }
 }
 tasks.named("build") { dependsOn(subprojects.map { "${it.path}:build" }) }
-tasks.register("test") { dependsOn(subprojects.map { if (it.name == "kp-cast") "${it.path}:jvmTest" else "${it.path}:test" }) }
+tasks.register("test") { dependsOn(subprojects.map { if (it.name in multiplatformModules) "${it.path}:jvmTest" else "${it.path}:test" }) }
 tasks.named("check") { dependsOn(subprojects.map { "${it.path}:check" }) }
 
 val checkVersions = tasks.register<Exec>("checkVersions") {

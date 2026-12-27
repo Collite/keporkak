@@ -3,6 +3,8 @@ form: 1
 kind: lens
 id: business
 ---
+The field: the people a thing is for, and those who pay for it, run it and maintain it.
+
 ## When you explore
 
 The forks to look for:

@@ -11,7 +11,7 @@ import okio.Path.Companion.toPath
  * nothing. The cast is found as `cast-check` finds it (flag 4); the project is `--project`, else `$KP_PROJECT`, else
  * the git work tree of the working folder (flag 1). A path is relative to the project's root, with `/` (flag 2).
  *
- * Exit: 0 when every answer is `ratified` and every compared `made_from` entry `same`; 1 else; 2 when the cast, the
+ * Exit: 0 when every answer is `ratified` and every `made_from` entry in the project `same` (AF-21); 1 else; 2 when the cast, the
  * history or a path cannot be read — every other path is still answered.
  */
 fun marks(options: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran {
@@ -44,7 +44,7 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
     } else {
         when (rule) {
             ANSWER -> "$path $text"
-            NOT_COUNTED -> "  note: $text"
+            NOT_COUNTED, MARK_FORM -> "  note: $text"
             MADE_FROM -> "  $text"
             else -> "$path: $rule: $text"
         }
@@ -61,6 +61,7 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
         return refused(refused.message ?: "no project")
     }
     val history = try {
+        wholeHistory("$root", run)
         readHistory("$root", run)
     } catch (refused: Unreadable) {
         return Ran(emptyList(), Exit.UNREADABLE, listOf(line("unreadable", "$root", "unreadable", refused.message ?: "the history cannot be read")))
@@ -80,6 +81,7 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
         if (reading.answer !is Answer.Ratified) holds = false
         printed += line(if (reading.answer is Answer.Ratified) "ok" else "fail", looked.target, ANSWER, "${looked.hash} ${spoken(reading.answer)}")
         reading.uncounted.forEach { printed += line("note", looked.target, NOT_COUNTED, "${it.key} in ${it.commit.take(12)}: written by ${it.email}, not counted") }
+        reading.malformed.forEach { printed += line("note", looked.target, MARK_FORM, "${it.key} in ${it.commit.take(12)}: '${it.value}' ${it.why()}") }
         val entries = try {
             madeFrom(looked.text).map { stand(it, root, files) }
         } catch (refused: Unreadable) {
@@ -102,11 +104,16 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
 private const val ANSWER = "marks"
 private const val NOT_COUNTED = "not-counted"
 private const val MADE_FROM = "made-from"
+private const val MARK_FORM = "mark-form"
+
+/** Why a [Malformed] trailer marks nothing (flag 7). */
+private fun Malformed.why(): String =
+    if (key == REOPENED) "is more than a path: it reopens nothing" else "is not '<path> <12 hex digits>': it marks nothing"
 
 private fun refused(why: String) = Ran(emptyList(), Exit.UNREADABLE, listOf("kp-cast: marks: $why"))
 
 /** §5's answer in words; a commit by its first twelve digits. */
-private fun spoken(answer: Answer): String = when (answer) {
+internal fun spoken(answer: Answer): String = when (answer) {
     is Answer.Reopened -> "reopened ${answer.commit.take(12)}"
     is Answer.Ratified -> "ratified ${answer.commit.take(12)} ${answer.date}"
     is Answer.ClaimedSince -> "claimed since ${answer.commit.take(12)}"
@@ -116,7 +123,7 @@ private fun spoken(answer: Answer): String = when (answer) {
 /** A `path[#id]` looked at: as the trailers name it, its file's text and its hash. */
 private class Looked(val target: String, val text: String, val hash: String)
 
-private val sectionOf = Regex("#([a-z0-9-]+)$")
+internal val sectionOf = Regex("#([a-z0-9-]+)$")
 
 /**
  * [given], `path` or `path#id`, read in the working folder of [root] (flags 2, 3): its path made plain — `./` and `..`
@@ -189,16 +196,17 @@ private val elsewhere = Regex("^[^/:#\\s]+/[^/:#\\s]+:")
 /**
  * How [entry] stands (flag 5), as a level and a line: `same` when the hash of its file — or of its section — now equals
  * its `at`, else `changed since` (and a file that is not there is gone); `no version recorded` with no `at`; outside the
- * project, its `at` printed as text and never compared. Only `changed since` fails.
+ * project, its `at` printed as text and never compared. `changed since` and `no version recorded` fail (AF-21, kt/contracts.md
+ * §8); an entry outside the project never does.
  */
 private fun stand(entry: Source, root: Path, files: FileSystem): Pair<String, String> {
     val path = entry.path ?: return "fail" to entry.shown
     if (elsewhere.containsMatchIn(path)) {
         return "note" to (if (entry.at == null) "$path: outside the project, not compared" else "$path at ${entry.at}: outside the project, not compared")
     }
-    val at = entry.at ?: return "note" to "$path no version recorded"
+    val at = entry.at ?: return "fail" to "$path no version recorded"
     // §3: an `at` that is no hash of §4 is free text, and marks compares only hashes.
-    if (!versionHash.matches(at)) return "note" to "$path no version recorded: at is '$at', no hash"
+    if (!versionHash.matches(at)) return "fail" to "$path no version recorded: at is '$at', no hash"
     val id = sectionOf.find(path)?.groupValues?.get(1)
     val plain = plainPath(if (id == null) path else path.removeSuffix("#$id"))
     val file = plain?.let { inside(root, it) }
@@ -222,7 +230,7 @@ internal fun projectRoot(given: String?, files: FileSystem, environment: (String
     val named = given ?: environment("KP_PROJECT")?.takeIf { it.isNotEmpty() }
     if (named != null) return (here / named).normalized()
     val output = try {
-        run(Call("git", listOf("rev-parse", "--show-toplevel"), "$here"))
+        run(gitCall("$here", listOf("rev-parse", "--show-toplevel")))
     } catch (refused: Unstartable) {
         throw Unreadable("no project: git cannot be started to find the work tree of $here (${refused.message}); give --project DIR or set KP_PROJECT")
     }

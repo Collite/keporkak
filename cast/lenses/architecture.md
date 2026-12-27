@@ -3,6 +3,9 @@ form: 1
 kind: lens
 id: architecture
 ---
+The field: how a thing is built — languages, libraries, middleware, services and their contracts, data, deployment.
+Infrastructure is part of it: clusters, CI and CD, GitOps.
+
 ## When you explore
 
 Start from what exists: the container's profile (its stack and its habits), the repos, the pins, what the runs

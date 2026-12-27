@@ -20,10 +20,15 @@ Nothing else beside them. The office is this host's short name, as the daemon ta
 `run`: the target must be KP_LIVE_TARGET — the seat's, which the daemon gives a QA seat — and the identity declared for
 it. The client's secret is read with the cluster tool, `--context <target>` on every call, as kp-qa; the token is minted
 by `grant_type=client_credentials`, the client's id and secret in the form (Keycloak's documented alternative to an
-`Authorization: Basic` header), within TOKEN_LIMIT seconds. The command is started with the token in NAME; from both of
-its streams the token and the client's secret are replaced by `***` — whole, base64-encoded at any alignment (standard
-and URL-safe), and split across writes. **What the filter cannot stop:** a command that sends the value elsewhere — to a
-file, a socket, another process. The identity's roles are the bound, not the filter.
+`Authorization: Basic` header), within TOKEN_LIMIT seconds for the whole answer, from the request to its last byte. The
+endpoint is asked straight — no proxy of the environment — and its answer is the declared endpoint's own: a redirect is
+followed nowhere, its target never asked, and fails by its status. The command is started with the token in NAME; from
+both of its streams the token and the client's secret are replaced by `***` — whole, base64-encoded at any alignment
+(standard and URL-safe), and split across writes. A stream of the tool's that is closed — a reader that has gone — is no
+longer written, and what the command writes to it is read and dropped: the command never waits on it. SIGINT, SIGTERM and
+SIGHUP are the command's: sent on to it, the tool ending with its code; one that comes before the command is started ends
+the tool, 128 + the signal, and the command is not run. **What the filter cannot stop:** a command that sends the value
+elsewhere — to a file, a socket, another process. The identity's roles are the bound, not the filter.
 
 No `show`, `export` or `copy`. `browser` comes with the QA desk (S4.7); `login` — Bora's own identity by device login —
 in P6: each refuses and says so. The tool never reads, prints or copies a kubeconfig.
@@ -31,8 +36,9 @@ in P6: each refuses and says so. The tool never reads, prints or copies a kubeco
 It needs python3, PyYAML and the cluster tool. Where the interpreter it is started with has no PyYAML, it runs again under
 Keporkak's own, `build/python/bin/python` of its checkout (`just test` makes it).
 
-Exit: the command's · 0 `list` · 1 a failure before the command: the Secret, the token endpoint · 2 refused: the words
-were wrong, the declarations, the target, the identity · 127 the command is not there.
+Exit: the command's (128 + the signal for a command a signal ended) · 0 `list` · 1 a failure before the command: the
+Secret, the token endpoint · 2 refused: the words were wrong, the declarations, the target, the identity · 127 the command
+is not there · 128 + the signal for a signal before the command was started.
 """
 import base64
 import json
@@ -55,7 +61,7 @@ except ImportError:
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 TOOL = "kube" + "ctl"
 DEFAULT_ENV = "TTR_BEARER"
-# How long the token endpoint may take to answer, in seconds (each wait of the socket: to connect, to be answered).
+# How long the token endpoint may take to answer, in seconds: the whole answer, from the request to the last byte of its body.
 TOKEN_LIMIT = 10
 # How much of a stream is read at once: a line longer than it is read in parts, and filtered whole.
 CHUNK = 4096
@@ -255,12 +261,21 @@ class Mask:
 
 
 def pump(source, target, feed):
-    """Copies [source] to the file descriptor [target] through [feed] until the end of [source]."""
+    """Copies [source] to the file descriptor [target] through [feed] until the end of [source]. Once [target] is closed
+    (EPIPE, EBADF), the rest of [source] is read to its end and dropped — written nowhere — so the command never waits on a
+    full pipe; any other failure of a write ends the copying, as it did."""
+    closed = False
     while True:
         part = os.read(source.fileno(), CHUNK)
-        out = feed(part if part else None)
+        out = b"" if closed else feed(part if part else None)
         while out:
-            written = os.write(target, out)
+            try:
+                written = os.write(target, out)
+            except OSError as error:
+                if not isinstance(error, BrokenPipeError) and error.errno != socket.EBADF:
+                    raise
+                closed = True
+                break
             out = out[written:]
         if not part:
             return
@@ -299,28 +314,86 @@ def client_secret(target, secret, environment):
     return value
 
 
-def minted(identity, entry, secret):
-    url = entry["token_endpoint"]
-    form = urllib.parse.urlencode({"grant_type": "client_credentials", "client_id": entry["client_id"], "client_secret": secret}).encode()
-    request = urllib.request.Request(url, data=form, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
+class Unredirected(urllib.request.HTTPRedirectHandler):
+    """No redirect is followed: a 3xx is the endpoint's answer, a failure by its status; its target is never asked."""
+
+    def redirect_request(self, *args, **options):
+        return None
+
+
+class Kept:
+    """A handler that keeps each socket its connections open in [sockets], for the deadline to shut."""
+    sockets = None
+
+    def do_open(self, http_class, request, **options):
+        sockets = self.sockets
+
+        class Connection(http_class):
+            def connect(self):
+                super().connect()
+                sockets.append(self.sock)
+
+        return super().do_open(Connection, request, **options)
+
+
+class KeptHTTP(Kept, urllib.request.HTTPHandler):
+    pass
+
+
+class KeptHTTPS(Kept, urllib.request.HTTPSHandler):
+    pass
+
+
+def asked(request, sockets):
+    """The token endpoint's answer to [request] — ("answered", status, body) or ("refused", status, body) — or the error
+    that came instead. Asked straight — no proxy of the environment, no redirect — and every socket kept in [sockets]."""
+    handlers = []
+    for kind in (KeptHTTP, KeptHTTPS):
+        handler = kind()
+        handler.sockets = sockets
+        handlers.append(handler)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Unredirected(), *handlers)
     try:
-        with urllib.request.urlopen(request, timeout=TOKEN_LIMIT) as answer:
-            status, body = answer.status, answer.read(1 << 20)
+        with opener.open(request, timeout=TOKEN_LIMIT) as answer:
+            return "answered", answer.status, answer.read(1 << 20)
     except urllib.error.HTTPError as error:
-        status, body = error.code, b""
+        body = b""
         try:
             body = error.read(1 << 16)
         except OSError:
             pass
-        word = ""
-        try:
-            said = json.loads(body).get("error")
-            word = said if isinstance(said, str) and re.fullmatch(r"[a-z_]{1,64}", said) else ""
-        except (ValueError, AttributeError):
-            pass
-        if status in (400, 401, 403):
-            raise Failed(f"the token endpoint refused the client {entry['client_id']}: {status}" + (f" {word}" if word else ""))
-        raise Failed(f"the token endpoint answered {status}" + (f" {word}" if word else ""))
+        return "refused", error.code, body
+    except Exception as error:
+        return error
+
+
+def minted(identity, entry, secret):
+    url = entry["token_endpoint"]
+    form = urllib.parse.urlencode({"grant_type": "client_credentials", "client_id": entry["client_id"], "client_secret": secret}).encode()
+    request = urllib.request.Request(url, data=form, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
+    # One limit for the whole answer: the request is asked in a thread of its own and waited for TOKEN_LIMIT seconds at most;
+    # past it its sockets are shut, which ends the thread's read, and the thread — a daemon — holds no exit meanwhile.
+    # Late is what the thread was when the wait ended: what it says after its sockets are shut is a cut answer, not read.
+    said, sockets = [], []
+    asking = threading.Thread(target=lambda: said.append(asked(request, sockets)), daemon=True)
+    late = True
+    try:
+        asking.start()
+        asking.join(TOKEN_LIMIT)
+        late = asking.is_alive()
+    finally:
+        if late:
+            for opened in list(sockets):
+                try:
+                    opened.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+    if late:
+        raise Failed(f"the token endpoint {url} did not answer within {TOKEN_LIMIT} s")
+    try:
+        if isinstance(said[0], BaseException):
+            raise said[0]
+        how, status, body = said[0]
     except (TimeoutError, socket.timeout):
         raise Failed(f"the token endpoint {url} did not answer within {TOKEN_LIMIT} s")
     except urllib.error.URLError as error:
@@ -330,6 +403,16 @@ def minted(identity, entry, secret):
         raise Failed(f"the token endpoint {url} does not answer: {reason}")
     except OSError as error:
         raise Failed(f"the token endpoint {url} does not answer: {error.strerror or type(error).__name__}")
+    if how == "refused":
+        word = ""
+        try:
+            error = json.loads(body).get("error")
+            word = error if isinstance(error, str) and re.fullmatch(r"[a-z_]{1,64}", error) else ""
+        except (ValueError, AttributeError):
+            pass
+        if status in (400, 401, 403):
+            raise Failed(f"the token endpoint refused the client {entry['client_id']}: {status}" + (f" {word}" if word else ""))
+        raise Failed(f"the token endpoint answered {status}" + (f" {word}" if word else ""))
     try:
         token = json.loads(body).get("access_token")
     except (ValueError, AttributeError):
@@ -341,7 +424,50 @@ def minted(identity, entry, secret):
     return token
 
 
+FORWARDED = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+class Interrupted(BaseException):
+    """SIGINT, SIGTERM or SIGHUP before the command was started: the tool ends as a command the signal ended would."""
+
+    def __init__(self, number):
+        super().__init__(number)
+        self.number = number
+
+
+class Forward:
+    """SIGINT, SIGTERM and SIGHUP while `run` runs. Before the command is started each ends the tool ([Interrupted]), the
+    command never started; while it is being started each is held; from its start each is the command's — sent on to it,
+    the held ones first — and the tool goes on copying until the command ends."""
+
+    def __init__(self):
+        self.child, self.starting, self.held = None, False, []
+
+    def __call__(self, number, frame):
+        if self.child is not None:
+            self.child.send_signal(number)
+        elif self.starting:
+            self.held.append(number)
+        else:
+            raise Interrupted(number)
+
+    def started(self, child):
+        self.child = child
+        for number in self.held:
+            child.send_signal(number)
+
+
 def run(argv, environment):
+    forward = Forward()
+    before = {number: signal.signal(number, forward) for number in FORWARDED}
+    try:
+        return forwarded(argv, environment, forward)
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+
+
+def forwarded(argv, environment, forward):
     if "--" not in argv:
         raise Refused(USAGE)
     head, command = argv[:argv.index("--")], argv[argv.index("--") + 1:]
@@ -371,6 +497,7 @@ def run(argv, environment):
     mask = Mask([token, secret])
     given = {key: value for key, value in environment.items()}
     given[name] = token
+    forward.starting = True
     try:
         child = subprocess.Popen(command, env=given, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except FileNotFoundError:
@@ -379,11 +506,9 @@ def run(argv, environment):
     except PermissionError:
         complain(f"the command {command[0]} cannot be run")
         return 126
+    forward.started(child)
     del token, secret, given
-    forward = lambda number, frame: child.send_signal(number)
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, forward)
-    pumps = [threading.Thread(target=pump, args=(child.stdout, sys.stdout.fileno(), mask.stream())),
+    pumps =[threading.Thread(target=pump, args=(child.stdout, sys.stdout.fileno(), mask.stream())),
              threading.Thread(target=pump, args=(child.stderr, sys.stderr.fileno(), mask.stream()))]
     sys.stdout.flush()
     sys.stderr.flush()
@@ -431,6 +556,9 @@ def main(argv, environment):
     except Refused as refused:
         complain(str(refused))
         return 2
+    except Interrupted as interrupted:
+        complain(f"{signal.Signals(interrupted.number).name} before the command was started: it is not run")
+        return 128 + interrupted.number
     except Failed as failed:
         complain(str(failed))
         return 1

@@ -12,9 +12,8 @@ data class Commit(val id: String, val email: String, val date: String, val trail
  */
 private const val FORMAT = "--format=%H%n%ae%n%as%n%(trailers:only,unfold,separator=%n,key_value_separator=%n)"
 
-/** kt/contracts.md §5's one call of git, from `HEAD`, run in [project]. */
-fun historyCall(project: String): Call =
-    Call("git", listOf("--literal-pathspecs", "log", "--topo-order", "-z", FORMAT, "HEAD"), project)
+/** kt/contracts.md §5's one call of git, from `HEAD`, run in [project]: `--literal-pathspecs` and flag 6's guards are [gitCall]'s. */
+fun historyCall(project: String): Call = gitCall(project, listOf("log", "--topo-order", "-z", FORMAT, "HEAD"))
 
 /**
  * The history of the repository at [project], newest first — "newer" is earlier in `--topo-order` from `HEAD`, never a
@@ -32,19 +31,35 @@ fun readHistory(project: String, run: Runner): List<Commit> {
     return history(output.out)
 }
 
-/** The commits of git's output [bytes]: split on NUL as bytes, before anything is decoded; then each read by [FORMAT]. */
-fun history(bytes: ByteArray): List<Commit> {
-    val records = mutableListOf<ByteArray>()
-    var start = 0
-    for (at in bytes.indices) {
-        if (bytes[at] == 0.toByte()) {
-            records += bytes.copyOfRange(start, at)
-            start = at + 1
-        }
+/** The question of flag 7 (KT-a S2.3), asked of git in [project]: is its history shallow? */
+fun shallowCall(project: String): Call = gitCall(project, listOf("rev-parse", "--is-shallow-repository"))
+
+/**
+ * Whether the history of [project] is whole (KT-a S2.3, flag 7; S2.1's found line 12), asked before it is read by `marks`
+ * and by `gate`: in a shallow clone a mark the history does not hold cannot be told from one never written. [Unreadable]
+ * when it is shallow — with how to mend it — and when git cannot say, or says anything but `false` (fails closed).
+ */
+fun wholeHistory(project: String, run: Runner) {
+    val output = try {
+        run(shallowCall(project))
+    } catch (refused: Unstartable) {
+        throw Unreadable("the history cannot be read: git cannot be started: ${refused.message}")
     }
-    if (start < bytes.size) records += bytes.copyOfRange(start, bytes.size)
-    return records.filter { it.isNotEmpty() }.map { commit(it.decodeToString()) }
+    if (output.exit != 0) {
+        throw Unreadable("the history of $project cannot be read: git exits ${output.exit}" + (lastLine(output.err)?.let { ": $it" } ?: ""))
+    }
+    when (val answer = lastLine(output.out)?.trim()) {
+        "false" -> {}
+        "true" -> throw Unreadable(
+            "the history of $project is shallow, a clone made with --depth: a mark it does not hold cannot be told from one never " +
+                "written, and nothing is answered — mend it with git fetch --unshallow there",
+        )
+        else -> throw Unreadable("the history of $project cannot be read: git says neither true nor false of whether it is shallow: ${answer ?: "nothing"}")
+    }
 }
+
+/** The commits of git's output [bytes]: split on NUL as bytes, before anything is decoded; then each read by [FORMAT]. */
+fun history(bytes: ByteArray): List<Commit> = records(bytes).map { commit(it.decodeToString()) }
 
 private val commitId = Regex("[0-9a-f]{40}([0-9a-f]{24})?")
 

@@ -99,9 +99,14 @@ check:
     failed=""
     # One check runs a Kotlin spec once (S4.28 T6): `build` runs every module's specs; `test` then runs the Python suite only.
     export KP_CHECK_BUILT=1
-    for step in build test hero; do
+    # `cast` is the cast's check (KT S2.2 T11): the recipe `cast-check`, not `cast`, which links the native program.
+    for step in cast build test hero; do
         start=$(date +%s)
-        "{{just_executable()}}" --justfile "{{justfile()}}" "$step"
+        if [ "$step" = cast ]; then
+            "{{just_executable()}}" --justfile "{{justfile()}}" cast-check
+        else
+            "{{just_executable()}}" --justfile "{{justfile()}}" "$step"
+        fi
         status=$?
         if [ "$status" -ne 0 ]; then
             echo "== just $step failed after $(( $(date +%s) - start )) s · $(busy)"
@@ -119,7 +124,8 @@ check:
 # The fast part of the check (KP S5.2 T8; D-453, D-463), a pull request's required check: `just lint`, the compile of every
 # module and its specs, and every spec and Python test that is not slow. Slow is named, not guessed: build-support/slow-specs.txt
 # lists the specs over 60 s — the heroes are `just hero`'s and never here — and a spec not in it runs here. `just check` stays
-# the whole check. Each step ends with its seconds; a red lint ends the gate, as it ends the check; after it every step runs,
+# the whole check. After the lint, the step `cast` checks the repository's cast (`just cast-check`, KT S2.2). Each step ends
+# with its seconds; a red lint ends the gate, as it ends the check; after it every step runs,
 # and the last line names each that failed, with the gate's seconds — exit 1 when one did.
 gate: _python-env
     #!/usr/bin/env sh
@@ -138,9 +144,10 @@ gate: _python-env
         "allprojects { p -> p.tasks.withType(Test).configureEach { t -> slow.findAll { it.startsWith(p.name + ':') }.each { def c = it.substring(it.indexOf(':') + 1); t.exclude('**/' + c + '.class', '**/' + c + '\$*.class') } } }" \
         > build/gate/slow.gradle
     failed=""
-    for step in compile specs python; do
+    for step in cast compile specs python; do
         start=$(date +%s)
         case "$step" in
+            cast) "{{just_executable()}}" --justfile "{{justfile()}}" cast-check ;;
             compile) ./gradlew --console=plain --continue assemble testClasses ;;
             specs) ./gradlew --console=plain --continue --init-script build/gate/slow.gradle test ;;
             python) build/python/bin/python -c 'import pathlib, sys, unittest; root = pathlib.Path("tests").resolve(); slow = {line.split()[0].removeprefix("python:") for line in pathlib.Path("build-support/slow-specs.txt").read_text().splitlines() if line.startswith("python:")}; loader = unittest.defaultTestLoader; suite = unittest.TestSuite(loader.discover(str(root), pattern=path.name, top_level_dir=str(root)) for path in sorted(root.glob("test_*.py")) if path.stem not in slow); result = unittest.TextTestRunner().run(suite); print(f"the Python suite executed {result.testsRun} tests, {len(slow)} slow ones left to just check"); sys.exit(0 if result.wasSuccessful() and result.testsRun else 1)' ;;
@@ -231,6 +238,29 @@ cast:
     ./gradlew --console=plain -q ":kp-cast:linkReleaseExecutable$task"
     program="$PWD/kp-cast/build/bin/$target/releaseExecutable/kp-cast.kexe"
     [ -x "$program" ] || { echo "cast: $program was not linked" >&2; exit 1; }
+    echo "$program"
+
+# The cast's check in the fast check (KT-a S2.2 T11; KT contracts §8): `kp-cast cast-check --cast cast` from the repo's root,
+# run by the JVM program (`:kp-cast:castCheck`) — no native link. Exit 1 names each breach; `just check` and `just gate` run
+# it as their step `cast`, after `lint`.
+cast-check:
+    ./gradlew --console=plain -q :kp-cast:castCheck
+
+# The host's kp (KP S5.15 T8; contracts.md §6, Amendment 126): kp-cli's native program of the machine it runs on —
+# `linuxX64` on dsk, `macosArm64` on the Mac — linked by `:kp-cli:linkReleaseExecutable<target>`; the last line is its path
+# under kp-cli/build/, the file `just install` then names in the Admin's one root step. Linux on ARM64 has no target: it
+# says so and exits 2, and scripts/kp stays that machine's client. It installs nothing.
+kp-cli:
+    #!/usr/bin/env sh
+    set -eu
+    case "$(uname -s) $(uname -m)" in
+        "Linux x86_64") target=linuxX64; task=LinuxX64 ;;
+        "Darwin arm64") target=macosArm64; task=MacosArm64 ;;
+        *) echo "kp-cli: no target builds here — $(uname -s) on $(uname -m); scripts/kp is this machine's client" >&2; exit 2 ;;
+    esac
+    ./gradlew --console=plain -q ":kp-cli:linkReleaseExecutable$task"
+    program="$PWD/kp-cli/build/bin/$target/releaseExecutable/kp.kexe"
+    [ -x "$program" ] || { echo "kp-cli: $program was not linked" >&2; exit 1; }
     echo "$program"
 
 # The office daemon (S1.5; architecture.md §4, §7). `just install` builds it, installs it and its systemd user unit for

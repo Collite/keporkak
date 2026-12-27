@@ -66,3 +66,17 @@ configurations.configureEach {
         }
     }
 }
+
+// The cast in the check (KT-a S2.2 T11, flag 9): `cast-check --cast cast` from the repo's root, run by the JVM program
+// — the module's compiled JVM main and its runtime classpath, no native link, so the fast check stays fast. Exit 1 or 2
+// fails the task and names the breach on its lines. `just cast-check` runs it; `just check` and `just gate` as step `cast`.
+val castCheck by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Runs kp-cast cast-check --cast cast on the repository's cast, with the JVM program."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath = files(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass.set("kp.cast.MainKt")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    workingDir = rootDir
+    args("cast-check", "--cast", "cast")
+}

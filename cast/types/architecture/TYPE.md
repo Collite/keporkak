@@ -3,7 +3,7 @@ form: 1
 kind: type
 id: architecture
 crafts: [technical-architecture]
-requires: []
+requires: [design]
 instance:
   many: false
   since: 2026-12-21

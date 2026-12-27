@@ -95,6 +95,21 @@ class TheConformanceSpec : StringSpec({
             Path.of(said.last().substringAfter("report: ")).readText() shouldNotContain token
         }
     }
+
+    "the office's Claude token is in no line it says: a part whose output holds it is said with the hidden marker in its place (#196)" {
+        Place().use { place ->
+            val token = "sk-ant-oat01-" + "y".repeat(40)
+            place.secrets.resolve("claude-token").writeText("$token\n")
+            val said = mutableListOf<String>()
+
+            Conformance(place.tried(), Given(why = "the handshake's tail: CLAUDE_CODE_OAUTH_TOKEN=$token | exit 1"), CLOCK, said::add).run()
+
+            said.size shouldBe 6
+            said.forEach { it shouldNotContain token }
+            said.single { it.startsWith("the fence's probe: ") } shouldContain "CLAUDE_CODE_OAUTH_TOKEN=‹hidden› | exit 1"
+            Path.of(said.last().substringAfter("report: ")).readText().let { it shouldNotContain token; it shouldContain "‹hidden›" }
+        }
+    }
 })
 
 private const val STAND_IN = "kp.driver.probe.StandInStepKt"

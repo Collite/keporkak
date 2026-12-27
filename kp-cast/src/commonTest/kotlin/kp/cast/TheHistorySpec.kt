@@ -18,14 +18,15 @@ class TheHistorySpec : FunSpec({
         "$two\nb@x\n2026-12-24\nRatified\na b.md 0123456789ab\nReopened\nx:y.md\nNote\nlong folded\u0000" +
         "$three\na@x\n2026-12-23\n\u0000"
 
-    test("git is called once, as §5 writes it, from HEAD in the project") {
+    test("git is called once, as §5 writes it, from HEAD in the project — after flag 6's guards (S2.2)") {
         val stand = StandIn { answer(0, out = printed) }
         readHistory("/the/project", stand)
         stand.calls shouldBe listOf(Call(
             "git",
-            listOf("--literal-pathspecs", "log", "--topo-order", "-z", "--format=%H%n%ae%n%as%n%(trailers:only,unfold,separator=%n,key_value_separator=%n)", "HEAD"),
+            GIT_GUARDS + listOf("log", "--topo-order", "-z", "--format=%H%n%ae%n%as%n%(trailers:only,unfold,separator=%n,key_value_separator=%n)", "HEAD"),
             "/the/project",
         ))
+        GIT_GUARDS.takeLast(1) shouldBe listOf("--literal-pathspecs")
     }
 
     test("each commit, in git's order, with its id, its author's e-mail, its date and its trailers as key and value") {

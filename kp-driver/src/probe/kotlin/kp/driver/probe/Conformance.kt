@@ -42,8 +42,8 @@ import kotlin.system.exitProcess
  *
  * The report goes to the scratch root's `handshakes/`, `conformance-<adapter's version>-<time>.md`, named on the last line:
  * the adapter's version, each part with pass or fail and why, the tokens spent by each. It spends tokens — (a)'s `hooks`
- * and `tools` and (c): no part of `just check`, and CI never runs it. No token is in the report: the office's is searched
- * for in it before it is written, and taken out.
+ * and `tools` and (c): no part of `just check`, and CI never runs it. No token is in the report nor in a line it says: the
+ * office's is searched for in each before it is written, and taken out — a part's why too, which may carry a child's output.
  *
  * Exit: 0 every part passed · 1 the handshake failed · 3 only a probe failed · 2 it could not be tried — the adapter, the
  * roster or the office not read, or the handshake not started.
@@ -138,17 +138,20 @@ class Conformance(private val tried: Tried, private val parts: Parts, private va
         }
         val file = tried.handshakes.createDirectories().resolve("conformance-${tried.version}-${at.toString().replace(":", "")}.md")
         file.writeText(hidden(report))
-        say("RESULT: ${VERDICTS.getValue(exit)} — exit $exit — report: $file")
+        tell("RESULT: ${VERDICTS.getValue(exit)} — exit $exit — report: $file")
         return exit
     }
 
-    private fun told(part: Part) = say("${part.name}: ${result(part)} — ${part.why.lines().first()}")
+    private fun told(part: Part) = tell("${part.name}: ${result(part)} — ${part.why.lines().first()}")
+
+    /** Every line the program says goes out as the report does: the office's token taken out (#196). */
+    private fun tell(line: String) = say(hidden(line))
 
     private fun result(part: Part) = if (!part.started) "not tried" else if (part.passed) "pass" else "fail"
 
     /** [text] with the office's Claude token taken out, wherever it stands. */
     private fun hidden(text: String): String =
-        runCatching { tried.secrets.resolve(PermissionProbe.TOKEN).readText().trim() }.getOrNull()?.takeIf { it.length >= MIN_SECRET }?.let { text.replace(it, "‹hidden›") } ?: text
+        runCatching { tried.secrets.resolve(PermissionProbe.TOKEN).readText().trim() }.getOrNull()?.takeIf { it.length >= MIN_SECRET }?.let { text.replace(it, HIDDEN) } ?: text
 
     companion object {
         const val ADAPTER = "@agentclientprotocol/claude-agent-acp"
@@ -158,6 +161,8 @@ class Conformance(private val tried: Tried, private val parts: Parts, private va
         const val PROBE_FAILED = 3
         private val VERDICTS = mapOf(PASSED to "PASS", HANDSHAKE_FAILED to "FAIL: the handshake", NOT_TRIED to "NOT TRIED", PROBE_FAILED to "PASS with a probe that failed")
         private const val MIN_SECRET = 8
+        /** What stands where the token stood, in the report and in each line said. */
+        const val HIDDEN = "‹hidden›"
     }
 }
 

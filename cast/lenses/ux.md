@@ -3,6 +3,8 @@ form: 1
 kind: lens
 id: ux
 ---
+The field: what a person sees and does, screen by screen and step by step.
+
 ## When you explore
 
 The forks to look for:

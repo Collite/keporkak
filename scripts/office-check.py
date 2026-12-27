@@ -281,11 +281,26 @@ DROP_IN = "zz-keporkak-kp"
 SUDO_README = "README"
 
 
-def check_kp(report, office):
-    """kp is the checkout's scripts/kp, at the path the sudo rule names, root-owned and not writable by the office user."""
+# The linked kp of this machine (KP S5.15, Amendment 126): where `just kp-cli` links it. A machine with no target has none.
+KP_CLI_TARGETS = {("Linux", "x86_64"): "linuxX64", ("Darwin", "arm64"): "macosArm64"}
+
+
+def kp_linked(root=ROOT, host=None):
+    """The path of this machine's linked kp in the checkout, built or not; None where kp-cli has no target."""
+    target = KP_CLI_TARGETS.get(host or (os.uname().sysname, os.uname().machine))
+    return root / f"kp-cli/build/bin/{target}/releaseExecutable/kp.kexe" if target else None
+
+
+def check_kp(report, office, root=ROOT, host=None):
+    """kp is, by content, the checkout's scripts/kp or its linked program of this machine (KP S5.15), at the path the
+    sudo rule names, root-owned and not writable by the office user; the line says which is installed. The step it names
+    installs the linked program when it is built, else scripts/kp. The installed linked program is asked `--client`, which
+    asks no daemon; scripts/kp is never run."""
     user = office["user"]
     item = f"kp root-owned and not writable by {user}"
-    install = f"sudo install -o root -g root -m 0755 {ROOT}/scripts/kp {KP_TARGET}"
+    linked = kp_linked(root, host)
+    built = linked if linked is not None and linked.is_file() else None
+    install = f"sudo install -o root -g root -m 0755 {built or root / 'scripts/kp'} {KP_TARGET}"
     path = shutil.which("kp")
     if path is None:
         report.todo(item, f"no kp on PATH: just install, then {install} (office/README.md §3)")
@@ -296,10 +311,16 @@ def check_kp(report, office):
         report.todo(item, f"the kp on PATH is {real}, not {KP_TARGET}, where the sudo rule names it: {install}, and keep it the only kp on PATH")
     elif os.stat(real).st_uid != 0 or writable:
         report.todo(item, f"{install}, and keep it the only kp on PATH")
-    elif Path(real).read_bytes() != (ROOT / "scripts/kp").read_bytes():
-        report.todo(item, f"{KP_TARGET} is not this checkout's scripts/kp: {install}")
+    elif Path(real).read_bytes() == (root / "scripts/kp").read_bytes():
+        report.ok(item, f"{real}: scripts/kp, the Python client")
+    elif built is not None and Path(real).read_bytes() == built.read_bytes():
+        try:
+            said = subprocess.run([real, "--client"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            said = ""
+        report.ok(item, f"{real}: the linked program, {said or 'kp-cli'}")
     else:
-        report.ok(item, real)
+        report.todo(item, f"{KP_TARGET} is neither this checkout's scripts/kp nor its linked kp-cli: {install}")
 
 
 def check_sudo_rule(report, folder, user):
