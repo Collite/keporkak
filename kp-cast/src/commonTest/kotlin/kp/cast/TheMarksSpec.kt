@@ -179,7 +179,7 @@ class TheMarksSpec : FunSpec({
                 it.exit shouldBe 1
             }
             repo.commit("Ratified: kt/design.md ${hash(held)}")
-            marks(folder, "kt/design.md").exit shouldBe 0
+            marks(folder, "kt/design.md").exit shouldBe 1
         }
     }
 
@@ -194,8 +194,32 @@ class TheMarksSpec : FunSpec({
                     "  kt/one.md no version recorded: at is 'draft of 2026-12-21', no hash",
                     "  kt/one.md no version recorded: at is '8fbba0b', no hash",
                 )
-                it.exit shouldBe 0
+                it.exit shouldBe 1
             }
+        }
+    }
+
+    // AF-21 (kt/contracts.md §8 "marks"; KT-a S2.3 flag 11; Collite/keporkak#239).
+    test("AF-21: a made_from entry that reads no version recorded, alone, makes the exit 1, as changed since does") {
+        withRepo { repo, folder ->
+            listOf(
+                "---\ntype: design\nmade_from: [kt/bare.md]\n---\n# D\n",
+                "---\ntype: design\nmade_from:\n  - {path: kt/no-at.md}\n---\n# D\n",
+                "---\ntype: design\nmade_from:\n  - {path: kt/one.md, at: draft of 2026-12-21}\n---\n# D\n",
+            ).forEach { artefact ->
+                repo.write("d.md", artefact)
+                repo.commit("Ratified: d.md ${hash(artefact)}")
+                marks(folder, "d.md").exit shouldBe 1
+            }
+        }
+    }
+
+    test("AF-21: an entry outside the project, alone, never makes the exit 1") {
+        withRepo { repo, folder ->
+            val artefact = "---\ntype: design\nmade_from:\n  - {path: \"Collite/keporkak:skills/planning/SKILL.md\", at: \"8fbba0b\"}\n  - Collite/keporkak:README.md\n---\n# D\n"
+            repo.write("d.md", artefact)
+            repo.commit("Ratified: d.md ${hash(artefact)}")
+            marks(folder, "d.md").exit shouldBe 0
         }
     }
 
@@ -242,7 +266,7 @@ class TheMarksSpec : FunSpec({
             marks(folder, "--json", "d.md").printed shouldBe listOf(
                 """{"level":"fail","path":"d.md","rule":"marks","text":"${hash(artefact)} not ratified"}""",
                 """{"level":"note","path":"d.md","rule":"not-counted","text":"Ratified in ${short(claude)}: written by $other, not counted"}""",
-                """{"level":"note","path":"d.md","rule":"made-from","text":"kt/bare.md no version recorded"}""",
+                """{"level":"fail","path":"d.md","rule":"made-from","text":"kt/bare.md no version recorded"}""",
             )
         }
     }

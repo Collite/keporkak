@@ -44,29 +44,13 @@ fun walk(options: List<String>, files: FileSystem, environment: (String) -> Stri
     val problems = mutableListOf<String>()
     fun problem(path: String, rule: String, text: String) = problems.add("${shown(path)}: $rule: $text")
 
-    // The closure, depth first: a type after what it requires. A way back to a type on the way is a cycle, and the end.
-    val closure = mutableListOf<CastFile>()
-    val way = mutableListOf<String>()
-    var cycle: String? = null
-    fun visit(id: String, from: CastFile?) {
-        if (cycle != null || closure.any { it.name == id }) return
-        if (id in way) {
-            val loop = way.drop(way.indexOf(id)) + id
-            cycle = "${shown(typeForm.place(id))}: walk-cycle: ${loop.joinToString(" → ")}"
-            return
-        }
-        val type = types.find("type", id) ?: run {
-            if (from == null) problem(typeForm.place(id), "walk-type", "'$id' is no type of the cast")
-            else problem(from.path, "walk-type", "requires names the type '$id', and ${typeForm.place(id)} is not there")
-            return
-        }
-        way += id
-        type.list("requires").forEach { visit(it, type) }
-        way.removeAt(way.lastIndex)
-        if (cycle == null) closure += type
+    val walked = closure(types, asked)
+    walked.missing.forEach { (id, from) ->
+        if (from == null) problem(typeForm.place(id), "walk-type", "'$id' is no type of the cast")
+        else problem(from.path, "walk-type", "requires names the type '$id', and ${typeForm.place(id)} is not there")
     }
-    asked.forEach { visit(it, null) }
-    cycle?.let { return Ran(listOf(it), Exit.FAILS) }
+    walked.cycle?.let { loop -> return Ran(listOf("${shown(typeForm.place(loop.first()))}: walk-cycle: ${loop.joinToString(" → ")}"), Exit.FAILS) }
+    val closure = walked.types
 
     // Each type's crafts: in the cast, or not — and then unwritten under a title, or nowhere.
     for (type in closure) {
@@ -92,6 +76,41 @@ fun walk(options: List<String>, files: FileSystem, environment: (String) -> Stri
         "${type.name}: $said${made.joinToString("")}"
     }
     return Ran(lines + problems, if (problems.isEmpty() && !unmade) Exit.HOLDS else Exit.FAILS)
+}
+
+/** An id `requires` or the asker names that is no type of the cast, and the type that names it — none when it was asked. */
+data class Missing(val id: String, val from: CastFile?)
+
+/** The closure of types: its [types], predecessors first; each id that is no type; and the [cycle] that ended it, if one did. */
+class Closure(val types: List<CastFile>, val missing: List<Missing>, val cycle: List<String>?)
+
+/**
+ * The closure of [asked] by `requires` in [cast] (architecture §4; what `walk` prints and §6's rules read), depth first:
+ * a type after the ones it requires, in the order they are written. An id that is no type is [Closure.missing] and the
+ * walk goes on; a way back to a type on the way is a cycle, and the walk's end.
+ */
+fun closure(cast: Cast, asked: List<String>): Closure {
+    val types = mutableListOf<CastFile>()
+    val missing = mutableListOf<Missing>()
+    val way = mutableListOf<String>()
+    var cycle: List<String>? = null
+    fun visit(id: String, from: CastFile?) {
+        if (cycle != null || types.any { it.name == id }) return
+        if (id in way) {
+            cycle = way.drop(way.indexOf(id)) + id
+            return
+        }
+        val type = cast.find("type", id) ?: run {
+            missing += Missing(id, from)
+            return
+        }
+        way += id
+        type.list("requires").forEach { visit(it, type) }
+        way.removeAt(way.lastIndex)
+        if (cycle == null) types += type
+    }
+    asked.forEach { visit(it, null) }
+    return Closure(types, missing, cycle)
 }
 
 /**

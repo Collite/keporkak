@@ -177,3 +177,31 @@ internal fun holdHeadings(named: List<String>, found: List<String>): List<Breach
     )
     return missing + order
 }
+
+/**
+ * A heading's name (kt/contracts.md §2.7, AF-19): its text after `## `, up to the first ` (`, blanks trimmed; [heading]
+ * comes without its ` {#id}` ([Heading.title]). A type writes its headings as names, so a type's heading is its own name.
+ */
+fun headingName(heading: String): String {
+    val text = heading.removePrefix("## ")
+    val cut = text.indexOf(" (")
+    return (if (cut < 0) text else text.substring(0, cut)).trim()
+}
+
+/**
+ * An artefact's headings (AF-19), held otherwise than the cast's: each heading [named] is among [found] by its whole
+ * name — never a name that only begins with it — and the named ones stand in the type's order; other headings stand
+ * free before, between and after them. A named heading that is absent is missing; when none is, the first named one
+ * that stands before the one the type names ahead of it is out of order. No heading named holds for any file (AF-20).
+ */
+internal fun holdArtefactHeadings(named: List<String>, found: List<String>): List<Breach> {
+    val names = found.map(::headingName)
+    val at = named.map { names.indexOf(headingName(it)) }
+    val missing = named.filterIndexed { index, _ -> at[index] < 0 }.map { Breach("heading-missing", "the heading '$it' is missing") }
+    if (missing.isNotEmpty()) return missing
+    val wrong = (1 until named.size).firstOrNull { at[it] < at[it - 1] } ?: return emptyList()
+    return listOf(Breach(
+        "heading-order",
+        "the heading '${named[wrong - 1]}' stands after '${named[wrong]}'; the type names them in the order ${named.joinToString(" · ") { "'$it'" }}",
+    ))
+}
