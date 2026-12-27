@@ -181,4 +181,49 @@ class TheArtefactCheckSpec : FunSpec({
         check(mapOf("kt/plan.md" to Artefacts.plan, "kt/design.md" to "---\ntype: design\n---\n"), "kt/plan.md", "kt/design.md", run = stand).exit shouldBe 0
         stand.calls.shouldBeEmpty()
     }
+
+    // AF-19 (kt/contracts.md §2.7, "How an artefact's headings are held"; KT-a S2.3 flag 10): by name, in the type's order,
+    // other headings free before, between and after them. The cast's own files keep §2's strict rule.
+    test("AF-19: a heading with a parenthesis or an id after its name is found by its name") {
+        check(plan("## 1. Phases {#plan}", "## 1. Phases (KT-a S2.3) {#plan}"), "kt/plan.md") shouldBe Ran(emptyList(), 0)
+        check(plan("## 2. Stages {#status}", "## 2. Stages (two of them)   {#status}"), "kt/plan.md") shouldBe Ran(emptyList(), 0)
+    }
+
+    test("AF-19: a heading before, between and after the named ones is free") {
+        val free = Artefacts.plan.replace("## 1. Phases", "## Flags\nFree.\n\n## 1. Phases").replace("## 2. Stages", "## 1b. Open questions\nFree.\n\n## 2. Stages") + "\n## After\nFree.\n"
+        check(mapOf("kt/plan.md" to free), "kt/plan.md") shouldBe Ran(emptyList(), 0)
+    }
+
+    test("AF-19: a heading whose name only begins with a named one is not it") {
+        check(plan("## 2. Stages {#status}", "## 2. Stages per phase {#status}"), "kt/plan.md") shouldBe
+            Ran(listOf("kt/plan.md: heading-missing: the heading '## 2. Stages' is missing"), 1)
+        check(plan("## 1. Phases {#plan}", "## 1. Phases. {#plan}"), "kt/plan.md").printed shouldBe
+            listOf("kt/plan.md: heading-missing: the heading '## 1. Phases' is missing")
+    }
+
+    test("AF-19: two named ones in the wrong order: heading-order; one missing: heading-missing") {
+        val swapped = Artefacts.plan.substringBefore("## 1. Phases") + "## Flags\n\n## 2. Stages {#status}\nOne stage.\n\n## 1. Phases {#plan}\nOne phase.\n"
+        check(mapOf("kt/plan.md" to swapped), "kt/plan.md") shouldBe
+            Ran(listOf("kt/plan.md: heading-order: the heading '## 1. Phases' stands after '## 2. Stages'; the type names them in the order '## 1. Phases' · '## 2. Stages'"), 1)
+        check(plan("## 1. Phases {#plan}", "## Phases {#plan}"), "kt/plan.md") shouldBe
+            Ran(listOf("kt/plan.md: heading-missing: the heading '## 1. Phases' is missing"), 1)
+    }
+
+    test("AF-20: a type that names no heading holds for any headings, or none") {
+        check(mapOf("kt/design.md" to "---\ntype: design\n---\n## Z\n## A (a)\n## Z\n"), "kt/design.md") shouldBe Ran(emptyList(), 0)
+        check(mapOf("kt/design.md" to "---\ntype: design\n---\nNo heading.\n"), "kt/design.md") shouldBe Ran(emptyList(), 0)
+    }
+
+    test("AF-19: a file of the cast keeps the strict rule — its first headings, whole lines, in order") {
+        val resource = FORMS.first { it.kind == "resource" }
+        val fields = readYaml("form: 1\nkind: resource\nid: r\ngranted_by: project-owner\nborder: read-only\n") as Tree.Mapping
+        hold(resource, fields, "## What it is (more)\n## How a worker reaches it\n").map { it.rule } shouldBe listOf("heading-missing")
+        hold(resource, fields, "## What it is\n## Between\n## How a worker reaches it\n").map { it.rule } shouldBe listOf("heading-order")
+        hold(resource, fields, "## What it is\n## How a worker reaches it\n## After\n") shouldBe emptyList()
+    }
+
+    test("AF-21: a made_from mapping with no at is a breach, field-shape; the bare string is not") {
+        check(plan("  - {path: kt/design/frame.md, at: 3f9c0a17be21}", "  - {path: kt/design/frame.md}"), "kt/plan.md").rules() shouldBe listOf("field-shape")
+        check(plan("  - {path: kt/design/frame.md, at: 3f9c0a17be21}", "  - kt/design/frame.md"), "kt/plan.md") shouldBe Ran(emptyList(), 0)
+    }
 })

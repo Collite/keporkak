@@ -199,6 +199,30 @@ class TheMarksSpec : FunSpec({
         }
     }
 
+    // AF-21 (kt/contracts.md §8 "marks"; KT-a S2.3 flag 11; Collite/keporkak#239).
+    test("AF-21: a made_from entry that reads no version recorded, alone, makes the exit 1, as changed since does") {
+        withRepo { repo, folder ->
+            listOf(
+                "---\ntype: design\nmade_from: [kt/bare.md]\n---\n# D\n",
+                "---\ntype: design\nmade_from:\n  - {path: kt/no-at.md}\n---\n# D\n",
+                "---\ntype: design\nmade_from:\n  - {path: kt/one.md, at: draft of 2026-12-21}\n---\n# D\n",
+            ).forEach { artefact ->
+                repo.write("d.md", artefact)
+                repo.commit("Ratified: d.md ${hash(artefact)}")
+                marks(folder, "d.md").exit shouldBe 1
+            }
+        }
+    }
+
+    test("AF-21: an entry outside the project, alone, never makes the exit 1") {
+        withRepo { repo, folder ->
+            val artefact = "---\ntype: design\nmade_from:\n  - {path: \"Collite/keporkak:skills/planning/SKILL.md\", at: \"8fbba0b\"}\n  - Collite/keporkak:README.md\n---\n# D\n"
+            repo.write("d.md", artefact)
+            repo.commit("Ratified: d.md ${hash(artefact)}")
+            marks(folder, "d.md").exit shouldBe 0
+        }
+    }
+
     test("marks exits 0 only when every answer is ratified and every compared entry same; else 1; flag 7's 2") {
         withRepo { repo, folder ->
             repo.write("a.md", text)
