@@ -39,7 +39,7 @@ class TheCheckCommandSpec : FunSpec({
             entry(listOf("artefact-check", "--cast", "$folder/cast", "$folder/kt/list.md"), disk, { null }, stand).exit shouldBe 0
             stand.calls.map { it.program to it.arguments } shouldBe listOf(
                 "$folder/scripts/list-check" to listOf("--project", "/elsewhere", "$folder/kt/list.md"),
-                "git" to listOf("rev-parse", "--show-toplevel"),
+                "git" to GIT_GUARDS + listOf("rev-parse", "--show-toplevel"),
                 "$folder/scripts/list-check" to listOf("--project", "/the/work/tree", "$folder/kt/list.md"),
             )
             stand.calls[1].folder shouldBe here

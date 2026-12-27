@@ -2,12 +2,21 @@ package kp.cast
 
 /**
  * Who counts (kt/contracts.md §5): for each key of the markers file's `marks`, the identities of the roles it lists. A
- * key that is not there, or names no role, counts nobody (flag 4); `Granted: by-resource` is read and judged in S2.3.
- * An identity is compared as the contract writes it, e-mail for e-mail: case counts.
+ * key that is not there, or names no role, counts nobody (flag 4). `Granted: by-resource` counts the identities of the
+ * role the resource's `granted_by` names (S2.2, [countsGrant]). An identity is compared as the contract writes it,
+ * e-mail for e-mail: case counts.
  */
-class Markers(private val counted: Map<String, Set<String>>) {
+class Markers(
+    private val counted: Map<String, Set<String>>,
+    private val roles: Map<String, Set<String>> = emptyMap(),
+    private val byResource: Set<String> = emptySet(),
+) {
     /** Whether a trailer of [key] written by [email] counts. */
     fun counts(key: String, email: String): Boolean = email in (counted[key] ?: emptySet())
+
+    /** Whether a `Granted:` for [resource] written by [email] counts: by its `granted_by` role when the markers say `by-resource`. */
+    fun countsGrant(resource: CastFile?, email: String): Boolean =
+        if (GRANTED in byResource) resource?.text("granted_by")?.let { email in (roles[it] ?: emptySet()) } == true else counts(GRANTED, email)
 
     companion object {
         /** The markers of [cast]; with no markers file, nobody counts for anything. */
@@ -17,7 +26,11 @@ class Markers(private val counted: Map<String, Set<String>>) {
             fun identities(role: String): List<String> =
                 (((roles[role] as? Tree.Mapping)?.entries?.get("identities") as? Tree.Sequence)?.items ?: emptyList()).mapNotNull { (it as? Tree.Scalar)?.text }
             val marks = (file.fields["marks"] as? Tree.Mapping)?.entries ?: emptyMap()
-            return Markers(marks.mapValues { (_, listed) -> ((listed as? Tree.Sequence)?.items ?: emptyList()).mapNotNull { (it as? Tree.Scalar)?.text }.flatMap(::identities).toSet() })
+            return Markers(
+                marks.mapValues { (_, listed) -> ((listed as? Tree.Sequence)?.items ?: emptyList()).mapNotNull { (it as? Tree.Scalar)?.text }.flatMap(::identities).toSet() },
+                roles.keys.associateWith { identities(it).toSet() },
+                marks.filterValues { it == Tree.Scalar("by-resource") }.keys,
+            )
         }
     }
 }

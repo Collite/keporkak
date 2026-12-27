@@ -26,7 +26,7 @@ class TheGrantSpec : FunSpec({
             ran.exit shouldBe 0
             read(folder, "kt/grants.yaml") shouldBe "form: 1\neffort: KT-a\ngrants:\n$line\n"
             repo.written() shouldBe Written(before, "Granted: KT-a project-repo\n\nGranted: KT-a project-repo", listOf("kt/grants.yaml"), Repos.OWNER)
-            ran.printed.last() shouldContain "kp-cast marks"
+            ran.printed.last() shouldContain "the role project-owner"
             repo.git("status", "--porcelain=v1") shouldBe ""
         }
     }
