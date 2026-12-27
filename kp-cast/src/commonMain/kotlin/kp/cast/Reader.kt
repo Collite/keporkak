@@ -137,6 +137,33 @@ fun readBody(body: String, first: Int = 1): Body {
     return Body(lines, headings)
 }
 
+/** A fenced code block: its info string's first word ([language]), the line of its opening fence, and the text between its fences. */
+data class Block(val language: String, val line: Int, val text: String)
+
+/**
+ * The fenced code blocks among [lines], read as [readBody] reads them (S2.1, flag 8): each opens on a fence and closes on
+ * a line that [closes] it; one never closed runs to the last line given. What a section's lines hold (kt/contracts.md §6).
+ */
+fun blocks(lines: List<BodyLine>): List<Block> {
+    val found = mutableListOf<Block>()
+    var open: Fence? = null
+    var start = 0
+    val inside = mutableListOf<String>()
+    for (line in lines) {
+        val fenced = open
+        if (fenced == null) {
+            open = fence(line.text)?.also { start = line.number; inside.clear() }
+        } else if (closes(fenced, line.text)) {
+            found += Block(fenced.rest.trim().substringBefore(' '), start, inside.joinToString("\n"))
+            open = null
+        } else {
+            inside += line.text
+        }
+    }
+    open?.let { found += Block(it.rest.trim().substringBefore(' '), start, inside.joinToString("\n")) }
+    return found
+}
+
 /** The body's lines outside fenced code blocks. */
 fun prose(body: String): List<String> = readBody(body).lines.filterNot { it.code }.map { it.text }
 
