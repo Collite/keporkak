@@ -2,7 +2,7 @@
 form: 1
 kind: craft
 id: design
-makes: [design]
+makes: [design, detailed-design]
 handles: ["an Adversary's record", "the Reviewer's findings", "Bora's remarks", "a closing record that has moved since you extracted"]
 resources: [project-repo]
 made_from: ["the account's skill designer, SKILL.md as copied 2026-12-15: The two documents, extract, revise"]

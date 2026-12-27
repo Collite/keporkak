@@ -9,7 +9,7 @@ instance:
   since: 2026-12-21
 check:
   front_matter: [type, effort, state, made_from, date]
-  headings: ["## Scope fence", "## Pre-flight", "## Tasks (tick right after landing; append one line `done <sha>` per task; edit nothing else)", "## DONE (observable on the PR's head at the hand-off, all required)", "## Exit", "## Found while doing (one line each; the Principal triages — the executor never acts on these here)", "## Retro notes (one line each: looked for and not found · a check that did not catch · an expensive tool call)"]
+  headings: ["## Scope fence", "## Pre-flight", "## Tasks", "## DONE", "## Where it breaks", "## Exit", "## Found while doing", "## Retro notes"]
   command: "scripts/list-check.py"
 ---
 ## What it is
