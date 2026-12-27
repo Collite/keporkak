@@ -3,9 +3,11 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import stat as stat_module
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -19,6 +21,8 @@ FakeMachine, USER, ADAPTER, PIN, SIDE_CHANNELS = _specs.FakeMachine, _specs.USER
 _check = importlib.util.spec_from_file_location("office_check", ROOT / "scripts/office-check.py")
 office_check = importlib.util.module_from_spec(_check)
 _check.loader.exec_module(office_check)
+# The file the root step installs as kp (KP S5.15 T7): this machine's linked program when the checkout has built it.
+KP_SOURCE = next((path for path in [office_check.kp_linked()] if path is not None and path.is_file()), ROOT / "scripts/kp")
 TEMPLATE = ROOT / "office/sudoers.d/zz-keporkak-kp"
 CLUSTER = "kube" + "ctl"
 SECRET = "a-made-up-credential-the-check-never-prints"
@@ -155,13 +159,13 @@ class OfficeCheckTests(unittest.TestCase):
 
     def test_no_kp_on_path_is_to_do_with_just_install_and_the_sudo_step(self):
         line = next(line for line in self.lines() if line.startswith("to do  kp root-owned"))
-        self.assertEqual(line, f"to do  kp root-owned and not writable by {USER}: no kp on PATH: just install, then sudo install -o root -g root -m 0755 {ROOT}/scripts/kp /usr/local/bin/kp (office/README.md §3)")
+        self.assertEqual(line, f"to do  kp root-owned and not writable by {USER}: no kp on PATH: just install, then sudo install -o root -g root -m 0755 {KP_SOURCE} /usr/local/bin/kp (office/README.md §3)")
 
     def test_a_kp_elsewhere_than_where_the_sudo_rule_names_it_is_to_do(self):
         self.machine.stub("kp", "exit 0")
         line = next(line for line in self.lines() if line.startswith("to do  kp root-owned"))
         self.assertEqual(line, f"to do  kp root-owned and not writable by {USER}: the kp on PATH is {self.machine.bin}/kp, not /usr/local/bin/kp, where the sudo rule names it:"
-                               f" sudo install -o root -g root -m 0755 {ROOT}/scripts/kp /usr/local/bin/kp, and keep it the only kp on PATH")
+                               f" sudo install -o root -g root -m 0755 {KP_SOURCE} /usr/local/bin/kp, and keep it the only kp on PATH")
 
     def test_a_sudo_drop_in_that_is_not_roots_not_0440_not_the_templates_or_not_last_is_to_do(self):
         drop_in = self.machine.sudoers / "zz-keporkak-kp"
@@ -221,10 +225,55 @@ class OfficeCheckTests(unittest.TestCase):
             office_check.check_sudo_rule(report, folder, USER)
 
         self.assertEqual(report.lines, [
-            f"ok     kp root-owned and not writable by {USER}: {kp}",
+            f"ok     kp root-owned and not writable by {USER}: {kp}: scripts/kp, the Python client",
             f"ok     sudo asks every time for kp: {folder}/zz-keporkak-kp: root:root, 0440, sorts last, the size of office/sudoers.d/zz-keporkak-kp;"
             f" no other rule beside sudo's README (their content, and /etc/sudoers, need sudo to read: sudo -l, office/README.md §2)",
         ])
+
+    def test_kp_is_either_client_by_content_and_the_line_says_which(self):
+        """KP S5.15 T7: a checkout with a fake linked program for linuxX64 (a script that answers --client); the installed kp
+        read by content — scripts/kp, the linked program, or neither — and the step naming the linked program once built."""
+        root = Path(tempfile.mkdtemp(dir=ROOT / "build"))
+        self.addCleanup(shutil.rmtree, root)
+        (root / "scripts").mkdir()
+        (root / "scripts/kp").write_bytes((ROOT / "scripts/kp").read_bytes())
+        linked = root / "kp-cli/build/bin/linuxX64/releaseExecutable/kp.kexe"
+        installed_kp = root / "usr/local/bin/kp"
+        installed_kp.parent.mkdir(parents=True)
+
+        def line(content, built):
+            if built:
+                linked.parent.mkdir(parents=True, exist_ok=True)
+                linked.write_text("#!/bin/sh\necho kp-cli 1 linuxX64\n")
+                linked.chmod(0o755)
+            elif linked.exists():
+                linked.unlink()
+            installed_kp.write_bytes(content() if callable(content) else content)
+            installed_kp.chmod(0o755)
+            real_stat, real_access = os.stat, os.access
+            def stat(path, *args, **kwargs):
+                info = real_stat(path, *args, **kwargs)
+                if os.fspath(path) != os.fspath(installed_kp):
+                    return info
+                return os.stat_result((stat_module.S_IFREG | 0o755, info.st_ino, info.st_dev, info.st_nlink, 0, 0, info.st_size, info.st_atime, info.st_mtime, info.st_ctime))
+            def access(path, mode, *args, **kwargs):
+                if mode == os.W_OK and os.fspath(path) in (os.fspath(installed_kp), os.fspath(installed_kp.parent)):
+                    return False
+                return real_access(path, mode, *args, **kwargs)
+            report = office_check.Report()
+            with mock.patch("os.stat", stat), mock.patch("os.access", access), mock.patch.object(office_check, "KP_TARGET", os.fspath(installed_kp)), \
+                    mock.patch("shutil.which", lambda name, *args, **kwargs: os.fspath(installed_kp) if name == "kp" else None):
+                office_check.check_kp(report, {"user": USER}, root=root, host=("Linux", "x86_64"))
+            return report.lines[0]
+
+        item = f"kp root-owned and not writable by {USER}"
+        self.assertEqual(line((ROOT / "scripts/kp").read_bytes(), built=False), f"ok     {item}: {installed_kp}: scripts/kp, the Python client")
+        self.assertEqual(line((ROOT / "scripts/kp").read_bytes(), built=True), f"ok     {item}: {installed_kp}: scripts/kp, the Python client")
+        self.assertEqual(line(lambda: linked.read_bytes(), built=True), f"ok     {item}: {installed_kp}: the linked program, kp-cli 1 linuxX64")
+        self.assertEqual(line(b"something else", built=True), f"to do  {item}: {installed_kp} is neither this checkout's scripts/kp nor its linked kp-cli:"
+                                                             f" sudo install -o root -g root -m 0755 {linked} {installed_kp}")
+        self.assertEqual(line(b"something else", built=False), f"to do  {item}: {installed_kp} is neither this checkout's scripts/kp nor its linked kp-cli:"
+                                                              f" sudo install -o root -g root -m 0755 {root}/scripts/kp {installed_kp}")
 
     def test_a_loaded_service_whose_launcher_is_gone_is_to_do_and_one_whose_launcher_is_there_is_ok(self):
         self.machine.stub("systemctl", 'case "$*" in *ExecStart*) echo "{ path=/nowhere/kp-daemon ; argv[]=/nowhere/kp-daemon run ; ignore_errors=no }";; *) echo loaded;; esac')

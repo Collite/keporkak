@@ -2,6 +2,7 @@
 
 One line per change: date · rule ids · what · the decision. Newest first.
 
+- 2026-12-27 · `pool/offices.yaml` `efforts` · KB, the Keporkak board, is an effort of dsk (S5.15): its lists are under `kb/` of the project, its profile is `docs/profiles/kb.md`. · KP D-471, KB D-11
 - 2026-12-24 · PL-3, EX-2 `SC-6`, caps `stage_tasks_max`, `stage_list_lines` · A stage is about twice the size (S5.1): 6 to 16 tasks and at most 300 lines, cut by what can be tested together, with the slow proofs moved to the phase's last stage; `SC-6` follows the lines. The stage's days stay as they are. · KP D-362, D-364
 - 2026-12-21 · T-45, T-106, `stage.builds_the_office`, `office.install_owed` · Only one effort's stages build the office, and a swap waits for the exit that leaves nothing in flight (S4.34): the office's pool names the effort under `installs` (dsk: KP) and both facts ask it, so a stage of another effort in the office's own repository — KT — builds nothing and leaves no install owed; `T-106` asks the swap only when no other stage is active or paused (`office.work_in_flight`), else the built daemon is kept and the exit of any stage that leaves none asks it (`T-45`, `office.swap_owed`) — one ask an exit. · KP D-334
 - 2026-12-21 · `pool.scheduled_owed` · A `retire` is never mail that waits for a scheduled seat (S4.33): the `retire` that retired `reaper-1` stayed unread, read as work that waits, and started the seat again — twelve times on 21 December, to the day's cap (D-330, D-331). The fact's text says so; the daemon's reading follows it. · KP D-331, D-332

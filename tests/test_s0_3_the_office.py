@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 USER = getpass.getuser()
 ADAPTER = "@agentclientprotocol/claude-agent-acp"
 PIN = re.search(r'adapter_version: "?([^"\s]+)', (ROOT / "pool/roster.yaml").read_text()).group(1)
+# The file the root step installs as kp (KP S5.15 T7): this machine's linked program when the checkout has built it.
+_LINKED = {("Linux", "x86_64"): "linuxX64", ("Darwin", "arm64"): "macosArm64"}.get((os.uname().sysname, os.uname().machine))
+KP_SOURCE = next((path for path in [ROOT / f"kp-cli/build/bin/{_LINKED}/releaseExecutable/kp.kexe"] if _LINKED and path.is_file()), ROOT / "scripts/kp")
 
 
 class TheOffice(unittest.TestCase):
@@ -84,7 +87,7 @@ ok     project folder KP ~/Dev/keporkak/project
 ok     project folder TOY ~/Dev/keporkak/project/toy
 to do  secret claude-token: claude setup-token, then: install -m 0600 /dev/stdin ~/.config/keporkak/secrets/claude-token (office/README.md)
 later  secrets apps/kp-merger.pem, apps/kp-coder.pem, apps/kp-reviewer.pem, apps/kp-reaper.pem: S3.2 — the four GitHub Apps' keys
-to do  kp root-owned and not writable by {USER}: no kp on PATH: just install, then sudo install -o root -g root -m 0755 {ROOT}/scripts/kp /usr/local/bin/kp (office/README.md §3)
+to do  kp root-owned and not writable by {USER}: no kp on PATH: just install, then sudo install -o root -g root -m 0755 {KP_SOURCE} /usr/local/bin/kp (office/README.md §3)
 to do  sudo asks every time for kp: {machine.sudoers}/zz-keporkak-kp is not there: sudo visudo -cf {ROOT}/office/sudoers.d/zz-keporkak-kp && sudo install -o root -g root -m 0440 {ROOT}/office/sudoers.d/zz-keporkak-kp {machine.sudoers}/zz-keporkak-kp (office/README.md §2)
 ok     seats' permissions deny kp and sudo: 1 home read from {machine.homes}; each denies `kp approve 1` and `sudo kp approve 1`, by border side-channels
 ok     kubectl from a seat's side: Client Version: v1.34.1
