@@ -212,3 +212,42 @@ fun ratify(options: List<String>, files: FileSystem, environment: (String) -> St
         Ran(refused, Exit.UNREADABLE, listOf(line(json, "unreadable", "$root", "unreadable", failed.message ?: "git failed")))
     }
 }
+
+/**
+ * `reopen [--project DIR] [--json] [-v] <path>…` (kt/contracts.md §5, §8; the list's flag 2): files only — a `#id` is
+ * exit 2, since a `Reopened: path` reopens the file and each of its sections. Each path is in the project and tracked;
+ * its text is not judged. One commit of no file, one `Reopened: <path>` per path, in the order given.
+ */
+fun reopen(options: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran = writing {
+    val given = given("reopen", options, "<path>…")
+    if (given.words.isEmpty()) usage("reopen", "no path named; reopen takes <path>…")
+    val sections = given.words.filter { sectionOf.containsMatchIn(it) }
+    if (sections.isNotEmpty()) {
+        return@writing Ran(emptyList(), Exit.UNREADABLE, sections.map {
+            line(given.json, "unreadable", it, "unreadable", "reopen takes files only: a Reopened: names a file and reopens each of its sections (kt/contracts.md §5)")
+        })
+    }
+    val root = rootOf("reopen", given, files, environment, run)
+    val tree = WorkTree("$root", run)
+    val json = given.json
+    val refused = mutableListOf<String>()
+    val paths = mutableListOf<String>()
+    try {
+        for (word in given.words) {
+            val (plain, why) = trailerPath(word, root)
+            when {
+                plain == null -> refused += line(json, "fail", word, REFUSED, why)
+                !tree.isTracked(plain) -> refused += line(json, "fail", word, REFUSED, "not tracked: git does not know $plain, and there is no mark of it to reopen")
+                else -> paths += plain
+            }
+        }
+        if (refused.isNotEmpty()) return@writing Ran(refused, Exit.FAILS)
+        tree.identity()
+        val trailers = paths.map { "$REOPENED: $it" }
+        val commit = tree.commit("$REOPENED: ${paths.size} path(s)", trailers)
+        val written = paths.zip(trailers).map { (path, trailer) -> line(json, "ok", path, WRITTEN, "$trailer — written in ${commit.take(12)}") }
+        Ran(written + next(json, paths, REOPENED), Exit.HOLDS)
+    } catch (failed: GitFailed) {
+        Ran(emptyList(), Exit.UNREADABLE, listOf(line(json, "unreadable", "$root", "unreadable", failed.message ?: "git failed")))
+    }
+}
