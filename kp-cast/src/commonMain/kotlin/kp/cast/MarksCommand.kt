@@ -44,7 +44,7 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
     } else {
         when (rule) {
             ANSWER -> "$path $text"
-            NOT_COUNTED -> "  note: $text"
+            NOT_COUNTED, MARK_FORM -> "  note: $text"
             MADE_FROM -> "  $text"
             else -> "$path: $rule: $text"
         }
@@ -80,6 +80,7 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
         if (reading.answer !is Answer.Ratified) holds = false
         printed += line(if (reading.answer is Answer.Ratified) "ok" else "fail", looked.target, ANSWER, "${looked.hash} ${spoken(reading.answer)}")
         reading.uncounted.forEach { printed += line("note", looked.target, NOT_COUNTED, "${it.key} in ${it.commit.take(12)}: written by ${it.email}, not counted") }
+        reading.malformed.forEach { printed += line("note", looked.target, MARK_FORM, "${it.key} in ${it.commit.take(12)}: '${it.value}' ${it.why()}") }
         val entries = try {
             madeFrom(looked.text).map { stand(it, root, files) }
         } catch (refused: Unreadable) {
@@ -102,6 +103,11 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
 private const val ANSWER = "marks"
 private const val NOT_COUNTED = "not-counted"
 private const val MADE_FROM = "made-from"
+private const val MARK_FORM = "mark-form"
+
+/** Why a [Malformed] trailer marks nothing (flag 7). */
+private fun Malformed.why(): String =
+    if (key == REOPENED) "is more than a path: it reopens nothing" else "is not '<path> <12 hex digits>': it marks nothing"
 
 private fun refused(why: String) = Ran(emptyList(), Exit.UNREADABLE, listOf("kp-cast: marks: $why"))
 

@@ -33,8 +33,18 @@ sealed interface Answer {
 /** A trailer for the path whose author is not listed for its key: §5 says it, never drops it. */
 data class Uncounted(val key: String, val commit: String, val email: String)
 
-/** What the history says of one `path[#id]`: its answer, and the trailers for it that do not count, newest first. */
-data class Reading(val answer: Answer, val uncounted: List<Uncounted>)
+/**
+ * A trailer of a mark for the path whose value is not its key's form (the list's flag 7; `Collite/keporkak#240`): a
+ * `Reopened:` that is the path and more, a `Ratified:` or an `Audited:` that is not `<path> <12 hex digits>`. It marks
+ * nothing, and `marks` says so.
+ */
+data class Malformed(val key: String, val commit: String, val value: String)
+
+/**
+ * What the history says of one `path[#id]`: its answer, the trailers for it that do not count, and those of no form
+ * ([Malformed]), each newest first.
+ */
+data class Reading(val answer: Answer, val uncounted: List<Uncounted>, val malformed: List<Malformed> = emptyList())
 
 const val RATIFIED = "Ratified"
 const val REOPENED = "Reopened"
@@ -85,5 +95,23 @@ fun answer(target: String, hash: String, history: List<Commit>, markers: Markers
             ?: ratifications.firstOrNull()?.let { Answer.ClaimedSince(it.commit.id) }
             ?: Answer.NotRatified
     }
-    return Reading(result, notes)
+    return Reading(result, notes, malformed(target, file, history))
+}
+
+/**
+ * The trailers of [history] of no form for [target] (flag 7), newest first, whoever wrote them: a `Ratified:` or an
+ * `Audited:` that names [target] — its value [target], or [target], a blank and more — and is for no path; a `Reopened:`
+ * that is [target] or its [file], a blank and more. Each marks nothing: it changes no answer, and is never dropped
+ * without a word.
+ */
+private fun malformed(target: String, file: String?, history: List<Commit>): List<Malformed> = history.flatMap { commit ->
+    commit.trailers.filter { trailer ->
+        val value = trailer.value.trim()
+        fun names(path: String) = value.startsWith("$path ")
+        when (trailer.key) {
+            RATIFIED, AUDITED -> trailer.path() == null && (value == target || names(target))
+            REOPENED -> value != target && value != file && (names(target) || (file != null && names(file)))
+            else -> false
+        }
+    }.map { Malformed(it.key, commit.id, it.value.trim()) }
 }
