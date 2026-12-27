@@ -71,7 +71,10 @@ private val recordShapes = mapOf(
     "rules" to shape("hash files", "hash" to text, "files" to dictionary(text), "commit" to text, "dirty" to { it is JsonPrimitive && !it.isString && it.booleanOrNull != null }),
     "read" to shape("seat ids", "seat" to text, "ids" to array(text, minItems = 1)),
     "judged" to shape("first", "first" to integer(1)),
-    "voided" to shape("first last", "first" to integer(1), "last" to integer(1))
+    "voided" to shape("first last", "first" to integer(1), "last" to integer(1)),
+    // KP S5.3 T2 (contracts.md §2.2, §9 "For S5.3", Amendment 124; D-434): a seat's job, asked, asked again at a start, closed by its report.
+    "job" to shape("job phase cause", "job" to text, "phase" to choice("asked", "asked_again", "closed"), "seat" to text, "role" to text, "cause" to text,
+        "deadline" to nullable(timestamp), "notes" to nullable(text))
 )
 private val envelope = setOf("v", "seq", "at", "event")
 

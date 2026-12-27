@@ -5358,5 +5358,197 @@
       "first": null,
       "last": 8
     }
+  },
+  {
+    "name": "job minimal",
+    "schema": "record",
+    "accepted": true,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "closed",
+      "cause": "m-panda-000011"
+    }
+  },
+  {
+    "name": "job all fields",
+    "schema": "record",
+    "accepted": true,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "asked",
+      "seat": "reaper-1",
+      "cause": "clock.due(name=reaper-scan)",
+      "deadline": "2026-12-27T07:00:05Z",
+      "notes": "notes/reaper-1.md"
+    }
+  },
+  {
+    "name": "job asked again",
+    "schema": "record",
+    "accepted": true,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "asked_again",
+      "seat": "reaper-1",
+      "cause": "start",
+      "deadline": "2026-12-27T07:00:05Z",
+      "notes": "notes/reaper-1.md"
+    }
+  },
+  {
+    "name": "job closed, no deadline and no notes",
+    "schema": "record",
+    "accepted": true,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "closed",
+      "seat": "reaper-1",
+      "cause": "clock.due(name=reaper-scan)",
+      "deadline": null,
+      "notes": null
+    }
+  },
+  {
+    "name": "job extension retained",
+    "schema": "record",
+    "accepted": true,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "closed",
+      "cause": "m-panda-000011",
+      "extension": {
+        "nested": [
+          1,
+          null,
+          false
+        ]
+      }
+    }
+  },
+  {
+    "name": "job missing job",
+    "schema": "record",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "phase": "closed",
+      "cause": "m-panda-000011"
+    }
+  },
+  {
+    "name": "job missing phase",
+    "schema": "record",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "cause": "m-panda-000011"
+    }
+  },
+  {
+    "name": "job missing cause",
+    "schema": "record",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "closed"
+    }
+  },
+  {
+    "name": "job invalid phase",
+    "schema": "record",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "done",
+      "cause": "m-panda-000011"
+    }
+  },
+  {
+    "name": "job invalid deadline",
+    "schema": "record",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "asked",
+      "seat": "reaper-1",
+      "cause": "clock.due(name=reaper-scan)",
+      "deadline": "half past six",
+      "notes": "notes/reaper-1.md"
+    }
+  },
+  {
+    "name": "job invalid seat",
+    "schema": "record",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "asked",
+      "seat": 1,
+      "cause": "clock.due(name=reaper-scan)",
+      "deadline": "2026-12-27T07:00:05Z",
+      "notes": "notes/reaper-1.md"
+    }
+  },
+  {
+    "name": "job invalid notes",
+    "schema": "record",
+    "accepted": false,
+    "value": {
+      "v": 1,
+      "seq": 5,
+      "at": "2026-12-27T06:30:05Z",
+      "event": "job",
+      "job": "j-panda-000005",
+      "phase": "asked",
+      "seat": "reaper-1",
+      "cause": "clock.due(name=reaper-scan)",
+      "deadline": "2026-12-27T07:00:05Z",
+      "notes": [
+        "notes/reaper-1.md"
+      ]
+    }
   }
 ]
