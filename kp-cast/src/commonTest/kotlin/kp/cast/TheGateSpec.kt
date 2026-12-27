@@ -147,6 +147,18 @@ class TheGateSpec : FunSpec({
         }
     }
 
+    test("(d) a grant whose line and trailer are there, the trailer by an author no role counts: not held") {
+        withDesign { repo, folder ->
+            ready(folder, grant = listOf("project-repo"))
+            repo.write("kt/grants.yaml", text(repo, "kt/grants.yaml") + "  - {resource: code-repo, date: 2026-12-27}\n")
+            repo.commit("Granted: KT-a code-repo", email = Repos.OTHER)
+            gate(folder, "KT-a", "4").let {
+                it.printed.single() shouldStartWith "code-repo: gate: KT-a holds no grant of code-repo"
+                it.exit shouldBe 1
+            }
+        }
+    }
+
     test("(d) two causes at once: both named, none hides the other") {
         withDesign { _, folder ->
             ready(folder, ratify = emptyList(), grant = listOf("project-repo"))
