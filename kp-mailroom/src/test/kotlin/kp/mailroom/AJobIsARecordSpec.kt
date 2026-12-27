@@ -125,6 +125,27 @@ class AJobIsARecordSpec : StringSpec({
         office.openJobs().first() shouldBe qa.plain()["job"]
     }
 
+    // (g) [a delivery from another seat, of a kind the job closes, closes nothing: from that seat only (B1, review-083)]
+    "a report from another seat of a kind the job closes closes nothing: reaper-2's attack-plan leaves reaper-1's job open; reaper-1's own closes it" {
+        val office = Office(walk = "H-2-prime", robots = true, rules = {
+            withJobs()
+            // A second seat of the role, after the first: the wake asks the first one's job.
+            edit("pool/offices.yaml", "        - {seat: deputy-1,", "        - {seat: reaper-2, role: reaper, job: {closes: [attack-plan], promised: 30m, notes: notes/reaper-2.md}}\n        - {seat: deputy-1,")
+        })
+        office.changed("clock.due", true, params = mapOf("name" to "reaper-scan"))
+        val asked = office.jobs().single()
+        asked.plain()["seat"] shouldBe "reaper-1"
+
+        office.send("reaper-2", ATTACK_PLAN).status shouldBe Status.DELIVERED
+        office.jobs().none { it.plain()["phase"] == "closed" } shouldBe true
+        office.openJobs() shouldBe listOf(asked.plain()["job"])
+
+        val plan = office.send("reaper-1", ATTACK_PLAN)
+        plan.status shouldBe Status.DELIVERED
+        office.jobs().single { it.plain()["phase"] == "closed" }.fields("job", "seat", "cause") shouldBe listOf(asked.plain()["job"], "reaper-1", plan.id)
+        office.openJobs() shouldBe emptyList()
+    }
+
     // (h) [two jobs open for one seat · each qa-report closes the oldest open one it fits]
     "two jobs open for one seat close each by its own report, oldest first" {
         val office = fixRound()
