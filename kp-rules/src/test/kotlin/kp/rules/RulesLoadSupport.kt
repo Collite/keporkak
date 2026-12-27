@@ -109,7 +109,10 @@ fun fixtureFiles(given: YamlMap): Map<String, String> {
     val profiles = given.get<YamlNode>("autonomy_profiles")?.let(::jsonOf) ?: """{"supervised": {}}"""
     val declared = given.get<YamlNode>("mailroom_declared_effects")?.let(::jsonOf) ?: "[]"
     val vocabulary = part("vocabulary").let { it.substring(0, it.lastIndexOf('}')) + """, "version": 1}""" }
-    return filesOnMaster().filterKeys { it.startsWith("pool/") || it.startsWith("agents/") } + mapOf(
+    // A scheduled seat's job names kinds of master's rule set (S5.3 T12), which a fixture's own kinds need not hold: as the
+    // engagement's roles below, left out so that the pool raises nothing — `check-rules.py --fixture` reads no pool at all.
+    return filesOnMaster().filterKeys { it.startsWith("pool/") || it.startsWith("agents/") }
+        .mapValues { (path, text) -> if (path == "pool/offices.yaml") text.replace(SEAT_JOB, "}") else text } + mapOf(
         "rules/stage-lifecycle.yaml" to """{"version": 1, "states": ${part("states")}, "active_states": ["planned"],
             "counters": ${part("counters")}, "transitions": ${jsonOf(given.get<YamlList>("transitions")!!)}}""",
         "rules/message-kinds.yaml" to """{"version": 1, "kinds": ${part("kinds")}}""",
@@ -120,6 +123,9 @@ fun fixtureFiles(given: YamlMap): Map<String, String> {
         "rules/vocabulary.yaml" to vocabulary,
     ) + robots.mapIndexed { index, robot -> "robots/fixture-$index.yaml" to ordered(robot, index) }
 }
+
+/** A scheduled seat's `job` as master's pool writes it, in flow form on the seat's line: `, job: {…}}`. */
+private val SEAT_JOB = Regex(""", job: \{[^}]*\}\}""")
 
 /**
  * A fixture's robot as the walker reads it (S3.4, Amendment 45): asked in the order its scenario lists it — the `order:` it

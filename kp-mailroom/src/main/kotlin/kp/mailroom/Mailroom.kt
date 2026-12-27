@@ -554,8 +554,6 @@ class Mailroom private constructor(
             ANSWERS to text(decision.answers), DEADLINE to deadline?.let(::text)))
         // A list as it stood (contracts.md §2.2, Amendment 62): recorded with the delivery of a kind the rules compare it since.
         message.stage?.value?.takeIf { engine.recordsTheList(message.kind) }?.let { stage -> recordTheList(stage, id, now) }
-        // A job asked or closed by this delivery (S5.3 T4; §9 "For S5.3", Amendment 124): in its judgement, so that no restart falls between.
-        jobsAt(message, addressees, deadline, now)
         transitions(decision, id, now)
         effects(decision, id, now)
         if (raised == null && ticket != null && decision.messageClass == MessageClass.B) notify(ticket, id, now)
@@ -566,6 +564,10 @@ class Mailroom private constructor(
         // A wake is an operation of its own (contracts.md §4.4, Amendment 22) — unless the rules' effects already ask it.
         woke.filterNot { seat -> decision.effects.any { it is Requested.Do && it.operation == SEAT_WAKE && (it.with[SEAT] as? Datum.Text)?.value == seat } }
             .forEach { seat -> request(SEAT_WAKE, id, Datum.Fields(mapOf(SEAT to Datum.Text(seat))), now) }
+        // A job asked or closed by this delivery (S5.3 T4; §9 "For S5.3", Amendment 124): in its judgement, so that no restart falls
+        // between — after its transitions and its operations, which every reader of a step's own lines takes straight after the
+        // `delivered` (the player's state of a step, Script.kt `ownState`).
+        jobsAt(message, addressees, deadline, now)
         arrival?.let { carry(it, id, now) }
         hear(Trigger.Delivered(id), id, now, message.stage?.value)
         return Answer(Status.DELIVERED, id, transition = decision.rule)

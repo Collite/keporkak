@@ -10,6 +10,7 @@ import kp.daemon.checkRules
 import kp.daemon.daemonLoad
 import kp.daemon.rewrite
 import kp.rules.Scheduled
+import kp.rules.SeatJob
 import kp.rules.Standing
 import java.nio.file.Path
 
@@ -24,7 +25,11 @@ class ThePoolsTwoKeysSpec : StringSpec({
         val copy = TestOffice.copyOfTheRules()
         bothSay(copy).shouldBeEmpty()
         val offices = InForceRules.of(RuleFiles(copy).read()).first!!.ruleSet.pool.offices
-        offices.getValue("dsk").scheduled shouldBe Scheduled("10m", listOf(Standing("retro-1", "retro"), Standing("reaper-1", "reaper"), Standing("deputy-1", "deputy")))
+        // Each with its job since the worked rule edit of S5.3 (T12; Amendment 124, D-434, D-435).
+        offices.getValue("dsk").scheduled shouldBe Scheduled("10m", listOf(
+            Standing("retro-1", "retro", SeatJob(listOf("retro-report"), "60m", "notes/retro-1.md")),
+            Standing("reaper-1", "reaper", SeatJob(listOf("attack-plan"), "30m", "notes/reaper-1.md")),
+            Standing("deputy-1", "deputy", SeatJob(listOf("shadow-ruling", "digest"), "30m", "notes/deputy-1.md"))))
         offices.getValue("dsk").schedule shouldBe mapOf("reaper-scan" to "06:30")
         offices.getValue("panda").scheduled shouldBe null
         offices.getValue("panda").schedule shouldBe emptyMap()
