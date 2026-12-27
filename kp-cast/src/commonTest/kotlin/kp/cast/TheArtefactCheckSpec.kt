@@ -89,7 +89,7 @@ class TheArtefactCheckSpec : FunSpec({
             Ran(listOf("kt/plan.md: heading-missing: the heading '## 2. Stages' is missing"), 1)
         val swapped = Artefacts.plan.substringBefore("## 1. Phases") + "## 2. Stages {#status}\nOne stage.\n\n## 1. Phases {#plan}\nOne phase.\n"
         check(mapOf("kt/plan.md" to swapped), "kt/plan.md").printed shouldContain
-            "kt/plan.md: heading-order: the headings begin '## 2. Stages' · '## 1. Phases'; they begin '## 1. Phases' · '## 2. Stages', in this order"
+            "kt/plan.md: heading-order: the heading '## 1. Phases' stands after '## 2. Stages'; the type names them in the order '## 1. Phases' · '## 2. Stages'"
         val fenced = Artefacts.plan.replace("## 2. Stages {#status}\n", "```\n## 2. Stages {#status}\n```\n")
         check(mapOf("kt/plan.md" to fenced), "kt/plan.md").printed shouldContain
             "kt/plan.md: heading-missing: the heading '## 2. Stages' is missing"

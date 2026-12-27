@@ -179,7 +179,7 @@ class TheMarksSpec : FunSpec({
                 it.exit shouldBe 1
             }
             repo.commit("Ratified: kt/design.md ${hash(held)}")
-            marks(folder, "kt/design.md").exit shouldBe 0
+            marks(folder, "kt/design.md").exit shouldBe 1
         }
     }
 
@@ -194,7 +194,7 @@ class TheMarksSpec : FunSpec({
                     "  kt/one.md no version recorded: at is 'draft of 2026-12-21', no hash",
                     "  kt/one.md no version recorded: at is '8fbba0b', no hash",
                 )
-                it.exit shouldBe 0
+                it.exit shouldBe 1
             }
         }
     }
@@ -266,7 +266,7 @@ class TheMarksSpec : FunSpec({
             marks(folder, "--json", "d.md").printed shouldBe listOf(
                 """{"level":"fail","path":"d.md","rule":"marks","text":"${hash(artefact)} not ratified"}""",
                 """{"level":"note","path":"d.md","rule":"not-counted","text":"Ratified in ${short(claude)}: written by $other, not counted"}""",
-                """{"level":"note","path":"d.md","rule":"made-from","text":"kt/bare.md no version recorded"}""",
+                """{"level":"fail","path":"d.md","rule":"made-from","text":"kt/bare.md no version recorded"}""",
             )
         }
     }

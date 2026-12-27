@@ -131,7 +131,7 @@ private class Holder(val cast: Cast, val checkout: Path, val project: Lazy<Path>
 
         // §2.7's headings and sections, and §4's line end, over one reading of the body.
         val body = readBody(split.body, split.bodyLine)
-        holdHeadings(texts("headings"), body.headings.map { it.title }).forEach { fail(it.rule, it.text) }
+        holdArtefactHeadings(texts("headings"), body.headings.map { it.title }).forEach { fail(it.rule, it.text) }
         texts("sections").forEach { section ->
             val found = body.sections(section)
             when {

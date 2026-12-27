@@ -11,7 +11,7 @@ import okio.Path.Companion.toPath
  * nothing. The cast is found as `cast-check` finds it (flag 4); the project is `--project`, else `$KP_PROJECT`, else
  * the git work tree of the working folder (flag 1). A path is relative to the project's root, with `/` (flag 2).
  *
- * Exit: 0 when every answer is `ratified` and every compared `made_from` entry `same`; 1 else; 2 when the cast, the
+ * Exit: 0 when every answer is `ratified` and every `made_from` entry in the project `same` (AF-21); 1 else; 2 when the cast, the
  * history or a path cannot be read — every other path is still answered.
  */
 fun marks(options: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran {
@@ -195,16 +195,17 @@ private val elsewhere = Regex("^[^/:#\\s]+/[^/:#\\s]+:")
 /**
  * How [entry] stands (flag 5), as a level and a line: `same` when the hash of its file — or of its section — now equals
  * its `at`, else `changed since` (and a file that is not there is gone); `no version recorded` with no `at`; outside the
- * project, its `at` printed as text and never compared. Only `changed since` fails.
+ * project, its `at` printed as text and never compared. `changed since` and `no version recorded` fail (AF-21, kt/contracts.md
+ * §8); an entry outside the project never does.
  */
 private fun stand(entry: Source, root: Path, files: FileSystem): Pair<String, String> {
     val path = entry.path ?: return "fail" to entry.shown
     if (elsewhere.containsMatchIn(path)) {
         return "note" to (if (entry.at == null) "$path: outside the project, not compared" else "$path at ${entry.at}: outside the project, not compared")
     }
-    val at = entry.at ?: return "note" to "$path no version recorded"
+    val at = entry.at ?: return "fail" to "$path no version recorded"
     // §3: an `at` that is no hash of §4 is free text, and marks compares only hashes.
-    if (!versionHash.matches(at)) return "note" to "$path no version recorded: at is '$at', no hash"
+    if (!versionHash.matches(at)) return "fail" to "$path no version recorded: at is '$at', no hash"
     val id = sectionOf.find(path)?.groupValues?.get(1)
     val plain = plainPath(if (id == null) path else path.removeSuffix("#$id"))
     val file = plain?.let { inside(root, it) }
