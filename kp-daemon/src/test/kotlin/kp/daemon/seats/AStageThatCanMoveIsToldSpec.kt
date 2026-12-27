@@ -66,7 +66,7 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
     }
 
     "stage.quiet_for: reported each ten minutes it enters; past stage_stall POOL-18 asks Bora once, and the open ticket ends the quiet" - {
-        "a stage building with nothing in flight: the watch reports 20m, then 70m — one ruling-request to Bora — then 0s while it is open, and no second" {
+        "a stage building with nothing in flight: the watch reports 20m, then 70m — one ruling-request to Bora — then 0s while it is open, and no second".config(enabledIf = { strayFree() }) {
             PoolOffice(FixtureLog(stages = mapOf(S31 to "building"))).use { office ->
                 val clock = SpecClock("2026-11-20T08:20:00Z")
                 val reports = office.quietReports(clock) { null }
@@ -92,7 +92,7 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
         }
         // S4.16 (Amendment 79): the later of the stage's last record and the last line any of its seats' agents wrote, in a turn
         // or out of one; a wait that is no ticket for Bora does not make it zero.
-        "a coder's turn has ended and its agent writes a line every ten minutes: the quiet stays under ten minutes; the agent falls silent: it grows" {
+        "a coder's turn has ended and its agent writes a line every ten minutes: the quiet stays under ten minutes; the agent falls silent: it grows".config(enabledIf = { strayFree() }) {
             PoolOffice(FixtureLog(stages = mapOf(S31 to "building"))).use { office ->
                 val clock = SpecClock("2026-11-20T08:00:00Z")
                 var heard = Instant.parse("2026-11-20T08:00:00Z")
@@ -180,3 +180,16 @@ private fun PoolOffice.rulingRequests(): List<String> = records().filterIsInstan
     "${message.by} → ${message.to.value} about ${message.stage?.value}: default ${arg("default")}, citation ${arg("citation")}"
 }
 
+/**
+ * D-312, #182 (triage m-dsk-025015, KP S5.3): the fixture office's `repos` are master's pool's, so its watch reads
+ * `git.stray_changes` of the machine's main checkout of keporkak, and a changed path there is a record about the stage at the
+ * office's clock, ahead of the spec's — the quiet reads 0s. Skipped only while that checkout holds a changed path; where it
+ * is not (CI), the cases run.
+ */
+private fun strayFree(): Boolean {
+    val main = java.io.File(System.getProperty("user.home"), "Dev/keporkak/keporkak")
+    if (!main.resolve(".git").exists()) return true
+    val status = ProcessBuilder("git", "-C", main.path, "status", "--porcelain").redirectErrorStream(true).start()
+    val changed = status.inputStream.bufferedReader().readText()
+    return status.waitFor() == 0 && changed.isBlank()
+}
