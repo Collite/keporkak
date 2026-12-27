@@ -114,7 +114,7 @@ class TheScheduledFactsSpec : StringSpec({
         Asked().done("retro-1") shouldBe false
     }
 
-    "seat.job_done: ready, in no turn, nothing unread, no kept wake, for the linger since ready or its last turn's end — no sooner, and not with a session the seats do not hold" {
+    "seat.job_done: ready, in no turn, no job open, for the linger since ready or its last turn's end — no sooner, and not with a session the seats do not hold" {
         val ready = Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "ready", "SEAT-02", at = "2026-12-20T09:00:00Z")
         fun at(now: String, session: PoolFacts.Session?, log: Log = ready.copy()) = Asked(log, now = now, session = session?.let { mapOf("retro-1" to it) } ?: emptyMap()).done("retro-1")
         val quiet = PoolFacts.Session(busy = false, since = Instant.parse("2026-12-20T09:00:00Z"), kept = 0)
@@ -123,18 +123,52 @@ class TheScheduledFactsSpec : StringSpec({
         // Its last turn ended later than it was ready: the linger counts from there.
         at("2026-12-20T09:10:00Z", quiet.copy(since = Instant.parse("2026-12-20T09:05:00Z"))) shouldBe false
         at("2026-12-20T09:20:00Z", quiet.copy(busy = true)) shouldBe false
-        at("2026-12-20T09:20:00Z", quiet.copy(kept = 1)) shouldBe false
-        at("2026-12-20T09:20:00Z", quiet, ready.copy().tell("retro-1")) shouldBe false
-        at("2026-12-20T09:20:00Z", quiet, ready.copy().wake("retro", "RET-2", "stage-retro")) shouldBe false
         at("2026-12-20T09:20:00Z", null) shouldBe false
+        // S5.3 T7 (D-434): a job open holds it, past the linger; closed, the linger counts from the turn's end as before.
+        at("2026-12-20T09:20:00Z", quiet, ready.copy().job("retro-1", "asked", "j-dsk-000001")) shouldBe false
+        at("2026-12-20T09:20:00Z", quiet, ready.copy().job("retro-1", "asked", "j-dsk-000001").job("retro-1", "asked_again", "j-dsk-000001")) shouldBe false
+        at("2026-12-20T09:20:00Z", quiet, ready.copy().job("retro-1", "asked", "j-dsk-000001").job("retro-1", "closed", "j-dsk-000001")) shouldBe true
+        // A job of another seat holds it not.
+        at("2026-12-20T09:20:00Z", quiet, ready.copy().job("reaper-1", "asked", "j-dsk-000001")) shouldBe true
     }
 
-    "seat.job_done: a retire unread is unread mail — ready, in no turn, past the linger, with POOL-24's retire unread, the job is not done; the retire is no work owed (S4.33, review-078 B1)" {
-        // §9 "For S4.6": job_done is "nothing unread"; Amendment 120 takes the retire out of pool.scheduled_owed and the status's waits only.
+    // S5.3 T1 (e), T7 [seat.job_done reads the job record and nothing else: unread mail and a kept wake no longer count]
+    "seat.job_done: unread mail and a kept wake with no job open do not hold the seat — Bora's tell, a robot's wake, POOL-24's retire" {
         val ready = Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "ready", "SEAT-02", at = "2026-12-20T09:00:00Z")
         val quiet = PoolFacts.Session(busy = false, since = Instant.parse("2026-12-20T09:00:00Z"), kept = 0)
-        Asked(ready.copy().retire("retro-1"), now = "2026-12-20T09:20:00Z", session = mapOf("retro-1" to quiet)).done("retro-1") shouldBe false
-        Asked(ready.copy(), now = "2026-12-20T09:20:00Z", session = mapOf("retro-1" to quiet)).done("retro-1") shouldBe true
+        fun at(log: Log, session: PoolFacts.Session = quiet) = Asked(log, now = "2026-12-20T09:20:00Z", session = mapOf("retro-1" to session)).done("retro-1")
+        at(ready.copy().tell("retro-1")) shouldBe true
+        at(ready.copy().wake("retro", "RET-2", "stage-retro")) shouldBe true
+        at(ready.copy().retire("retro-1")) shouldBe true
+        at(ready.copy(), quiet.copy(kept = 1)) shouldBe true
+        Asked(ready.copy().job("retro-1", "asked", "j-dsk-000001"), now = "2026-12-20T09:20:00Z", session = mapOf("retro-1" to quiet))
+            .evidence("seat.job_done", "seat" to "retro-1") shouldContain "job j-dsk-000001 open"
+    }
+
+    // S5.3 T7 (triage m-dsk-025054) [gone is done whatever its jobs: the job stays open, and is work that waits]
+    "seat.job_done: gone is done with a job open — the job stays open; pool.scheduled_owed then counts the open job as work that waits, once the seat is retired" {
+        val ready = Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "ready", "SEAT-02").job("retro-1", "asked", "j-dsk-000001")
+        Asked(ready.copy().moved("retro-1", "ready", "gone", "SEAT-06")).done("retro-1") shouldBe true
+        Asked(ready.copy().moved("retro-1", "ready", "gone", "SEAT-06")).ask("job.open", "seat" to "retro-1") shouldBe true
+        Asked(ready.copy().moved("retro-1", "ready", "gone", "SEAT-06")).owed("retro-1", "retro") shouldBe false
+        val retired = ready.copy().moved("retro-1", "ready", "retired", "SEAT-46")
+        Asked(retired.copy()).owed("retro-1", "retro") shouldBe true
+        Asked(retired.copy()).evidence("pool.scheduled_owed", "seat" to "retro-1", "role" to "retro") shouldContain "job j-dsk-000001 open since"
+        Asked(retired.copy().job("retro-1", "closed", "j-dsk-000001")).owed("retro-1", "retro") shouldBe false
+    }
+
+    // S5.3 T7 [job.open: an asked or asked_again with no closed after it]
+    "job.open: true from asked or asked_again to closed, for its own seat only" {
+        Asked().ask("job.open", "seat" to "reaper-1") shouldBe false
+        Asked(Log().job("reaper-1", "asked", "j-dsk-000001")).ask("job.open", "seat" to "reaper-1") shouldBe true
+        Asked(Log().job("reaper-1", "asked", "j-dsk-000001")).ask("job.open", "seat" to "retro-1") shouldBe false
+        Asked(Log().job("reaper-1", "asked", "j-dsk-000001").job("reaper-1", "closed", "j-dsk-000001")).ask("job.open", "seat" to "reaper-1") shouldBe false
+        Asked(Log().job("reaper-1", "asked", "j-dsk-000001").job("reaper-1", "closed", "j-dsk-000001").job("reaper-1", "asked", "j-dsk-000009"))
+            .ask("job.open", "seat" to "reaper-1") shouldBe true
+    }
+
+    "a retire unread is no work owed (S4.33, review-078 B1)" {
+        // Since S5.3 (D-434) seat.job_done reads the job record alone: a retire unread is no job, as the case above shows.
         Asked(Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "retired", "SEAT-44").retire("retro-1")).owed("retro-1", "retro") shouldBe false
     }
 
@@ -200,6 +234,10 @@ private class Log(private val lines: MutableList<JsonObject> = ArrayList(), priv
             "created" to at, "by" to "robot:POOL-24", "args" to mapOf("seat" to seat)).mapValues { (_, value) -> json(value) })
         record("delivered", mapOf("id" to id, "to" to listOf(seat), "class" to "A"))
     }
+
+    /** A `job` record (S5.3, Amendment 124) of [seat]: [phase] of the job [id], its cause the job's own. */
+    fun job(seat: String, phase: String, id: String) = record("job", mapOf("job" to id, "phase" to phase, "seat" to seat, "cause" to "m-$id",
+        "deadline" to (if (phase == "closed") null else "2026-12-20T10:00:00Z"), "notes" to "notes/$seat.md"))
 
     /** The daemon's report of `clock.due` for [name], true, at [at]. */
     fun report(name: String, at: String) =

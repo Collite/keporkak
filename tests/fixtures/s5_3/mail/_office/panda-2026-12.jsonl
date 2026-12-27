@@ -1,0 +1,14 @@
+{"v":1,"seq":1,"at":"2026-12-27T06:30:00Z","event":"rules","hash":"a30ab07269fed60fcf56b0b7d29a563d77f518e142847df6d8778ae8b8433e81","files":{"rules/engagement.yaml":"f502ea9c57206e53cef788c4feb56b75e83a5f07461117856925d26aca61a7ef"}}
+{"v":1,"seq":2,"at":"2026-12-27T06:30:00Z","event":"judged","first":1}
+{"v":1,"seq":3,"at":"2026-12-27T06:30:05Z","event":"fact","fact":"clock.due","subject":"reaper-scan","value":true,"evidence":"reaper-scan is due at 06:30","params":{"name":"reaper-scan"},"stage":null}
+{"v":1,"seq":4,"at":"2026-12-27T06:30:05Z","event":"op","op":"seat.wake","phase":"requested","cause":"clock.due(name=reaper-scan)","with":{"role":"reaper","mode":"scan","rule":"REAP-1"}}
+{"v":1,"seq":5,"at":"2026-12-27T06:30:05Z","event":"job","job":"j-panda-000005","phase":"asked","seat":"reaper-1","cause":"clock.due(name=reaper-scan)","deadline":"2026-12-27T07:00:05Z","notes":"notes/reaper-1.md"}
+{"v":1,"seq":6,"at":"2026-12-27T06:30:05Z","event":"judged","first":3}
+{"v":1,"seq":7,"at":"2026-12-27T06:40:00Z","event":"job","job":"j-panda-000005","phase":"asked_again","seat":"reaper-1","cause":"start","deadline":"2026-12-27T07:10:00Z","notes":"notes/reaper-1.md"}
+{"v":1,"seq":8,"at":"2026-12-27T06:40:00Z","event":"judged","first":7}
+{"v":1,"seq":9,"at":"2026-12-27T07:10:00Z","event":"expired","id":"j-panda-000005","report":"bora","class":"C","ticket":9,"deadline":null}
+{"v":1,"seq":10,"at":"2026-12-27T07:10:00Z","event":"judged","first":9}
+{"v":1,"seq":11,"at":"2026-12-27T07:12:00Z","id":"m-panda-000011","thread":"m-panda-000011","from":"reaper-1","to":"bora","kind":"attack-plan","subject":"attack-plan","args":{"attention_budget":"five minutes","items":[]},"created":"2026-12-27T07:12:00Z","by":"seat:reaper-1"}
+{"v":1,"seq":12,"at":"2026-12-27T07:12:00Z","event":"delivered","id":"m-panda-000011","to":["bora"],"class":"C","rule":"-"}
+{"v":1,"seq":13,"at":"2026-12-27T07:12:00Z","event":"job","job":"j-panda-000005","phase":"closed","seat":"reaper-1","cause":"m-panda-000011","deadline":null,"notes":"notes/reaper-1.md"}
+{"v":1,"seq":14,"at":"2026-12-27T07:12:00Z","event":"judged","first":11}
