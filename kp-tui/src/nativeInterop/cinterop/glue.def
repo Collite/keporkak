@@ -1,0 +1,3 @@
+package = kp.tui.glue
+headers = glue.c
+headerFilter = glue.c

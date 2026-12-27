@@ -18,7 +18,7 @@ fun verifyDecisionConstruction(module: String, script: File, directories: List<F
 }
 
 /** The modules that are Kotlin Multiplatform, by name: the root's JVM convention is not theirs. */
-val multiplatformModules = setOf("kp-cast", "kp-cli")
+val multiplatformModules = setOf("kp-cast", "kp-cli", "kp-tui")
 
 plugins {
     base
@@ -27,9 +27,9 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform) apply false
 }
 subprojects {
-    // kp-cast (KT-a S0.1) and kp-cli (KP S5.15) are Kotlin Multiplatform: each one's own build file applies that plugin, and
-    // the JVM plugin, its extension and the construction check are not theirs. Their JVM test task, `jvmTest`, has what every
-    // test task has here.
+    // kp-cast (KT-a S0.1), kp-cli (KP S5.15) and kp-tui (KB S0.1) are Kotlin Multiplatform: each one's own build file applies
+    // that plugin, and the JVM plugin, its extension and the construction check are not theirs. Their JVM test task,
+    // `jvmTest`, has what every test task has here.
     val multiplatform = name in multiplatformModules
     if (!multiplatform) {
         apply(plugin = "org.jetbrains.kotlin.jvm")
@@ -113,7 +113,8 @@ subprojects {
     // A module whose test task executes no spec fails `check` (retro of P0, candidate 3), and the log says how many
     // each module ran (issue #2). Counted from the test task's own reports, so an up-to-date test task counts too; an
     // emptied test source set leaves none. A module with no main source has nothing to test yet.
-    // kp-cast's and kp-cli's test task is `jvmTest`, made by its own build file after this block: named, and read, when it is there.
+    // The test task of kp-cast, kp-cli and kp-tui is `jvmTest`, made by its own build file after this block: named, and
+    // read, when it is there.
     val specsModule = name
     val specsTask = if (multiplatform) "jvmTest" else "test"
     val mainSources = if (multiplatform) fileTree("src") { include("*Main/kotlin/**/*.kt") } else fileTree("src/main") { include("**/*.kt", "**/*.java") }
