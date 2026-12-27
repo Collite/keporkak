@@ -326,7 +326,7 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
         # The window between "start the command" and "it runs": the tool, loaded here, is given a Popen that sends this
         # process SIGINT as it is called — the handler runs there, before the command exists — then starts the command.
         tool = load_tool(self.office.keporkak / "tools" / "kp-cred")
-        real, started = tool.subprocess.Popen, []
+        real, started, handler = tool.subprocess.Popen, [], signal.getsignal(signal.SIGINT)
 
         def popen(*args, **options):
             os.kill(os.getpid(), signal.SIGINT)
@@ -339,7 +339,7 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
             code = tool.main(["run", f"qa-sales@{TARGET}", "--", "sleep", str(LIMIT)], self.office.environment())
         self.assertEqual(started, [["sleep", str(LIMIT)]])
         self.assertEqual(code, 128 + signal.SIGINT)
-        self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)
+        self.assertIs(signal.getsignal(signal.SIGINT), handler)  # put back as it was
 
 
 class TheEdgesInsideTheToolTest(unittest.TestCase):
