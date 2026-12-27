@@ -3,8 +3,9 @@ version: 1
 # total: with one office running it cannot exceed its own (dsk's 12 since D-338, Bora's word: four standing seats, two
 # efforts' stages side by side with their coders and reviewers, and room for the scheduled seats).
 # stages_in_flight_per_effort: a seat is added only while the effort's stages in flight are fewer than this, and the
-# stage the seat is for is counted among them — so 3 lets two stages run side by side (D-288, D-291); 2 let one.
-slots: {total: 12, per_subscription: {claude: 12}, per_office: {panda: 4, dsk: 12}, stages_in_flight_per_effort: 3}
+# stage the seat is for is counted among them — so 6 lets five stages run side by side, more than the office is
+# expected to carry: the limit is not to be what holds a stage back (Bora, D-475); 3 let two (D-288, D-291).
+slots: {total: 12, per_subscription: {claude: 12}, per_office: {panda: 4, dsk: 12}, stages_in_flight_per_effort: 6}
 # fractions of a subscription's limit; robots/pool.yaml POOL-7 reads them as warn.0 and warn.1
 warn: [0.7, 0.9]
 # provisioning pauses; a running seat is never stopped
