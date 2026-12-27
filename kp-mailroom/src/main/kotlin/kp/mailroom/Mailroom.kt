@@ -45,6 +45,8 @@ import kp.model.utc
 import kp.rules.Destination
 import kp.rules.MessageClass
 import kp.rules.PARTIES
+import kp.rules.duration
+import kotlin.time.toJavaDuration
 import kp.rules.Problem
 import kp.rules.RuleSet
 import java.nio.file.Path
@@ -151,6 +153,11 @@ class Mailroom private constructor(
      * own to say — a stop's interrupt ends it already.
      */
     private val spent: (from: Long, error: Throwable) -> Unit = { _, _ -> },
+    /**
+     * Told after a judgement that closed a job is on disk (KP S5.3 T7; contracts.md §9 "For S5.3", Amendment 124): when the
+     * daemon reads `seat.job_done` again.
+     */
+    private val jobClosed: () -> Unit = {},
 ) : AutoCloseable {
     /** Where the texts in force were read, when they say it (KP S5.2 T7): what the `rules` record names. */
     private var readAt: ReadAt? = null
@@ -169,6 +176,8 @@ class Mailroom private constructor(
     private var toldSpent = false
     /** Whether the judgement being written moved a seat or a stage: [moved] is told once it is on disk. */
     private var movedSeatOrStage = false
+    /** Whether the judgement being written closed a job: [jobClosed] is told once it is on disk. */
+    private var closedAJob = false
     /** What the judgement being written still carries: the messages the rules and the robots send in answer, the held messages let go. */
     private val carrying = ArrayDeque<() -> Unit>()
     /** What waits for a judgement's `judged` line to be on disk: the operations it requested, performed, and the seats it wakes. */
@@ -296,6 +305,34 @@ class Mailroom private constructor(
     }
 
     /**
+     * [seat]'s turn ended with its agent's answer (S5.3 T4; §9 "For S5.3", Amendment 124): each job a `tell` of Bora's asked it
+     * whose tell it has read — the turn's prompt, or its inbox — is closed, the tell its cause; a judgement of its own. A tell's
+     * job names no report: the turn that read it is its end.
+     */
+    @Synchronized
+    fun turnEnded(seat: String) {
+        val read = folded.openJobs(seat).filter { job -> told(job) && job.cause !in folded.unread(seat) }
+        if (read.isNotEmpty()) judged { read.forEach { job -> close(job, job.cause, now()) } }
+        drain()
+    }
+
+    /**
+     * A start asks again (S5.3 T5; §9 "For S5.3", Amendment 124): every open job whose seat is not in [live] — the seats this
+     * start holds a session of — is `asked_again`, once, with the time it promises counted from now; one judgement. The ids
+     * asked again, oldest first.
+     */
+    @Synchronized
+    fun askAgain(live: Set<String>): List<String> {
+        val again = folded.jobs.values.filter { it.seat != null && it.seat !in live }
+        if (again.isNotEmpty()) judged {
+            val now = now()
+            again.forEach { job -> writeJob(job.id, ASKED_AGAIN, job.seat, START_CAUSE, promisedFrom(now, null, promise(job)), job.notes, now) }
+        }
+        drain()
+        return again.map { it.id }
+    }
+
+    /**
      * The messages of the thread [id] (contracts.md §5), in the order they were delivered — shown only to a seat that
      * sent, received or was copied on one of them; null otherwise, as for a thread that is not on the log. Nothing is
      * marked read: only the inbox does that.
@@ -359,11 +396,17 @@ class Mailroom private constructor(
             unanswered("the expiry of $id") { judged { expire(id) } }
             drain()
         }
+        // A job's promised time (S5.3 T8): one `expired` naming the job, a class-C ticket to Bora; the job stays open.
+        folded.jobs.values.filter { job -> job.deadline?.let { !instant(it).isAfter(now) } == true }.sortedWith(compareBy({ instant(it.deadline!!) }, { it.id })).map { it.id }.forEach { id ->
+            if (folded.jobs[id]?.deadline?.let { !instant(it).isAfter(now) } != true) return@forEach
+            unanswered("the expiry of the job $id") { judged { expireJob(id) } }
+            drain()
+        }
     }
 
     /** The earliest deadline of an open wait — when [tick] has something to fire — for the process to set its timer. */
     @Synchronized
-    fun nextDeadline(): Instant? = Engine(rules).waits(folded).values.mapNotNull { it.deadline }.minOfOrNull(::instant)
+    fun nextDeadline(): Instant? = (Engine(rules).waits(folded).values.mapNotNull { it.deadline } + folded.jobs.values.mapNotNull { it.deadline }).minOfOrNull(::instant)
 
     /**
      * Reads the rule texts again and puts them through `kp-rules` (architecture.md §3, hot reload). A valid set is in
@@ -511,6 +554,8 @@ class Mailroom private constructor(
             ANSWERS to text(decision.answers), DEADLINE to deadline?.let(::text)))
         // A list as it stood (contracts.md §2.2, Amendment 62): recorded with the delivery of a kind the rules compare it since.
         message.stage?.value?.takeIf { engine.recordsTheList(message.kind) }?.let { stage -> recordTheList(stage, id, now) }
+        // A job asked or closed by this delivery (S5.3 T4; §9 "For S5.3", Amendment 124): in its judgement, so that no restart falls between.
+        jobsAt(message, addressees, deadline, now)
         transitions(decision, id, now)
         effects(decision, id, now)
         if (raised == null && ticket != null && decision.messageClass == MessageClass.B) notify(ticket, id, now)
@@ -588,6 +633,74 @@ class Mailroom private constructor(
         carrying += { arrive(Author(MAILROOM, MAILROOM, false), input) }
     }
 
+    // ---- the jobs (contracts.md §2.2, §9 "For S5.3", Amendment 124; D-434, D-435)
+
+    /** The office's scheduled seats as the pool in force names them, each with its `job`. */
+    private fun scheduled(): List<kp.rules.Standing> = rules.pool.offices[office.value]?.scheduled?.seats.orEmpty()
+
+    /**
+     * What [message]'s delivery does to jobs: a kind whose row `opens` one asks it of the addressed seat; Bora's `tell` to a
+     * scheduled seat asks it one; and from a seat, a kind the oldest of its open jobs it fits `closes` closes that job.
+     */
+    private fun jobsAt(message: Message, addressees: List<String>, deadline: String?, now: String) {
+        val id = message.id.value
+        val kind = rules.kinds[message.kind]
+        val addressee = addressees.firstOrNull()?.takeIf { it !in PARTIES }
+        kind?.opens?.let { opens -> addressee?.let { seat -> ask(seat, id, deadline ?: promisedFrom(now, kind.deadline, opens.promised), null, now) } }
+        if (message.kind == TELL && message.from.value == BORA) scheduled().firstOrNull { it.seat == addressee }?.let { seat ->
+            ask(seat.seat, id, deadline ?: promisedFrom(now, kind?.deadline, seat.job?.promised?.let(::duration)), seat.job?.notes, now)
+        }
+        if (!message.by.startsWith(SEAT_BY)) return
+        folded.openJobs(message.from.value).firstOrNull { job -> message.kind in closes(job) }?.let { job -> close(job, id, now) }
+    }
+
+    /** A job asked of [seat] by [cause], promising [deadline], with the seat's [notes]: its id is `j-<office>-<seq>`, the seq of its line. */
+    private fun ask(seat: String, cause: String, deadline: String?, notes: String?, now: String) =
+        writeJob(JOB_ID.format(office.value, writer.last + 1), ASKED, seat, cause, deadline, notes, now)
+
+    private fun close(job: kp.engine.OpenJob, cause: String, now: String) {
+        writeJob(job.id, CLOSED, job.seat, cause, null, job.notes, now)
+        closedAJob = true
+    }
+
+    private fun writeJob(id: String, phase: String, seat: String?, cause: String, deadline: String?, notes: String?, now: String) =
+        write(line(now, EVENT to text(JOB), JOB to text(id), PHASE to text(phase), SEAT to text(seat), CAUSE to text(cause),
+            DEADLINE to text(deadline), NOTES to text(notes), keepNull = setOf(DEADLINE, NOTES)))
+
+    /** The time a job promises, from [now]: the kind's [deadline], else [promised]; none when neither is given. */
+    private fun promisedFrom(now: String, deadline: kotlin.time.Duration?, promised: kotlin.time.Duration?): String? =
+        (deadline ?: promised)?.let { instant(now).plus(it.toJavaDuration()).toString() }
+
+    /** Whether [job] was asked by Bora's `tell`. */
+    private fun told(job: kp.engine.OpenJob): Boolean = messages[job.cause]?.let { it.kind == TELL && it.from.value == BORA } == true
+
+    /**
+     * The kinds whose delivery from its seat closes [job]: those its asking kind's `opens` names; a tell's none — the turn that
+     * read it closes it; a wake's, those of its seat's `job` in the pool.
+     */
+    private fun closes(job: kp.engine.OpenJob): List<String> {
+        if (told(job)) return emptyList()
+        messages[job.cause]?.let { rules.kinds[it.kind]?.opens }?.let { return it.closes }
+        return scheduled().firstOrNull { it.seat == job.seat }?.job?.closes.orEmpty()
+    }
+
+    /** The time [job] promises when asked again: its asking kind's deadline, else what that kind's `opens` or its seat's `job` promises. */
+    private fun promise(job: kp.engine.OpenJob): kotlin.time.Duration? {
+        val kind = messages[job.cause]?.let { rules.kinds[it.kind] }
+        val seat = scheduled().firstOrNull { it.seat == job.seat }?.job?.promised?.let(::duration)
+        return kind?.deadline ?: kind?.opens?.promised ?: seat
+    }
+
+    /**
+     * A job's promised time passed with the job open (S5.3 T8; triage m-dsk-025015): one `expired` naming the job, with a class-C
+     * ticket — Bora's inbox item — and no deadline after it. The job stays open: asked again at the next start, or closed by its report.
+     */
+    private fun expireJob(id: String) {
+        val now = now()
+        write(line(now, EVENT to text("expired"), ID to text(id), REPORT to text(BORA), CLASS to text(MessageClass.C.name), TICKET to JsonPrimitive(writer.last + 1),
+            DEADLINE to null, keepNull = setOf(DEADLINE)))
+    }
+
     // ---- the robots (contracts.md §8)
 
     /**
@@ -647,6 +760,8 @@ class Mailroom private constructor(
     private fun carry(reaction: Reaction, cause: String, now: String) {
         reaction.wakes.forEach { wake ->
             request(SEAT_WAKE, cause, Datum.Fields(mapOf(ROLE to Datum.Text(wake.role), MODE to Datum.Text(wake.mode), RULE to Datum.Text(wake.rule))), now)
+            // A robot's wake of a scheduled seat's role asks that seat a job (S5.3 T4), in the judgement that requests the wake.
+            scheduled().firstOrNull { it.role == wake.role }?.let { seat -> ask(seat.seat, cause, promisedFrom(now, null, seat.job?.promised?.let(::duration)), seat.job?.notes, now) }
         }
         reaction.sends.forEach { send ->
             val input = buildJsonObject {
@@ -941,6 +1056,7 @@ class Mailroom private constructor(
         check(!judging) { "a judgement is being written" }
         judging = true
         movedSeatOrStage = false
+        closedAJob = false
         val before = folded
         val worldBefore = world.size
         added.clear()
@@ -956,6 +1072,7 @@ class Mailroom private constructor(
                 judgement = null
                 take(listOf(judged))
                 if (movedSeatOrStage) world += moved
+                if (closedAJob) world += jobClosed
             }
             return result
         } catch (error: Throwable) {
@@ -1151,7 +1268,7 @@ class Mailroom private constructor(
             project: Path, office: OfficeId, rules: RuleTexts, facts: FactSource, operations: Operations, deliveries: Deliveries, clock: Clock,
             robots: Boolean = false, disk: Channels = Channels.files, journal: (String) -> Unit = { System.err.println(it) },
             resulted: () -> Unit = {}, moved: () -> Unit = {}, spent: (from: Long, error: Throwable) -> Unit = { _, _ -> },
-            whenFolded: (Mailroom) -> Unit = {},
+            jobClosed: () -> Unit = {}, whenFolded: (Mailroom) -> Unit = {},
         ): Mailroom {
             val writer = LogWriter.open(project, office, disk)
             try {
@@ -1165,7 +1282,7 @@ class Mailroom private constructor(
                 if (inForce == null) throw MailroomRefusal("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
                 // Under the mailroom's lock, as every other step: a performer that answers from its own thread while the
                 // start is carrying its queue waits for it (issue #21).
-                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent).apply {
+                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent, jobClosed).apply {
                     synchronized(this) {
                         readAt = texts as? ReadAt
                         val entries = read.lines.map { it.entry }
@@ -1344,6 +1461,16 @@ private const val WOKE = "woke"
 private const val TICKET = "ticket"
 private const val OP = "op"
 private const val PHASE = "phase"
+/** The record of a seat's job (S5.3, Amendment 124), its phases, and its id: `j-<office>-<seq>`. */
+private const val JOB = "job"
+private const val ASKED = "asked"
+private const val ASKED_AGAIN = "asked_again"
+private const val CLOSED = "closed"
+private const val NOTES = "notes"
+private const val JOB_ID = "j-%s-%06d"
+/** What asks a job again (S5.3 T5): the daemon's start. */
+private const val START_CAUSE = "start"
+private const val TELL = "tell"
 private const val WITH = "with"
 private const val RESULT = "result"
 private const val REASON = "reason"

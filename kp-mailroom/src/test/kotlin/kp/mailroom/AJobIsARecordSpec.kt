@@ -199,6 +199,8 @@ private const val RETRO_REPORT = """{"kind": "retro-report", "stage": "$STAGE", 
 /** The walk with a fix round, played with this spec's rules: QA's, the reviewer's and the coder's jobs. */
 private fun fixRound(): Office = Office(walk = "a-live-stage-with-a-fix-round-is-verified-again", seed = "building", robots = false, rules = { withJobs() }).apply {
     facts.set("bora.present", true)
+    // The head the walk's first qa-report names: a case that leaves that report out still has a pull request's head.
+    facts.set("pr.head", "head-1")
 }
 
 /**

@@ -304,6 +304,9 @@ class Seats(
                     then.turn(outcome)
                     recorded(seat, session, outcome)
                     turns?.ended(seat, cause, (outcome as? Outcome.Ok<*>)?.let { used(seat) }, ((outcome as? Outcome.Ok<*>)?.value as? kp.driver.TurnEnd)?.usage)
+                    // S5.3 T4: a turn that ended with the agent's answer closes the job of each tell it read; one cut, or whose
+                    // process ended in it, leaves the job open — asked again in the seat's next session.
+                    if (outcome is Outcome.Ok<*> && !closing) runCatching { office?.turnEnded(seat) }.onFailure { say("seats: $seat's turn's end was not told: ${it.message}") }
                 }
                 ended(seat, session, turned = !unsent)
             }

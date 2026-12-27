@@ -123,6 +123,15 @@ class Office private constructor(
         changes.signal()
     }
 
+    /** [seat]'s turn ended with its agent's answer (S5.3 T4): a job a `tell` it has read asked of it is closed. */
+    fun turnEnded(seat: String) {
+        mailroom.turnEnded(seat)
+        changes.signal()
+    }
+
+    /** A start asks again (S5.3 T5): every open job whose seat is not in [live] is `asked_again`; the ids, oldest first. */
+    fun askAgain(live: Set<String>): List<String> = mailroom.askAgain(live).also { changes.signal() }
+
     /** [seat]'s unread messages, oldest first, not marked read: what a re-seat replays. */
     fun unread(seat: String): List<kp.model.Message> = mailroom.unread(seat)
 
