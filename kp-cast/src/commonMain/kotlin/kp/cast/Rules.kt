@@ -60,7 +60,7 @@ fun requiresCycle(cast: Cast): List<Finding> {
 }
 
 /** Tarjan's strongly connected parts of [edges], each as a set of nodes. */
-private fun parts(edges: Map<String, List<String>>): List<Set<String>> {
+internal fun parts(edges: Map<String, List<String>>): List<Set<String>> {
     var counter = 0
     val index = mutableMapOf<String, Int>()
     val low = mutableMapOf<String, Int>()
@@ -96,7 +96,7 @@ private fun parts(edges: Map<String, List<String>>): List<Set<String>> {
 }
 
 /** The shortest way from [start] back to it within [part], breadth first in id order; null when it has none. */
-private fun shortestWayBack(start: String, edges: Map<String, List<String>>, part: Set<String>): List<String>? {
+internal fun shortestWayBack(start: String, edges: Map<String, List<String>>, part: Set<String>): List<String>? {
     val before = mutableMapOf<String, String>()
     val queue = ArrayDeque(listOf(start))
     while (queue.isNotEmpty()) {

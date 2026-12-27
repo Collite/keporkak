@@ -125,3 +125,86 @@ fun readPlan(text: String): PlanRead {
     if (breaches.isNotEmpty()) return PlanRead(null, breaches)
     return PlanRead(Plan(scalar(fields["effort"]), scalars(fields["outcomes"]), set), emptyList())
 }
+
+/**
+ * §6's rules over [plan] and [cast] (the list's flag 2), each with a rule id of its own; [profile] says whether the
+ * profile of a name is there (contracts §2.4: `docs/profiles/<name>.md` under the checkout that holds the cast):
+ * - `plan-type`: every outcome and every entry's type is a type of the cast;
+ * - `plan-personality`: every `by.personality` is a personality of the cast;
+ * - `plan-closure`: each type of the closure of `outcomes` by `requires` — [closure], `walk`'s own — has an entry that is
+ *   `required` or `taken-over`; a closure a cycle of `requires` ends cannot be judged, and is a breach;
+ * - `plan-requires`: a `required` entry's `gated_by` holds, for each type its type requires, an entry of that type;
+ * - `plan-gated-by`: `gated_by` names ids of the set, and has no cycle;
+ * - `plan-exit-review`: exactly one entry is of the type `exit-review`, its `why` `mandatory`, gated by every other id;
+ * - `plan-crafts`: `by.crafts` holds every craft of the entry's type, and names only crafts of the cast;
+ * - `plan-profiles`: each name of `by.profiles` is a profile that is there.
+ */
+fun planRules(plan: Plan, cast: Cast, profile: (String) -> Boolean): List<Breach> {
+    val breaches = mutableListOf<Breach>()
+    fun breach(rule: String, text: String) = breaches.add(Breach(rule, text))
+    fun where(index: Int) = "$PLAN_SECTION.set[$index]"
+    val typeOf = plan.set.associate { it.id to it.type }
+
+    plan.outcomes.filter { cast.find("type", it) == null }.forEach { breach("plan-type", "$PLAN_SECTION.outcomes: '$it' is no type of the cast") }
+    plan.set.forEachIndexed { index, entry ->
+        if (cast.find("type", entry.type) == null) breach("plan-type", "${where(index)}: type '${entry.type}' is no type of the cast")
+    }
+
+    plan.set.forEachIndexed { index, entry ->
+        if (cast.find("personality", entry.personality) == null) {
+            breach("plan-personality", "${where(index)}: by.personality '${entry.personality}' is no personality of the cast")
+        }
+    }
+
+    val walked = closure(cast, plan.outcomes)
+    val covered = plan.set.filter { it.why == REQUIRED || it.why == TAKEN_OVER }.map { it.type }.toSet()
+    walked.cycle?.let { breach("plan-closure", "$PLAN_SECTION.outcomes: their closure by requires cannot be taken: requires has a cycle, ${it.joinToString(" → ")} (cast-check's requires-cycle)") }
+    walked.types.map { it.name }.filter { it !in covered }.forEach {
+        breach("plan-closure", "$PLAN_SECTION.outcomes: the type '$it' is in the closure of the outcomes by requires, and no entry of it is $REQUIRED or $TAKEN_OVER")
+    }
+
+    plan.set.forEachIndexed { index, entry ->
+        if (entry.why != REQUIRED) return@forEachIndexed
+        val type = cast.find("type", entry.type) ?: return@forEachIndexed
+        type.list("requires").filter { required -> entry.gatedBy.none { typeOf[it] == required } }.forEach {
+            breach("plan-requires", "${where(index)}: it is $REQUIRED, its type '${entry.type}' requires '$it', and gated_by names no entry of type '$it'")
+        }
+    }
+
+    plan.set.forEachIndexed { index, entry ->
+        entry.gatedBy.filter { it !in typeOf }.forEach { breach("plan-gated-by", "${where(index)}: gated_by names '$it', no id of the set") }
+    }
+    val edges = plan.set.associate { entry -> entry.id to entry.gatedBy.filter { it in typeOf }.distinct().sorted() }
+    parts(edges).forEach { part ->
+        shortestWayBack(part.min(), edges, part)?.let { breach("plan-gated-by", "$PLAN_SECTION.set: gated_by has a cycle: ${it.joinToString(" → ")}") }
+    }
+
+    val exits = plan.set.withIndex().filter { it.value.type == EXIT_REVIEW }
+    when (exits.size) {
+        0 -> breach("plan-exit-review", "$PLAN_SECTION.set: no entry of type $EXIT_REVIEW; the set holds exactly one, $MANDATORY, gated by every other entry")
+        1 -> {
+            val (index, exit) = exits.single()
+            if (exit.why != MANDATORY) breach("plan-exit-review", "${where(index)}: the exit review's why is '${exit.why}'; it is $MANDATORY")
+            val ungated = plan.set.map { it.id }.filter { it != exit.id && it !in exit.gatedBy }
+            if (ungated.isNotEmpty()) {
+                breach("plan-exit-review", "${where(index)}: the exit review is not gated by ${ungated.joinToString(", ") { "'$it'" }}; it is gated by every other entry")
+            }
+        }
+        else -> breach("plan-exit-review", "$PLAN_SECTION.set: ${exits.size} entries of type $EXIT_REVIEW (${exits.joinToString(", ") { where(it.index) }}); the set holds exactly one")
+    }
+
+    plan.set.forEachIndexed { index, entry ->
+        val type = cast.find("type", entry.type)
+        type?.list("crafts")?.filter { it !in entry.crafts }?.forEach {
+            breach("plan-crafts", "${where(index)}: by.crafts lacks '$it', a craft of the type '${entry.type}'")
+        }
+        entry.crafts.filter { cast.find("craft", it) == null }.forEach { breach("plan-crafts", "${where(index)}: by.crafts names '$it', no craft of the cast") }
+    }
+
+    plan.set.forEachIndexed { index, entry ->
+        entry.profiles.filterNot(profile).forEach {
+            breach("plan-profiles", "${where(index)}: by.profiles names '$it', and docs/profiles/$it.md is not there beside the cast")
+        }
+    }
+    return breaches
+}

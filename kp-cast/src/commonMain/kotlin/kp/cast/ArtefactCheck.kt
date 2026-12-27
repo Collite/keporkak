@@ -185,6 +185,9 @@ private class Holder(val cast: Cast, val checkout: Path, val project: Lazy<Path>
                 return cannot(refused.message ?: "the block of the section $PLAN_SECTION cannot be read")
             }
             read.breaches.filterNot { it.rule.startsWith("section-") && PLAN_SECTION in texts("sections") }.forEach { fail(it.rule, it.text) }
+            read.plan?.let { plan ->
+                planRules(plan, cast) { name -> files.metadataOrNull(checkout / "docs" / "profiles" / "$name.md")?.isRegularFile == true }.forEach { fail(it.rule, it.text) }
+            }
         }
         return Verdict(shown, lines, emptyList(), id)
     }
