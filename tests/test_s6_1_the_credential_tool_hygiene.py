@@ -3,8 +3,8 @@ D-470; issues #165, #166, #167, #168).
 
 The seam is S4.3's: the tool run as a QA seat runs it, in the Keporkak tree and the repository of S4.3's `Office`, with the
 faked cluster tool first on its PATH and a token endpoint on loopback. Here the tool is started as a process the test
-holds — its streams, its signals, its time — and the endpoints are the test's own: one that drips its answer, one that
-redirects to a second that would answer a token, and S4.3's. No case reaches beyond loopback, and no case waits on the
+holds — its streams, its signals, its time — and the endpoints are the test's own: one that answers a token, at once or
+late, one that drips its answer, one that redirects to a second that would answer a token. No case reaches beyond loopback, and no case waits on the
 machine's speed: each has its own limit, LIMIT, and fails by it.
 """
 import http.server
@@ -21,7 +21,7 @@ import threading
 import time
 import unittest
 
-from test_s4_3_kp_cred_and_just_as import CLIENT_SECRET, TARGET, TOKEN, Endpoint, Office, forms_of
+from test_s4_3_kp_cred_and_just_as import CLIENT_SECRET, TARGET, TOKEN, Office, forms_of
 
 # How long a case waits for the tool before it fails: far beyond what a passing run takes (about a second).
 LIMIT = 20
@@ -58,7 +58,8 @@ class Server:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/realms/qa/protocol/openid-connect/token"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # A short poll: shutting the server down waits for it, and a case shuts several.
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
 
     def close(self):
         self.server.shutdown()
@@ -72,6 +73,12 @@ def token_answer(handler):
     handler.send_header("Content-Length", str(len(data)))
     handler.end_headers()
     handler.wfile.write(data)
+
+
+def slow(handler):
+    """The token, three seconds late."""
+    time.sleep(3)
+    token_answer(handler)
 
 
 def dripping(handler):
@@ -139,14 +146,15 @@ sys.exit(9)
 class TheCredentialToolsHygieneTest(unittest.TestCase):
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp(prefix="kp-cred-hygiene-"))
-        self.endpoint = Endpoint()
-        self.office = Office(self.folder, self.endpoint)
         self.servers = []
+        # The token endpoint the identity names unless a case declares another: it answers as [plan] does.
+        self.plan = token_answer
+        self.endpoint = self.server(lambda handler: self.plan(handler))
+        self.office = Office(self.folder, self.endpoint)
 
     def tearDown(self):
         for server in self.servers:
             server.close()
-        self.endpoint.close()
         shutil.rmtree(self.folder, ignore_errors=True)
 
     def server(self, answer):
@@ -262,7 +270,7 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
         ran = subprocess.run(self.command("echo", "ran the command"), capture_output=True, env=environment, cwd=self.office.repo, timeout=LIMIT)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, b"ran the command\n")
-        self.assertEqual(len(self.endpoint.forms), 1)
+        self.assertEqual(self.endpoint.requests, [("POST", "/realms/qa/protocol/openid-connect/token")])
 
     # (d) — #168: SIGINT is the command's, as SIGTERM and SIGHUP are
     def test_sigint_sigterm_and_sighup_are_the_commands_and_the_tool_ends_with_its_code(self):
@@ -288,9 +296,9 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
         self.assertNotIn("Traceback", err)
 
     def test_sigint_before_the_command_is_started_ends_the_tool_without_starting_it(self):
-        self.endpoint.plan = "slow"
+        self.plan = slow
         process = self.start("echo", "ran the command")
-        self.wait_for(lambda: self.endpoint.forms, "the token was never asked for")
+        self.wait_for(lambda: self.endpoint.requests, "the token was never asked for")
         process.send_signal(signal.SIGINT)
         code, (out, err) = self.finished(process, process.stdout, process.stderr)
         self.assertEqual(code, 128 + signal.SIGINT, err)
@@ -299,10 +307,10 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
         self.assertNoValue(out + err)
 
     def test_sigint_after_the_command_has_ended_leaves_its_code(self):
-        # The command ends at once with 5; a child it leaves behind holds its streams two seconds more, so the tool still
+        # The command ends at once with 5; a child it leaves behind holds its streams a second more, so the tool still
         # runs, copying, when the signal comes. The command has ended when it is a zombie its parent has not reaped.
         pid_file = self.folder / "pid"
-        process = self.start("sh", "-c", f"echo $$ > '{pid_file}'; (sleep 2; echo late) & exit 5")
+        process = self.start("sh", "-c", f"echo $$ > '{pid_file}'; (sleep 1; echo late) & exit 5")
         self.wait_for(lambda: pid_file.exists() and pid_file.read_text().endswith("\n") and state(int(pid_file.read_text())) in ("Z", None),
                       "the command did not end")
         process.send_signal(signal.SIGINT)
