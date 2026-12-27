@@ -10,8 +10,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-# S5.1 T5: the lint is the check's first step; FAIL_LINT makes its stub red.
-STUBS = ("_python-env", "rules", "changelog", "schema-check", "build", "hero")
+# S5.1 T5: the lint is the check's first step; FAIL_LINT makes its stub red. KT S2.2 T11: the step `cast` (`cast-check`) after it.
+STUBS = ("_python-env", "rules", "changelog", "schema-check", "cast-check", "build", "hero")
 
 
 def recipe(name):
@@ -59,8 +59,8 @@ class OneCheckRunsASpecOnce(unittest.TestCase):
     def test_a_green_lint_comes_first_and_the_build_the_tests_and_the_hero_follow(self):
         said = self.just("check", environment={"KP_CHECK_BUILT": "", "FAIL_LINT": ""})
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
-        ran = [line for line in said.stdout.splitlines() if line in ("lint ran", "build ran", "the Python suite ran", "hero ran")]
-        self.assertEqual(ran, ["lint ran", "build ran", "the Python suite ran", "hero ran"], said.stdout)
+        ran = [line for line in said.stdout.splitlines() if line in ("lint ran", "cast-check ran", "build ran", "the Python suite ran", "hero ran")]
+        self.assertEqual(ran, ["lint ran", "cast-check ran", "build ran", "the Python suite ran", "hero ran"], said.stdout)
 
     def test_a_red_lint_ends_the_check_and_runs_no_spec(self):
         said = self.just("check", environment={"KP_CHECK_BUILT": "", "FAIL_LINT": "1"})

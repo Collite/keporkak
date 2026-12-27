@@ -130,7 +130,8 @@ class TheRunsFolder(unittest.TestCase):
 # ---- T8: `just check` runs to its end; `just mutant` takes a Python test
 
 # S5.1 T5: the lint is the check's first step — `rules`, `changelog` and `schema-check` are its parts, not run again.
-STEPS = ("lint", "build", "test", "hero")
+# KT S2.2 T11: the step `cast` follows it, the recipe `cast-check`.
+STEPS = ("lint", "cast-check", "build", "test", "hero")
 LINT_PARTS = ("rules", "changelog", "schema-check")
 
 
