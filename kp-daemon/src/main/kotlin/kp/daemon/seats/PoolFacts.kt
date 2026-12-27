@@ -236,7 +236,8 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
                 ?: return Observation.Unknown("${where(OFFICES, "offices.$office.scheduled.linger")} is no duration")
             val since = listOfNotNull(opened, log.readySince?.let(::instant)).max()
             val quiet = java.time.Duration.between(since, read.now())
-            return Observation.Value(quiet >= linger, "$named; $READY, in no turn, no job open for ${quiet.seconds}s since $since, " +
+            // The line as build-support/decides-nothing.yaml holds it (S4.6): since S5.3 what it says is "no job open" (a Found line).
+            return Observation.Value(quiet >= linger, "$named; $READY, in no turn, nothing unread and no wake kept for ${quiet.seconds}s since $since, " +
                 "of a linger of ${linger.seconds}s (${where(OFFICES, "offices.$office.scheduled.linger")})")
         }
 

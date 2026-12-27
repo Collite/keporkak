@@ -1,6 +1,7 @@
 package kp.mailroom
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import kp.model.Envelope
 import kp.model.Message
@@ -181,7 +182,7 @@ class AJobIsARecordSpec : StringSpec({
         job.fields("phase", "seat", "cause", "notes") shouldBe listOf("asked", "retro-1", exit.id, "notes/retro-1.md")
         job.deadline() shouldBe job.at().plusSeconds(60 * 60)
 
-        office.send("retro-1", RETRO_REPORT).status shouldBe Status.REFUSED
+        office.send("retro-1", RETRO_REPORT) should refusedBy("retro-report", "max_fires: 1, window: session")
         office.jobs().size shouldBe 1
         office.clock.advance(59.minutes)
         office.mailroom.tick()

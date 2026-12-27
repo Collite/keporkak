@@ -608,7 +608,7 @@ class Seats(
         val job = office.state.openJobs(seat).firstOrNull() ?: return text
         val notes = job.notes?.let { "${project.resolve(it)} (`$it` in the project checkout): read them first, and write there what your next session needs" }
             ?: "none named"
-        val head = "Your job ${job.id}, asked ${job.since}" + (if (job.askedAgain > 0) ", asked again ${job.askedAgain} times" else "") +
+        val head = "Your job ${job.id}, asked ${job.since}, asked again ${job.askedAgain} times" +
             ". Promised by: ${job.deadline ?: "no time named"}. Your notes: $notes.\n"
         return head + if (job.cause == cause) text else (asking(office, job)?.let { "$it\n" }.orEmpty() + text)
     }
