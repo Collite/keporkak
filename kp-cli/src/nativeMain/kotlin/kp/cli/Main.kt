@@ -5,7 +5,7 @@ import kotlin.system.exitProcess
 /** T1's proof (D-452): connect to the socket at the first word, write the second as a line, copy what comes to the end. */
 fun main(arguments: Array<String>) {
     val connection = try {
-        UnixConnection.connect(arguments[0])
+        UnixConnection(arguments[0])
     } catch (failure: Unconnected) {
         writeAll(2, "kp: ${failure.reason}\n".encodeToByteArray())
         exitProcess(4)
