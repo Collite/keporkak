@@ -14,7 +14,10 @@ object Exit {
     const val UNREADABLE = 2
 }
 
-/** The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1, `marks` with S2.1. */
+/**
+ * The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1, `marks` with
+ * S2.1, `ratify`, `reopen` and `grant` with S2.2; `gate` alone is not built yet (S2.3).
+ */
 val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
 
 /**
@@ -36,8 +39,12 @@ data class Ran(val printed: List<String>, val exit: Int, val errors: List<String
 fun entry(arguments: List<String>, files: FileSystem = systemFiles, environment: (String) -> String? = { null }): Ran =
     entry(arguments, files, environment, Runner(::runProgram))
 
-/** [entry] with [run], the one way a command starts a program (S1.3: `artefact-check`'s check command; S2.1: `git` for `marks` and the project); a spec's is a stand-in. */
-fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran {
+/**
+ * [entry] with [run], the one way a command starts a program (S1.3: `artefact-check`'s check command; S2.1: `git` for
+ * `marks` and the project; S2.2: `git` for the marks written) — a spec's is a stand-in — and [today], the day (UTC) a
+ * grant's line carries.
+ */
+fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner, today: () -> String = ::utcToday): Ran {
     val command = arguments.firstOrNull() ?: return Ran(COMMANDS, Exit.UNREADABLE)
     return when (command) {
         "--help", "-h" -> Ran(COMMANDS, Exit.HOLDS)
@@ -45,6 +52,9 @@ fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> S
         "artefact-check" -> artefactCheck(arguments.drop(1), files, environment, run)
         "walk" -> walk(arguments.drop(1), files, environment)
         "marks" -> marks(arguments.drop(1), files, environment, run)
+        "ratify" -> ratify(arguments.drop(1), files, environment, run)
+        "reopen" -> reopen(arguments.drop(1), files, environment, run)
+        "grant" -> grant(arguments.drop(1), files, environment, run, today)
         in COMMANDS -> Ran(listOf("kp-cast: $command is not built yet"), Exit.UNREADABLE)
         else -> Ran(listOf("kp-cast: '$command' is no command; the commands are ${COMMANDS.joinToString(", ")}"), Exit.UNREADABLE)
     }
