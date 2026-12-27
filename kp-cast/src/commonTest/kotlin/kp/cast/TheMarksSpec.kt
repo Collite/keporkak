@@ -266,10 +266,10 @@ class TheMarksSpec : FunSpec({
             val asked = mutableListOf<List<String>>()
             val toplevel = Runner { call ->
                 asked += call.arguments
-                if (call.arguments == listOf("rev-parse", "--show-toplevel")) answer(0, out = "${repo.folder}\n") else Repos.runner(call)
+                if (call.arguments.takeLast(2) == listOf("rev-parse", "--show-toplevel")) answer(0, out = "${repo.folder}\n") else Repos.runner(call)
             }
             entry(cast, disk, { null }, toplevel) shouldBe Ran(listOf(line), 0)
-            asked.first() shouldBe listOf("rev-parse", "--show-toplevel")
+            asked.first() shouldBe GIT_GUARDS + listOf("rev-parse", "--show-toplevel")
 
             val nowhere = Runner { answer(128, err = "fatal: not a git repository (or any of the parent directories): .git\n") }
             entry(cast, disk, { null }, nowhere).let {

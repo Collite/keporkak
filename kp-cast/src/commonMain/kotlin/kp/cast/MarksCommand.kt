@@ -222,7 +222,7 @@ internal fun projectRoot(given: String?, files: FileSystem, environment: (String
     val named = given ?: environment("KP_PROJECT")?.takeIf { it.isNotEmpty() }
     if (named != null) return (here / named).normalized()
     val output = try {
-        run(Call("git", listOf("rev-parse", "--show-toplevel"), "$here"))
+        run(gitCall("$here", listOf("rev-parse", "--show-toplevel")))
     } catch (refused: Unstartable) {
         throw Unreadable("no project: git cannot be started to find the work tree of $here (${refused.message}); give --project DIR or set KP_PROJECT")
     }
