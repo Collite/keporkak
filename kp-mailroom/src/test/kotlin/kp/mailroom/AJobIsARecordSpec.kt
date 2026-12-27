@@ -73,6 +73,22 @@ class AJobIsARecordSpec : StringSpec({
         office.openJobs() shouldBe listOf(byTell.plain()["job"])
     }
 
+    // (d) [a tell's job closes at the end of the turn that read it: a turn that ends with the tell unread closes nothing]
+    "a turn of the seat that ends with Bora's tell still unread leaves the tell's job open; the turn after it is read closes it, its cause the tell" {
+        val office = Office(walk = "H-2-prime", robots = true, rules = { withJobs() })
+        office.seats.busy += "reaper-1" // in a turn: the tell waits in its inbox, unread
+        val tell = office.bora("""{"kind": "tell", "to": "reaper-1", "subject": "scan now", "args": {"seat": "reaper-1"}, "body": "scan now"}""")
+        val job = office.jobs().single().plain()["job"]
+
+        office.mailroom.turnEnded("reaper-1")
+        office.openJobs() shouldBe listOf(job)
+
+        office.mailroom.inbox("reaper-1").messages.map { it.id.value } shouldBe listOf(tell.id)
+        office.mailroom.turnEnded("reaper-1")
+        office.openJobs() shouldBe emptyList()
+        office.jobs().single { it.plain()["phase"] == "closed" }.fields("job", "cause") shouldBe listOf(job, tell.id)
+    }
+
     // (f) [qa-request · review-bind · repair-done: opens → asked for the addressed seat; qa-report · verdict · re-verdict from it → closed]
     "a qa-request opens a job for QA closed by its qa-report; a review-bind one for the bound reviewer closed by the verdict; a repair-done one closed by the re-verdict" {
         val office = fixRound()
