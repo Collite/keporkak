@@ -7,6 +7,7 @@ holds — its streams, its signals, its time — and the endpoints are the test'
 late, one that drips its answer, one that redirects to a second that would answer a token. No case reaches beyond loopback, and no case waits on the
 machine's speed: each has its own limit, LIMIT, and fails by it.
 """
+import errno
 import http.server
 import json
 import os
@@ -21,7 +22,7 @@ import threading
 import time
 import unittest
 
-from test_s4_3_kp_cred_and_just_as import CLIENT_SECRET, TARGET, TOKEN, Office, forms_of
+from test_s4_3_kp_cred_and_just_as import CLIENT_SECRET, TARGET, TOKEN, Office, forms_of, load_tool
 
 # How long a case waits for the tool before it fails: far beyond what a passing run takes (about a second).
 LIMIT = 20
@@ -318,6 +319,58 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
         self.assertEqual(code, 5, err)
         self.assertEqual(out, "late\n")
         self.assertNotIn("Traceback", err)
+
+
+class TheEdgesInsideTheToolTest(unittest.TestCase):
+    """The two edges no run of the tool reaches on purpose, at the tool's own seams: `pump` given a target that fails
+    otherwise than closed, and `Forward` given a signal while the command is being started."""
+
+    def setUp(self):
+        self.tool = load_tool()
+
+    def source(self, data):
+        read, write = os.pipe()
+        os.write(write, data)
+        os.close(write)
+        return os.fdopen(read, "rb")
+
+    def test_a_closed_target_is_drained_and_any_other_failure_of_a_write_ends_the_copying(self):
+        same = lambda part: part or b""
+        read, write = os.pipe()
+        os.close(read)
+        with self.source(b"x" * 60000) as source:  # under what a pipe holds: written before it is read
+            self.tool.pump(source, write, same)  # EPIPE: read to the end, nothing raised
+            self.assertEqual(source.read(), b"")
+        os.close(write)
+        with self.source(b"x" * 10) as source:
+            self.tool.pump(source, write, same)  # EBADF: the descriptor is closed
+        full = os.open("/dev/full", os.O_WRONLY)
+        try:
+            with self.source(b"x" * 10) as source, self.assertRaises(OSError) as raised:
+                self.tool.pump(source, full, same)
+            self.assertEqual(raised.exception.errno, errno.ENOSPC)
+        finally:
+            os.close(full)
+
+    def test_a_signal_while_the_command_is_being_started_is_held_and_sent_on_once_it_runs(self):
+        class Child:
+            def __init__(self):
+                self.got = []
+
+            def send_signal(self, number):
+                self.got.append(number)
+
+        before = self.tool.Forward()
+        with self.assertRaises(self.tool.Interrupted) as raised:
+            before(signal.SIGTERM, None)
+        self.assertEqual(raised.exception.number, signal.SIGTERM)
+        forward, child = self.tool.Forward(), Child()
+        forward.starting = True
+        forward(signal.SIGINT, None)
+        self.assertEqual(child.got, [])
+        forward.started(child)
+        forward(signal.SIGHUP, None)
+        self.assertEqual(child.got, [signal.SIGINT, signal.SIGHUP])
 
 
 def state(pid):
