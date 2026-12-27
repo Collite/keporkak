@@ -142,6 +142,12 @@ class TheRatifySpec : FunSpec({
             val ran = repo.unchangedBy { command(folder, "ratify", "kt/design.md") }
             ran.exit shouldBe 2
             ran.errors.single() shouldContain "fatal:"
+
+            // An e-mail git would take from $EMAIL, outside its configuration, is not taken: no identity is guessed (flag 4).
+            val email = Runner { call ->
+                if (call.program == "git") runProgram(Call("/usr/bin/env", Writes.environment() + "EMAIL=${Repos.OTHER}" + "git" + call.arguments, call.folder)) else runProgram(call)
+            }
+            repo.unchangedBy { command(folder, "ratify", "kt/design.md", runner = email) }.exit shouldBe 2
         }
     }
 
