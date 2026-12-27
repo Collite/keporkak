@@ -113,7 +113,7 @@ private fun Malformed.why(): String =
 private fun refused(why: String) = Ran(emptyList(), Exit.UNREADABLE, listOf("kp-cast: marks: $why"))
 
 /** §5's answer in words; a commit by its first twelve digits. */
-private fun spoken(answer: Answer): String = when (answer) {
+internal fun spoken(answer: Answer): String = when (answer) {
     is Answer.Reopened -> "reopened ${answer.commit.take(12)}"
     is Answer.Ratified -> "ratified ${answer.commit.take(12)} ${answer.date}"
     is Answer.ClaimedSince -> "claimed since ${answer.commit.take(12)}"

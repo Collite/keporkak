@@ -52,7 +52,10 @@ fun held(effort: String, resource: String, grants: Grants?, history: List<Commit
 private val blanks = Regex("\\s+")
 
 /** An effort's id as §1 writes it: letters and digits, then `-` and more (`KT-a`). */
-private val effortId = Regex("[A-Za-z0-9]+(-[A-Za-z0-9-]*)?")
+internal val effortId = Regex("[A-Za-z0-9]+(-[A-Za-z0-9-]*)?")
+
+/** The folder of [effort] in the project (kt/contracts.md §8): its id, lower case, up to its first `-` (`KT-a` → `kt`). */
+fun effortFolder(effort: String): String = effort.substringBefore('-').lowercase()
 
 /**
  * [text], a grants file there already, with [line] appended as text (the list's T9: a file rewritten by a serialiser loses
@@ -87,7 +90,7 @@ fun grant(options: List<String>, files: FileSystem, environment: (String) -> Str
     val granted = cast.find("resource", resource)
         ?: return@writing refused("no resource '$resource' in the cast: its resources are ${cast.ofKind("resource").mapNotNull { it.id }.sorted().joinToString(", ")}")
     if (!effortId.matches(effort)) return@writing refused("'$effort' is no effort's id: letters and digits, then a '-' and more (kt/contracts.md §1)")
-    val folder = effort.substringBefore('-').lowercase()
+    val folder = effortFolder(effort)
     if (files.metadataOrNull(inside(root, folder))?.isDirectory != true) {
         return@writing refused("no folder $folder/ in the project: the effort $effort's folder is its id, lower case, up to its first '-' (kt/contracts.md §8)")
     }

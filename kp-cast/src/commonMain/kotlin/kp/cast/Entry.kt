@@ -51,6 +51,7 @@ fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> S
         "cast-check" -> castCheck(arguments.drop(1), files, environment)
         "artefact-check" -> artefactCheck(arguments.drop(1), files, environment, run)
         "walk" -> walk(arguments.drop(1), files, environment)
+        "gate" -> gate(arguments.drop(1), files, environment, run)
         "marks" -> marks(arguments.drop(1), files, environment, run)
         "ratify" -> ratify(arguments.drop(1), files, environment, run)
         "reopen" -> reopen(arguments.drop(1), files, environment, run)
