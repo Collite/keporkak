@@ -26,7 +26,7 @@ class TheRatifySpec : FunSpec({
             ran.exit shouldBe 0
             val head = repo.git("rev-parse", "HEAD").trim()
             repo.written() shouldBe Written(before, "Ratified: 1 path(s)\n\nRatified: kt/design.md $h", emptyList(), Repos.OWNER)
-            ran.printed.first() shouldBe "kt/design.md $h: Ratified: written in ${head.take(12)}"
+            ran.printed.first() shouldBe "Ratified: kt/design.md $h — written in ${head.take(12)}"
             ran.printed.last() shouldContain "kp-cast marks"
             val day = repo.git("log", "-1", "--format=%as").trim()
             marks(folder, "kt/design.md") shouldBe Ran(listOf("kt/design.md $h ratified ${head.take(12)} $day"), 0)

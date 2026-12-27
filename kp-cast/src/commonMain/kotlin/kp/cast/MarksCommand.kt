@@ -122,7 +122,7 @@ private fun spoken(answer: Answer): String = when (answer) {
 /** A `path[#id]` looked at: as the trailers name it, its file's text and its hash. */
 private class Looked(val target: String, val text: String, val hash: String)
 
-private val sectionOf = Regex("#([a-z0-9-]+)$")
+internal val sectionOf = Regex("#([a-z0-9-]+)$")
 
 /**
  * [given], `path` or `path#id`, read in the working folder of [root] (flags 2, 3): its path made plain — `./` and `..`

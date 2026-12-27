@@ -49,6 +49,7 @@ fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> S
         "artefact-check" -> artefactCheck(arguments.drop(1), files, environment, run)
         "walk" -> walk(arguments.drop(1), files, environment)
         "marks" -> marks(arguments.drop(1), files, environment, run)
+        "ratify" -> ratify(arguments.drop(1), files, environment, run)
         in COMMANDS -> Ran(listOf("kp-cast: $command is not built yet"), Exit.UNREADABLE)
         else -> Ran(listOf("kp-cast: '$command' is no command; the commands are ${COMMANDS.joinToString(", ")}"), Exit.UNREADABLE)
     }

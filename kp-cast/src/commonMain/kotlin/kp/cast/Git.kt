@@ -105,6 +105,19 @@ class WorkTree(val root: String, private val run: Runner) {
     fun topLevel(): String = lastLine(git(run, root, "$root is in no git work tree", "rev-parse", "--show-toplevel").out)?.trim()
         ?: throw GitFailed("$root is in no git work tree: git printed no root")
 
+    /**
+     * Writes one commit whose message is [subject], an empty line and [trailers], one a line, and returns its id: with no
+     * [paths], of no file (`--allow-empty --only`: what is staged stays staged and out of it, flag 5); with [paths], of
+     * those as they are in the working folder and nothing else. The author and the committer are git's user (flag 4);
+     * the message is kept as given, and no hook runs.
+     */
+    fun commit(subject: String, trailers: List<String>, paths: List<String> = emptyList()): String {
+        val message = listOf("-m", subject, "-m", trailers.joinToString("\n"))
+        val only = listOf("commit", "-q", "--only", "--allow-empty", "--no-verify", "--no-gpg-sign", "--cleanup=verbatim") + message
+        git(run, root, "the commit was not written", *(only + (if (paths.isEmpty()) emptyList() else listOf("--") + paths)).toTypedArray())
+        return head() ?: throw GitFailed("the commit was written and HEAD names none")
+    }
+
     /** Fails with git's line when git has no identity for the author or the committer (flag 4): before anything is written. */
     fun identity() {
         git(run, root, "git has no identity to commit with", "var", "GIT_AUTHOR_IDENT")
