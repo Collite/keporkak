@@ -137,6 +137,33 @@ class AScheduledSeatsJobSpec : StringSpec({
         }
     }
 
+    // T6 [only the session's first prompt is the job: a later prompt, with a job open, is the text S5.1 sends (B2, review-083)]
+    "a later prompt of the session, with a job open, is S5.1's text alone: reaper-1's second tell, in the session the first one started, has no job header".config(timeout = 15.minutes) {
+        reaper().use { s ->
+            s.start()
+            s.standingReady()
+            s.kp("tell", "reaper-1", "scan now", root = true).code shouldBe 0
+            s.until("the first tell's job closed") { s.jobs().count { it.text("phase") == "closed" } == 1 }
+            s.until("reaper-1 idle") { s.running?.seated?.seats?.idle("reaper-1") == true }
+            val before = s.prompts("reaper-1").size
+            before shouldBe 1
+            // The clock stands: the linger has not passed, and the second tell meets the same session.
+            val moved = s.moves("reaper-1").size
+            s.kp("tell", "reaper-1", "scan again", root = true).code shouldBe 0
+            val tell = s.messages().last { it.kind == "tell" }.id.value
+            s.until("the second tell's job asked") { s.jobs().any { it.text("phase") == "asked" && it.text("cause") == tell } }
+            val job = s.jobs().single { it.text("cause") == tell }.text("job")!!
+            s.until("the second tell prompted") { s.prompts("reaper-1").size > before }
+            val second = s.prompts("reaper-1")[before]
+            second.startsWith("Bora's word to you (sudo kp tell)") shouldBe true
+            second shouldContain "Mail $tell: tell from bora"
+            (job in second) shouldBe false
+            ("Your job" in second) shouldBe false
+            // The same session: between the two prompts the seat was neither gone (SEAT-06) nor retired (SEAT-46).
+            s.moves("reaper-1").drop(moved).filter { it == "SEAT-06" || it == "SEAT-46" }.shouldBeEmpty()
+        }
+    }
+
     // T5 [Seats.start: a retired scheduled seat's unread retires recorded read (S5.1 T3), then its open job asked again — in that order]
     "at a start the retires are read first, then the jobs asked again: reaper-1 retired with its retire unread and its job open — its first prompt the job".config(timeout = 15.minutes) {
         // The log as a daemon left it that retired reaper-1 in its job and read nothing of the retire: POOL-24's retire delivered and
