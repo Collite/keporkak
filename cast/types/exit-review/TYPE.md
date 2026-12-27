@@ -4,7 +4,7 @@ kind: type
 id: exit-review
 crafts: []
 personality: reviewer
-requires: []
+requires: [plan, stage-list]
 instance:
   many: false
   since: 2026-12-21
