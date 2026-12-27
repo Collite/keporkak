@@ -134,6 +134,24 @@ class AJobIsARecordSpec : StringSpec({
         bind.deadline() shouldBe bind.at().plusSeconds(8 * 3600)
     }
 
+    // T8 [… else promised: a kind with no deadline that opens a job promises its own]
+    "a kind with no deadline promises what its opens says: a verdict that opens the coder's job, promised 3 h, closed by its repair-done" {
+        val office = Office(walk = "a-live-stage-with-a-fix-round-is-verified-again", seed = "building", robots = false, rules = {
+            withJobs()
+            opens("verdict", "[repair-done]", "3h")
+        }).apply {
+            facts.set("bora.present", true)
+            facts.set("pr.head", "head-1")
+        }
+        office.play("qa-request", "qa-report")
+        office.play("review-request", "review-bind", "verdict")
+        val coder = office.jobs().single { it.plain()["seat"] == "coder-1" }
+        coder.plain()["cause"] shouldBe office.idOf("verdict")
+        coder.deadline() shouldBe coder.at().plusSeconds(3 * 3600)
+        office.play("qa-request", "qa-report", "qa-request", "qa-report", "repair-done")
+        office.jobs().single { it.plain()["phase"] == "closed" && it.plain()["job"] == coder.plain()["job"] }.plain()["cause"] shouldBe office.idOf("repair")
+    }
+
     // T8 [a report of the seat that carries a deadline moves its job's]
     "a report of the seat that carries a deadline moves it: the reviewer's classify-request, due in 24 h, moves its job's 8 h" {
         val office = fixRound()
