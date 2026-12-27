@@ -20,10 +20,15 @@ Nothing else beside them. The office is this host's short name, as the daemon ta
 `run`: the target must be KP_LIVE_TARGET — the seat's, which the daemon gives a QA seat — and the identity declared for
 it. The client's secret is read with the cluster tool, `--context <target>` on every call, as kp-qa; the token is minted
 by `grant_type=client_credentials`, the client's id and secret in the form (Keycloak's documented alternative to an
-`Authorization: Basic` header), within TOKEN_LIMIT seconds. The command is started with the token in NAME; from both of
-its streams the token and the client's secret are replaced by `***` — whole, base64-encoded at any alignment (standard
-and URL-safe), and split across writes. **What the filter cannot stop:** a command that sends the value elsewhere — to a
-file, a socket, another process. The identity's roles are the bound, not the filter.
+`Authorization: Basic` header), within TOKEN_LIMIT seconds for the whole answer, from the request to its last byte. The
+endpoint is asked straight — no proxy of the environment — and its answer is the declared endpoint's own: a redirect is
+followed nowhere, its target never asked, and fails by its status. The command is started with the token in NAME; from
+both of its streams the token and the client's secret are replaced by `***` — whole, base64-encoded at any alignment
+(standard and URL-safe), and split across writes. A stream of the tool's that is closed — a reader that has gone — is no
+longer written, and what the command writes to it is read and dropped: the command never waits on it. SIGINT, SIGTERM and
+SIGHUP are the command's: sent on to it, the tool ending with its code; one that comes before the command is started ends
+the tool, 128 + the signal, and the command is not run. **What the filter cannot stop:** a command that sends the value
+elsewhere — to a file, a socket, another process. The identity's roles are the bound, not the filter.
 
 No `show`, `export` or `copy`. `browser` comes with the QA desk (S4.7); `login` — Bora's own identity by device login —
 in P6: each refuses and says so. The tool never reads, prints or copies a kubeconfig.
@@ -31,8 +36,9 @@ in P6: each refuses and says so. The tool never reads, prints or copies a kubeco
 It needs python3, PyYAML and the cluster tool. Where the interpreter it is started with has no PyYAML, it runs again under
 Keporkak's own, `build/python/bin/python` of its checkout (`just test` makes it).
 
-Exit: the command's · 0 `list` · 1 a failure before the command: the Secret, the token endpoint · 2 refused: the words
-were wrong, the declarations, the target, the identity · 127 the command is not there.
+Exit: the command's (128 + the signal for a command a signal ended) · 0 `list` · 1 a failure before the command: the
+Secret, the token endpoint · 2 refused: the words were wrong, the declarations, the target, the identity · 127 the command
+is not there · 128 + the signal for a signal before the command was started.
 """
 import base64
 import json
