@@ -17,6 +17,10 @@ Before a push, `just lint` (S5.1): the rule, changelog and schema checks and the
 of the daemon; `just check` runs it first and ends at a red one. `just spec <module>:<Spec>[/<case>]` runs specs by name and
 refuses a filter that ran nothing (`office/README.md` §24).
 
+A seat's job is a record of the log (S5.3): `job` asked by a robot's wake of a scheduled seat, by Bora's `tell` to one, or by
+a kind whose row `opens` one; closed by that seat's report, or a tell's by the turn that read it; asked again at a start.
+`seat.job_done` reads it alone, and a scheduled seat keeps notes under the project's `notes/` (`office/README.md` §26).
+
 The office is described in `pool/` (roster, offices, budgets; `check-rules.py` validates them), Bora's install steps
 and templates are in `office/`, and the ecosystem profiles in `docs/profiles/`.
 

@@ -1731,3 +1731,37 @@ own, S5.8) and **after a hand edit of a log**. `--office NAME` reads another off
 refuse at its load fails the lint too — the five disagreements of spike 2 are `rules/fixtures/one-validator.yaml`. It builds
 `:kp-rules:jar`, never the daemon, and keeps the verdict under `build/rules-loader/`, keyed by the rule files and the loader's
 sources: a second lint of the same files starts no JVM.
+
+## 26. A seat's job (S5.3)
+
+**What changed (S5.3).** *A job is a record of the log* (D-434, Amendment 124). `job` `asked`: when a robot's wake of a
+scheduled seat's role is requested, when your `tell` reaches a scheduled seat, and when a kind whose row says `opens` is
+delivered — after the swap QA's `qa-request` (closed by its `qa-report`) and the reviewer's `repair-done` (closed by the
+`re-verdict`). `closed`: when that seat delivers a kind the job names — the oldest of its open jobs that it fits — or, for a
+`tell`, when the turn that read it ends with the agent's answer. `asked_again`: at a start, for every open job whose seat has
+no session. *`seat.job_done` reads the record alone:* a scheduled seat `ready`, in no turn and with no job open is retired
+after the linger — unread mail and a kept wake no longer hold it; a seat `gone` is retired whatever its jobs, and its open job
+stays open: work that waits, for which it is started fresh. *A scheduled seat keeps notes:* `notes/<seat>.md` in the project
+checkout, the one file of it it may write besides its reports; it reads them at every start, and the office commits them with
+the next push of the project. *After the swap* no job is open for anyone — the log's history holds none; the first wake opens
+the first, and a seat live across the swap (a reviewer in a review) has none and is not asked again.
+
+**A seat's job** — how to read it in `kp status`, under the seats, and on the board's seats page: one line per open job,
+oldest first, nothing when none is open.
+
+    job j-dsk-024971 of reaper-1: asked 2026-12-28T05:30:04Z, promised by 2026-12-28T06:00:04Z, asked again 0 times
+
+`asked` is when its wake, its tell or its message reached the seat. `promised by` is the time it promises — the message's own
+deadline, else its kind's, else what the pool (`job.promised` of a scheduled seat) or the kind (`opens`) promises; "no time —
+passed, or none named" once that time has passed.
+
+**What "asked again" means.** The daemon stopped, or the seat's session ended, while the job was open. At the next start the
+daemon writes `asked_again`, counts it, and gives the job a new promised time from then. A scheduled seat is retired as
+`gone` — the retire closes no job — then started fresh for the open job, within the day's cap of `POOL-23`, and handed the job
+first: the wake's or your tell's text, the job's id, its promised time and the path of its notes. Never a `retire`.
+
+**When a promised time ran out.** The log gains one `expired` naming the job, and `kp inbox` a class-C item: a ticket to you,
+whatever the seat. The job stays open — nothing is retired, nothing is cut; the seat may still report and close it. You do
+either: `sudo kp tell <seat> <text>` — your word to it, a job of its own, read first; or nothing — the job is asked again at
+the next start, and a seat that is gone is started for it. A Retro whose second `retro-report` of a session is refused leaves
+its job open: this ticket is how you hear of it.
