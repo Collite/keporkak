@@ -2,7 +2,9 @@
 """kp — Bora's command line (contracts.md §6, D-27 j, D-43). A thin client: all logic is in the daemon.
 
 It sends one JSON line {v, cmd, args, tty} to the office daemon's control socket and prints the `text` of each answer
-line until {done, code}; it exits with that code. `kp inbox --follow` is the same exchange, left open: the daemon keeps
+line until {done, code}; it exits with that code. A `frame` line it prints as one line of JSON, the object under `frame`,
+compact, as received (Amendment 126); a kind of line it does not know it passes over. The linked program of `kp-cli` does
+the same; this file is its fall-back, and the client of a machine with no linked program. `kp inbox --follow` is the same exchange, left open: the daemon keeps
 writing lines until kp is interrupted. The only thing kp does to a command is make the paths `kp check` names absolute,
 since the daemon cannot see kp's working folder.
 
@@ -55,6 +57,8 @@ def main(argv):
                 message = json.loads(line)
                 if "text" in message:
                     print(message["text"], flush=True)
+                if "frame" in message:
+                    print(json.dumps(message["frame"], ensure_ascii=False, separators=(",", ":")), flush=True)
                 if message.get("done"):
                     return int(message.get("code", 0))
     print("kp: the daemon closed the connection without an answer", file=sys.stderr)

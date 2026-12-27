@@ -203,6 +203,22 @@ class ClientCases:
         result = self.kp("status", socket_path=daemon.path)
         self.assertEqual((result.returncode, result.stdout.decode("utf-8")), (0, "für Bora · ⏳ 🐋\nroh ü\n"))
 
+    def test_a_frame_is_printed_as_one_line_of_compact_json_as_received(self):
+        # Written raw, so the keys' order and the spaces are the daemon's: the client prints the object under frame,
+        # compact, keys in the order received, nothing added; characters past ASCII as they are, control ones escaped.
+        frame = (b'{"frame": {"view": {"name": "inbox", "seq": 48211, "title": "inbox \xc2\xb7 2", "shown": [2, 2],'
+                 b' "rows": [{"line": "a\\tb \\u00fc \\ud83d\\udc0b \\"q\\" \\\\ \\/", "key": "#4127", "n": null, "ok": true, "f": 2.5}]}}}\n')
+        daemon = FakeDaemon(self, [{"text": "before"}, frame, {"done": True, "code": 0}])
+        result = self.kp("feed", socket_path=daemon.path)
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertEqual(result.stdout.decode("utf-8"), "before\n" + '{"view":{"name":"inbox","seq":48211,"title":"inbox · 2","shown":[2,2],'
+                         '"rows":[{"line":"a\\tb ü 🐋 \\"q\\" \\\\ /","key":"#4127","n":null,"ok":true,"f":2.5}]}}\n')
+
+    def test_a_kind_of_line_it_does_not_know_prints_nothing(self):
+        daemon = FakeDaemon(self, [{"figure": {"x": 1}}, {"frame": {"hello": {"feed": 1}}}, {"done": True, "code": 0}])
+        result = self.kp("feed", socket_path=daemon.path)
+        self.assertEqual((result.returncode, result.stdout), (0, b'{"hello":{"feed":1}}\n'))
+
     def test_without_kp_socket_it_finds_the_socket_in_the_callers_runtime_folder(self):
         runtime = Path(tempfile.mkdtemp(prefix="kp-run-"))
         self.addCleanup(shutil.rmtree, runtime, True)
