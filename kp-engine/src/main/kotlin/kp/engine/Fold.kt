@@ -305,14 +305,14 @@ private class Folding(state: State) {
 
     /**
      * A `job` record (S5.3): `asked` opens the job, `asked_again` counts once more and gives it the record's deadline — and opens
-     * one whose `asked` this log does not hold — and `closed` ends it.
+     * one whose `asked` is not on this log — and `closed` ends it.
      */
     private fun job(line: Job, at: String) {
         val open = s.jobs[line.job]
         s = when (line.phase) {
             CLOSED -> s.copy(jobs = s.jobs - line.job)
-            ASKED_AGAIN -> s.copy(jobs = s.jobs + (line.job to (open?.copy(askedAgain = open.askedAgain + 1, deadline = line.deadline?.value, notes = line.notes ?: open.notes)
-                ?: OpenJob(line.job, line.seat, line.cause, at, line.deadline?.value, line.notes, askedAgain = 1))))
+            ASKED_AGAIN -> s.copy(jobs = s.jobs + (line.job to (open?.copy(askedAgain = open.askedAgain.inc(), deadline = line.deadline?.value, notes = line.notes ?: open.notes)
+                ?: OpenJob(line.job, line.seat, line.cause, at, line.deadline?.value, line.notes, askedAgain = 0.inc()))))
             else -> s.copy(jobs = s.jobs + (line.job to OpenJob(line.job, line.seat, line.cause, at, line.deadline?.value, line.notes)))
         }
     }
