@@ -52,3 +52,62 @@ fun records(bytes: ByteArray): List<ByteArray> {
     if (start < bytes.size) records += bytes.copyOfRange(start, bytes.size)
     return records.filter { it.isNotEmpty() }
 }
+
+/** One record of `git status --porcelain=v1`: the index's code [staged], the working folder's [unstaged], and the path. */
+data class Change(val staged: Char, val unstaged: Char, val path: String)
+
+/**
+ * What a write needs to know, as functions with no printing (the list's T6): each one call of git through [gitCall], run
+ * in the project's [root], its records split on NUL. A path is relative to the root, with `/`, as a trailer names it.
+ */
+class WorkTree(val root: String, private val run: Runner) {
+    /** Whether [path] is tracked: a file the index holds (`git ls-files -z --cached`); a folder is not. */
+    fun isTracked(path: String): Boolean =
+        records(git(run, root, "whether $path is tracked cannot be read", "ls-files", "-z", "--cached", "--", path).out).any { it.decodeToString() == path }
+
+    /**
+     * The changes not committed of [path], or of every tracked path when it is null: staged or not, a deletion and a mode
+     * changed among them (`git status --porcelain=v1 -z --untracked-files=no`). A rename's or a copy's second record, the
+     * path it came from, is read with it.
+     */
+    fun changes(path: String? = null): List<Change> {
+        val arguments = listOf("status", "--porcelain=v1", "-z", "--untracked-files=no", "--ignore-submodules=none") + (path?.let { listOf("--", it) } ?: emptyList())
+        val read = records(git(run, root, "the changes of ${path ?: root} cannot be read", *arguments.toTypedArray()).out).map { it.decodeToString() }
+        val changes = mutableListOf<Change>()
+        var at = 0
+        while (at < read.size) {
+            val record = read[at]
+            if (record.length < 4 || record[2] != ' ') throw GitFailed("the changes of ${path ?: root} cannot be read: git printed '${record.take(80)}'")
+            changes += Change(record[0], record[1], record.substring(3))
+            at += if (record[0] == 'R' || record[0] == 'C') 2 else 1
+        }
+        return changes
+    }
+
+    /** The paths whose change is staged: what a commit with no `--only` would take. */
+    fun staged(): List<String> = changes().filter { it.staged != ' ' && it.staged != '?' }.map { it.path }
+
+    /** `HEAD`'s whole id, or null when there is no commit yet. */
+    fun head(): String? {
+        val output = try {
+            run(gitCall(root, listOf("rev-parse", "--verify", "-q", "HEAD^{commit}")))
+        } catch (refused: Unstartable) {
+            throw GitFailed("HEAD cannot be read: git cannot be started: ${refused.message}")
+        }
+        return when (output.exit) {
+            0 -> lastLine(output.out)?.trim()
+            1 -> null
+            else -> throw GitFailed("HEAD cannot be read: git exits ${output.exit}" + (lastLine(output.err)?.let { ": $it" } ?: ""))
+        }
+    }
+
+    /** The root of the work tree [root] is in, as git says it (`git rev-parse --show-toplevel`). */
+    fun topLevel(): String = lastLine(git(run, root, "$root is in no git work tree", "rev-parse", "--show-toplevel").out)?.trim()
+        ?: throw GitFailed("$root is in no git work tree: git printed no root")
+
+    /** Fails with git's line when git has no identity for the author or the committer (flag 4): before anything is written. */
+    fun identity() {
+        git(run, root, "git has no identity to commit with", "var", "GIT_AUTHOR_IDENT")
+        git(run, root, "git has no identity to commit with", "var", "GIT_COMMITTER_IDENT")
+    }
+}
