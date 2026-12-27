@@ -4,16 +4,16 @@ Every case talks to a socket the test opens in its own temporary folder; none ne
 The program is linked once for the module, `./gradlew :kp-cli:linkReleaseExecutable<target>`; a machine with no target of
 its own (Linux on ARM64) skips the module.
 """
-import json
-import os
 from pathlib import Path
 import platform
 import shutil
-import socket
 import subprocess
+import sys
 import tempfile
-import threading
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_kp_client import ClientCases, KP  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {("Linux", "x86_64"): "linuxX64", ("Darwin", "arm64"): "macosArm64"}
@@ -40,35 +40,32 @@ def setUpModule():
         raise unittest.SkipTest(f"no target of kp-cli builds on {platform.system()} {platform.machine()}")
 
 
-class TheProof(unittest.TestCase):
-    """T1 (D-452): a Unix stream socket from Kotlin/Native on this machine, with the platform's own calls."""
+class TheLinkedKpClient(ClientCases, unittest.TestCase):
+    """The linked program, case by case what scripts/kp does (T3, T4); T1's proof became its first case: a Unix stream
+    socket from Kotlin/Native, connected, written and read with the platform's own calls."""
 
-    def test_the_linked_program_connects_writes_a_line_and_reads_the_lines_to_the_end(self):
-        folder = Path(tempfile.mkdtemp(prefix="kp-cli-"))
+    @property
+    def client(self):
+        return PROGRAM
+
+    def test_client_prints_kp_cli_its_version_and_its_target_and_asks_no_daemon(self):
+        missing = Path(tempfile.mkdtemp(prefix="kp-")) / "kp.sock"
+        self.addCleanup(shutil.rmtree, missing.parent, True)
+        result = self.kp("--client", socket_path=missing)
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        name, version, target = result.stdout.decode().split()
+        self.assertEqual((name, target), ("kp-cli", TARGETS[(platform.system(), platform.machine())]))
+        self.assertRegex(version, r"^[0-9][0-9A-Za-z.+-]*$")
+        self.assertEqual(result.stdout.decode().count("\n"), 1)
+
+    def test_a_socket_path_too_long_is_said_in_pythons_words(self):
+        folder = Path(tempfile.mkdtemp(prefix="kp-"))
         self.addCleanup(shutil.rmtree, folder, True)
-        path = folder / "kp.sock"
-        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.addCleanup(server.close)
-        server.bind(str(path))
-        server.listen(1)
-        received = []
-
-        def serve():
-            connection, _ = server.accept()
-            with connection, connection.makefile("rw", encoding="utf-8") as stream:
-                received.append(stream.readline())
-                for line in ({"text": "one"}, {"text": "zwei · ü"}, {"done": True, "code": 0}):
-                    stream.write(json.dumps(line) + "\n")
-                    stream.flush()
-
-        thread = threading.Thread(target=serve, daemon=True)
-        thread.start()
-        ran = subprocess.run([str(PROGRAM), str(path), '{"v": 1}'], capture_output=True, timeout=30)
-        thread.join(5)
-
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(received, ['{"v": 1}\n'])
-        self.assertEqual(ran.stdout.decode(), '{"text": "one"}\n{"text": "zwei \\u00b7 \\u00fc"}\n{"done": true, "code": 0}\n')
+        long = folder / ("x" * 120) / "kp.sock"
+        linked, python = (subprocess.run([str(client), "inbox"], env={"KP_SOCKET": str(long), "LANG": "C.UTF-8"}, capture_output=True,
+                                         timeout=30) for client in (PROGRAM, KP))
+        self.assertEqual((linked.returncode, linked.stdout, linked.stderr), (python.returncode, python.stdout, python.stderr))
+        self.assertIn(b"(AF_UNIX path too long)", linked.stderr)
 
 
 if __name__ == "__main__":
