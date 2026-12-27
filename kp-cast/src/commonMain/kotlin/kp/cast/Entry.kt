@@ -36,8 +36,12 @@ data class Ran(val printed: List<String>, val exit: Int, val errors: List<String
 fun entry(arguments: List<String>, files: FileSystem = systemFiles, environment: (String) -> String? = { null }): Ran =
     entry(arguments, files, environment, Runner(::runProgram))
 
-/** [entry] with [run], the one way a command starts a program (S1.3: `artefact-check`'s check command; S2.1: `git` for `marks` and the project); a spec's is a stand-in. */
-fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran {
+/**
+ * [entry] with [run], the one way a command starts a program (S1.3: `artefact-check`'s check command; S2.1: `git` for
+ * `marks` and the project; S2.2: `git` for the marks written) — a spec's is a stand-in — and [today], the day (UTC) a
+ * grant's line carries.
+ */
+fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner, today: () -> String = ::utcToday): Ran {
     val command = arguments.firstOrNull() ?: return Ran(COMMANDS, Exit.UNREADABLE)
     return when (command) {
         "--help", "-h" -> Ran(COMMANDS, Exit.HOLDS)
