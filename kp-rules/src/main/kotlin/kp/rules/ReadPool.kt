@@ -238,17 +238,40 @@ private fun Doc.scheduled(office: String, node: Node, personas: Set<String>, sta
         val entry = (item as? Node.Mapping)?.entries
         val seat = textOrNull(entry?.get("seat"))
         val role = textOrNull(entry?.get("role"))
-        if (entry == null || entry.keys != setOf("seat", "role") || seat == null || role == null) {
+        if (entry == null || !(entry.keys == setOf("seat", "role") || entry.keys == setOf("seat", "role", "job")) || seat == null || role == null) {
             problem(office, "scheduled entry ${index + 1} must be {seat, role}")
             return@mapNotNull null
         }
         if (role !in personas) problem(office, "scheduled seat '$seat' names role '$role', which no persona declares")
         if (!seen.add(seat)) problem(office, "scheduled names seat '$seat' twice")
         if (seat in standing) problem(office, "seat '$seat' is both standing and scheduled")
-        Standing(seat, role)
+        Standing(seat, role, entry["job"]?.let { seatJob(office, seat, it) })
     }
     return Scheduled(linger ?: "", seats)
 }
+
+/**
+ * A scheduled seat's `job` (contracts.md §9 "For S5.3", Amendment 124; D-434, D-435): `{closes, promised, notes}` — `closes` a
+ * list of kinds, `promised` a positive duration, `notes` a relative path under `notes/` of the project checkout, with no `..`.
+ * Whether its role sends each kind of `closes` is the rule set's to say ([jobsCheck]). Each problem in the words
+ * `scripts/check-rules.py` uses.
+ */
+private fun Doc.seatJob(office: String, seat: String, node: Node): SeatJob? {
+    val fields = (node as? Node.Mapping)?.entries ?: return null.also { problem(office, "scheduled seat '$seat': job must be {closes, promised, notes}") }
+    (fields.keys - setOf("closes", "promised", "notes")).sorted().forEach { problem(office, "scheduled seat '$seat': job: unknown field '$it'") }
+    val closes = (fields["closes"] as? Node.Sequence)?.items?.map { (it as? Node.Scalar)?.text }
+    if (closes.isNullOrEmpty() || closes.any { it == null }) problem(office, "scheduled seat '$seat': job.closes must be a list of kinds")
+    val promised = (fields["promised"] as? Node.Scalar)?.text
+    if (promised == null || duration(promised)?.isPositive() != true) problem(office, "scheduled seat '$seat': job.promised must be a duration such as 30m")
+    val notes = (fields["notes"] as? Node.Scalar)?.text
+    if (notes == null || !notesPath(notes)) problem(office, "scheduled seat '$seat': job.notes must be a path under notes/")
+    if (closes.isNullOrEmpty() || closes.any { it == null } || promised == null || notes == null) return null
+    return SeatJob(closes.filterNotNull(), promised, notes)
+}
+
+/** A seat's notes (D-435): a relative path under the project checkout's `notes/`, a file in it, never out of it by `..`. */
+internal fun notesPath(path: String): Boolean =
+    path.startsWith("notes/") && path.length > "notes/".length && !path.endsWith("/") && "\\" !in path && path.split("/").none { it == ".." || it == "." || it.isEmpty() }
 
 /** A time of day as `schedule` writes it (Amendment 119): `HH:MM`, from 00:00 to 23:59. */
 private val timeOfDay = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")

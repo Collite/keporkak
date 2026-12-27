@@ -98,7 +98,15 @@ data class Kind(
     val require: List<Requirement>,
     /** The roles of [cc] whose copy wakes no seat (contracts.md §2.2, Amendment 61): unread mail, read at the seat's next wake. */
     val quiet: List<String> = emptyList(),
+    /** `opens: {job: …}` (contracts.md §4.2, §9 "For S5.3", Amendment 124): its delivery asks the addressed seat a job; null, none. */
+    val opens: Opens? = null,
 )
+
+/**
+ * The job a kind's delivery asks of its addressee (KP S5.3; D-434): [closes], the kinds whose delivery from that seat closes it —
+ * each sent by the role the kind is addressed to — and [promised], the time it promises where the kind has no deadline.
+ */
+data class Opens(val closes: List<String>, val promised: Duration?)
 
 // rules/engagement.yaml (contracts.md §4.3)
 
@@ -331,7 +339,14 @@ data class OfficeFence(val reads: List<String> = emptyList(), val writes: List<S
 data class GitOps(val repo: String, val branch: String)
 
 /** A standing seat of an office (contracts.md §9, Amendment 56): its name, and the role a persona declares for it. */
-data class Standing(val seat: String, val role: String)
+data class Standing(val seat: String, val role: String, val job: SeatJob? = null)
+
+/**
+ * A scheduled seat's `job` (contracts.md §9 "For S5.3", Amendment 124; D-434, D-435): the kinds whose delivery from it closes
+ * its job, the time it promises when what asked it names none, as the file writes it, and its own notes — a path under
+ * `notes/` of the project checkout.
+ */
+data class SeatJob(val closes: List<String>, val promised: String, val notes: String)
 
 /** The office's one project checkout, and each effort's folder relative to it; `mail/` is at its root (Amendment 4). */
 data class Project(val checkout: String, val efforts: Map<String, String>)
