@@ -110,7 +110,7 @@ class ReadingSpec : FreeSpec({
             val budgets = all.single { it.startsWith("budgets: ") }
             budgets shouldStartWith "budgets: 12 slots · per subscription claude 12 · per office "
             budgets.substringAfter(" · per office ").substringBefore(" · ").split(", ") shouldContain "panda 4"
-            budgets shouldEndWith " · 3 stages in flight per effort"
+            budgets shouldEndWith " · 6 stages in flight per effort"
             one.filter { it.startsWith("stage ") } shouldBe listOf("stage KP/P2/S2.2: proposed · proposals 1")
             office.kp("status", "KP/P9/S9.9").text shouldBe "nothing on the log is 'KP/P9/S9.9': an effort, a stage or a seat\n"
         }
