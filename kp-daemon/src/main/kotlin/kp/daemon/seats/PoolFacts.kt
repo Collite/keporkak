@@ -146,6 +146,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
             SCHEDULED -> scheduledSeat { seat, entry -> Observation.Value(entry != null, if (entry != null) "$seat is a scheduled seat of office $office, as ${entry.role}: ${scheduledAt()}" else "${scheduledAt()} names no scheduled seat $seat") }
             OWED -> scheduledSeat { seat, entry -> owed(seat, entry) }
             JOB_DONE -> scheduledSeat { seat, entry -> jobDone(seat, entry) }
+            JOB_OPEN -> jobOpen()
             CLOCK_DUE -> clockDue()
             else -> Observation.Unknown("not answered yet")
         }
@@ -182,7 +183,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
                 else -> "the log holds it $held"
             }
             if (live != null) return Observation.Value(false, "$seat is a scheduled seat of office $office, as $role (${scheduledAt()}); it is live: $live")
-            val waits = waiting(seat, log, unread(seat))
+            val waits = waiting(seat, log, unread(seat)) + jobs(seat)
             val how = held?.let { if (it == PROVISIONED) "the log holds it $PROVISIONED with no start of it since it was retired" else "the log holds it $it" } ?: "the log holds no record of it"
             return Observation.Value(waits.isNotEmpty(), "$seat is a scheduled seat of office $office, as $role (${scheduledAt()}); $how; " +
                 (waits.joinToString("; ").ifEmpty { "no work waits for it" }))
@@ -190,8 +191,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
 
         /**
          * What waits for [seat]: each robot's wake kept for it on [log], those the seats keep, and each message of [mail] — what
-         * `pool.scheduled_owed` reads ([unread], no `retire`), or what `seat.job_done` reads ([unreadAll], every message that is
-         * no quiet copy: "nothing unread", §9 "For S4.6"; Amendment 120 takes the retire out of the first only — review-078 B1).
+         * `pool.scheduled_owed` reads ([unread], no `retire`: Amendment 120). Its open jobs are [jobs].
          */
         private fun waiting(seat: String, log: ScheduledLog, mail: List<Pair<String, String>>): List<String> {
             val kept = log.kept.map { "a wake of ${it.rule} (${it.mode}) kept since ${it.at}" }
@@ -206,32 +206,45 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
          */
         private fun unread(seat: String): List<Pair<String, String>> = waitingMail(rules.ruleSet, state, seat)
 
-        /** Mail to [seat] unread that is no quiet copy, a `retire` among it: what `seat.job_done`'s "nothing unread" reads. */
-        private fun unreadAll(seat: String): List<Pair<String, String>> = unreadMail(rules.ruleSet, state, seat)
+        /** [seat]'s open jobs, oldest first, as the log's `job` records hold them (S5.3, Amendment 124): what `job.open` reads. */
+        private fun jobs(seat: String): List<String> = state.openJobs(seat).map { job ->
+            "job ${job.id} open since ${job.since}" + (job.deadline?.let { ", promised by $it" } ?: ", its promised time passed or none given")
+        }
 
         /**
-         * `seat.job_done` (seat): a scheduled seat that is `gone` — its job ended with its session, and no arrow re-seats it —
-         * or `ready`, in no turn as the seats hold it, with no mail unread that is no quiet copy and no robot's wake kept for it,
-         * for the office's `scheduled.linger` since it was last moved to `ready` or its last turn ended, whichever is later.
-         * False for a seat the pool does not name as scheduled, and for one in any other state.
+         * `seat.job_done` (seat; S5.3 T7, contracts.md §9 "For S5.3", Amendment 124; D-434): read from the log's `job` records and
+         * nothing else — unread mail and a kept wake no longer count. A scheduled seat that is `gone` — its session ended, and no
+         * arrow re-seats it — whatever its jobs: an open one stays open, and is work that waits (`pool.scheduled_owed`; the
+         * triage m-dsk-025054); or one `ready`, in no turn as the seats hold it, with no job open, for the office's
+         * `scheduled.linger` since it was last moved to `ready` or its last turn ended, whichever is later. False for a seat the
+         * pool does not name as scheduled, and for one in any other state.
          */
         private fun jobDone(seat: String, entry: kp.rules.Standing?): Observation {
             if (entry == null) return Observation.Value(false, "${scheduledAt()} names no scheduled seat $seat")
             val held = state.machine(SEAT_MACHINE, seat)?.state
             val named = "$seat is a scheduled seat of office $office (${scheduledAt()})"
-            if (held == GONE) return Observation.Value(true, "$named; the log holds it $GONE: its job ended with its session, and no arrow re-seats it")
+            val open = jobs(seat)
+            if (held == GONE) return Observation.Value(true, "$named; the log holds it $GONE: its session ended, and no arrow re-seats it" +
+                (if (open.isEmpty()) "" else "; its open job stays open: ${open.joinToString("; ")}"))
             if (held != READY) return Observation.Value(false, "$named; the log holds it ${held ?: "in no state"}")
             val session = read.session(seat)
             val opened = session?.since ?: return Observation.Value(false, "$named; the log holds it $READY, and the daemon's seats hold no session of it")
             if (session.busy) return Observation.Value(false, "$named; it is in a turn")
+            if (open.isNotEmpty()) return Observation.Value(false, "$named; ${open.joinToString("; ")}")
             val log = ScheduledLog(read.lines(), seat, entry.role)
-            waiting(seat, log, unreadAll(seat)).takeIf { it.isNotEmpty() }?.let { return Observation.Value(false, "$named; work waits for it: ${it.joinToString("; ")}") }
             val linger = pool.offices[office]?.scheduled?.linger?.let(::duration)?.toJavaDuration()
                 ?: return Observation.Unknown("${where(OFFICES, "offices.$office.scheduled.linger")} is no duration")
             val since = listOfNotNull(opened, log.readySince?.let(::instant)).max()
             val quiet = java.time.Duration.between(since, read.now())
-            return Observation.Value(quiet >= linger, "$named; $READY, in no turn, nothing unread and no wake kept for ${quiet.seconds}s since $since, " +
+            return Observation.Value(quiet >= linger, "$named; $READY, in no turn, no job open for ${quiet.seconds}s since $since, " +
                 "of a linger of ${linger.seconds}s (${where(OFFICES, "offices.$office.scheduled.linger")})")
+        }
+
+        /** `job.open` (seat; S5.3 T7, Amendment 124): the log holds a job of the seat `asked` or `asked_again` with no `closed` after it. */
+        private fun jobOpen(): Observation {
+            val seat = param(SEAT) ?: return Observation.Unknown("no parameter seat")
+            val open = jobs(seat)
+            return Observation.Value(open.isNotEmpty(), if (open.isEmpty()) "the log holds no job of $seat open" else open.joinToString("; "))
         }
 
         /**
@@ -553,8 +566,7 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         /**
          * The mail that waits for a scheduled seat [seat] (contracts.md §9 "For S4.33", Amendment 120): each message to it unread
          * that is no quiet copy (§2.2, Amendment 61) and no `retire` — a retire is never mail that waits. Its id and kind, oldest
-         * first. What `pool.scheduled_owed` reads, and what `kp status` shows waiting — not `seat.job_done`, which reads
-         * [unreadMail] (review-078 B1).
+         * first. What `pool.scheduled_owed` reads, and what `kp status` shows waiting; `seat.job_done` reads the jobs alone (S5.3).
          */
         fun waitingMail(rules: kp.rules.RuleSet, state: State, seat: String): List<Pair<String, String>> =
             unreadMail(rules, state, seat).filter { (_, kind) -> kind != RETIRE }
@@ -604,13 +616,15 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         const val OWED = "pool.scheduled_owed"
         const val JOB_DONE = "seat.job_done"
         const val CLOCK_DUE = "clock.due"
+        /** S5.3 (Amendment 124): whether a seat's job is open, as the log's `job` records hold it. */
+        const val JOB_OPEN = "job.open"
 
         /**
          * The nine (Amendment 44), a seat's four the service answers from the log (Amendment 47), the standing seats' two
          * (Amendment 56), and the scheduled seats' three and the clock's one (Amendment 119).
          */
         val ANSWERED: Set<String> = setOf(RANK, MODEL_RANK, FLOOR_RANK, SEAT_AVAILABLE, COMPUTER_USE, SLOT_OPEN, SLOTS_OVER, CONSUMPTION, VS_DAILY_MEDIAN,
-            SEAT_NAME, SEAT_ROLE, SEAT_MODEL, SEAT_EFFORT, STANDING, MISSING, SCHEDULED, OWED, JOB_DONE, CLOCK_DUE)
+            SEAT_NAME, SEAT_ROLE, SEAT_MODEL, SEAT_EFFORT, STANDING, MISSING, SCHEDULED, OWED, JOB_DONE, CLOCK_DUE, JOB_OPEN)
 
         private const val ROSTER = "pool/roster.yaml"
         private const val OFFICES = "pool/offices.yaml"

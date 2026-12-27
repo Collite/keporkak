@@ -222,7 +222,7 @@ class Office private constructor(
             var office: Office? = null
             // A result is judged on its operation's thread (contracts.md §7, Amendment 36): its change is signalled there.
             Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = journal,
-                resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() },
+                resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() }, jobClosed = { office?.reports?.jobClosed() },
                 spent = { from, error -> office?.spentNow(from, error) }) { mailroom ->
                 val rules = InForceRules.of(files.lastRead).first ?: error("the mailroom started on rules kp-rules refuses")
                 presence.seed(mailroom.state)

@@ -129,6 +129,12 @@ class Reports(
         if (over) report(readings(PROPOSABLE, emptyList()), always = true)
     }
 
+    /**
+     * A judgement closed a job (S5.3 T7; contracts.md §9 "For S5.3", Amendment 124): `seat.job_done` of each scheduled seat, when it
+     * became true — a seat that is `gone` with its last job closed; a `ready` one waits for its linger, read at the watch.
+     */
+    fun jobClosed() = report(at(Moment.CLOSED))
+
     /** The pool was reloaded: `budget.slots_over` for each dimension, when it changed; then the standing seats the log does not hold live. */
     fun reloaded() {
         report(at(Moment.RELOAD))
@@ -341,7 +347,7 @@ class Reports(
     }
 
     /** A moment at which the daemon reads facts ([WHEN]): each a call of this class's, but [RESULT]. */
-    private enum class Moment { START, SEATED, WATCH, MOVE, RELOAD, VENDOR, TURN, RESULT, KEPT }
+    private enum class Moment { START, SEATED, WATCH, MOVE, RELOAD, VENDOR, TURN, RESULT, KEPT, CLOSED }
 
     /** A fact's row in [WHEN]: the moments it is read at, and for [Moment.RESULT] the operations whose result it waits for. */
     private class When(val at: Set<Moment>, val after: Set<String> = emptySet())
@@ -382,10 +388,10 @@ class Reports(
             INSTALL_OWED to When(setOf(Moment.SEATED, Moment.RESULT), after = setOf("git.merge", "office.build", "office.swap")),
             // S4.6 (Amendment 119): each written only when true. `pool.scheduled_owed` when it becomes true — a seat moved, a wake
             // kept, the pool read again — and at a start once the seats are up and at each watch whenever it is; `seat.job_done`
-            // when it becomes true, a seat moved to `gone` or the linger passed at a watch; `clock.due` once a day, when its time
-            // passes at a watch, or at a start after it — the log says whether it was today ([PoolFacts]).
+            // when it becomes true, a seat moved to `gone`, the linger passed at a watch, or a job closed (S5.3 T7); `clock.due` once a
+            // day, when its time passes at a watch, or at a start after it — the log says whether it was today ([PoolFacts]).
             OWED to When(setOf(Moment.SEATED, Moment.WATCH, Moment.MOVE, Moment.RELOAD, Moment.KEPT)),
-            JOB_DONE to When(setOf(Moment.WATCH, Moment.MOVE)),
+            JOB_DONE to When(setOf(Moment.WATCH, Moment.MOVE, Moment.CLOSED)),
             CLOCK_DUE to When(setOf(Moment.SEATED, Moment.WATCH)),
         )
         /** The facts reported, at these moments, whenever they read true (Amendment 119): `pool.scheduled_owed` while work waits. */
