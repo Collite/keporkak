@@ -209,6 +209,11 @@ class Seats(
         log.office = office
         this.listen = listen
         this.hookUrl = "http://$listen"
+        // S5.3 T5 ("Where it breaks"): the retires a retired scheduled seat left unread are read, then the open jobs asked again —
+        // here, before any fact is first read: an open job makes its seat owed, and the first judgement that moves a seat would
+        // have POOL-23 start it with its retire still unread.
+        readRetiredRetires(office)
+        askAgain(office)
     }
 
     // ---- delivery (contracts.md §4.4, Amendment 22)
@@ -1001,9 +1006,9 @@ class Seats(
     }
 
     /**
-     * At a start (S5.3 T5; contracts.md §9 "For S5.3", Amendment 124): every open job whose seat this daemon holds no session of
-     * is asked again — once, in one judgement — after the retires a retired scheduled seat left unread are read ("Where it
-     * breaks": the two together, in that order). A scheduled seat's open job is then work that waits for it (`pool.scheduled_owed`):
+     * At a start (S5.3 T5; contracts.md §9 "For S5.3", Amendment 124), as the seats are attached: every open job whose seat this
+     * daemon holds no session of is asked again — once, in one judgement — after the retires a retired scheduled seat left
+     * unread are read ("Where it breaks": the two together, in that order), and before any fact is first read. A scheduled seat's open job is then work that waits for it (`pool.scheduled_owed`):
      * POOL-23 starts it, within the day's cap, and its first prompt is the job. The journal names the jobs.
      */
     private fun askAgain(office: Office) {
@@ -1300,8 +1305,6 @@ class Seats(
         // with no session, no start or re-seat being performed and none in flight on the log is failed — nothing would
         // perform it. One whose re-seat is in flight is performed when that re-seat ends, or failed when it fails.
         refound(office)
-        readRetiredRetires(office)
-        askAgain(office)
         val orphaned = synchronized(kept) {
             startReported = true
             kept.keys.filter { seat -> !held.containsKey(seat) && seat !in opening && !seating(seat) }
