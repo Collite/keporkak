@@ -14,7 +14,10 @@ object Exit {
     const val UNREADABLE = 2
 }
 
-/** The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1, `marks` with S2.1. */
+/**
+ * The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1, `marks` with
+ * S2.1, `ratify`, `reopen` and `grant` with S2.2; `gate` alone is not built yet (S2.3).
+ */
 val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
 
 /**
