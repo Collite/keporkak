@@ -373,19 +373,22 @@ def minted(identity, entry, secret):
     request = urllib.request.Request(url, data=form, method="POST", headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
     # One limit for the whole answer: the request is asked in a thread of its own and waited for TOKEN_LIMIT seconds at most;
     # past it its sockets are shut, which ends the thread's read, and the thread — a daemon — holds no exit meanwhile.
+    # Late is what the thread was when the wait ended: what it says after its sockets are shut is a cut answer, not read.
     said, sockets = [], []
     asking = threading.Thread(target=lambda: said.append(asked(request, sockets)), daemon=True)
+    late = True
     try:
         asking.start()
         asking.join(TOKEN_LIMIT)
+        late = asking.is_alive()
     finally:
-        if asking.is_alive():
+        if late:
             for opened in list(sockets):
                 try:
                     opened.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
-    if not said:
+    if late:
         raise Failed(f"the token endpoint {url} did not answer within {TOKEN_LIMIT} s")
     try:
         if isinstance(said[0], BaseException):
