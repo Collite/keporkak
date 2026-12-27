@@ -1,9 +1,10 @@
 """KP S5.15 — `kp-cli`, `kp` in Kotlin/Native (contracts.md §6, Amendment 126; D-452): the linked program of this machine.
 
 Every case talks to a socket the test opens in its own temporary folder; none needs root, none touches the office's socket.
-The program is linked once for the module, `./gradlew :kp-cli:linkReleaseExecutable<target>`; a machine with no target of
-its own (Linux on ARM64) skips the module.
+The program is linked once for the module by `just kp-cli` (T8); a machine with no target of its own (Linux on ARM64)
+skips the module.
 """
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -19,15 +20,21 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {("Linux", "x86_64"): "linuxX64", ("Darwin", "arm64"): "macosArm64"}
 
 
+def just_kp_cli(path=None):
+    """`just kp-cli`, with `path` before the PATH when given (a fake uname)."""
+    environment = dict(os.environ, PATH=f"{path}:{os.environ['PATH']}") if path else None
+    return subprocess.run([shutil.which("just"), "kp-cli"], cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, timeout=900)
+
+
 def linked_program():
-    """The host's program, linked if it is not yet: its path, or None where no target builds."""
-    target = TARGETS.get((platform.system(), platform.machine()))
-    if target is None:
+    """The host's program, linked by `just kp-cli` (T8): its path, the recipe's last line; None where no target builds."""
+    if TARGETS.get((platform.system(), platform.machine())) is None:
         return None
-    task = target[0].upper() + target[1:]
-    subprocess.run([str(ROOT / "gradlew"), "--console=plain", "-q", f":kp-cli:linkReleaseExecutable{task}"], cwd=ROOT,
-                   stdin=subprocess.DEVNULL, check=True, timeout=900)
-    return ROOT / f"kp-cli/build/bin/{target}/releaseExecutable/kp.kexe"
+    linked = just_kp_cli()
+    if linked.returncode != 0:
+        raise RuntimeError(f"just kp-cli failed: {linked.stdout}{linked.stderr}")
+    return Path(linked.stdout.splitlines()[-1])
 
 
 PROGRAM = None
@@ -66,6 +73,25 @@ class TheLinkedKpClient(ClientCases, unittest.TestCase):
                                          timeout=30) for client in (PROGRAM, KP))
         self.assertEqual((linked.returncode, linked.stdout, linked.stderr), (python.returncode, python.stdout, python.stderr))
         self.assertIn(b"(AF_UNIX path too long)", linked.stderr)
+
+
+class JustKpCli(unittest.TestCase):
+    """T8: `just kp-cli` links the host's program and prints its path last; Linux on ARM64 has no target."""
+
+    def test_its_last_line_is_the_linked_program_of_this_machine(self):
+        target = TARGETS[(platform.system(), platform.machine())]
+        self.assertEqual(PROGRAM, ROOT / f"kp-cli/build/bin/{target}/releaseExecutable/kp.kexe")
+        self.assertTrue(os.access(PROGRAM, os.X_OK))
+
+    def test_on_linux_on_arm64_it_says_there_is_no_target_and_exits_2(self):
+        stubs = Path(tempfile.mkdtemp(prefix="kp-cli-uname-"))
+        self.addCleanup(shutil.rmtree, stubs, True)
+        (stubs / "uname").write_text('#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo aarch64;; esac\n')
+        (stubs / "uname").chmod(0o755)
+        ran = just_kp_cli(stubs)
+        self.assertEqual(ran.returncode, 2)
+        self.assertEqual(ran.stdout, "")
+        self.assertIn("kp-cli: no target builds here — Linux on aarch64", ran.stderr)
 
 
 if __name__ == "__main__":

@@ -246,6 +246,23 @@ cast:
 cast-check:
     ./gradlew --console=plain -q :kp-cast:castCheck
 
+# The host's kp (KP S5.15 T8; contracts.md §6, Amendment 126): kp-cli's native program of the machine it runs on —
+# `linuxX64` on dsk, `macosArm64` on the Mac — linked by `:kp-cli:linkReleaseExecutable<target>`; the last line is its path
+# under kp-cli/build/, the file `just install` then names in the Admin's one root step. Linux on ARM64 has no target: it
+# says so and exits 2, and scripts/kp stays that machine's client. It installs nothing.
+kp-cli:
+    #!/usr/bin/env sh
+    set -eu
+    case "$(uname -s) $(uname -m)" in
+        "Linux x86_64") target=linuxX64; task=LinuxX64 ;;
+        "Darwin arm64") target=macosArm64; task=MacosArm64 ;;
+        *) echo "kp-cli: no target builds here — $(uname -s) on $(uname -m); scripts/kp is this machine's client" >&2; exit 2 ;;
+    esac
+    ./gradlew --console=plain -q ":kp-cli:linkReleaseExecutable$task"
+    program="$PWD/kp-cli/build/bin/$target/releaseExecutable/kp.kexe"
+    [ -x "$program" ] || { echo "kp-cli: $program was not linked" >&2; exit 1; }
+    echo "$program"
+
 # The office daemon (S1.5; architecture.md §4, §7). `just install` builds it, installs it and its systemd user unit for
 # the office user, and prints the one step that is Bora's, with sudo — it runs none (office/README.md).
 install: _python-env
