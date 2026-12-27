@@ -120,7 +120,9 @@ other.flush()
 sys.exit(4)
 """
 
-# (d): a command that says it is ready, and on SIGINT, SIGTERM or SIGHUP prints the token and the signal's number, exit 3.
+# (d): a command that, its handlers set, writes the file argv[1] — it says it is ready there, not on a stream: the mask holds
+# a stream's last bytes back until more come or it ends — and on SIGINT, SIGTERM or SIGHUP prints the token and the signal's
+# number, exit 3.
 TRAPPING = r"""
 import os, signal, sys, time
 def caught(number, frame):
@@ -128,7 +130,7 @@ def caught(number, frame):
     sys.exit(3)
 for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
     signal.signal(number, caught)
-print("ready", flush=True)
+open(sys.argv[1], "w").close()
 time.sleep(LIMIT)
 sys.exit(9)
 """.replace("LIMIT", str(LIMIT))
@@ -187,6 +189,13 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
             reader.join(LIMIT)
         return code, [b"".join(read[stream]).decode(errors="replace") for stream in streams]
 
+    def wait_for(self, holds, what):
+        """Waits until [holds] does; the case fails, saying [what], if it does not within LIMIT."""
+        deadline = time.monotonic() + LIMIT
+        while not holds():
+            self.assertLess(time.monotonic(), deadline, what)
+            time.sleep(0.02)
+
     def assertNoValue(self, text):
         for value in (TOKEN, CLIENT_SECRET):
             for form in forms_of(value):
@@ -229,9 +238,9 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
 
     # (c) — #167: no redirect is followed, and the client's secret is not resent
     def test_a_redirect_from_the_endpoint_is_a_failure_naming_its_status_and_its_target_is_never_asked(self):
-        second = self.server(token_answer)
         for status in (301, 302, 303, 307, 308):
             with self.subTest(status=status):
+                second = self.server(token_answer)
                 first = self.server(redirecting(status, second.url))
                 self.office.declare({"qa-sales": self.office.identity(token_endpoint=first.url)})
                 ran = subprocess.run(self.command("echo", "ran the command"), capture_output=True, env=self.office.environment(),
@@ -259,8 +268,9 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
     def test_sigint_sigterm_and_sighup_are_the_commands_and_the_tool_ends_with_its_code(self):
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             with self.subTest(signal=number.name):
-                process = self.start(sys.executable, "-c", TRAPPING)
-                self.assertEqual(process.stdout.readline(), b"ready\n")
+                ready = self.folder / f"ready-{number.name}"
+                process = self.start(sys.executable, "-c", TRAPPING, str(ready))
+                self.wait_for(ready.exists, "the command was never ready")
                 process.send_signal(number)
                 code, (out, err) = self.finished(process, process.stdout, process.stderr)
                 self.assertEqual(code, 3, err)
@@ -269,8 +279,9 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
                 self.assertNoValue(out + err)
 
     def test_sigint_to_a_command_that_does_not_trap_it_ends_the_tool_with_130(self):
-        process = self.start("sh", "-c", f"echo ready; exec sleep {LIMIT}")
-        self.assertEqual(process.stdout.readline(), b"ready\n")
+        ready = self.folder / "ready"
+        process = self.start("sh", "-c", f"touch '{ready}'; exec sleep {LIMIT}")
+        self.wait_for(ready.exists, "the command was never ready")
         process.send_signal(signal.SIGINT)
         code, (err,) = self.finished(process, process.stderr)
         self.assertEqual(code, 128 + signal.SIGINT, err)
@@ -279,10 +290,7 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
     def test_sigint_before_the_command_is_started_ends_the_tool_without_starting_it(self):
         self.endpoint.plan = "slow"
         process = self.start("echo", "ran the command")
-        deadline = time.monotonic() + LIMIT
-        while not self.endpoint.forms:
-            self.assertLess(time.monotonic(), deadline, "the token was never asked for")
-            time.sleep(0.05)
+        self.wait_for(lambda: self.endpoint.forms, "the token was never asked for")
         process.send_signal(signal.SIGINT)
         code, (out, err) = self.finished(process, process.stdout, process.stderr)
         self.assertEqual(code, 128 + signal.SIGINT, err)
@@ -295,10 +303,8 @@ class TheCredentialToolsHygieneTest(unittest.TestCase):
         # runs, copying, when the signal comes. The command has ended when it is a zombie its parent has not reaped.
         pid_file = self.folder / "pid"
         process = self.start("sh", "-c", f"echo $$ > '{pid_file}'; (sleep 2; echo late) & exit 5")
-        deadline = time.monotonic() + LIMIT
-        while not (pid_file.exists() and pid_file.read_text().strip() and state(int(pid_file.read_text())) in ("Z", None)):
-            self.assertLess(time.monotonic(), deadline, "the command did not end")
-            time.sleep(0.02)
+        self.wait_for(lambda: pid_file.exists() and pid_file.read_text().endswith("\n") and state(int(pid_file.read_text())) in ("Z", None),
+                      "the command did not end")
         process.send_signal(signal.SIGINT)
         code, (out, err) = self.finished(process, process.stdout, process.stderr)
         self.assertEqual(code, 5, err)
