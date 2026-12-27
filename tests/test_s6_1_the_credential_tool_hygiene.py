@@ -373,6 +373,29 @@ class TheEdgesInsideTheToolTest(unittest.TestCase):
         finally:
             os.close(full)
 
+    def test_past_the_limit_the_cut_answer_the_shut_socket_lets_through_is_not_read(self):
+        # The order at the limit made sure: the asking thread answers only once its socket is shut, and the shutting waits
+        # until it has — the answer is there, cut, before the tool decides. It is still the limit's failure.
+        self.tool.TOKEN_LIMIT = 1
+        shut, asking = threading.Event(), []
+
+        class Socket:
+            def shutdown(self, how):
+                shut.set()
+                asking[0].join(LIMIT)
+
+        def asked(request, sockets):
+            asking.append(threading.current_thread())
+            sockets.append(Socket())
+            shut.wait(LIMIT)
+            return "answered", 200, b'{"access_tok'
+
+        self.tool.asked = asked
+        url = "http://127.0.0.1:9/token"
+        with self.assertRaises(self.tool.Failed) as failed:
+            self.tool.minted("qa-sales", {"token_endpoint": url, "client_id": "qa-sales"}, "made-up")
+        self.assertEqual(str(failed.exception), f"the token endpoint {url} did not answer within 1 s")
+
     def test_a_signal_while_the_command_is_being_started_is_held_and_sent_on_once_it_runs(self):
         class Child:
             def __init__(self):
