@@ -169,6 +169,23 @@ class AJobIsARecordSpec : StringSpec({
         office.jobs().single { it.plain()["phase"] == "closed" && it.plain()["job"] == coder.plain()["job"] }.plain()["cause"] shouldBe office.idOf("repair")
     }
 
+    // T5 T8 [a start asks again only a job whose seat is not live · asked again, it promises its kind's deadline, else its opens' promise]
+    "a start with the reviewer live asks nothing again; a start without it asks its job again once, promised by review-bind's 8 h from then, not the 2 h it promises" {
+        val office = fixRound()
+        office.play("qa-request", "qa-report")
+        office.play("review-request", "review-bind")
+        val bind = office.jobs().single { it.plain()["seat"] == "reviewer-1" }.plain()["job"]
+
+        office.mailroom.askAgain(setOf("reviewer-1")) shouldBe emptyList()
+        office.jobs().filter { it.plain()["phase"] == "asked_again" } shouldBe emptyList()
+
+        office.clock.advance(1.hours)
+        office.mailroom.askAgain(emptySet()) shouldBe listOf(bind)
+        val again = office.jobs().single { it.plain()["phase"] == "asked_again" }
+        again.fields("job", "seat", "cause") shouldBe listOf(bind, "reviewer-1", "start")
+        again.deadline() shouldBe again.at().plusSeconds(8 * 3600)
+    }
+
     // T8 [a report of the seat that carries a deadline moves its job's]
     "a report of the seat that carries a deadline moves it: the reviewer's classify-request, due in 24 h, moves its job's 8 h" {
         val office = fixRound()

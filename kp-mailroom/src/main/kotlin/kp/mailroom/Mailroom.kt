@@ -326,7 +326,7 @@ class Mailroom private constructor(
         val again = folded.jobs.values.filter { it.seat != null && it.seat !in live }
         if (again.isNotEmpty()) judged {
             val now = now()
-            again.forEach { job -> writeJob(job.id, ASKED_AGAIN, job.seat, START_CAUSE, promisedFrom(now, null, promise(job)), job.notes, now) }
+            again.forEach { job -> writeJob(job.id, ASKED_AGAIN, job.seat, START_CAUSE, promisedFrom(now, promise(job)), job.notes, now) }
         }
         drain()
         return again.map { it.id }
@@ -648,9 +648,9 @@ class Mailroom private constructor(
         val id = message.id.value
         val kind = rules.kinds[message.kind]
         val addressee = addressees.firstOrNull()?.takeIf { it !in PARTIES }
-        kind?.opens?.let { opens -> addressee?.let { seat -> ask(seat, id, deadline ?: promisedFrom(now, kind.deadline, opens.promised), null, now) } }
+        kind?.opens?.let { opens -> addressee?.let { seat -> ask(seat, id, deadline ?: promisedFrom(now, opens.promised), null, now) } }
         if (message.kind == TELL && message.from.value == BORA) scheduled().firstOrNull { it.seat == addressee }?.let { seat ->
-            ask(seat.seat, id, deadline ?: promisedFrom(now, kind?.deadline, seat.job?.promised?.let(::duration)), seat.job?.notes, now)
+            ask(seat.seat, id, deadline ?: promisedFrom(now, seat.job?.promised?.let(::duration)), seat.job?.notes, now)
         }
         if (!message.by.startsWith(SEAT_BY)) return
         folded.openJobs(message.from.value).firstOrNull { job -> message.kind in closes(job) }?.let { job -> close(job, id, now) }
@@ -669,9 +669,12 @@ class Mailroom private constructor(
         write(line(now, EVENT to text(JOB), JOB to text(id), PHASE to text(phase), SEAT to text(seat), CAUSE to text(cause),
             DEADLINE to text(deadline), NOTES to text(notes), keepNull = setOf(DEADLINE, NOTES)))
 
-    /** The time a job promises, from [now]: the kind's [deadline], else [promised]; none when neither is given. */
-    private fun promisedFrom(now: String, deadline: kotlin.time.Duration?, promised: kotlin.time.Duration?): String? =
-        (deadline ?: promised)?.let { instant(now).plus(it.toJavaDuration()).toString() }
+    /**
+     * The time a job promises, from [now]: [promised]; none when it is not given. At a delivery the message's own deadline
+     * comes first — the kind's `deadline`, counted from the delivery by the judgement — so the kind's is never asked here.
+     */
+    private fun promisedFrom(now: String, promised: kotlin.time.Duration?): String? =
+        promised?.let { instant(now).plus(it.toJavaDuration()).toString() }
 
     /** Whether [job] was asked by Bora's `tell`. */
     private fun told(job: kp.engine.OpenJob): Boolean = messages[job.cause]?.let { it.kind == TELL && it.from.value == BORA } == true
@@ -763,7 +766,7 @@ class Mailroom private constructor(
         reaction.wakes.forEach { wake ->
             request(SEAT_WAKE, cause, Datum.Fields(mapOf(ROLE to Datum.Text(wake.role), MODE to Datum.Text(wake.mode), RULE to Datum.Text(wake.rule))), now)
             // A robot's wake of a scheduled seat's role asks that seat a job (S5.3 T4), in the judgement that requests the wake.
-            scheduled().firstOrNull { it.role == wake.role }?.let { seat -> ask(seat.seat, cause, promisedFrom(now, null, seat.job?.promised?.let(::duration)), seat.job?.notes, now) }
+            scheduled().firstOrNull { it.role == wake.role }?.let { seat -> ask(seat.seat, cause, promisedFrom(now, seat.job?.promised?.let(::duration)), seat.job?.notes, now) }
         }
         reaction.sends.forEach { send ->
             val input = buildJsonObject {
