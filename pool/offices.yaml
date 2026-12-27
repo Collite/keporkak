@@ -82,14 +82,17 @@ offices:
       - {seat: qa-1, role: qa}
     # The seats that live for one job (SE-21; D-325, D-326): the Pool Manager's robot has one started when a robot's wake
     # of its role is kept or mail to it is unread (POOL-23), and retires it when it has been ready, in no turn and with
-    # nothing unread for `linger` (POOL-24). Its next job is a fresh session under the same name (SEAT-66). A started
+    # nothing unread for `linger` (POOL-24) — from S5.3: when no job of it is open (the `job` record), and then for
+    # `linger`. Its next job is a fresh session under the same name (SEAT-66). A started
     # scheduled seat holds a slot of the office and of its subscription, as any seat does.
     scheduled:
       linger: 10m
       seats:
-        - {seat: retro-1, role: retro}
-        - {seat: reaper-1, role: reaper}
-        - {seat: deputy-1, role: deputy}
+        # `job` (D-434, D-435; S5.3): the kinds whose delivery from the seat closes its job, the time it promises when
+        # the wake names none, and its own notes in the project checkout, read at every start.
+        - {seat: retro-1, role: retro, job: {closes: [retro-report], promised: 60m, notes: notes/retro-1.md}}
+        - {seat: reaper-1, role: reaper, job: {closes: [attack-plan], promised: 30m, notes: notes/reaper-1.md}}
+        - {seat: deputy-1, role: deputy, job: {closes: [shadow-ruling, digest], promised: 30m, notes: notes/deputy-1.md}}
     # What the office's clock reports, once a day each, as `clock.due` (D-326): a name and its time of day, by the
     # office's own clock. `reaper-scan` wakes the Reaper to scan (REAP-1).
     schedule:

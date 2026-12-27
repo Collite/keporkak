@@ -394,6 +394,9 @@ kinds:
     deadline: 2h
     on_expiry: stop SC-9 for the asker
     reply: qa-report
+    opens:
+      job:
+        closes: [qa-report]
     replies:
     - qa-report
     note: one QA job at a time per office; tail jobs first, then FIFO (D-31)
@@ -624,6 +627,10 @@ kinds:
     deadline: 8h
     on_expiry: re-bind once, then Bora (C)
     reply: verdict
+    opens:
+      job:
+        closes: [verdict]
+        promised: 2h
     replies:
     - verdict
     args:
@@ -741,6 +748,10 @@ kinds:
     deadline: 8h
     on_expiry: nudge reviewer; 2nd → teamlead
     reply: re-verdict
+    opens:
+      job:
+        closes: [re-verdict]
+        promised: 1h
     replies:
     - re-verdict
     args:

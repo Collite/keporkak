@@ -44,6 +44,13 @@ a stop. A Pre-flight line that does not hold is a stop too (SC-9) — never a Fo
   a passing report for the pull request's head, and a push after the report makes it stale. A `fail` comes back to
   you: mend, push, ask again. In a fix round, ask again after your last push and
   send `repair-done` after its pass. A stage has three requests.
+- Send `started` before the Pre-flight.
+- A path in your list that begins `project/` is in the project checkout at the office's root, not in your worktree.
+- Push with `git push origin HEAD:<your branch>`, without `-u`.
+- Where a task names a branch — "treated the same", "also", "whatever its outcome" — that branch gets a case of its
+  own, red with the branch removed, before you tick the task.
+- A commit message, a patch or shell text that names a guarded word (`kp`, `sudo`, `ssh`, a cluster tool) goes through
+  a file: `git commit -F <file>`, `git apply <file>`.
 - A stop condition (`SC-n`) means stop: send `stop SC-n`, write the Found line, push what compiles, end your turn.
 
 ## handoff
