@@ -37,7 +37,7 @@ class UnixConnection(path: String) : Link {
 
 /**
  * A Unix stream socket connected to [path]: its descriptor. `sockaddr_un` is the platform's own — `platform.linux` on Linux,
- * `platform.posix` on macOS — so each target has its own. A path too long for `sun_path` is refused before any call, with
+ * `platform.osx` on macOS — so each target has its own. A path too long for `sun_path` is refused before any call, with
  * Python's words for it, "AF_UNIX path too long"; every other failure carries the system's `strerror`. Throws [Unconnected].
  */
 internal expect fun connectUnix(path: String): Int

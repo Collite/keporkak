@@ -8,14 +8,15 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.sizeOf
+import platform.osx.sockaddr_un
 import platform.posix.AF_UNIX
 import platform.posix.SOCK_STREAM
 import platform.posix.close
 import platform.posix.connect
-import platform.posix.sockaddr_un
 import platform.posix.socket
 
-// macOS: sun_path is 104 bytes after a length and a family; a path must leave room for its NUL, as Python requires.
+// macOS (sockaddr_un is platform.osx's; the klib compiles on Linux too): sun_path is 104 bytes after a length and a family;
+// a path must leave room for its NUL, as Python requires.
 private const val SUN_PATH = 104
 
 @OptIn(ExperimentalForeignApi::class)
