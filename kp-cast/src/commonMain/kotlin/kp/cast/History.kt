@@ -31,6 +31,33 @@ fun readHistory(project: String, run: Runner): List<Commit> {
     return history(output.out)
 }
 
+/** The question of flag 7 (KT-a S2.3), asked of git in [project]: is its history shallow? */
+fun shallowCall(project: String): Call = gitCall(project, listOf("rev-parse", "--is-shallow-repository"))
+
+/**
+ * Whether the history of [project] is whole (KT-a S2.3, flag 7; S2.1's found line 12), asked before it is read by `marks`
+ * and by `gate`: in a shallow clone a mark the history does not hold cannot be told from one never written. [Unreadable]
+ * when it is shallow — with how to mend it — and when git cannot say, or says anything but `false` (fails closed).
+ */
+fun wholeHistory(project: String, run: Runner) {
+    val output = try {
+        run(shallowCall(project))
+    } catch (refused: Unstartable) {
+        throw Unreadable("the history cannot be read: git cannot be started: ${refused.message}")
+    }
+    if (output.exit != 0) {
+        throw Unreadable("the history of $project cannot be read: git exits ${output.exit}" + (lastLine(output.err)?.let { ": $it" } ?: ""))
+    }
+    when (val answer = lastLine(output.out)?.trim()) {
+        "false" -> {}
+        "true" -> throw Unreadable(
+            "the history of $project is shallow, a clone made with --depth: a mark it does not hold cannot be told from one never " +
+                "written, and nothing is answered — mend it with git fetch --unshallow there",
+        )
+        else -> throw Unreadable("the history of $project cannot be read: git says neither true nor false of whether it is shallow: ${answer ?: "nothing"}")
+    }
+}
+
 /** The commits of git's output [bytes]: split on NUL as bytes, before anything is decoded; then each read by [FORMAT]. */
 fun history(bytes: ByteArray): List<Commit> = records(bytes).map { commit(it.decodeToString()) }
 

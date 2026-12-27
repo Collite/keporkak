@@ -61,6 +61,7 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
         return refused(refused.message ?: "no project")
     }
     val history = try {
+        wholeHistory("$root", run)
         readHistory("$root", run)
     } catch (refused: Unreadable) {
         return Ran(emptyList(), Exit.UNREADABLE, listOf(line("unreadable", "$root", "unreadable", refused.message ?: "the history cannot be read")))
