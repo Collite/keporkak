@@ -23,7 +23,7 @@ class ThePoolNamesWhoBuildsSpec : StringSpec({
         bothSay(copy).shouldBeEmpty()
         val offices = InForceRules.of(RuleFiles(copy).read()).first!!.ruleSet.pool.offices
         offices.getValue("dsk").installs shouldBe "KP"
-        offices.getValue("dsk").project.efforts.keys shouldBe setOf("KP", "TOY", "KT")
+        offices.getValue("dsk").project.efforts.keys shouldBe setOf("KP", "TOY", "KT", "KB")
         offices.getValue("panda").installs shouldBe null
     }
 
