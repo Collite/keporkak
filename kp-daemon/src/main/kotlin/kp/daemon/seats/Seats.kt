@@ -2,6 +2,7 @@ package kp.daemon.seats
 
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kp.daemon.InForceRules
@@ -195,6 +196,8 @@ class Seats(
          * that turn ends: null, no break waits for a turn's end.
          */
         val broken = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
+        /** S5.3 T6: whether this session has been sent a prompt — a scheduled seat's first is its oldest open job. */
+        val prompted = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 
     /**
@@ -274,8 +277,9 @@ class Seats(
      */
     private fun turn(seat: String, session: Held, text: String, then: Ended = Ended {}, onSent: (() -> Unit)? = null, cause: String? = null): OperationResult {
         val sent = CompletableFuture<String?>()
+        val prompt = if (scheduledRole(seat) != null && !session.prompted.getAndSet(true)) firstPrompt(seat, text, cause) else text
         later {
-            driver.prompt(SeatId(seat), text) {
+            driver.prompt(SeatId(seat), prompt) {
                 inTurn(seat, true)
                 onSent?.let { task -> reporter.execute { task() } }
                 sent.complete(null)
@@ -583,6 +587,54 @@ class Seats(
         if (closing) return
         val waiting = synchronized(kept) { kept.keys.toList() }
         waiting.filter { scheduledRole(it) != null }.forEach { seat -> held[seat]?.let { keptWake(seat, it) } }
+        // S5.3 T6: a fresh session with no wake kept and no turn yet is given its oldest open job — one asked again at a start,
+        // whose wake was given to the session before; or a tell's, which that session read.
+        rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().forEach { (seat, _) -> held[seat]?.let { jobWake(seat, it) } }
+    }
+
+    /**
+     * A scheduled seat's oldest open job (S5.3 T6; contracts.md §9 "For S5.3", Amendment 124): the job's id, when it was asked and
+     * how often again, the time it promises and the path of the seat's notes; then the text that asked it — the robot's wake, as
+     * [woken] writes it, or Bora's tell, as [mail] does — and, when what wakes the seat now is another, that after it. Null when
+     * the seat has no job open.
+     */
+    private fun firstPrompt(seat: String, text: String, cause: String?): String {
+        val office = office ?: return text
+        val job = office.state.openJobs(seat).firstOrNull() ?: return text
+        val notes = job.notes?.let { "${project.resolve(it)} (`$it` in the project checkout): read them first, and write there what your next session needs" }
+            ?: "none named"
+        val head = "Your job ${job.id}, asked ${job.since}" + (if (job.askedAgain > 0) ", asked again ${job.askedAgain} times" else "") +
+            ". Promised by: ${job.deadline ?: "no time named"}. Your notes: $notes.\n"
+        return head + if (job.cause == cause) text else (asking(office, job)?.let { "$it\n" }.orEmpty() + text)
+    }
+
+    /** The text that asked [job]: a message's prompt as [mail] writes it, or the robot's wake that asked it, as [woken] does. */
+    private fun asking(office: Office, job: kp.engine.OpenJob): String? {
+        val lines = office.counted()
+        lines.filterIsInstance<Message>().firstOrNull { it.id.value == job.cause }?.let { return mail(it) }
+        val role = job.seat?.let(::scheduledRole) ?: return null
+        val wake = lines.filterIsInstance<kp.model.Op>().firstOrNull { op ->
+            op.op == WAKE && op.phase == REQUESTED_PHASE && op.cause == job.cause && (op.with?.get(ROLE) as? JsonPrimitive)?.contentOrNull == role
+        } ?: return null
+        fun field(name: String) = (wake.with?.get(name) as? JsonPrimitive)?.contentOrNull
+        return woken(field(RULE), field(MODE), job.cause)
+    }
+
+    /**
+     * [seat], scheduled, `ready`, held idle and never prompted in this session, with a job open and no robot's wake kept for it:
+     * it is given its oldest open job ([firstPrompt]). False when it is not so.
+     */
+    private fun jobWake(seat: String, session: Held): Boolean {
+        val office = office ?: return false
+        if (session.prompted.get() || !kept[seat].isNullOrEmpty() || !ready(seat)) return false
+        val job = office.state.openJobs(seat).firstOrNull() ?: return false
+        val text = asking(office, job) ?: return false
+        if (!synchronized(session) { if (session.busy || session.gone || session.ending || session.prompted.get()) false else true.also { session.busy = true } }) return false
+        work.execute {
+            val sent = turn(seat, session, text, cause = job.cause)
+            if (sent is OperationResult.Failed) say("seats: the job ${job.id} of $seat was not sent: ${sent.reason}")
+        }
+        return true
     }
 
     /**
@@ -809,7 +861,7 @@ class Seats(
         val profile = (profileOf ?: ::profile)(layout.effort) ?: return OperationResult.Failed("no profile in docs/profiles names the effort ${layout.effort}")
         // A seat with no stage works in the project checkout and writes there only its own files (Amendment 63): its working
         // directory is not in what it may write.
-        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role),
+        val places = Places(workingDirectory, layout.scratch, project, ownFile(binding.role, layout), codeRepos(rules), listen, ownGlobs(binding.role) + notes(seat),
             writesItsWorkingDirectory = binding.stage != null)
         // S4.5 (Amendment 118): a coder of a stage whose list moves a pin is built without `pin-files`, read at each start and re-seat.
         val pinStage = pinStage(seat, binding)
@@ -949,6 +1001,19 @@ class Seats(
     }
 
     /**
+     * At a start (S5.3 T5; contracts.md §9 "For S5.3", Amendment 124): every open job whose seat this daemon holds no session of
+     * is asked again — once, in one judgement — after the retires a retired scheduled seat left unread are read ("Where it
+     * breaks": the two together, in that order). A scheduled seat's open job is then work that waits for it (`pool.scheduled_owed`):
+     * POOL-23 starts it, within the day's cap, and its first prompt is the job. The journal names the jobs.
+     */
+    private fun askAgain(office: Office) {
+        val live = held.filterValues { !it.gone && !it.ending }.keys
+        runCatching { office.askAgain(live) }
+            .onSuccess { asked -> if (asked.isNotEmpty()) say("seats: the open jobs asked again at the start: ${asked.size} (${asked.joinToString()})") }
+            .onFailure { say("seats: the open jobs were not asked again: ${it.message}") }
+    }
+
+    /**
      * `seat.compact`, as the probe showed (S2.4 pre-flight): the adapter's `/compact`, sent as a prompt. A seat with a
      * turn in flight is compacted when that turn ends. `ok` when the compaction's turn ends `end_turn`.
      */
@@ -1079,6 +1144,16 @@ class Seats(
             .filter { it.isRegularFile() }.mapNotNull { number(Files.readString(it).trim()) }
         return folder.resolve("review-%03d.md".format(((written + kept).maxOrNull() ?: 0) + 1))
     }
+
+    /**
+     * S5.3 T9 (contracts.md §9 "For S5.3", Amendment 124; D-435): a scheduled seat's own notes — the one file its pool entry's
+     * `job.notes` names, under `notes/` of the project checkout (the loader refuses any other path) — beside its role's report
+     * files, as those are allowed ([ownGlobs]); none for any other seat. The office commits it with every changed path of the
+     * project, by the `project.commit_push` the rules already ask for a delivered message.
+     */
+    private fun notes(seat: String): List<String> =
+        rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().firstOrNull { it.seat == seat }?.job?.notes
+            ?.let { listOf(project.resolve(it).normalize().toString()) }.orEmpty()
 
     /** What [role] may write in the project besides an own file, as globs, of each effort the office's project names ([ownGlobs]). */
     private fun ownGlobs(role: String): List<String> = ownGlobs(role, project, efforts().values)
@@ -1226,6 +1301,7 @@ class Seats(
         // perform it. One whose re-seat is in flight is performed when that re-seat ends, or failed when it fails.
         refound(office)
         readRetiredRetires(office)
+        askAgain(office)
         val orphaned = synchronized(kept) {
             startReported = true
             kept.keys.filter { seat -> !held.containsKey(seat) && seat !in opening && !seating(seat) }
@@ -1376,6 +1452,8 @@ class Seats(
         const val COMPACT = "/compact"
         private const val START = "seat.start"
         private const val WAKE = "seat.wake"
+        /** A request's phase on the log (contracts.md §2.2): what asked a job by a wake (S5.3 T6). */
+        private const val REQUESTED_PHASE = "requested"
         private const val MODE = "mode"
         private const val RULE = "rule"
         private const val RESEAT = "seat.reseat"

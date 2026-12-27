@@ -70,7 +70,7 @@ class TheScheduledSeatsSpec : StringSpec({
     }
 
     // [Seats.ownGlobs: the Reaper's reaper-*.md of each effort's folder (Bora's ruling A, m-dsk-016128) · ConfigHomes with no stage · hooks/deny and the answerer]
-    "reaper-1's home is built with no stage: it may write a reaper-*.md of each effort's folder, and a stage's list is refused" {
+    "reaper-1's home is built with no stage: it may write a reaper-*.md of each effort's folder and its own notes, and a stage's list is refused" {
         scheduled().use { s ->
             s.start()
             s.standingReady()
@@ -81,6 +81,9 @@ class TheScheduledSeatsSpec : StringSpec({
             s.asks("reaper-1", "toy/reaper-2026-12-20.md") shouldBe "allowed"
             s.asks("reaper-1", "toy/tasks-p0-s0.2-smoke.md") shouldBe "refused by write-project-beyond-own-report"
             s.asks("reaper-1", "toy/retro-p0.md") shouldBe "refused by write-project-beyond-own-report"
+            // S5.3 T9 (D-435): its own notes, the one file its pool entry's job names — and no other seat's.
+            s.asks("reaper-1", "notes/reaper-1.md") shouldBe "allowed"
+            s.asks("reaper-1", "notes/retro-1.md") shouldBe "refused by write-project-beyond-own-report"
         }
     }
 
