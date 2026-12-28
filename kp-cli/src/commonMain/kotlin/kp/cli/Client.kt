@@ -22,6 +22,9 @@ interface Link {
     /** Reads into [buffer]: how many bytes came, or null at the end of the connection. */
     fun receive(buffer: ByteArray): Int?
 
+    /** S5.16 T10: closes the writing side only — the daemon reads its end, ends a feed and answers `done`; what it sends is still read. */
+    fun endInput() {}
+
     fun close()
 }
 
@@ -45,11 +48,11 @@ interface Machine {
     fun err(bytes: ByteArray)
 
     /**
-     * S5.16 T10 (kb/contracts.md §3, §5): watches standard input from now on and, when it ends, ends the program — its connection
-     * closed with it, so that the far side of a fallen ssh connection does not live on. Asked of a feed and a followed transcript
-     * only; a machine that cannot watch does nothing.
+     * S5.16 T10 (kb/contracts.md §3, §5): watches standard input from now on and, when it ends, ends [link]'s writing side
+     * ([Link.endInput]) — the daemon ends the feed and answers `done`, so that the far side of a fallen ssh connection does not
+     * live on. Asked of a feed and a followed transcript only; a machine that cannot watch does nothing.
      */
-    fun watchInput() {}
+    fun watchInput(link: Link) {}
 }
 
 /** S5.16 T10: whether [words] ask for an answer that lives until `kp`'s input ends: `kp feed`, `kp transcript … --follow`. */
@@ -80,7 +83,7 @@ fun client(words: List<String>, machine: Machine): Int {
     }
     try {
         if (!link.send((request(words, machine::cwd, machine.tty) + "\n").encodeToByteArray())) return 0
-        if (endsWithInput(words)) machine.watchInput()
+        if (endsWithInput(words)) machine.watchInput(link)
         val lines = Lines()
         val buffer = ByteArray(65536)
         while (true) {

@@ -121,7 +121,7 @@ class TheFrameSpec : FunSpec({
 private class Watching(val inner: FakeMachine) : Machine by inner {
     var watched = false
 
-    override fun watchInput() {
+    override fun watchInput(link: Link) {
         watched = true
     }
 }
