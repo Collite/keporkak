@@ -174,11 +174,11 @@ class TheViewsSpec : StringSpec({
             head["counts"]!!.jsonPrimitive.content shouldBe "0 tickets · 0 told · 2 stages · 2 seats"
             feed.frames.drop(2).take(5).map { it["view"]!!.jsonObject["name"]!!.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan")
 
-            // Two beats with no change: two heads, no view.
-            val quiet = feed.frames.size
-            v.until("two beats") { feed.frames.size >= quiet + 2 }
-            Thread.sleep(150)
-            feed.frames.drop(quiet).all { it.containsKey("head") } shouldBe true
+            // Two beats with no change: two heads of one seq, and no view between them. (The office is live — its seats' facts
+            // move it on their own — so the quiet beats are found where they come, not assumed at a moment.)
+            // After the opening — the hello, the first head and each view whole.
+            v.until("two heads of one seq in a row") { quietBeats(feed.frames.drop(7)).isNotEmpty() }
+            quietBeats(feed.frames.drop(7)).forEach { between -> between.shouldBeEmpty() }
 
             // A run of changes: each view again whose content changed, none above the last head's seq.
             v.items()
@@ -257,6 +257,13 @@ private class Ran : Out {
         frames += frame
     }
     override val open: Boolean get() = !gone
+}
+
+/** For each two heads in a row of one `seq` — a beat with no change — the frames written between them. */
+private fun quietBeats(frames: List<JsonObject>): List<List<JsonObject>> {
+    val heads = frames.withIndex().filter { it.value.containsKey("head") }
+    return heads.zipWithNext().filter { (a, b) -> a.value["head"]!!.jsonObject["seq"] == b.value["head"]!!.jsonObject["seq"] }
+        .map { (a, b) -> frames.subList(a.index + 1, b.index) }
 }
 
 private fun JsonObject.view(): JsonObject = this["view"]!!.jsonObject
