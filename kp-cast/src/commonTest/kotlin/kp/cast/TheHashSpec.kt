@@ -71,6 +71,45 @@ class TheHashSpec : FunSpec({
         shouldThrow<Unreadable> { hashOf("## A {#twice}\n## B {#twice}\n", "twice") }.message shouldContain "{#twice}"
     }
 
+    // KT-a S2.4 T1, Bora's ruling m-dsk-026252 (kt/contracts.md §4): a mark hashes an artefact's body, front matter
+    // excluded, or one section's lines. The body is what the reader gives after the front matter; §4's five steps apply to it.
+    val front = "---\ntype: design\nstate: draft\n---\n"
+
+    test("S2.4: a file's hash is its body's — a front-matter field changed, added or taken out leaves it") {
+        val drafted = hashOf("$front$text")
+        drafted shouldBe "ee9b1f578441"
+        hashOf("---\ntype: design\nstate: checked\n---\n$text") shouldBe drafted
+        hashOf("---\ntype: design\nstate: draft\nrevised: today\n---\n$text") shouldBe drafted
+        hashOf("---\ntype: design\n---\n$text") shouldBe drafted
+    }
+
+    test("S2.4: one word of the body changes a file's hash") {
+        hashOf("$front# Design\nPlans.\n") shouldNotBe hashOf("$front$text")
+    }
+
+    test("S2.4: empty lines between the front matter and the body do not count") {
+        hashOf("$front\n\n\n$text") shouldBe hashOf("$front$text")
+        hashOf("---\r\ntype: design\r\n---\r\n\r\n# Design\r\nPlan.\r\n") shouldBe "ee9b1f578441"
+    }
+
+    test("S2.4: a byte-order mark before the front matter is dropped first: the file hashes as itself without the mark") {
+        hashOf("﻿$front$text") shouldBe hashOf("$front$text")
+        hashOf("﻿$front$text") shouldBe "ee9b1f578441"
+    }
+
+    test("S2.4: a file with no front matter hashes as before — all body; so does one whose first --- never closes (flag 3)") {
+        hashOf(text) shouldBe "ee9b1f578441"
+        hashOf(text) shouldBe hash(text)
+        val open = "---\ntype: design\n# Design\nPlan.\n"
+        hashOf(open) shouldBe hash(open)
+    }
+
+    test("S2.4: a section's hash is what it was — it never held the front matter, and starts at its heading") {
+        hashOf(file, "plan") shouldBe "f93eca134520"
+        hashOf(file.replace("type: plan", "type: plan\nstate: checked"), "plan") shouldBe "f93eca134520"
+        hashOf(file.replace("# The plan\n", "# The plan\nA line before.\n"), "plan") shouldBe "f93eca134520"
+    }
+
     // Flag 8: a fence opens on a line that begins, after at most three blanks, with three or more backticks or tildes; it
     // closes only on a line of the same character, at least as long, with nothing after it but blanks; one never closed
     // runs to the file's end. A `## ` line inside a block is never a heading.

@@ -279,6 +279,27 @@ class TheMarksSpec : FunSpec({
         }
     }
 
+    test("S2.4: ratified by ratify, its state: then written and committed still reads ratified; one word of its body: claimed since") {
+        withProject { repo, folder ->
+            val design = Writes.design
+            repo.write("kt/design.md", design)
+            repo.commit()
+            command(folder, "ratify", "kt/design.md").exit shouldBe 0
+            val mark = repo.git("rev-parse", "HEAD").trim().take(12)
+            val day = repo.git("log", "-1", "--format=%as").trim()
+            val h = hashOf(design)
+
+            val checked = design.replace("state: draft", "state: checked")
+            repo.write("kt/design.md", checked)
+            repo.commit()
+            command(folder, "marks", "kt/design.md") shouldBe Ran(listOf("kt/design.md $h ratified $mark $day"), 0)
+
+            repo.write("kt/design.md", checked.replace("A frame.", "A frames."))
+            command(folder, "marks", "kt/design.md") shouldBe
+                Ran(listOf("kt/design.md ${hashOf(checked.replace("A frame.", "A frames."))} claimed since $mark"), 1)
+        }
+    }
+
     test("flag 1: with no --project the project is \$KP_PROJECT, else the git work tree of the working folder") {
         withRepo { repo, folder ->
             repo.write("a.md", text)
