@@ -247,6 +247,22 @@ cast-check:
     ./gradlew --console=plain -q :kp-cast:castCheck
     ./gradlew --console=plain -q :kp-cast:castDrift
 
+# The cast on this machine (KT-a S3.1, flag 9; KT architecture §4, §8): `just cast` links the host's kp-cast, which is
+# copied to $HOME/.local/bin/kp-cast — the folder made when it is not there — and then run as `cast-install --cast cast`:
+# a skill for each personality, craft, lens and title under $HOME/.claude/skills. A folder there that is not the program's
+# own refuses the run, each named, and the program stays in place. Where no target builds: `just cast`'s line, exit 2,
+# nothing written.
+cast-install:
+    #!/usr/bin/env sh
+    set -eu
+    linked=$("{{just_executable()}}" --justfile "{{justfile()}}" cast) || exit $?
+    program=$(printf '%s\n' "$linked" | tail -n 1)
+    mkdir -p "$HOME/.local/bin"
+    cp "$program" "$HOME/.local/bin/kp-cast.new"
+    mv -f "$HOME/.local/bin/kp-cast.new" "$HOME/.local/bin/kp-cast"
+    echo "cast-install: $HOME/.local/bin/kp-cast"
+    exec "$HOME/.local/bin/kp-cast" cast-install --cast cast
+
 # The host's kp (KP S5.15 T8; contracts.md §6, Amendment 126): kp-cli's native program of the machine it runs on —
 # `linuxX64` on dsk, `macosArm64` on the Mac — linked by `:kp-cli:linkReleaseExecutable<target>`; the last line is its path
 # under kp-cli/build/, the file `just install` then names in the Admin's one root step. Linux on ARM64 has no target: it
