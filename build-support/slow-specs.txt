@@ -76,6 +76,7 @@ kp-cast:TheGateSpec                       11 s · S6.3
 kp-ops:ThePushMendsItselfSpec             11 s · S6.3
 kp-daemon:ThePushMendsItselfSpec          11 s · S6.3
 kp-daemon:AQaJobThatCanEndSpec            11 s · S6.3
+kp-daemon:AFeedEndsSpec                   14 s · S6.3
 #
 # The Python suite's modules over 10 s (each module run alone)
 python:test_s3_8_after_the_first_wave    316 s
