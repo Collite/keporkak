@@ -79,7 +79,8 @@ class EmitsSpec : StringSpec({
     }
 
     "an emit of a seat's arrow is by that arrow: SEAT-02's nudge tells the TeamLead a seat it asked for is ready — none for a standing seat (S4.0, Amendments 58, 59)" {
-        fun started(standing: Boolean): Office = Office(seats = listOf("coder-1")).apply {
+        // S5.17 (D-480): the stage is assigned — a seat is asked for a stage only once Bora approved it.
+        fun started(standing: Boolean): Office = Office(seed = "assigned", seats = listOf("coder-1")).apply {
             facts.set("roster.model_allowed", true)
             facts.set("pool.standing", standing)
             val request = send("teamlead", """{"kind": "session-request", "stage": "$STAGE", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "seat": "reviewer-1"}}""")

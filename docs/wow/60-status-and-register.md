@@ -5,7 +5,10 @@
 - **ST-2 `STATUS.md` frontmatter:** `effort · repo_home · code_home · state · phase · next · blocked_on · gates ·
   updated · stream · lane` (`templates/STATUS.md`). `R2 + practice`
 - **ST-3 STATUS is state, not history:** frontmatter + ≤ 10 lines of position + the last 5 log entries (each ≤ 5
-  lines); older entries roll into `STATUS-log-<yymmdd>.md` at each phase exit. Cap 8 KB. `R4.9`
+  lines); older entries roll into `STATUS-log-<yymmdd>.md`. Cap 8 KB. **Who rolls, and when (S5.17, D-480):** the
+  TeamLead, at each stage's exit, right after it writes its own entry — when STATUS then holds more than five dated
+  entries, it moves the oldest, whole and unchanged, to the top of the newest status log until five are left; the
+  status logs are its files as STATUS is. No exit waits for the count, and nobody is asked. `R4.9`
 - **ST-4 The register is generated.** After any STATUS edit `scripts/build-register.py` rebuilds `REGISTER.md`; the
   board is a derived view of the project repo, the mail store and the roster — it holds no state of its own. `R1, KP I-6`
 - **ST-5 A status report has three parts:** (a) what the agent is doing now, (b) what Bora needs to do now — say

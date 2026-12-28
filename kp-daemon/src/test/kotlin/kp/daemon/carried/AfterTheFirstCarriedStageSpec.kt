@@ -23,6 +23,8 @@ class AfterTheFirstCarriedStageSpec : StringSpec({
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.folder.resolve("markers").createDirectories(), proposes = false))).use { s ->
             // KP's effort folder is the project's root (`KP: "."`): a list of a KP stage there, as the project holds KP's lists.
             office.project.resolve(KP_LIST).writeText("# KP-keporkak-P3 · S3.5 — the first carried stage\n")
+            // S5.17 (D-480): the stages are approved — a seat is asked for a stage only once Bora approved it.
+            office.assigned(CARRIED, KP_STAGE)
             s.start()
             s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
             // The stages' worktrees, made here by hand, where the approval's worktree.create would have made them.

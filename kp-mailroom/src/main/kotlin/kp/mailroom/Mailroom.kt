@@ -954,7 +954,11 @@ class Mailroom private constructor(
             is OperationResult.Failed -> line(now, EVENT to text("op"), OP to text(request.operation), PHASE to text(FAILED), CAUSE to text(request.cause),
                 WITH to wakes, REASON to text(result.reason))
         })
-        val returned = (result as? OperationResult.Ok)?.let { seated(request, it.result) } ?: Datum.Fields(emptyMap())
+        // S5.17 T3: a failed operation's reason is what its result gives the rules, as `{trigger: reason}`.
+        val returned = when (result) {
+            is OperationResult.Ok -> seated(request, result.result)
+            is OperationResult.Failed -> Datum.Fields(mapOf(REASON to Datum.Text(result.reason)))
+        }
         // A seat woken with a message has seen it (contracts.md §2.2, `read`): its `read` record follows the wake's `ok`.
         val woken = (request.with.fields[SEAT] as? Datum.Text)?.value?.takeIf { request.operation == SEAT_WAKE && result is OperationResult.Ok }
         if (woken != null && request.cause in folded.unread(woken)) write(line(now, EVENT to text("read"), SEAT to text(woken), IDS to texts(listOf(request.cause))))

@@ -24,8 +24,10 @@ who works on what; you never decide what the work is.
 ## propose
 Pick the next stage the Principal's parallelism allows. Check its fence has stop-condition ids and the three lines
 (`rolls`, `live`, `touches`). Ask the Pool Manager for a seat by **level and size**, not by model, and by a name
-no seat has had: a retired seat's name is not used again — after `coder-1`, `coder-2`. Send the
-`assignment-proposal` to Bora; when approved (or in tonight's queue), `assign` the coder. The Pool Manager's
+no seat has had: a retired seat's name is not used again — after `coder-1`, `coder-2`. **The order is: the
+`assignment-proposal` to Bora first; the `session-request` for the coder only when he has approved** — the stage's
+worktree is made at his approval, a seat asked for before it cannot start, and the request is refused. Then `assign`
+the coder. The Pool Manager's
 `session-report` says a seat is being started, not that it can work: the mailroom's `nudge` that names `SEAT-02` says
 it is ready. `assign` — and `review-bind`, for a reviewer's seat you asked for — only then. Your robot wakes you
 in this mode when the plan holds a stage that can be proposed; nobody has to tell you. A request to the Pool Manager
@@ -46,8 +48,10 @@ whom, and your default. A refused `merge` names what it lacked and costs you one
 Bora's hand.
 
 ## exit
-Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — put the effort's
-STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
+Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — and **roll
+the file yourself**: when STATUS then holds more than five dated entries, move the oldest, whole and unchanged, to
+the top of the effort's status log (`STATUS-log-<yymmdd>.md`, the newest of them) until five are left. No exit waits
+for this and nobody is asked. Put the effort's STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
 for it, and REGISTER is not yours: the daemon rebuilds it, commits and pushes `project` in the exit's tail. Send
 `stage-exit`. At a phase's last exit: chart refreshed, STATUS rolled over, floors checked,
 retro delivered — then the `phase-exit-request`. When the mailroom's `nudge` that names `T-45`, `T-49` or `T-52` says

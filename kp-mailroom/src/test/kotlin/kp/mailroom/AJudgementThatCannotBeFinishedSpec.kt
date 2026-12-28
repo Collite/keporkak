@@ -23,7 +23,8 @@ class AJudgementThatCannotBeFinishedSpec : StringSpec({
     "a result that cannot be judged, arriving while a seat's own message is being answered: that seat gets its message's answer, the error is in the journal, and nothing the failed judgement queued is performed" {
         // QA's queue keeps a second job while the first runs: every judgement ends by asking it whether to let it go, and it
         // asks the world whether the live namespace is free. Once the start of coder-3 is performed, the world cannot say, once.
-        val office = Office(walk = "H-3", others = mapOf(QA_STAGE to "building"), robots = true)
+        // S5.17 (D-480): the stage is assigned — a seat is asked for a stage only once Bora approved it.
+        val office = Office(walk = "H-3", seed = "assigned", others = mapOf(QA_STAGE to "building"), robots = true)
         office.facts.set(QA_STAGE, "live.namespace_absent", false)
         office.facts.set("live.namespace_absent", false)
         office.send("coder-1", QA_REQUEST)

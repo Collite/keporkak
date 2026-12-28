@@ -1,0 +1,50 @@
+# S5.17 T3 (P5 retro item 15): on 2026-12-28 the TeamLead asked the pool for a coder before Bora approved its stage; the
+# pool reported the seat, and `seat.start` failed at once — "the working directory … does not exist: creating it is
+# worktree.create's" (seq 27953, 28020). Nothing told anyone: five coders stood `provisioned` and `kp status` said nothing.
+# Now SEAT-67 tells the TeamLead the seat and the reason, and the seat stands provisioned to be asked for again.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-seat-whose-start-failed-is-told-to-the-teamlead
+stage: S9.9
+initial: assigned
+final: assigned
+seats:
+  coder-5: coder
+# The walker: the seat starts not yet started — provisioned — as on the office, where the walk asks for it.
+seats_start: provisioned
+facts:
+  budget.slots_over: 1
+  budget.slot_open: true
+  roster.model_allowed: true
+steps:
+- id: ask
+  who: teamlead
+  kind: session-request
+  args:
+    action: add
+    role: coder
+    level: senior M
+    seat: coder-5
+  expect:
+    state: assigned
+- id: report
+  who: pool
+  kind: session-report
+  re: ask
+  args:
+    seat: coder-5
+    role: coder
+  expect:
+    transitions:
+    - SEAT-01
+    seats:
+      coder-5: provisioned
+- operation: seat.start
+  request: report
+  result: failed
+  reason: "the working directory /home/bora/Dev/keporkak/_wt/kp-p5-s5.9 does not exist: creating it is worktree.create's"
+  expect:
+    result: failed
+    transitions:
+    - SEAT-67
+    seats:
+      coder-5: provisioned

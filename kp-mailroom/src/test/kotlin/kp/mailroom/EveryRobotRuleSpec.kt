@@ -177,7 +177,6 @@ class EveryRobotRuleSpec : StringSpec() {
         rule("POOL-20", "a stage has exited — the exit's own nudge, after its push — and the office holds a TeamLead's seat: compact to it, cause stage exited (S4.16, S4.17)") {
             night(seed = "merged").apply {
                 facts.set("status.entry_present", true)
-                facts.set("status.entries", 5)
                 facts.set("seat.name", mapOf("teamlead" to "teamlead-1"))
                 send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
             }
@@ -185,7 +184,6 @@ class EveryRobotRuleSpec : StringSpec() {
         rule("POOL-21", "a stage has exited — the exit's own nudge, after its push — and the office holds a Principal's seat: compact to it, cause stage exited (S4.16, S4.17)") {
             night(seed = "merged").apply {
                 facts.set("status.entry_present", true)
-                facts.set("status.entries", 5)
                 facts.set("seat.name", mapOf("principal" to "principal-1"))
                 send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
             }
@@ -250,7 +248,6 @@ class EveryRobotRuleSpec : StringSpec() {
         rule("RET-1", "a stage exits after a FIX FIRST or a stop: the stage-retro mode woken") {
             night(seed = "merged", counters = """{"fix_rounds": 1}""").apply {
                 facts.set("status.entry_present", true)
-                facts.set("status.entries", 5)
                 send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
             }
         }
@@ -258,14 +255,12 @@ class EveryRobotRuleSpec : StringSpec() {
             val stages = (1..5).map { "KP/P4/S4.$it" }
             Office(walk = "H-2-prime", others = stages.associateWith { "merged" }, robots = true).apply {
                 facts.set("status.entry_present", true)
-                facts.set("status.entries", 5)
                 stages.forEach { stage -> send("teamlead", """{"kind": "stage-exit", "stage": "$stage"}""") }
             }
         }
         rule("RET-3", "the last stage of a phase exits: the phase-retro mode woken") {
             night(seed = "merged").apply {
                 facts.set("status.entry_present", true)
-                facts.set("status.entries", 5)
                 facts.set("plan.last_stage_exited", true)
                 send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
             }

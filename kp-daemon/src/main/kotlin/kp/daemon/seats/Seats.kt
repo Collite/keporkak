@@ -1485,9 +1485,12 @@ class Seats(
         private const val QA = "qa"
         private const val RETRO = "retro"
         private const val REAPER = "reaper"
-        /** What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62, 93). */
+        /**
+         * What a role keeps in each effort's folder besides an own file, by role (Amendments 61, 62, 93). S5.17 (D-480): the TeamLead
+         * rolls STATUS itself, so its status logs, `STATUS-log-<yymmdd>.md`, are its files too.
+         */
         private val OWN_GLOBS = mapOf(
-            TEAMLEAD to listOf("STATUS.md", "tasks-overview.md", "tasks-p*-s*-*.md"),
+            TEAMLEAD to listOf("STATUS.md", "STATUS-log-*.md", "tasks-overview.md", "tasks-p*-s*-*.md"),
             PRINCIPAL to listOf("tasks-p*-s*-*.md", "_closed/**"),
             QA to listOf("fixtures/**"),
             // S4.6 (Bora's ruling A, m-dsk-016128): a scheduled seat's report — the Retro's and the Reaper's — in each effort's folder.
@@ -1498,8 +1501,8 @@ class Seats(
         /**
          * What [role] may write in the [project] checkout besides an own file (contracts.md §2.2, Amendments 61, 62 and 93), as
          * absolute globs, of each effort's folder of [efforts] — each normalized, so that KP's folder `.` names
-         * `<project>/fixtures/…`, never `<project>/./fixtures/…`: the TeamLead its `STATUS.md`, its `tasks-overview.md` and its
-         * stages' lists; the Principal its stages' lists and its `_closed/` folder; QA its `fixtures` folder. None for another
+         * `<project>/fixtures/…`, never `<project>/./fixtures/…`: the TeamLead its `STATUS.md` and status logs, its `tasks-overview.md`
+         * and its stages' lists; the Principal its stages' lists and its `_closed/` folder; QA its `fixtures` folder. None for another
          * role, and none on an office whose project names no effort.
          */
         internal fun ownGlobs(role: String, project: Path, efforts: Collection<String>): List<String> = OWN_GLOBS[role].orEmpty().let { globs ->

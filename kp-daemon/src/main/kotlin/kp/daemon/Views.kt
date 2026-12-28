@@ -253,12 +253,13 @@ internal class Views(
     fun status(filter: String?, reach: Reach = Reach.Full, state: State = office.state): List<String> {
         val status = reading(filter, reach, state) ?: return listOf("nothing on the log is '$filter': an effort, a stage or a seat")
         val stages = seatStages()
+        val failed = startsFailed()
         return buildList {
             add(status.head)
             add("Bora: ${status.presence}")
             status.stages.forEach { add(stageRow(it).line) }
             status.seats.forEach { seat ->
-                add(seatRow(seat, stages).line)
+                add(seatRow(seat, stages, failed).line)
                 // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
                 if (seat.name == filter) hands(seat.name).forEach { add("   $it") }
             }
@@ -282,11 +283,23 @@ internal class Views(
 
     /**
      * S5.16 T2, T4 (P5 retro item 11): a seat's row — the line `kp status` prints of it, naming its stage after its state (a standing
-     * or scheduled seat names none), made here once; its transcript is the seat's, and Enter follows it.
+     * or scheduled seat names none), made here once; its transcript is the seat's, and Enter follows it. S5.17 T3 (P5 retro item 15):
+     * a seat whose last start failed says so last, with the reason the start gave ([startsFailed]).
      */
-    private fun seatRow(seat: kp.board.Position, stages: Map<String, String>): Row =
-        Row(seat.name, "seat ${seat.name}: ${seat.state}" + (stages[seat.name]?.let { " · $it" } ?: "") + counters(seat),
+    private fun seatRow(seat: kp.board.Position, stages: Map<String, String>, failed: Map<String, String>): Row =
+        Row(seat.name, "seat ${seat.name}: ${seat.state}" + (stages[seat.name]?.let { " · $it" } ?: "") + counters(seat) +
+            (failed[seat.name]?.let { " · start failed: ${printable(it)}" } ?: ""),
             enter = listOf(TRANSCRIPT, seat.name), prints = listOf(STATUS, seat.name), transcript = seat.name)
+
+    /**
+     * S5.17 T3 (P5 retro item 15): each seat whose last start failed — the `seat.start` the log last requested for it ended `failed` —
+     * with the reason the operation gave. A seat started again since is known by that later start, and is not here.
+     */
+    private fun startsFailed(): Map<String, String> {
+        val lines = lines().counted().map { it.entry }
+        val failed = lines.filterIsInstance<Op>().filter { it.op == SEAT_START && it.phase == FAILED }.associate { it.cause to (it.reason ?: NO_REASON) }
+        return kp.daemon.seats.SeatLog(lines).known.mapNotNull { (seat, known) -> known.cause?.let(failed::get)?.let { seat to it } }.toMap()
+    }
 
     /** Each seat the log started for a stage, with that stage; none for a seat the pool names as standing or scheduled. */
     private fun seatStages(): Map<String, String> {
@@ -305,7 +318,8 @@ internal class Views(
     /** S5.16 T2, T5: the view `seats` — the seats in use, each its line in `kp status`, with its stage and its transcript. */
     fun seatsView(state: State = office.state): ViewOf {
         val stages = seatStages()
-        val rows = checkNotNull(reading(null, Reach.Live, state)).seats.map { seatRow(it, stages) }
+        val failed = startsFailed()
+        val rows = checkNotNull(reading(null, Reach.Live, state)).seats.map { seatRow(it, stages, failed) }
         return ViewOf(SEATS, state.seq, "seats · ${rows.size}", "no seat is in use", rows)
     }
 
@@ -601,6 +615,9 @@ internal class Views(
         const val HASH = 12
         const val NOTIFY_BORA = "notify.bora"
         const val REQUESTED = "requested"
+        /** S5.17 T3: an operation that ended failed, and what a seat's line says when its failed start gave no reason. */
+        const val FAILED = "failed"
+        const val NO_REASON = "no reason given"
         /** How each command that answers an item begins: Bora's answers count only under `sudo` (contracts.md §6). */
         const val SUDO = "sudo kp"
         /** The command that prints an item's message (Amendment 68): a read, not signed. */

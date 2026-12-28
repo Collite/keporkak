@@ -229,7 +229,6 @@ class AJobIsARecordSpec : StringSpec({
     "the Retro's report refused as a second of its session closes nothing: past its promised hour one expired names the job, Bora has a class-C ticket, and the job stays open" {
         val office = Office(walk = "H-2-prime", seed = "merged", counters = """{"fix_rounds": 1}""", robots = true, rules = { withJobs() })
         office.facts.set("status.entry_present", true)
-        office.facts.set("status.entries", 5)
         office.send("retro-1", RETRO_REPORT).status shouldBe Status.DELIVERED
         val exit = office.send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
         val job = office.jobs().single()

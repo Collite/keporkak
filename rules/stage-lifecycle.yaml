@@ -961,9 +961,6 @@ transitions:
   'on': message
   require:
   - fact: status.entry_present
-  - fact: status.entries
-    lte:
-      cap: status_entries
   - fact: list.found_untriaged
     eq: 0
   - fact: stage.rolls
@@ -1070,9 +1067,6 @@ transitions:
   'on': message
   require:
   - fact: status.entry_present
-  - fact: status.entries
-    lte:
-      cap: status_entries
   - fact: list.found_untriaged
     eq: 0
   - fact: stage.live
@@ -1139,9 +1133,6 @@ transitions:
   'on': message
   require:
   - fact: status.entry_present
-  - fact: status.entries
-    lte:
-      cap: status_entries
   - fact: list.found_untriaged
     eq: 0
   effects:
@@ -2381,6 +2372,25 @@ seat:
           arg: seat
   - from: provisioned
     to: provisioned
+    kind: session-report
+    guard: 'the seat''s start failed (S5.17, P5 retro item 15) → the TeamLead is told the seat and the reason; the seat stands provisioned until it is asked for again'
+    id: SEAT-67
+    'on': op-result
+    require:
+    - op: seat.start
+      eq: failed
+    effects:
+    - emit: nudge
+      to: teamlead
+      args:
+        rule: SEAT-67
+        failed_guard: 'not started: the seat this report names was not started — ask for it again once the reason is gone (a stage''s worktree is made at Bora''s approval)'
+        seat:
+          arg: seat
+        reason:
+          trigger: reason
+  - from: provisioned
+    to: provisioned
     kind: pause
     'on': message
     guard: anomaly-stop, 3rd refusal, or frozen stage
@@ -2991,9 +3001,6 @@ phase:
     require:
     - fact: plan.last_stage_exited
     - fact: plan.chart_fresh
-    - fact: status.entries
-      lte:
-        cap: status_entries
     - attest: floors_checked
     - fact: log.count
       kind: retro-report

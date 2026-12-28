@@ -1280,6 +1280,8 @@ class Walk:
             # (`expect: {result: failed}`, S3.16) — else `ok` (S4.0; Collite/keporkak#83, item 1).
             self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
             self.ctx["trigger"]={"seat":self.ctx.get("args",{}).get("seat"),"args":self.ctx.get("args",{}),"stage":self.stage}
+            # S5.17 T3: a failed result's `reason:` is what `{trigger: reason}` reads, as the engine gives it.
+            if self.ctx["result"]=="failed" and "reason" in step:self.ctx["trigger"]["reason"]=step["reason"]
             kind_name=self.ctx["kind"]
         else:
             kind_name=step["kind"]

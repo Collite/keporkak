@@ -1,15 +1,17 @@
 # D-162 (finding 3), D-167: the TeamLead asked the pool to add `coder-1`, a retired seat's name. No arrow leaves `retired`,
 # so the report that answers such a request would be refused, thirty minutes later. The request itself is refused now.
+# S5.17 (D-480): the stage is `assigned` here — a seat is asked for only once Bora approved the stage.
 name: a-retired-seats-name-is-not-asked-for-again
 stage: S9.9
-initial: planned
-final: planned
+initial: assigned
+final: assigned
 seats:
   coder-1: coder
   teamlead-1: teamlead
 facts:
   budget.slots_over: 1
   budget.slot_open: true
+  seat.job_done: true
 steps:
 - id: retire-1
   who: pool
@@ -32,7 +34,7 @@ steps:
   expect:
     refused: true
     refused_by: session-request
-    state: planned
+    state: assigned
     seats:
       coder-1: retired
 - who: teamlead
@@ -43,4 +45,4 @@ steps:
     level: senior M
     seat: coder-2
   expect:
-    state: planned
+    state: assigned

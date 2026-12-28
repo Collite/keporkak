@@ -68,7 +68,8 @@ class ProjectAndGitFactsSpec : FreeSpec({
             office.edit(office.project, "tasks-p3-s3.1-facts.md") { it.replace("live: Panda", "live: none") }
 
             office.send("teamlead", """{"kind": "stage-exit", "stage": "KP/P3/S3.1", "subject": "S3.1 exits"}""").status shouldBe Status.DELIVERED
-            office.observedOf("stage-exit").filterKeys { it.startsWith("status.") } shouldBe mapOf("status.entry_present" to "true", "status.entries" to "2")
+            // S5.17 (D-480): an exit observes its own entry, and not the count of entries — the TeamLead rolls STATUS itself.
+            office.observedOf("stage-exit").filterKeys { it.startsWith("status.") } shouldBe mapOf("status.entry_present" to "true")
             // The exit goes on after its answer: its three operations end and T-45 fires, whose `office.build` asks
             // `stage.builds_the_office` (S4.26) — unknown on this fixture, a daemon that names no checkout of its own, and
             // said in the journal. Whether that line is there yet when the journal is read here was a race (D-294, D-302:
@@ -84,8 +85,25 @@ class ProjectAndGitFactsSpec : FreeSpec({
             office.send("teamlead", """{"kind": "phase-exit-request", "stage": "KP/P3/S3.1", "subject": "P3 exits", "args": {"attest": ["floors_checked"]}}""") should
                 refusedBy("phase-exit-request", """{"fact":"log.count","kind":"retro-report","scope":"phase","where":{"mode":"phase-retro"},"gt":0}""")
             office.observedOf("phase-exit-request").filterKeys { !it.startsWith("log.") } shouldBe
-                mapOf("plan.last_stage_exited" to "true", "plan.chart_fresh" to "true", "status.entries" to "2")
+                mapOf("plan.last_stage_exited" to "true", "plan.chart_fresh" to "true")
             office.journal.shouldBeEmpty()
+        }
+    }
+
+    "a stage-exit with nine entries in STATUS is delivered: the count of entries holds no exit (S5.17, D-480)" {
+        val walk = TableFacts(Walk.read(checkout.resolve("rules/walks/h1-prime.yaml")).facts)
+        FactsOffice(beside = walk, states = mapOf("KP/P3/S3.1" to "merged")).use { office ->
+            office.edit(office.project, "tasks-p3-s3.1-facts.md") { it.replace("live: Panda", "live: none") }
+            office.edit(office.project, "STATUS.md") { status ->
+                status + (1..7).joinToString("") { "- **2026-11-2${it + 1} — S2.$it an earlier stage** — exited\n" }
+            }
+            office.world.observe(FactRef("status.entries", mapOf("effort" to Datum.Text("KP"))), "KP/P3/S3.1") shouldBe Datum.of(9)
+
+            office.send("teamlead", """{"kind": "stage-exit", "stage": "KP/P3/S3.1", "subject": "S3.1 exits"}""").status shouldBe Status.DELIVERED
+            office.observedOf("stage-exit").filterKeys { it.startsWith("status.") } shouldBe mapOf("status.entry_present" to "true")
+            val settled = System.nanoTime() + 30_000_000_000
+            while (office.office.state.machine("stage", "KP/P3/S3.1")?.state != "exited" && System.nanoTime() < settled) Thread.sleep(20)
+            office.office.state.machine("stage", "KP/P3/S3.1")?.state shouldBe "exited"
         }
     }
 

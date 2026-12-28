@@ -1896,7 +1896,7 @@ kinds:
     from: teamlead
     to: pool
     fires: '-'
-    guard: within Bora's constraints (slots, budget)
+    guard: within Bora's constraints (slots, budget) · a seat is added for a stage only once Bora approved it — the stage's worktree is made at the approval, and a seat started before it has nowhere to work
     class:
       default: A
       cases: []
@@ -1928,6 +1928,14 @@ kinds:
         type: string
     window: day
     require:
+    - any:
+      - arg: action
+        eq: remove
+      - not:
+          fact: stage.state
+          in:
+          - planned
+          - proposed
     - any:
       - arg: action
         eq: remove
@@ -2484,9 +2492,6 @@ kinds:
     require:
     - fact: plan.last_stage_exited
     - fact: plan.chart_fresh
-    - fact: status.entries
-      lte:
-        cap: status_entries
     - attest: floors_checked
     - fact: log.count
       kind: retro-report
@@ -2535,6 +2540,10 @@ kinds:
       failed_guard:
         type: string
         required: true
+      seat:
+        type: string
+      reason:
+        type: string
       sc:
         type: string
       kind:

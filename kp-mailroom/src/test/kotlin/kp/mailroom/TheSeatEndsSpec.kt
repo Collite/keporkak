@@ -31,10 +31,12 @@ class TheSeatEndsSpec : FreeSpec({
         fun exited(reseated: Boolean): Office = Office(seats = listOf("coder-1")).apply {
             facts.set("roster.model_allowed", true)
             facts.set("seat.process_gone", true)
+            // S5.17 (D-480): a seat is asked for a stage only once Bora approved it.
+            play("assignment-proposal", "approval")
             val request = send("teamlead", """{"kind": "session-request", "stage": "$STAGE", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "seat": "reviewer-1"}}""")
             send("pool-1", """{"kind": "session-report", "re": "${request.id}", "subject": "reviewer-1", "args": {"seat": "reviewer-1", "role": "reviewer"}}""")
             mailroom.state.machine("seat", "reviewer-1")?.state shouldBe "ready"
-            play(toTheExit(reseated)).last() shouldBe "exited"
+            play(toTheExit(reseated).drop(2)).last() shouldBe "exited"
         }
 
         fun idle(office: Office): List<String> = office.readBack().records<Transition>().filter { it.machine == "seat" && it.to == "idle" }.map { "${it.subject} ${it.from}→idle" }

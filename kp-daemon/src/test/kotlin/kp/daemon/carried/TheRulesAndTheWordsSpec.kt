@@ -128,8 +128,10 @@ class TheRulesAndTheWordsSpec : StringSpec({
     }
 
     // [Seats' own files by role · ConfigHomes · Packaging · permissions.json · hooks/deny · CompiledAnswerer]
-    "writes: the reviewer's record and the TeamLead's three kinds of file are allowed; a task line of another effort's list, plan.md, a STATUS or plan.md of the Principal's, anything of the Pool Manager's seat is refused — each by its persona's word (S4.10)".config(timeout = 5.minutes) {
+    "writes: the reviewer's record and the TeamLead's four kinds of file — its status logs among them (S5.17) — are allowed; a task line of another effort's list, plan.md, a STATUS or plan.md of the Principal's, anything of the Pool Manager's seat is refused — each by its persona's word (S4.10)".config(timeout = 5.minutes) {
         quietly().use { s ->
+            // S5.17 (D-480): the stage is approved — a seat is asked for a stage only once Bora approved it.
+            s.office.assigned()
             s.start()
             s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
             // A coder's seat and a reviewer's for the toy's stage, as the TeamLead asks for them: their homes are built for the stage,
@@ -141,7 +143,7 @@ class TheRulesAndTheWordsSpec : StringSpec({
             s.until("reviewer-1 ready") { s.fold().machine("seat", "reviewer-1")?.state == "ready" }
 
             listOf(
-                "teamlead-1" to "toy/STATUS.md", "teamlead-1" to "toy/tasks-overview.md", "teamlead-1" to "toy/tasks-p0-s0.2-smoke.md", "teamlead-1" to "STATUS.md",
+                "teamlead-1" to "toy/STATUS.md", "teamlead-1" to "toy/STATUS-log-261114.md", "teamlead-1" to "STATUS-log-261228.md", "teamlead-1" to "toy/tasks-overview.md", "teamlead-1" to "toy/tasks-p0-s0.2-smoke.md", "teamlead-1" to "STATUS.md",
                 "teamlead-1" to "plan.md", "teamlead-1" to "toy/plan.md", "teamlead-1" to "elsewhere/tasks-p1-s1.0-another-effort.md",
                 "coder-1" to "toy/tasks-p0-s0.2-smoke.md", "coder-1" to "toy/tasks-p0-s0.1-skeleton.md", "coder-1" to "toy/STATUS.md",
                 "reviewer-1" to "toy/review-001.md", "reviewer-1" to "toy/review-002.md", "reviewer-1" to "toy/STATUS.md",
@@ -149,6 +151,9 @@ class TheRulesAndTheWordsSpec : StringSpec({
                 "pool-1" to "toy/STATUS.md",
             ).map { (seat, file) -> "$seat writes $file: ${s.asks(seat, file)}" } shouldBe listOf(
                 "teamlead-1 writes toy/STATUS.md: allowed",
+                // S5.17 (D-480): the TeamLead rolls STATUS itself — the effort's status logs are its; the plan stays refused.
+                "teamlead-1 writes toy/STATUS-log-261114.md: allowed",
+                "teamlead-1 writes STATUS-log-261228.md: allowed",
                 "teamlead-1 writes toy/tasks-overview.md: allowed",
                 "teamlead-1 writes toy/tasks-p0-s0.2-smoke.md: allowed",
                 "teamlead-1 writes STATUS.md: allowed",

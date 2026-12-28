@@ -27,6 +27,8 @@ class APinStagesCoderOnTheOfficeSpec : StringSpec({
     "the pin file of the toy's profile: written by the pin stage's coder, refused to its reviewer, and refused to a coder started once the list moves none".config(timeout = 10.minutes) {
         val office = FixtureOffice(standing = true)
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.folder.resolve("markers").createDirectories(), proposes = false))).use { s ->
+            // S5.17 (D-480): the stages are approved — a seat is asked for a stage only once Bora approved it.
+            office.assigned()
             s.start()
             s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
             val worktree = office.worktrees.resolve("toy-p0-s0.2").createDirectories()

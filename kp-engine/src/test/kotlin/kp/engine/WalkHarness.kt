@@ -144,8 +144,11 @@ private class WalkThrough(private val walk: Datum.Fields) {
         // The push's two facts are the engine's (S4.14, Amendment 73): the record says what the step's facts say of it.
         val facts = step["facts"].fields()
         fun holds(fact: String) = operation == "project.commit_push" && facts[fact] == Datum.Bool(true)
+        // S5.17 T3: a failed step's `reason:` is the reason the operation gave — what `{trigger: reason}` reads.
+        val reason = step["reason"].text()?.takeUnless { ok }
         val told = when {
             !ok && holds("project.push_conflict") -> ""","reason":"conflict: (the walk's)""""
+            reason != null -> ""","reason":${Datum.Text(reason).json()}"""
             ok && holds("project.push_settled") -> ""","result":{"settled":"(the walk's)"}"""
             // So is stage.probes_failed (S4.5, Amendment 118): a conformance's `ok` says its probes as the stage's table says the fact.
             ok && operation == "office.conformance" ->
@@ -153,7 +156,7 @@ private class WalkThrough(private val walk: Datum.Fields) {
             else -> ""
         }
         write("""{"event":"op","op":"$operation","phase":"${if (ok) "ok" else "failed"}","cause":"$request"$told}""")
-        val trigger = Trigger.Result(request, operation, ok)
+        val trigger = Trigger.Result(request, operation, ok, result = Datum.Fields(listOfNotNull(reason?.let { "reason" to Datum.Text(it) }).toMap()))
         val decision = engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger), ::observe))
         record(decision, request)
         return decision

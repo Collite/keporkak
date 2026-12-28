@@ -64,7 +64,9 @@ class TheFirstCarriedStageSpec : StringSpec({
                 "budget.slot_open", "list.fence_complete", "list.tasks_total", "list.lines", "roster.model_allowed", "git.branch_exists", "seat.process_gone",
                 "seat.tool_call_open_for", "pr.ready", "ci.state", "pr.head", "list.tasks_open", "seat.name", "roster.rank", "roster.model_rank",
                 "roster.floor_rank", "pr.review_on", "bora.present", "pr.evidence_present", "project.proof_files", "list.found_untriaged",
-                "git.stray_changes", "status.entry_present", "status.entries", "stage.rolls", "stage.live")) shouldBe true
+                "git.stray_changes", "status.entry_present", "stage.rolls", "stage.live")) shouldBe true
+            // S5.17 (D-480): no requirement on the way reads the count of STATUS entries; it stays a fact, read by the board and the status view.
+            read.keys.none { it.startsWith("status.entries") } shouldBe true
         }
     }
 })

@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -58,6 +59,26 @@ class TheViewsSpec : StringSpec({
             status shouldContain "seat coder-1: $coder · $S1"
             status shouldContain "seat principal-1: ${v.office.office.state.machine("seat", "principal-1")!!.state}"
             v.kp("seats").lines.drop(1) shouldBe status.filter { it.startsWith("seat ") }
+        }
+    }
+
+    "S5.17 T3 (P5 retro item 15): a seat whose start failed says so on its line in kp status and in the view seats, with the reason, and the TeamLead's nudge names the seat and the reason — the case of 28 December, no worktree" {
+        Views(stages = mapOf(S1 to "assigned")).use { v ->
+            // The stage's worktree is not there — on 28 December the seat was asked for before the approval that makes it.
+            v.office.roots.worktrees.resolve(Seats.worktree(S1)!!).toFile().deleteRecursively() shouldBe true
+            val report = v.office.report("coder-5", "coder", S1, v.office.request("coder-5", "coder", S1, "junior"))
+            report.status shouldBe kp.mailroom.Status.DELIVERED
+            v.until("coder-5's start failed") { v.office.ops("seat.start").any { it.phase == "failed" } }
+            val reason = v.office.ops("seat.start").single { it.phase == "failed" }.reason!!
+            reason shouldContain "does not exist: creating it is worktree.create's"
+
+            val line = v.kp("status").lines.single { it.startsWith("seat coder-5: ") }
+            line shouldBe "seat coder-5: provisioned · $S1 · start failed: $reason"
+            v.kp("seats").lines shouldContain line
+            v.kp("view", "seats").frames.single().view().rows().map { it.line() } shouldContain line
+
+            val nudge = v.office.lines().filterIsInstance<kp.model.Message>().single { it.kind == "nudge" && it.plainArgs["rule"] == "SEAT-67" }
+            listOf(nudge.to.value, nudge.plainArgs["seat"], nudge.plainArgs["reason"]) shouldBe listOf("teamlead", "coder-5", reason)
         }
     }
 
@@ -224,8 +245,10 @@ private const val S2 = "KP/P3/S3.2"
 private const val S3 = "KP/P3/S3.3"
 
 /** The office of the views' specs ([ServiceOffice]): [empty], none of its stages and seats. */
-private class Views(empty: Boolean = false, private val beat: Duration = Duration.ofSeconds(5), private val pace: Duration = Duration.ofSeconds(1)) : AutoCloseable {
-    val office = if (empty) ServiceOffice(emptyMap()) else ServiceOffice(
+private class Views(empty: Boolean = false, private val beat: Duration = Duration.ofSeconds(5), private val pace: Duration = Duration.ofSeconds(1),
+    /** S5.17 T3: an office of these stages alone, and no seat. */
+    stages: Map<String, String>? = null) : AutoCloseable {
+    val office = if (empty) ServiceOffice(emptyMap()) else if (stages != null) ServiceOffice(stages) else ServiceOffice(
         mapOf(S1 to "building", S2 to "planned", S3 to "exited"),
         seats = listOf(SeatAt("coder-1", "coder", S1, "junior", "idle"), SeatAt("principal-1", "principal", null, null, "idle"), SeatAt("coder-3", "coder", S1, "junior", "retired")),
     )
