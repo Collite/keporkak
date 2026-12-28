@@ -27,8 +27,9 @@ import kotlin.time.Duration.Companion.minutes
  * What is counted is the fake's own record: each prompt it was given, under the start it was given in.
  */
 class AKeptWakeIsGivenOnceSpec : StringSpec({
-    // [clock.due · REAP-1 kept, the seat not live · POOL-23 · opening, idleAfter before `ready` · token.mint → scheduledReady gives it · a tell's turn's end gives nothing more]
-    "kept before the start: the start's callers give it nothing before ready, the first ready gives it once, and a later turn's end gives it no more".config(timeout = 15.minutes) {
+    // [clock.due · REAP-1 kept, the seat not live · POOL-23 · the start's callers (opening, idleAfter) and each judged result's (scheduledReady) · given once · a tell's turn's end gives nothing more]
+    // It counts the wake's prompts by start; when in the start the wake is given — before or after the seat's `ready` — it does not read (review-086 B1).
+    "kept before the start: whichever of the start's callers gives it, the start is given it once, and a later turn's end gives it no more".config(timeout = 15.minutes) {
         reaper(schedule = "00:00").use { s ->
             s.start()
             s.until("reaper-1's attack-plan of REAP-1's wake") { s.plans().any { "woken by clock.due" in it.body.orEmpty() } }
