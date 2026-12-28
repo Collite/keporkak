@@ -14,7 +14,7 @@ import okio.Path
  */
 class TheRatifySpec : FunSpec({
     val design = Writes.design
-    val h = hash(design)
+    val h = hashOf(design)
 
     fun marks(folder: Path, vararg targets: String) = command(folder, "marks", *targets)
 
@@ -38,7 +38,7 @@ class TheRatifySpec : FunSpec({
             repo.write("kt/design.md", design)
             repo.write("kt/other.md", design.replace("A frame.", "Another frame."))
             val before = repo.commit()
-            val other = hash(design.replace("A frame.", "Another frame."))
+            val other = hashOf(design.replace("A frame.", "Another frame."))
             command(folder, "ratify", "kt/other.md", "kt/design.md#frame", "./kt/design.md").exit shouldBe 0
             repo.written() shouldBe Written(
                 before,

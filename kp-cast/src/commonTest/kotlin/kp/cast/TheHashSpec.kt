@@ -33,9 +33,9 @@ class TheHashSpec : FunSpec({
         ).forEach { (rule, written) -> withClue(rule) { hash(written) shouldBe "ee9b1f578441" } }
     }
 
-    test("a changed word changes it; a changed front-matter field changes the file's hash (it is the file's text)") {
+    test("a changed word changes it; a changed front-matter field leaves the file's hash (it is the body's, S2.4)") {
         hash("# Design\nPlans.\n") shouldNotBe hash(text)
-        hash("---\nstate: draft\n---\n$text") shouldNotBe hash("---\nstate: checked\n---\n$text")
+        hashOf("---\nstate: draft\n---\n$text") shouldBe hashOf("---\nstate: checked\n---\n$text")
     }
 
     val file = """
@@ -55,7 +55,7 @@ class TheHashSpec : FunSpec({
         section(file, "plan") shouldBe "## 1. Phases {#plan}\nOne phase.\n### A part\nIts text."
         section(file, "status") shouldBe "## 2. Stages {#status}\nOne stage.\n"
         hashOf(file, "plan") shouldBe hash("## 1. Phases {#plan}\nOne phase.\n### A part\nIts text.\n")
-        hashOf(file) shouldBe hash(file)
+        hashOf(file) shouldBe hash(file.substringAfter("type: plan\n---\n"))
     }
 
     test("a section's hash holds when another section changes, and when its own position in the file moves") {

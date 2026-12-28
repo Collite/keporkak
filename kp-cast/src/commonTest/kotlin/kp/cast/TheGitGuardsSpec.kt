@@ -14,7 +14,7 @@ import okio.Path
  */
 class TheGitGuardsSpec : FunSpec({
     val design = Writes.design
-    val h = hash(design)
+    val h = hashOf(design)
 
     /** The user's configuration, written under [folder]`/home`; that folder. */
     fun home(folder: Path): Path {
