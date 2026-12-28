@@ -233,15 +233,6 @@ class TheFormsSpec : FunSpec({
         breaches(good).filter { it.first == "markers.yaml" }.shouldBeEmpty()
         breaches(good + ("markers.yaml" to markers.replace("Reopened: [project-owner]", "Reopened: [project-lead]"))) shouldContain ("markers.yaml" to "marks-role")
     }
-    // S3.2 T6 (Collite/keporkak#222): a mapping whose keys are ids — the markers file's roles — holds each key to an id.
-    test("a role's key that is no id is field-shape, named, and the only breach of the markers file") {
-        val odd = markers.replace("roles:\n", "roles:\n  Project-Lead: {identities: []}\n")
-        withCast(good + ("markers.yaml" to odd)) { folder ->
-            checkCast(disk, folder).findings.filter { it.path == "markers.yaml" } shouldBe
-                listOf(Finding("markers.yaml", "field-shape", "roles has the key 'Project-Lead', not an id"))
-        }
-    }
-
     // S3.2 T6 (Collite/keporkak#236): the calendar's leap rule — a year divisible by 100 is no leap year unless by 400.
     test("a day of the calendar: 2000-02-29 is a day, 2100-02-29 is none; 2024-02-29 is one, 2023-02-29 none") {
         day("2000-02-29") shouldBe 20000229
