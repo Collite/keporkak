@@ -190,6 +190,22 @@ class TheGateSpec : FunSpec({
         }
     }
 
+    test("S2.4: a gating path, ratified or taken over, is hashed by its body: a state written into its front matter holds the gate") {
+        withDesign { repo, folder ->
+            val design = h(repo, "kt/design/design.md")
+            ready(folder)
+            repo.write("kt/design/design.md", text(repo, "kt/design/design.md").replaceFirst("---\n", "---\nstate: checked\n"))
+            repo.commit()
+            gate(folder, "KT-a", "4") shouldBe Ran(listOf("- {path: kt/design/design.md, at: $design}"), 0)
+
+            val taken = Plans.plan(Plans.block("    why: required\n    gated_by: [1]\n" to "    why: taken-over\n    gated_by: [1]\n    at: \"$design\"\n"))
+            repo.write(plan, taken)
+            repo.commit()
+            kp(folder, "ratify", "$plan#plan").written()
+            gate(folder, "KT-a", "4") shouldBe Ran(listOf("- {path: kt/design/design.md, at: $design}"), 0)
+        }
+    }
+
     test("a taken-over entry's hashes are compared path for path, in the order of paths") {
         withDesign { repo, folder ->
             val (one, two) = listOf("kt/design/01-frame-and-forks.md", "kt/design/02-qb-grill.md").map { h(repo, it) }

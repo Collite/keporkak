@@ -77,7 +77,9 @@ fun marks(options: List<String>, files: FileSystem, environment: (String) -> Str
             errors += line("unreadable", target, "unreadable", refused.message ?: "cannot be read")
             continue
         }
-        val reading = answer(looked.target, looked.hash, history, markers)
+        val reading = answer(looked.target, looked.hash, history, markers) { value ->
+            plainPath(value)?.let { files.metadataOrNull(inside(root, it))?.isRegularFile } == true
+        }
         if (reading.answer !is Answer.Ratified) holds = false
         printed += line(if (reading.answer is Answer.Ratified) "ok" else "fail", looked.target, ANSWER, "${looked.hash} ${spoken(reading.answer)}")
         reading.uncounted.forEach { printed += line("note", looked.target, NOT_COUNTED, "${it.key} in ${it.commit.take(12)}: written by ${it.email}, not counted") }

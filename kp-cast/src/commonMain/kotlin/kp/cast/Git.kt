@@ -66,6 +66,14 @@ class WorkTree(val root: String, private val run: Runner) {
         records(git(run, root, "whether $path is tracked cannot be read", "ls-files", "-z", "--cached", "--", path).out).any { it.decodeToString() == path }
 
     /**
+     * Whether git's index holds [path] as a symbolic link, mode 120000 (`git ls-files -z -s`): read from the index, never by
+     * following the link (S2.4, flag 6).
+     */
+    fun isLink(path: String): Boolean =
+        records(git(run, root, "how git holds $path cannot be read", "ls-files", "-z", "-s", "--", path).out).map { it.decodeToString() }
+            .any { it.substringAfter('\t') == path && it.substringBefore(' ') == "120000" }
+
+    /**
      * The changes not committed of [path], or of every tracked path when it is null: staged or not, a deletion and a mode
      * changed among them (`git status --porcelain=v1 -z --untracked-files=no`). A rename's or a copy's second record, the
      * path it came from, is read with it.

@@ -38,13 +38,11 @@ class TheSpikeWalkSpec : FunSpec({
             val c2 = head()
             answer(design) shouldBe "ratified $c2"
 
-            // T5.3 Edit only front matter (draft to checked). The spike: ratified, by a hash of the body alone. The contract:
-            // §5 hashes "the file in the working folder" and §4 hashes the file's text, its front matter with it (S2.1's
-            // spec "a changed front-matter field changes the file's hash"): the newest mark no longer holds — claimed since.
+            // T5.3 Edit only front matter (draft to checked): ratified, as the spike — a mark hashes the body (S2.4).
             val body = text(design)
             repo.write(design, "---\ntype: design\nstate: checked\n---\n" + body.substringAfter("---\ntype: design\n---\n"))
             repo.commit()
-            answer(design) shouldBe "claimed since $c2"
+            answer(design) shouldBe "ratified $c2"
 
             // T5.4 Edit one word in the body: claimed since; and ratify refuses the file with changes not committed.
             val checked = text(design)
@@ -52,10 +50,9 @@ class TheSpikeWalkSpec : FunSpec({
             answer(design) shouldBe "claimed since $c2"
             repo.unchangedBy { kp(folder, "ratify", design).exit shouldBe 1 }
 
-            // T5.5 Check out only the body hunk: the front matter stays `checked`. The spike: ratified again. The contract:
-            // claimed since, as at T5.3 — the text is not the text ratified; the text ratified, restored whole, is (below).
+            // T5.5 Check out only the body hunk: the front matter stays `checked`, ratified again, as the spike.
             repo.write(design, checked)
-            answer(design) shouldBe "claimed since $c2"
+            answer(design) shouldBe "ratified $c2"
             repo.write(design, body)
             answer(design) shouldBe "ratified $c2"
             repo.commit()

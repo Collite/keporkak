@@ -14,7 +14,7 @@ import okio.Path
  */
 class TheRatifySpec : FunSpec({
     val design = Writes.design
-    val h = hash(design)
+    val h = hashOf(design)
 
     fun marks(folder: Path, vararg targets: String) = command(folder, "marks", *targets)
 
@@ -38,7 +38,7 @@ class TheRatifySpec : FunSpec({
             repo.write("kt/design.md", design)
             repo.write("kt/other.md", design.replace("A frame.", "Another frame."))
             val before = repo.commit()
-            val other = hash(design.replace("A frame.", "Another frame."))
+            val other = hashOf(design.replace("A frame.", "Another frame."))
             command(folder, "ratify", "kt/other.md", "kt/design.md#frame", "./kt/design.md").exit shouldBe 0
             repo.written() shouldBe Written(
                 before,
@@ -103,6 +103,30 @@ class TheRatifySpec : FunSpec({
         refused("kt/twice.md#frame", "2 times") { repo ->
             repo.write("kt/twice.md", design + "\n## Again {#frame}\nAgain.\n")
             repo.commit()
+        }
+    }
+
+    // review-005 F2, S2.4 flag 6: a target git's index holds as a symbolic link (mode 120000) is refused, by the index, never
+    // by following the link — git's blob is the name of what it points at, not the text a read through it would hash.
+    fun link(repo: Repo) {
+        runProgram(Call("ln", listOf("-s", "design.md", "kt/link.md"), "${repo.folder}")).exit shouldBe 0
+        repo.commit()
+    }
+
+    test("refused: a target that is a symbolic link in git's index, though it points at an artefact") {
+        refused("kt/link.md", "symbolic link") { link(it) }
+    }
+
+    test("a symbolic link among three targets refuses all three: only its cause is named, nothing is written") {
+        withProject { repo, folder ->
+            repo.write("kt/design.md", design)
+            repo.write("kt/other.md", design)
+            repo.commit()
+            link(repo)
+            val ran = repo.unchangedBy { command(folder, "ratify", "kt/design.md", "kt/link.md", "kt/other.md") }
+            ran.exit shouldBe 1
+            ran.printed.single() shouldStartWith "kt/link.md: refused: "
+            ran.printed.single() shouldContain "symbolic link"
         }
     }
 
