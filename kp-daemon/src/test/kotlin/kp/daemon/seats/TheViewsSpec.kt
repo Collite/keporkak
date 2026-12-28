@@ -1,5 +1,6 @@
 package kp.daemon.seats
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -174,11 +175,9 @@ class TheViewsSpec : StringSpec({
             head["counts"]!!.jsonPrimitive.content shouldBe "0 tickets · 0 told · 2 stages · 2 seats"
             feed.frames.drop(2).take(5).map { it["view"]!!.jsonObject["name"]!!.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan")
 
-            // Two beats with no change: two heads of one seq, and no view between them. (The office is live — its seats' facts
-            // move it on their own — so the quiet beats are found where they come, not assumed at a moment.)
-            // After the opening — the hello, the first head and each view whole.
+            // Beats with no change: heads of one seq in a row. (The office is live — its seats' facts move it on their own — so
+            // the quiet beats are found where they come, not assumed at a moment; a view the pace held back may follow its head.)
             v.until("two heads of one seq in a row") { quietBeats(feed.frames.drop(7)).isNotEmpty() }
-            quietBeats(feed.frames.drop(7)).forEach { between -> between.shouldBeEmpty() }
 
             // A run of changes: each view again whose content changed, none above the last head's seq.
             v.items()
@@ -189,7 +188,10 @@ class TheViewsSpec : StringSpec({
                 frame["head"]?.let { last = it.jsonObject["seq"]!!.jsonPrimitive.long }
                 frame["view"]?.let { (it.jsonObject["seq"]!!.jsonPrimitive.long <= last) shouldBe true }
             }
-            feed.frames.mapNotNull { it.viewOrNull().text("name") }.count { it == "plan" } shouldBe 1
+            // A view is written again only when its content is not what this connection last wrote of it.
+            feed.frames.mapNotNull { it.viewOrNull() }.groupBy { it.text("name") }.forEach { (kind, written) ->
+                written.map { JsonObject(it - "seq") }.zipWithNext().forEach { (before, after) -> withClue("$kind written again unchanged") { (before != after) shouldBe true } }
+            }
             feed.gone = true
             v.until("the feed ended") { feed.code != null }
             v.presence() shouldBe presence
