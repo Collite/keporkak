@@ -1,6 +1,7 @@
 package kp.daemon
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -66,6 +67,19 @@ class OneReadingOfTheLogSpec : StringSpec({
             afresh.second shouldBe owed
         }
     }
+
+    "on a log of 27,000 lines with a kept build, kp status answers in its seconds — printed for the hand-off — and reads the log once" {
+        KeptOffice(copies = 27_000 - 2 - 5 * STAGES).use { k ->
+            k.readings.set(0)
+            val began = System.nanoTime()
+            val status = k.kp("status")
+            val seconds = (System.nanoTime() - began) / 1e9
+            println("S5.16 T1: kp status on a log of 27,000 lines with a kept build: %.2f s, %d reading(s) of the log".format(java.util.Locale.ROOT, seconds, k.readings.get()))
+            status.lines().first() shouldContain "kept daemon ${k.merged.take(12)}"
+            k.readings.get() shouldBe 1
+            k.office.lines().size shouldBeGreaterThanOrEqual 27_000 // the fixture's 27,000, and what the start wrote after them
+        }
+    }
 })
 
 private const val STAGES = 40
@@ -76,7 +90,10 @@ private const val INSTALL_OWED = "office.install_owed"
  * daemon built at the last one's exit and kept: the office runs keporkak's first commit, every merge names the second.
  * Its world is the service's, its own install named ([OwnInstall]); [readings] counts each reading of the log from the disk.
  */
-private class KeptOffice : AutoCloseable {
+private class KeptOffice(
+    /** Lines more on the log, each a copy of one fact record, before the kept build: a log as long as dsk's. */
+    private val copies: Int = 0,
+) : AutoCloseable {
     val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "kept-")
     val keporkak: Path = repository(folder.resolve("keporkak")).also { main ->
         write(main, "README.md", "one\n"); git(main, "add", "-A"); git(main, "commit", "--quiet", "-m", "one")
@@ -150,6 +167,9 @@ private class KeptOffice : AutoCloseable {
                     line("""{"v":1,"at":"${now()}","event":"op","op":"worktree.create","phase":"ok","cause":"w-$n","result":{"repository":"keporkak","branch":"feat/s9-$n","worktree":"s9-$n"}}""", stage)
                     line("""{"v":1,"at":"${now()}","event":"op","op":"git.merge","phase":"requested","cause":"g-$n","with":{"stage":"$stage"}}""", stage)
                     line("""{"v":1,"at":"${now()}","event":"op","op":"git.merge","phase":"ok","cause":"g-$n","result":{"sha":"$merged"}}""", stage)
+                }
+                repeat(copies) { n ->
+                    line("""{"v":1,"at":"$at","event":"fact","fact":"seat.turn_ended","subject":"filler-${n % 12}","value":true}""", stage(1 + n % STAGES))
                 }
                 val last = stage(STAGES)
                 line("""{"v":1,"at":"$at","event":"op","op":"office.build","phase":"requested","cause":"b-1","with":{"stage":"$last"}}""", last)
