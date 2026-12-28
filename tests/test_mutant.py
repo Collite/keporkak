@@ -85,5 +85,59 @@ class JustMutant(unittest.TestCase):
         self.assertIn("no patch at", result.stdout)
 
 
+def loaded():
+    spec = importlib.util.spec_from_file_location("mutant", MUTANT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def kotlin_spec(root, module, source_set, qualified):
+    package, _, name = qualified.rpartition(".")
+    source = root / module / "src" / source_set / "kotlin" / Path(*package.split(".")) / f"{name}.kt"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(f"package {package}\n\nclass {name} : StringSpec()\n")
+
+
+class JustMutantSeesAMultiplatformModule(unittest.TestCase):
+    """S6.3 T7 (#215): on a fixture checkout, with no Gradle run."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.mutant = loaded()
+        kotlin_spec(self.root, "kp-jvm", "test", "kp.jvm.TheJvmSpec")
+        kotlin_spec(self.root, "kp-multi", "commonTest", "kp.multi.TheCommonSpec")
+        kotlin_spec(self.root, "kp-multi", "jvmTest", "kp.multi.TheJvmOnlySpec")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_a_multiplatform_spec_runs_in_jvmTest_and_a_jvm_one_in_test(self):
+        tasks = self.mutant.tasks_of(["kp-multi:TheCommonSpec", "TheJvmOnlySpec", "kp-jvm:TheJvmSpec"], self.root)
+        self.assertEqual(tasks, {":kp-multi:jvmTest": ["TheCommonSpec", "TheJvmOnlySpec"], ":kp-jvm:test": ["TheJvmSpec"]})
+        self.assertEqual(self.mutant.gradle_tests(tasks), [":kp-multi:jvmTest", "--rerun", "--tests", "TheCommonSpec", "--tests", "TheJvmOnlySpec",
+                                                           ":kp-jvm:test", "--rerun", "--tests", "TheJvmSpec"])
+
+    def test_a_filter_that_names_nothing_still_names_no_task(self):
+        with self.assertRaises(self.mutant.NamesNoSpec):
+            self.mutant.tasks_of(["kp-multi:NoSuchSpec"], self.root)
+
+    def test_a_module_with_specs_for_both_test_and_jvmTest_is_refused(self):
+        kotlin_spec(self.root, "kp-multi", "test", "kp.multi.AStraySpec")
+        with self.assertRaises(self.mutant.TwoTestTasks):
+            self.mutant.tasks_for("kp-multi:TheCommonSpec", self.root)
+
+    def test_the_jvmTest_reports_are_read_and_a_case_named_without_its_target(self):
+        report = self.root / "kp-multi/build/test-results/jvmTest/TEST-kp.multi.TheCommonSpec.xml"
+        report.parent.mkdir(parents=True)
+        report.write_text('<testsuite name="TheCommonSpec[jvm]"><testcase name="a case[jvm]" classname="kp.multi.TheCommonSpec">'
+                          '<failure message="broken"/></testcase></testsuite>')
+        self.assertEqual(self.mutant.reports(self.root, [":kp-multi:jvmTest"]), [("kp.multi.TheCommonSpec", "a case", "broken")])
+
+    def test_the_checkout_s_cast_spec_is_found(self):
+        self.assertEqual(self.mutant.tasks_for("kp-cast:TheHistorySpec"), ([":kp-cast:jvmTest"], "TheHistorySpec"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -215,7 +215,9 @@ def reports(copy, tasks):
                 if case.find("skipped") is None:
                     broke = case.find("failure") if case.find("failure") is not None else case.find("error")
                     why = None if broke is None else (broke.get("message") or broke.text or "(no message)").strip()
-                    cases.append((case.get("classname"), case.get("name"), why))
+                    # A multiplatform module's `jvmTest` names each case with its target, which is no part of its name.
+                    title = case.get("name").removesuffix("[jvm]") if name == "jvmTest" else case.get("name")
+                    cases.append((case.get("classname"), title, why))
     return cases
 
 
