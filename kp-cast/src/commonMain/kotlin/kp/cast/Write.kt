@@ -176,7 +176,7 @@ fun ratify(options: List<String>, files: FileSystem, environment: (String) -> St
                 continue
             }
             val front = try {
-                frontMatter(text.removePrefix("﻿")).front
+                frontMatter(text.removePrefix("\uFEFF")).front
             } catch (refusedYaml: Unreadable) {
                 errors += line(json, "unreadable", word, "unreadable", "its front matter cannot be read: ${refusedYaml.message}")
                 continue

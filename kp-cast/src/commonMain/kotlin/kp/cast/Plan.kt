@@ -66,7 +66,7 @@ private val planHash = Regex("[0-9a-f]{12}")
  * one hash of §4 a path; an id twice in the set. [Unreadable] when the block is no YAML.
  */
 fun readPlan(text: String): PlanRead {
-    val split = frontMatter(text.removePrefix("﻿"))
+    val split = frontMatter(text.removePrefix("\uFEFF"))
     val body = readBody(split.body, split.bodyLine)
     val ranges = body.sections(PLAN_SECTION)
     when {

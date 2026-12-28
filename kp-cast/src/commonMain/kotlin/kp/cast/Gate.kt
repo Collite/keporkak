@@ -66,7 +66,7 @@ fun gate(options: List<String>, files: FileSystem, environment: (String) -> Stri
         unreadable(json, plan, "the plan cannot be read: ${failed.message}")
     }
     val front = try {
-        frontMatter(text.removePrefix("﻿")).front
+        frontMatter(text.removePrefix("\uFEFF")).front
     } catch (refused: Unreadable) {
         unreadable(json, plan, "its front matter cannot be read: ${refused.message}")
     }
