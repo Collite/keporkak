@@ -1,0 +1,83 @@
+# S5.17 T4 (P5 retro item 13): S5.3 passed its review on the night of 27 December, then master moved and its pull request
+# conflicted (one changelog line). The TeamLead could reach its coder by no kind, the coder's merge of master left the head
+# unreviewed, and nine hours stood still. Now the TeamLead sends `take-master`; the coder merges origin/master, conflicts
+# only, pushes and answers with `master-taken`; the stage's reviewer confirms the new head with a `re-verdict` and its
+# GitHub review on it; the stage is `passed` again and is merged. No fix round is counted.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-passed-stage-takes-master-in-and-is-merged
+stage: S9.9
+initial: passed
+final: merged
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: head-1
+  review.open_blockers: []
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  git.stray_changes: 0
+  stage.pin_unannounced: false
+  stage.moves_the_adapter: false
+  pr.commits_since: 0
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+steps:
+- id: take
+  who: teamlead
+  kind: take-master
+  args: {}
+  body: "Master moved under your passed stage and the pull request conflicts: merge origin/master into your branch, resolve the conflicts and change nothing else, push, and answer with master-taken to reviewer-1."
+  expect:
+    state: taking_master
+    transitions:
+    - T-116
+- id: taken
+  who: coder-1
+  kind: master-taken
+  re: take
+  args:
+    take: take
+  facts:
+    pr.head: head-2
+    pr.commits_since: 1
+    pr.review_on: none
+  expect:
+    state: re_review
+    transitions:
+    - T-117
+- who: reviewer-1
+  kind: re-verdict
+  re: taken
+  args:
+    verdict: PASS
+    sha: head-2
+    blockers: []
+    new_findings: []
+    follow_ups: []
+    reviewed: []
+  facts:
+    pr.review_on: approved
+  expect:
+    state: passed
+    transitions:
+    - T-23
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    state: passed
+- operation: git.merge
+  request: merge
+  result: ok
+  expect:
+    state: merged

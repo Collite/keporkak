@@ -34,7 +34,7 @@ class AStallsTicketSaysWhoIsSilentSpec : StringSpec({
                 listOf("coder-1", "reviewer-1", "coder-2").all { transcripts.resolve("$it.log").exists() && office.seats.idle(it) }
             }
             office.clock.now = office.clock.now.plus(Duration.ofMinutes(25))
-            val asked = office.send("teamlead", "ruling-request", """{"default": "wait for the coder", "citation": "D-228"}""", S1)
+            val asked = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait for the coder", "citation": "D-228"}""", S1)
             asked.status shouldBe Status.DELIVERED
             val ticket = ticketOf(office.lines(), asked.id)
             val commands = KpCommands(office.office, office.world.view, transcripts = transcripts)

@@ -123,7 +123,7 @@ class BorasHandOnASeatSpec : StringSpec({
             office.started("coder-1", "coder", S1, level = "junior")
             office.until("coder-1 idle") { office.seats.idle("coder-1") }
             val commands = KpCommands(office.office, office.world.view)
-            val stall = office.send("teamlead", "ruling-request", """{"default": "wait for the coder", "citation": "D-294"}""", S1)
+            val stall = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait for the coder", "citation": "D-294"}""", S1)
             val ticket = ticketOf(office.lines(), stall.id)
             val hands = listOf("sudo kp tell coder-1 <text>", "sudo kp break coder-1")
 

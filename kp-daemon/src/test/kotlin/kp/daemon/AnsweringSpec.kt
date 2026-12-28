@@ -13,7 +13,7 @@ class AnsweringSpec : FreeSpec({
         TestOffice().use { office ->
             office.send("teamlead", proposal("KP/P2/S2.1"))
             office.send("teamlead", proposal("KP/P2/S2.2"))
-            office.send("principal", """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage", "args": {"default": "cut it", "citation": "contracts.md §4.5"}}""")
+            office.send("principal", """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "cut it", "citation": "contracts.md §4.5"}}""")
 
             val (first, second) = listOf(0, 1).map { office.id("assignment-proposal", it) }
             val request = office.id("ruling-request")

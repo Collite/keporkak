@@ -46,8 +46,8 @@ class ASeatsOwnDaySpec : StringSpec({
     }
 
     "a message about no stage that names no seat is counted as before: every one of the sender's deliveries of the kind about no stage that day" {
-        val args = """{"default": "reseat", "citation": "T-81"}"""
-        val named = """{"default": "reseat", "citation": "T-81", "seat": "coder-1"}"""
+        val args = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81"}"""
+        val named = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81", "seat": "coder-1"}"""
         // Two rulings asked about no stage naming coder-1, one naming none: the fourth naming none is refused, as before.
         val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = named, stage = null),
             *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = named, stage = null),
@@ -55,7 +55,7 @@ class ASeatsOwnDaySpec : StringSpec({
         supervised().judge(asked, Arrival(message("ruling-request", from = "principal-1", to = "bora", args = args, stage = null)), table("now" to day)) should
             refusedBy("ruling-request", "max_fires: 3, window: stage")
         // One naming another seat is counted for that seat: its first.
-        supervised().judge(asked, Arrival(message("ruling-request", from = "principal-1", to = "bora", args = """{"default": "reseat", "citation": "T-81", "seat": "coder-2"}""",
+        supervised().judge(asked, Arrival(message("ruling-request", from = "principal-1", to = "bora", args = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81", "seat": "coder-2"}""",
             stage = null)), table("now" to day)).outcome shouldBe Outcome.DELIVER
     }
 

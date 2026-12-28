@@ -177,6 +177,10 @@ steps:
   who: principal
   kind: ruling-request
   args:
+    happened: 'the walk''s question, in plain words'
+    work: 'the walk''s word on the work'
+    type:
+    - 'kp rule <the number of this ticket> cut'
     default: cut the owning stage
     citation: contracts.md §4.5
 - who: bora

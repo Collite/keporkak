@@ -40,6 +40,8 @@ states:
     desc: Bora-ruled fourth round
   passed:
     desc: PASS or PASS — follow-ups filed
+  taking_master:
+    desc: 'S5.17: master moved under a passed stage; its coder merges origin/master into the branch, conflicts only, and answers — the reviewer then confirms the head in re_review'
   merged:
     desc: on master (merge through the daemon, D-27 n)
   released:
@@ -693,6 +695,13 @@ transitions:
   - emit: ruling-request
     to: bora
     args:
+      happened: 'The review of {stage} still finds blockers after its third fix round; a fourth round is yours to grant, or the stage goes back to the Planner.'
+      work: 'The work is on its pull request with the reviewer''s open blockers: kp show of the last re-verdict names them.'
+      type:
+      - 'kp rule <the number of this ticket> grant'
+      - 'or: kp rule <the number of this ticket> recut'
+      after: 'With grant, the coder gets a fourth fix round; with recut, the stage is closed and its list goes back to the Planner.'
+      not: 'Do not merge the pull request by hand.'
       default: recut
       citation: T-29
   - do: issue.file
@@ -784,6 +793,32 @@ transitions:
         arg: follow_ups
     if:
       arg: follow_ups
+- from: passed
+  to: taking_master
+  kind: take-master
+  guard: 'S5.17 (P5 retro item 13): the merge was refused for a conflict with master or a stale head — the TeamLead asks its
+    coder to take master in · at most twice a stage (the kind''s max_fires), then a ruling-request to Bora'
+  id: T-116
+  'on': message
+  require: []
+  effects: []
+- from: taking_master
+  to: re_review
+  kind: master-taken
+  guard: 'new commits since the take-master it answers (observed) · CI green on the head (observed) · the merge of
+    origin/master, conflicts resolved and nothing else (the coder''s word; the reviewer reads it) · no fix round is counted'
+  id: T-117
+  'on': message
+  require:
+  - fact: pr.commits_since
+    message:
+      arg: take
+    gt: 0
+  - fact: ci.state
+    of:
+      fact: pr.head
+    eq: green
+  effects: []
 - from: passed
   to: passed
   kind: merge
@@ -2104,6 +2139,7 @@ active_states:
 - ruling_pending
 - fix_round_4
 - passed
+- taking_master
 - merged
 - released
 # The companion machines (converged in 11-c2-converged.md): executable like the stage's, in the same forms

@@ -36,9 +36,23 @@ or a security invariant, or is a test that does not test what it claims; everyth
 GitHub issue. Write each blocker so it can be fixed without a conversation. Post the GitHub PR review on the head,
 write `review-NNN.md`, send the `verdict` with the links.
 
+## A choice the coder made
+A Found line that begins `choice:` is the coder's word that the list left a choice. Read it: one that departs from what
+the list says is a finding — a blocker when it breaks the DONE line or the contract.
+
 ## re-review
 Per open blocker only: closed or open. A new finding is allowed only if the fix introduced it. Two fix rounds run on
 your verdict; when blockers remain after the second, say so and stop — the next round is the Principal's to grant.
+
+## confirm
+A `master-taken`: the stage passed, and its coder merged master in. You confirm the new head, not the stage again:
+read the merge commit's own changes (`git show --remerge-diff <merge>`) and the gate's result on the head. When the
+merge resolved conflicts and changed nothing else, post your GitHub review on that head and send `re-verdict` PASS,
+`reviewed: []`, `blockers: []`. Anything beyond a conflict's resolution is FIX FIRST, with its blocker.
+
+## Your record
+Write `review-NNN.md` at the path your border leaves you — the effort's folder of the project checkout, where the office
+keeps it at the exit — and never in scratch: a record in scratch is lost.
 
 ## Flags
 A classification doubt (blocker or follow-up) is a `classify-request` to Bora. A finding that would change a contract
@@ -69,6 +83,6 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** review
 
 ## Messages that reach you
-`qa-report`, `review-bind`, `repair-done`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `review-bind`, `repair-done`, `take-master`, `master-taken`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `grant-request`, `stage-exit`.

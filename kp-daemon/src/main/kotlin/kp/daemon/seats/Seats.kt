@@ -984,11 +984,13 @@ class Seats(
 
     /**
      * [seat]'s unread messages of the kind `retire` recorded read by it (S5.1 T2): the `read` record a re-seat's replay writes
-     * ([Office.read]), naming those and no other kind. Those it names.
+     * ([Office.read]). S5.17 T10 (#203's second half): so are the other kinds `engagement.yaml`'s `read_with_a_retire` names — those
+     * that end or stop a seat and ask no work of a retired one — so that a scheduled seat is not started again only to read them.
      */
     private fun readRetires(seat: String): List<String> {
         val office = office ?: return emptyList()
-        val retires = office.unread(seat).filter { it.kind == RETIRE_KIND }.map { it.id.value }
+        val ending = rules()?.engagement?.readWithARetire?.toSet() ?: setOf(RETIRE_KIND)
+        val retires = office.unread(seat).filter { it.kind in ending }.map { it.id.value }
         if (retires.isEmpty()) return retires
         return if (runCatching { office.read(seat, retires) }.onFailure { say("seats: $seat's retires were not recorded read: ${it.message}") }.isSuccess) retires else emptyList()
     }

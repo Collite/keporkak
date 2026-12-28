@@ -19,7 +19,7 @@ import kp.mailroom.Status
 class ProjectAndGitFactsSpec : FreeSpec({
     "asked by a judgement and by `kp inbox`, the daemon answers a stage's three lines from a real checkout; a fact `kp-facts` does not hold stays unknown, and the judgement is written whole" {
         FactsOffice().use { office ->
-            office.send("teamlead", """{"kind": "ruling-request", "stage": "KP/P3/S3.1", "subject": "a ruling", "args": {"default": "go on", "citation": "D-94"}}""")
+            office.send("teamlead", """{"kind": "ruling-request", "stage": "KP/P3/S3.1", "subject": "a ruling", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "go on", "citation": "D-94"}}""")
             office.kp("inbox") shouldContain "   rolls: none · live: Panda · touches: kp-facts/\n"
 
             office.send("coder-1", """{"kind": "qa-request", "stage": "KP/P3/S3.1", "subject": "verify T1", "args": {"task": "T1", "done": "D1", "verify": "the facts"}}""")

@@ -82,6 +82,23 @@ class TheViewsSpec : StringSpec({
         }
     }
 
+    "S5.17 T7 (P5 retro items 5, 8): a ruling-request reads, in kp inbox and in kp show, in its form's order — what happened, the work, the lines to type, what he will see, what not to do — then its default and citation" {
+        Views().use { v ->
+            val asked = v.office.send("teamlead", "ruling-request", """{"happened": "S3.1 passed, then master moved; I asked its coder to take master in twice", "work": "fine: it passed twice",
+                "type": ["kp rule <ticket> wait", "kp status KP/P3/S3.1"], "after": "I send take-master once more", "not": "do not merge by hand", "default": "wait", "citation": "T-116"}""", S1)
+            asked.status shouldBe kp.mailroom.Status.DELIVERED
+            val ticket = kp.daemon.ticketOf(v.office.lines(), asked.id)
+            val form = listOf("   what happened: S3.1 passed, then master moved; I asked its coder to take master in twice", "   the work: fine: it passed twice",
+                "   type, in this order:", "      kp rule <ticket> wait", "      kp status KP/P3/S3.1", "   you will see: I send take-master once more",
+                "   do not: do not merge by hand", "   default: wait", "   citation: T-116")
+            val inbox = v.kp("inbox").lines
+            val at = inbox.indexOfFirst { "#$ticket ·" in it }
+            inbox.subList(at + 2, at + 2 + form.size) shouldBe form
+            val shown = v.kp("show", "$ticket").lines
+            shown.subList(1, 2 + form.size) shouldBe listOf("the request:") + form
+        }
+    }
+
     "T5, T11: kp seats and kp plan print their view by §4's rule — the title, then each row's line, or empty — as the fed view has it" {
         Views().use { v ->
             for (kind in listOf("seats", "plan", "messages")) {
@@ -259,7 +276,7 @@ private class Views(empty: Boolean = false, private val beat: Duration = Duratio
 
     /** A ticket — a ruling-request about [S1] — and a message told to Bora, about no stage. */
     fun items(): Pair<Long, String> {
-        val asked = office.send("teamlead", "ruling-request", """{"default": "wait", "citation": "D-1"}""", S1)
+        val asked = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "D-1"}""", S1)
         val told = office.send("teamlead", "status-report", """{"doing_now": "the views", "bora_now": "nothing", "after_approval": "nothing"}""", null)
         return kp.daemon.ticketOf(office.lines(), asked.id) to told.id
     }

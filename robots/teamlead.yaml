@@ -1,5 +1,6 @@
 # TeamLead robot — wakes its own seat when the plan holds a stage that can be proposed (D-167), and not while the
-# office is to be swapped to a new daemon (D-268, D-272).
+# office is to be swapped to a new daemon (D-268, D-272). S5.17: a wake that led to no proposal is given again, three
+# times ten minutes apart, then told to Bora once (TL-3, TL-4); a coder's `STUCK:` line wakes it at once (TL-2).
 role: teamlead
 order: 5
 active_when:
@@ -18,4 +19,71 @@ rules:
       fact: office.install_owed
   then:
   - wake: propose
-thresholds: {}
+- id: TL-2
+  when: a Found line of a stage's list begins STUCK:, where it held none or fewer
+  note: wake the TeamLead's seat in the mode stuck — the coder cannot go on; the line says why, and it holds no merge (S5.17, P5 retro item 13)
+  'on':
+    fact: list.found_stuck
+  if:
+  - not:
+      fact: list.found_stuck
+      stage:
+        trigger: stage
+      eq: []
+  then:
+  - wake: stuck
+- id: TL-3
+  when: a wake to propose led to no proposal of its effort, ten, twenty and thirty minutes after it, and the plan still holds a stage that can be proposed
+  note: wake the TeamLead's seat to propose again — a wake can be lost (28 December, KT's two lists); "nothing proposed since" reads the log, so a stage already proposed is not proposed twice (S5.17, P5 retro item 14)
+  'on':
+    fact: plan.unproposed_for
+  if:
+  - fact: plan.unproposed_for
+    effort:
+      trigger: effort
+    gte:
+      robot: propose_again
+  - fact: plan.unproposed_for
+    effort:
+      trigger: effort
+    lt:
+      robot: propose_given_up
+  - fact: plan.proposable
+    effort:
+      trigger: effort
+    gt: 0
+  - not:
+      fact: office.install_owed
+  then:
+  - wake: propose
+- id: TL-4
+  when: three wakes to propose again led to no proposal of the effort
+  note: tell Bora once, in the TeamLead's three-part shape — the plan holds stages that wait for a proposal and nothing proposes them
+  'on':
+    fact: plan.unproposed_for
+  if:
+  - fact: plan.unproposed_for
+    effort:
+      trigger: effort
+    gte:
+      robot: propose_given_up
+  - fact: plan.unproposed_for
+    effort:
+      trigger: effort
+    lt:
+      robot: propose_told
+  - fact: plan.proposable
+    effort:
+      trigger: effort
+    gt: 0
+  then:
+  - send: status-report
+    to: bora
+    args:
+      doing_now: 'nothing: the plan holds stages that can be proposed, and three wakes to propose them, ten minutes apart, led to no proposal — kp plan names the lists'
+      bora_now: 'look at kp status for the TeamLead''s seat; kp tell teamlead-1 <text> asks it to propose them'
+      after_approval: 'the TeamLead is woken again when the plan changes'
+thresholds:
+  propose_again: 10m
+  propose_given_up: 40m
+  propose_told: 50m

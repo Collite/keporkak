@@ -1,0 +1,53 @@
+# S5.17 T4: a merge of master is confirmed, not trusted. The reviewer reads the merge commit's own changes and the gate on
+# the head; anything beyond a conflict's resolution is FIX FIRST, and the stage goes to a fix round as any FIX FIRST does —
+# the round is counted for the blocker, not for the merge. Supplied observations; this walk never runs external actions.
+name: a-merge-of-master-that-changed-more-goes-to-a-fix-round
+stage: S9.9
+initial: passed
+final: fix_round
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  pr.head: head-1
+  review.open_blockers: []
+  pr.review_on: approved
+  ci.state: green
+  pr.commits_since: 1
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+steps:
+- id: take
+  who: teamlead
+  kind: take-master
+  args: {}
+  expect:
+    state: taking_master
+- id: taken
+  who: coder-1
+  kind: master-taken
+  re: take
+  args:
+    take: take
+  facts:
+    pr.head: head-2
+  expect:
+    state: re_review
+- who: reviewer-1
+  kind: re-verdict
+  re: taken
+  args:
+    verdict: FIX FIRST
+    sha: head-2
+    blockers:
+    - id: B1
+    reviewed: []
+  facts:
+    pr.review_on: changes_requested
+  expect:
+    state: fix_round
+    transitions:
+    - T-21

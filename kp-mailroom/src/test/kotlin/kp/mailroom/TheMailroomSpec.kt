@@ -105,7 +105,7 @@ class TheMailroomSpec : FreeSpec({
         "a reply of a kind the waiting kind does not expect leaves the wait open; the expected one closes it and its ticket" {
             val office = Office(seed = "ready_for_review")
             office.facts.set("plan.stage_has_list", true)
-            val request = office.send("principal", """{"kind": "ruling-request", "stage": "$STAGE", "subject": "who owns the Found line?", "args": {"default": "cut the owning stage", "citation": "contracts.md §4.5"}}""")
+            val request = office.send("principal", """{"kind": "ruling-request", "stage": "$STAGE", "subject": "who owns the Found line?", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "cut the owning stage", "citation": "contracts.md §4.5"}}""")
 
             val unexpected = office.send("principal", """{"kind": "pin-stage", "re": "${request.id}", "stage": "$STAGE", "subject": "pin it", "args": {"stage": "reader-pin", "reason": "the Found line needs its owning stage"}}""")
             val stillWaiting = office.mailroom.state.deadlines.keys

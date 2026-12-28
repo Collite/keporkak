@@ -87,6 +87,19 @@ class ListFactsSpec : FreeSpec({
         office.observe("list.found_untriaged", "stage" to "KP/P3/S3.1") shouldBe value(10, "tasks-p3-s3.1-facts.md#L21-L30")
     }
 
+    "S5.17 T5 (P5 retro item 13): a Found line that begins `STUCK:` is not counted by `list.found_untriaged`, and the list names it — the night of S5.3, whose coder's `STUCK:` held the merge it asked for" {
+        val office = Office(tempdir())
+        val stuck = "STUCK: the merge of origin/master is pushed (4fa12ab) and review-request is refused in passed; I hold nothing unpushed"
+        val text = LIST.replace("- a discovery\n-\n- another\n", "- a discovery\n- $stuck\n")
+        office.project.write(LIST_PATH, text)
+
+        office.observe("list.found_untriaged", "stage" to "KP/P3/S3.1") shouldBe value(1, "tasks-p3-s3.1-facts.md#L21")
+        val list = StageList(Text(LIST_PATH, text))
+        list.stuck() shouldBe listOf(21 to stuck)
+        // Before S5.17 the line was counted, and the merge waited for its triage.
+        list.found() shouldBe listOf(20)
+    }
+
     "`list.lines` is the number of the list's lines" {
         val office = listed(Office(tempdir()))
 

@@ -80,6 +80,8 @@ data class Answer(
     val requirement: String? = null,
     val failed: Datum? = null,
     val refusalsToday: Long? = null,
+    /** S5.17 T9: a refusal for no slot — what holds the slots now, and what frees one; null for any other. */
+    val slots: String? = null,
 )
 
 /** A reload's outcome: the new set is in force from the next message, or nothing changed and these are the problems. */
@@ -511,6 +513,48 @@ class Mailroom private constructor(
     }
 
     /**
+     * S5.17 T9: whether [decision] refused for no fault of the sender — the requirement it failed reads a fact `engagement.yaml`'s
+     * `refusals_not_counted` names (no slot open).
+     */
+    private fun noFault(decision: Decision): Boolean {
+        val failed = decision.failed ?: return false
+        return rules.engagement.refusalsNotCounted.any { fact -> reads(failed, fact) }
+    }
+
+    /** Whether the requirement [form], in its file form, reads [fact] at any depth. */
+    private fun reads(form: Datum, fact: String): Boolean = when (form) {
+        is Datum.Fields -> (form.fields[FACT] as? Datum.Text)?.value == fact || form.fields.values.any { reads(it, fact) }
+        is Datum.Items -> form.items.any { reads(it, fact) }
+        else -> false
+    }
+
+    /**
+     * S5.17 T9 (P5 retro items 4, 6): what a refusal for no slot tells its sender — for each limit its judgement read closed, the limit,
+     * what holds it now as the log holds it, and what frees one. "six of six stages of KP in flight: …; a seat opens when one exits".
+     * It names; it compares nothing: the fact said the limit is reached.
+     */
+    private fun slots(message: Message, decision: Decision): String? {
+        val closed = decision.observed.filter { (fact, value) -> fact.startsWith("$SLOT_OPEN(") && value == Datum.Bool(false) }.keys
+            .mapNotNull { Regex("dimension=([a-z]+)").find(it)?.groupValues?.get(1) }.distinct()
+        if (closed.isEmpty()) return null
+        val slots = rules.pool.budgets.slots
+        val seats = folded.machines[SEAT_MACHINE].orEmpty().filter { it.value.state != RETIRED }.map { (seat, machine) -> "$seat ${machine.state}" }
+        return closed.joinToString("; ") { dimension ->
+            when (dimension) {
+                "effort" -> {
+                    val effort = message.stage?.value?.substringBefore('/') ?: "?"
+                    val active = rules.lifecycle.activeStates
+                    val stages = folded.machines[STAGE_MACHINE].orEmpty().filter { (stage, machine) -> stage.substringBefore('/') == effort && machine.state in active }
+                        .map { (stage, machine) -> "$stage ${machine.state}" }
+                    "${stages.size} of ${slots.stagesInFlightPerEffort} stages of $effort in flight (slots.stages_in_flight_per_effort): ${stages.joinToString(", ").ifEmpty { "none" }}; a seat opens when one exits"
+                }
+                "office" -> "${seats.size} of ${slots.perOffice[office.value] ?: "?"} seats of office ${office.value} in use (slots.per_office): ${seats.joinToString(", ").ifEmpty { "none" }}; a seat opens when one is retired"
+                else -> "the seats of a subscription in use, against slots.per_subscription: ${seats.joinToString(", ").ifEmpty { "none" }}; a seat opens when one is retired"
+            }
+        }
+    }
+
+    /**
      * The `held` record (contracts.md §2.2): by the rule, until what ends it, its deadline suspended; one that waits for
      * Bora has a ticket — the one its item already has, else a new one, with `notify.bora` for class B.
      */
@@ -530,13 +574,18 @@ class Mailroom private constructor(
     private fun settle(message: Message, decision: Decision, now: String, arrival: Reaction? = null): Answer {
         val id = message.id.value
         if (decision.outcome == Outcome.REFUSE) {
-            // `refusals.today` is a seat's (contracts.md §4.4): Bora's, a robot's and the mailroom's refusals are not reported.
-            val refusals = if (message.by.startsWith(SEAT_BY)) folded.refusalsOn(message.from.value, utc(now).toLocalDate().toString()) + 1 else null
+            // `refusals.today` is a seat's (contracts.md §4.4): Bora's, a robot's and the mailroom's refusals are not reported. S5.17 T9: nor
+            // is one for no fault of the seat — its failed requirement reads a fact of `refusals_not_counted` (no slot open): the count
+            // stays as it was, and is written so.
+            val counted = !noFault(decision)
+            val before = folded.refusalsOn(message.from.value, utc(now).toLocalDate().toString())
+            val refusals = if (message.by.startsWith(SEAT_BY)) (if (counted) before + 1 else before) else null
+            val slots = if (counted) null else slots(message, decision)
             write(line(now, EVENT to text("refused"), ID to text(id), RULE to text(decision.rule), REQUIREMENT to text(decision.requirement),
-                FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive)))
+                FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots)))
             // The one fact a robot triggers on that only the log changes (POOL-4): a seat's refusals today.
-            refusals?.let { fact(FactRef(REFUSALS_TODAY_FACT, mapOf(SEAT to Datum.Text(message.from.value))), Datum.of(it), message.stage?.value, "refused $id") }
-            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals)
+            refusals?.takeIf { counted }?.let { fact(FactRef(REFUSALS_TODAY_FACT, mapOf(SEAT to Datum.Text(message.from.value))), Datum.of(it), message.stage?.value, "refused $id") }
+            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots)
         }
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
@@ -1430,6 +1479,12 @@ private const val TO = "to"
 private const val CC = "cc"
 private const val KIND = "kind"
 private const val STAGE = "stage"
+/** S5.17 T9: what a slot refusal reads and names. */
+private const val SLOT_OPEN = "budget.slot_open"
+private const val SEAT_MACHINE = "seat"
+private const val STAGE_MACHINE = "stage"
+private const val RETIRED = "retired"
+private const val SLOTS = "slots"
 private const val SUBJECT = "subject"
 private const val BODY = "body"
 private const val POINTERS = "pointers"

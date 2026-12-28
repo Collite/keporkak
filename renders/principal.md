@@ -46,6 +46,12 @@ on Keporkak itself, or a line in `_rejected/`.
 When a triage needs Bora — a decision, a contract, a border, a re-plan beyond your scope — prepare it fully yourself:
 the decision text, the changed plan, a default. Then send one `ruling-request`.
 
+**A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
+plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
+command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then
+`default` and `citation`, the rule ids and facts, last. A request without the first three is refused back to you.
+Example: `{"happened": "S6.2's coder stopped: its list asks for a table the contract does not have", "work": "fine up to T4, pushed and green; nothing is lost", "type": ["kp rule <ticket> resume"], "after": "the coder goes on with T5 as the list says, the table named in the contract", "not": "do not edit the list by hand", "default": "resume", "citation": "SC-4"}`.
+
 ## grant
 A third fix round is yours to grant or refuse. Grant when the remaining blockers are narrow and the fix is clear;
 refuse (re-cut) when the stage was cut wrong. Say which in one line.
@@ -82,7 +88,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `settle` | teamlead | office (a list of strings) or origin (a list of strings) | a conflict the push met outside the office's own files · each file whole from the side named · the TeamLead sends stage-exit with the same two lists | A | 2 / stage | - |
 | `parallelism` | teamlead | stages (a list of strings) · wave | names stages and a desired wave | A | 4 / day | - |
 | `pin-stage` | teamlead | stage · reason | a new stage list in the owning plan (R4.7) | C | 2 / day | - |
-| `ruling-request` | bora | default · citation · optional: seat | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
+| `ruling-request` | bora | happened · work · type (a list of strings) · default · citation · optional: after, not, seat | carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat | B | 3 / stage | ruling |
 | `status-report` | bora | doing_now · bora_now · after_approval | the three-part shape (AGENTS.md) | A | 6 / day | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)

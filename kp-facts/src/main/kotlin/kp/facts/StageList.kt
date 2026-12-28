@@ -101,9 +101,18 @@ internal class StageList(val text: Text) {
     /**
      * The lines of `Found while doing` that open an item and hold more than its mark: a line that begins `- `, `* `, or a
      * number with `.` or `)` and a space (S4.19 T3). A line indented under an item is that item's; a blank line, a bare mark
-     * and any other line are no Found line.
+     * and any other line are no Found line. S5.17 T5 (P5 retro item 13): nor is a line whose text begins `STUCK:` — a coder's word
+     * that it cannot go on ([stuck]): it asks for something, and is not a discovery to triage, so it holds no merge.
      */
-    fun found(): List<Int> = body(FOUND).filter { line -> ITEM.matchAt(line.value, 0)?.let { line.value.substring(it.range.last + 1).isNotBlank() } == true }.map { it.index }
+    fun found(): List<Int> = items(FOUND).filterNot { (_, text) -> text.startsWith(STUCK) }.map { it.first }
+
+    /** S5.17 T5: the lines of `Found while doing` whose text begins `STUCK:`, each with that text — what the TeamLead is told. */
+    fun stuck(): List<Pair<Int, String>> = items(FOUND).filter { (_, text) -> text.startsWith(STUCK) }
+
+    /** The items of [section]: each line that opens one and holds more than its mark (S4.19 T3), with its text after the mark. */
+    private fun items(section: String): List<Pair<Int, String>> = body(section).mapNotNull { line ->
+        ITEM.matchAt(line.value, 0)?.let { line.value.substring(it.range.last + 1) }?.takeIf { it.isNotBlank() }?.let { line.index to it.trim() }
+    }
 
     /** A task: its id `T<n>`, its line, and whether it is closed — ticked, and one of its lines holds `done <sha>`. */
     data class Task(val id: String, val index: Int, val closed: Boolean)
@@ -118,6 +127,8 @@ internal class StageList(val text: Text) {
         const val TASKS = "Tasks"
         const val DONE = "DONE"
         const val FOUND = "Found while doing"
+        /** S5.17 T5: what a coder's Found line begins with when it cannot go on (the list's "Where it breaks", its last words). */
+        const val STUCK = "STUCK:"
         /** The section of what stands before the first heading (Amendment 62). */
         const val HEAD = "(head)"
         val SC = Regex("\\bSC-[0-9]+\\b")
@@ -244,6 +255,16 @@ internal fun Reading.doneItemExists(): Observation {
     val item = items.getOrNull(number - 1)
     return if (number >= 1 && item != null) Observation.Value(true, list.text.cite(item))
     else Observation.Value(false, "${list.text.cite(list.section(StageList.DONE))} has ${items.size} DONE items")
+}
+
+/**
+ * S5.17 T5: `list.found_stuck` — the Found lines that begin `STUCK:`, each its text, in the list's order; cited where they stand,
+ * or the Found section when none does. Such a line is no untriaged Found line ([StageList.found]).
+ */
+internal fun Reading.foundStuck(): Observation {
+    val list = stageList()
+    val stuck = list.stuck()
+    return Observation.Value(stuck.map { it.second }, if (stuck.isEmpty()) list.text.cite(list.section(StageList.FOUND)) else list.text.cite(stuck.map { it.first }))
 }
 
 internal fun Reading.foundUntriaged(): Observation {

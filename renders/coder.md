@@ -52,10 +52,21 @@ a stop. A Pre-flight line that does not hold is a stop too (SC-9) — never a Fo
 - A commit message, a patch or shell text that names a guarded word (`kp`, `sudo`, `ssh`, a cluster tool) goes through
   a file: `git commit -F <file>`, `git apply <file>`.
 - A stop condition (`SC-n`) means stop: send `stop SC-n`, write the Found line, push what compiles, end your turn.
+- When your push is refused or you have no stop left, write a Found line that begins `STUCK:` with what is refused and
+  what you hold unpushed, and make the same sentence your turn's last words. It holds no merge: the TeamLead is told.
+- Your scratch folder is the office's scratch root's folder named as your worktree; what is no part of the pull
+  request — a script, a draft, a log — goes there, and nowhere else outside your worktree.
+- Never run `gradlew --stop` (nor kill a Gradle daemon): the daemons are shared with the office's other seats.
 
 ## handoff
 Open the PR as ready when the DONE line holds and CI is green on the head. The PR description is the hand-off, in the
 template's six sections. Send `review-request`. End your turn.
+
+## master
+A `take-master` from the TeamLead: the stage passed, and master moved under it. Merge `origin/master` into your branch,
+resolve the conflicts and change nothing else; run the gate, push, wait for CI green on the head, and send
+`master-taken` to the reviewer seat the message names, `take` the take-master's id. Anything that needs more than a
+conflict's resolution, say in its body: the reviewer rules.
 
 ## repair
 Fix the listed blockers and nothing else. Add the regression each blocker names. Write one response line per blocker
@@ -81,6 +92,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `qa-request` | qa | task · done · verify | cites the stage, a task id and a DONE item that exist in the list (observed) · stage live: ≠ none · names what to verify, never a command (P-5) | A | 3 / stage | qa-report |
 | `review-request` | teamlead | attest: done_lines_hold · optional: found (a list) | PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried (fan-out found-batch) | A | 3 / stage | review-bind |
 | `repair-done` | reviewer | verdict | new commits since the verdict · CI green · per open blocker a line of your comment on the PR that begins with its id, or with a list marker and the id (all observed) | A | 4 / stage | re-verdict |
+| `master-taken` | reviewer | take | new commits since the take-master it names in take (observed) · CI green on the head (observed) · the merge of origin/master, conflicts resolved and nothing else changed | A | 2 / stage | re-verdict |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git, gh (own PR), just, the repo's build and test tools
@@ -88,6 +100,6 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** context7-mcp, tdd, diagnosing-bugs, handoff-pr
 
 ## Messages that reach you
-`assign`, `triage`, `qa-report`, `review-bind`, `verdict`, `re-verdict`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`assign`, `triage`, `qa-report`, `review-bind`, `verdict`, `take-master`, `re-verdict`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `review-bind`, `grant-request`, `stage-exit`, `re-seated`.

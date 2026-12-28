@@ -35,7 +35,7 @@ class EveryKindSpec : StringSpec({
         supervised().judge(queuedYesterday, queue, table("now" to "2026-11-15T00:00:00Z", *wave)).outcome shouldBe Outcome.DELIVER
     }
     "max_fires within the stage, for a message about no stage: the sender's deliveries of the kind about no stage on the UTC day of now (S4.0, Amendment 58)" {
-        val args = """{"default": "reseat", "citation": "T-81"}"""
+        val args = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81"}"""
         // The Principal asked three rulings about no stage on 2026-11-14 — its `max_fires` in a stage's window.
         val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
             *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
@@ -48,7 +48,7 @@ class EveryKindSpec : StringSpec({
         supervised().judge(asked, asking("teamlead-1"), table("now" to "2026-11-14T23:59:00Z")).outcome shouldBe Outcome.DELIVER
     }
     "max_fires within the stage, for a message about no stage: none of the sender's deliveries of the kind about a stage that day is counted (S4.9, Amendment 60; #87 item 2)" {
-        val args = """{"default": "reseat", "citation": "T-81"}"""
+        val args = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81"}"""
         // On 2026-11-14 the Principal asked three rulings about a stage and two about none: its fourth about none is its third.
         val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args),
             *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args),
@@ -65,7 +65,7 @@ class EveryKindSpec : StringSpec({
         supervised().judge(more, asking, day) should refusedBy("ruling-request", "max_fires: 3, window: stage")
     }
     "max_fires within the stage, for a message about a stage: the kind's deliveries about it, whoever sent them, on any day — as before (S4.0)" {
-        val args = """{"default": "reseat", "citation": "T-81"}"""
+        val args = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81"}"""
         val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = args),
             *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args),
             *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args)))

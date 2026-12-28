@@ -37,6 +37,12 @@ on Keporkak itself, or a line in `_rejected/`.
 When a triage needs Bora — a decision, a contract, a border, a re-plan beyond your scope — prepare it fully yourself:
 the decision text, the changed plan, a default. Then send one `ruling-request`.
 
+**A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
+plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
+command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then
+`default` and `citation`, the rule ids and facts, last. A request without the first three is refused back to you.
+Example: `{"happened": "S6.2's coder stopped: its list asks for a table the contract does not have", "work": "fine up to T4, pushed and green; nothing is lost", "type": ["kp rule <ticket> resume"], "after": "the coder goes on with T5 as the list says, the table named in the contract", "not": "do not edit the list by hand", "default": "resume", "citation": "SC-4"}`.
+
 ## grant
 A third fix round is yours to grant or refuse. Grant when the remaining blockers are narrow and the fix is clear;
 refuse (re-cut) when the stage was cut wrong. Say which in one line.

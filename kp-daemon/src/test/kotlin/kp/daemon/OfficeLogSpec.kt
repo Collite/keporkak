@@ -31,7 +31,7 @@ class OfficeLogSpec : FreeSpec({
             office.send("coder-1", """{"kind": "review-request", "stage": "KP/P3/S3.1", "subject": "review", "args": {"attest": ["done_lines_hold"]}}""") should
                 refusedBy("review-request", """{"fact":"list.tasks_open","eq":0}""")
             val requested = office.office.lines().map { it.entry }.filterIsInstance<kp.model.Message>().single { it.kind == "review-request" }.id.value
-            office.send("teamlead", """{"kind": "ruling-request", "stage": "KP/P3/S3.1", "subject": "a ruling", "args": {"default": "go on", "citation": "D-95"}}""").status shouldBe Status.DELIVERED
+            office.send("teamlead", """{"kind": "ruling-request", "stage": "KP/P3/S3.1", "subject": "a ruling", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "go on", "citation": "D-95"}}""").status shouldBe Status.DELIVERED
             val ruling = office.office.lines().map { it.entry }.filterIsInstance<kp.model.Message>().single { it.kind == "ruling-request" }.id.value
 
             log.observedHead(requested) shouldBe head

@@ -183,9 +183,9 @@ class WhatAnswersAnItemSpec : StringSpec({
 private fun <T> Socketed.closing(act: (Socketed) -> T): T = try { use(act) } finally { office.close() }
 
 /** A ruling-request whose args name a seat — as the Pool Manager's about a seat past its deaths. */
-private const val RULING_ON_A_SEAT = """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "one more re-seat", "args": {"default": "reseat", "citation": "T-81", "seat": "coder-1"}}"""
+private const val RULING_ON_A_SEAT = """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "one more re-seat", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81", "seat": "coder-1"}}"""
 /** A ruling-request whose args name no seat. */
-private const val RULING = """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage owns it", "args": {"default": "cut the owning stage", "citation": "contracts.md §4.5"}}"""
+private const val RULING = """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage owns it", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "cut the owning stage", "citation": "contracts.md §4.5"}}"""
 /** A status-report to Bora: told to him, no ticket. */
 private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""
 /** The proposal's replies on master. */

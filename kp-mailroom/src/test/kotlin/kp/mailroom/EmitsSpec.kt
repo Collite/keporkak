@@ -59,8 +59,11 @@ class EmitsSpec : StringSpec({
             "args": {"verdict": "FIX FIRST", "sha": "head-4", "blockers": [{"id": "B4"}], "new_findings": [], "follow_ups": [], "reviewed": []}}""")
 
         val ruling = office.readBack().sent("ruling-request").single()
-        listOf(fixFirst.transition, ruling.by, ruling.to.value, ruling.args?.toString()) shouldBe
-            listOf("T-29", "effect:T-29", "bora", """{"default":"recut","citation":"T-29"}""")
+        listOf(fixFirst.transition, ruling.by, ruling.to.value, ruling.plainArgs["default"], ruling.plainArgs["citation"]) shouldBe
+            listOf("T-29", "effect:T-29", "bora", "recut", "T-29")
+        // S5.17 T7: the request Bora reads — its rule's texts, the stage filled in, before its default and citation.
+        ruling.plainArgs["happened"] shouldBe "The review of $STAGE still finds blockers after its third fix round; a fourth round is yours to grant, or the stage goes back to the Planner."
+        ruling.plainArgs.keys.toList() shouldBe listOf("happened", "work", "type", "after", "not", "default", "citation")
         office.readBack().records<Delivered>().single { it.id == ruling.id.value }.to shouldBe listOf("bora")
         office.stage() shouldBe "ruling_pending"
     }

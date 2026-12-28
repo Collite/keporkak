@@ -1,0 +1,80 @@
+# S5.17 T4: a passed stage's reviewer may have retired by the time master moves. A reviewer is seated first — the
+# TeamLead's session-request, the Pool Manager's report, its start — and that seat confirms the head; never the TeamLead
+# alone, since a merge of master can change what was reviewed. Supplied observations and fake operation results.
+name: a-passed-stage-whose-reviewer-retired-gets-one-to-confirm-master
+stage: S9.9
+initial: passed
+final: passed
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+  reviewer-2: reviewer
+  teamlead-1: teamlead
+seats_start: ready
+stages:
+  S9.9:
+    machines:
+      seat: ready
+facts:
+  pr.head: head-1
+  review.open_blockers: []
+  pr.review_on: approved
+  ci.state: green
+  pr.commits_since: 1
+  budget.slot_open: true
+  budget.slots_over: 1
+  roster.model_allowed: true
+  seat.job_done: true
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-2
+steps:
+- id: gone
+  who: pool
+  kind: retire
+  args:
+    seat: reviewer-1
+  expect:
+    seats:
+      reviewer-1: retired
+- operation: seat.retire
+  request: gone
+  expect:
+    seats:
+      reviewer-1: retired
+- id: ask
+  who: teamlead
+  kind: session-request
+  args:
+    action: add
+    role: reviewer
+    level: senior M
+    seat: reviewer-2
+  expect:
+    state: passed
+- id: take
+  who: teamlead
+  kind: take-master
+  args: {}
+  expect:
+    state: taking_master
+- id: taken
+  who: coder-1
+  kind: master-taken
+  re: take
+  args:
+    take: take
+  facts:
+    pr.head: head-2
+  expect:
+    state: re_review
+- who: reviewer-2
+  kind: re-verdict
+  re: taken
+  args:
+    verdict: PASS
+    sha: head-2
+    blockers: []
+    reviewed: []
+  expect:
+    state: passed

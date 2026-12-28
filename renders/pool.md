@@ -45,6 +45,13 @@ Warn Bora early, with numbers. One short report, managers' three-part shape.
 When your robot half acts on a seat, tell the TeamLead in one line what happened and what state the stage is in. After the
 second re-seat of the same stage, Bora is copied; after the third the stage waits for him.
 
+## Asking Bora
+**A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
+plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
+command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then
+`default` and `citation`, the rule ids and facts, last. A request without the first three is refused back to you. Your robot half's requests carry their rule's texts.
+Example: `{"happened": "The seat coder-7 cannot be started: its stage's worktree is not there", "work": "nothing was done yet on the stage; nothing is lost", "type": ["kp status coder-7", "kp rule <ticket> reseat seat=coder-7"], "after": "the start is tried once more", "not": "do not make the worktree by hand", "default": "reseat", "citation": "SEAT-43"}`.
+
 ## Never
 Assign work, choose a stage, or touch anything a seat was working on.
 
@@ -58,7 +65,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
-| `ruling-request` | bora | default · citation · optional: seat | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
+| `ruling-request` | bora | happened · work · type (a list of strings) · default · citation · optional: after, not, seat | carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat | B | 3 / stage | ruling |
 | `session-report` | teamlead | seat · role | - | A | 12 / stage | - |
 | `seat-gone` | board | seat | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
 | `re-seated` | board | seat | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |

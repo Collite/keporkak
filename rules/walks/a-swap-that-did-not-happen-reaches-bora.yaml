@@ -77,6 +77,10 @@ steps:
   who: teamlead
   kind: ruling-request
   args:
+    happened: 'the walk''s question, in plain words'
+    work: 'the walk''s word on the work'
+    type:
+    - 'kp rule <the number of this ticket> wait'
     default: wait
     citation: T-109
   expect:
@@ -96,6 +100,10 @@ steps:
   who: teamlead
   kind: ruling-request
   args:
+    happened: 'the walk''s question, in plain words'
+    work: 'the walk''s word on the work'
+    type:
+    - 'kp rule <the number of this ticket> swap'
     default: swap
     citation: T-109
   expect:
@@ -131,6 +139,10 @@ steps:
   who: teamlead
   kind: ruling-request
   args:
+    happened: 'the walk''s question, in plain words'
+    work: 'the walk''s word on the work'
+    type:
+    - 'kp rule <the number of this ticket> swap'
     default: swap
     citation: T-112
   expect:

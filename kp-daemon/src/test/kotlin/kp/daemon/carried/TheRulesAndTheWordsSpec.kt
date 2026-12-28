@@ -76,7 +76,7 @@ class TheRulesAndTheWordsSpec : StringSpec({
         Serviced(office).use { s ->
             s.start()
             // A class-B item of the stage, which Bora leaves unanswered: the TeamLead asks him early.
-            s.asTheTeamLead("""{"kind": "ruling-request", "stage": "$CARRIED", "subject": "a question", "args": {"default": "proceed", "citation": "S4.8"}}""")
+            s.asTheTeamLead("""{"kind": "ruling-request", "stage": "$CARRIED", "subject": "a question", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "proceed", "citation": "S4.8"}}""")
             s.inbox() shouldContain "ruling-request · $CARRIED"
             s.until("the toy's stage exited, its seats retired", seconds = 300) {
                 s.fold().stage(CARRIED) == "exited" && listOf("coder-1", "reviewer-1").all { s.fold().machine("seat", it)?.state == "retired" }
