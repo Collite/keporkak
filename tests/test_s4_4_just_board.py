@@ -9,6 +9,7 @@ import http.server
 import importlib.util
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -48,11 +49,6 @@ def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
-
-
-def port_free(port):
-    with socket.socket() as s:
-        return s.connect_ex(("127.0.0.1", port)) != 0
 
 
 class JustBoard(unittest.TestCase):
@@ -96,15 +92,30 @@ class JustBoard(unittest.TestCase):
         self.assertIn("gives office nowhere no listen.board", ran.stderr)
         self.assertFalse((self.stubs / "ssh.args").exists())
 
-    # Taken out on Bora's word (D-312) where the pool's board port is taken on this machine — a seat on dsk, whose live board
-    # answers on it before the stand-in ssh ends. Collite/keporkak#182 names it and what puts it back; CI still runs it.
-    @unittest.skipIf(not port_free(7712), "127.0.0.1:7712 is taken here (dsk's live board): D-312, #182")
+    # S6.2 T1 (#209): on a copy of the repository's pool whose every office's listen.board is a port the system gave — no port
+    # a host may use, so a dsk seat with the live board on 127.0.0.1:7712 runs it too, and nothing of it reaches 7712. dsk's
+    # port differs from every other office's: a recipe that read another office's, or no pool, forwards another port.
     def test_the_office_is_dsk_unless_given_and_its_port_is_the_pools(self):
-        env = dict(self.env, KP_POOL=str(ROOT / "pool"))
+        pool = Path(self.temp.name) / "the-repositorys-pool"
+        shutil.copytree(ROOT / "pool", pool)
+        offices = pool / "offices.yaml"
+        ports, office, lines = {}, None, []
+        for line in offices.read_text().splitlines(keepends=True):
+            named = re.match(r"^  ([A-Za-z0-9_-]+):", line)
+            office = named.group(1) if named else office
+            listen = re.match(r'^(    listen: .*board: "127\.0\.0\.1:)([0-9]+)(".*)$', line, re.S)
+            if listen:
+                ports[office] = next(p for p in iter(free_port, None) if p not in ports.values() and p != 7712)
+                line = f"{listen.group(1)}{ports[office]}{listen.group(3)}"
+            lines.append(line)
+        offices.write_text("".join(lines))
+        self.assertIn("dsk", ports, "the repository's pool gives dsk no listen.board")
+        port = ports["dsk"]
+        env = dict(self.env, KP_POOL=str(pool))
         (self.stubs / "ssh").write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$STUBS/ssh.args\"\nexit 255\n")
         ran = subprocess.run([shutil.which("just"), "board"], cwd=ROOT, env=env, text=True, capture_output=True, timeout=120)
-        self.assertEqual(ran.returncode, 1)
-        self.assertEqual((self.stubs / "ssh.args").read_text().split()[-2:], ["127.0.0.1:7712:127.0.0.1:7712", "dsk"])
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertEqual((self.stubs / "ssh.args").read_text().split()[-2:], [f"127.0.0.1:{port}:127.0.0.1:{port}", "dsk"])
         self.assertIn("ssh dsk ended before the board answered", ran.stderr)
 
 

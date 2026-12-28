@@ -28,6 +28,7 @@ kp-daemon:TheTailOnTheOfficeSpec          44 s
 kp-daemon:TheRulesAndTheWordsSpec         42 s
 kp-daemon:AReseatIsPromptedOnceJudgedSpec 41 s
 kp-daemon:AStageHoldsTheSwapSpec          37 s
+kp-daemon:AKeptWakeIsGivenOnceSpec        35 s
 kp-daemon:AReleaseIsBuiltAndTaggedSpec    35 s
 kp-daemon:TheOfficeFollowsOriginSpec      35 s
 kp-model:EngineBoundarySpec               34 s
