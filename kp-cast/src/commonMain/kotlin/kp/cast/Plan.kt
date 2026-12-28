@@ -132,7 +132,8 @@ fun readPlan(text: String): PlanRead {
  * - `plan-type`: every outcome and every entry's type is a type of the cast;
  * - `plan-personality`: every `by.personality` is a personality of the cast;
  * - `plan-closure`: each type of the closure of `outcomes` by `requires` — [closure], `walk`'s own — has an entry that is
- *   `required` or `taken-over`; a closure a cycle of `requires` ends cannot be judged, and is a breach;
+ *   `required` or `taken-over`; an id that a type of the closure requires and the cast does not hold is named, with that
+ *   type (S3.2 flag 7); a closure a cycle of `requires` ends cannot be judged, and is a breach;
  * - `plan-requires`: a `required` entry's `gated_by` holds, for each type its type requires, an entry of that type;
  * - `plan-gated-by`: `gated_by` names ids of the set, and has no cycle;
  * - `plan-exit-review`: exactly one entry is of the type `exit-review`, its `why` `mandatory`, gated by every other id;
@@ -159,6 +160,10 @@ fun planRules(plan: Plan, cast: Cast, profile: (String) -> Boolean): List<Breach
     val walked = closure(cast, plan.outcomes)
     val covered = plan.set.filter { it.why == REQUIRED || it.why == TAKEN_OVER }.map { it.type }.toSet()
     walked.cycle?.let { breach("plan-closure", "$PLAN_SECTION.outcomes: their closure by requires cannot be taken: requires has a cycle, ${it.joinToString(" → ")} (cast-check's requires-cycle)") }
+    // S3.2 flag 7 (#264): an id a type of the closure requires that is no type of the cast; an outcome that is none is plan-type's.
+    walked.missing.forEach { (id, from) ->
+        if (from != null) breach("plan-closure", "$PLAN_SECTION.outcomes: the type '${from.name}' of their closure by requires names the type '$id', and types/$id/TYPE.md is not there")
+    }
     walked.types.map { it.name }.filter { it !in covered }.forEach {
         breach("plan-closure", "$PLAN_SECTION.outcomes: the type '$it' is in the closure of the outcomes by requires, and no entry of it is $REQUIRED or $TAKEN_OVER")
     }

@@ -51,4 +51,11 @@ class TheBodySpec : FunSpec({
         split.body shouldBe "## What it is\n"
         frontMatter("no front matter\r\nat all\r\n").body shouldBe "no front matter\nat all\n"
     }
+    // S3.2 flag 7 (Collite/keporkak#243; CommonMark): a backtick fence's info string holds no backtick, or it opens no fence.
+    test("a line of backticks whose info string holds a backtick opens no fence; a tilde fence's may hold one") {
+        readBody("```a`b\n## Out\n```\n").headings.map { it.text } shouldBe listOf("## Out")
+        readBody("``` kotlin `x`\n## Out too\n").lines.map { it.code } shouldBe listOf(false, false, false)
+        readBody("~~~a`b\n## In\n~~~\n## Out\n").headings.map { it.text } shouldBe listOf("## Out")
+        blocks(readBody("```a`b\nx\n```\ny\n```\n").lines) shouldBe listOf(Block("", 3, "y"))
+    }
 })
