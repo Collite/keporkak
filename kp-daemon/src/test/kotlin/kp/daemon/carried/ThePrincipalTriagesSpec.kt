@@ -294,10 +294,13 @@ private fun withAReviewer(s: Serviced): Serviced = s.apply {
     seated(CARRIED, "reviewer", "reviewer-1")
 }
 
-/** A seat of [role] for [stage], named [seat], as the TeamLead asks for one, and ready. */
+/**
+ * A seat of [role] for [stage], named [seat], as the TeamLead asks for one, and ready — or busy already: on an approved stage
+ * (S5.17) the TeamLead's script assigns the coder as soon as the mailroom says it is ready.
+ */
 private fun Serviced.seated(stage: String, role: String, seat: String) {
     asTheTeamLead("""{"kind": "session-request", "stage": "$stage", "subject": "a $role", "args": {"action": "add", "role": "$role", "level": "senior S", "seat": "$seat"}}""")
-    until("$seat ready") { fold().machine("seat", seat)?.state == "ready" }
+    until("$seat ready") { fold().machine("seat", seat)?.state in setOf("ready", "busy") }
 }
 
 /** How the robot's wake for [rule] ended: `ok`, or `failed: <reason>`; null while it has not ended, or none was asked. */
