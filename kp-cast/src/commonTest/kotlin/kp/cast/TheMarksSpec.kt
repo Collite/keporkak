@@ -318,7 +318,7 @@ class TheMarksSpec : FunSpec({
             repo.commit("Ratified: a.md $h")
             marks(folder, "a.md").exit shouldBe 0
             marks(folder, "a.md", "b.md").exit shouldBe 1
-            // Flag 2: a path that leaves the project's root, or is not in the working folder, has no text to hash.
+            // Flag 2: a path that leaves the project's root, or is not in the working folder, has no body to hash.
             marks(folder, "../cast/markers.yaml").let {
                 it.exit shouldBe 2
                 it.errors.single() shouldContain "leaves the project"

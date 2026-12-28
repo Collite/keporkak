@@ -136,7 +136,7 @@ private fun look(given: String, root: Path, files: FileSystem): Looked {
     val written = if (id == null) given else given.removeSuffix("#$id")
     val plain = plainPath(written) ?: throw Unreadable("$written leaves the project's root $root, or is no path relative to it")
     val file = inside(root, plain)
-    if (files.metadataOrNull(file)?.isRegularFile != true) throw Unreadable("$plain is not in the working folder of $root: there is no text to hash")
+    if (files.metadataOrNull(file)?.isRegularFile != true) throw Unreadable("$plain is not in the working folder of $root: there is no body to hash")
     val text = try {
         files.read(file) { readUtf8() }
     } catch (failed: IOException) {

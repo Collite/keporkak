@@ -133,7 +133,7 @@ private fun next(json: Boolean, targets: List<String>, key: String): String = li
  * judged before anything is written, and one refusal refuses all — the path is in the project and tracked · it has no
  * change that is not committed · `artefact-check` holds for the file, which has front matter · a section is there once.
  * Then one commit of no file whose message is `Ratified: <n> path(s)` and one `Ratified: <path[#id]> <hash>` per target,
- * in the order given: the hash is §4's of the text, committed and unchanged.
+ * in the order given: the hash is §4's of the body — or the section — committed and unchanged.
  */
 fun ratify(options: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran = writing {
     val given = given("ratify", options, "<path>[#id]…")
