@@ -65,8 +65,12 @@ actual fun runProgram(call: Call): Output = memScoped {
             report[0] = 2
             dup2(out[1], 1)
             dup2(err[1], 2)
+            // KT-a S3.2 flag 9 (#235): both ends of each pipe copied onto the output closed, so the program started
+            // holds its output once — as 1 and 2 — and no pipe end of the parent's beside them.
             close(out[0])
             close(err[0])
+            if (out[1] != 1) close(out[1])
+            if (err[1] != 2) close(err[1])
             close(failed[0])
             execvp(argv[0], argv)
         }
