@@ -7,7 +7,8 @@ touched: the copy is taken from it — committed or not, and the files git does 
 only to the copy.
 
 The filter is what Gradle's `--tests` takes: a spec class by its name or its qualified name, `*` a wildcard; a module's
-specs run in its `test` task, and the hero's (`kp-daemon`'s `kp/daemon/hero/`) in `hero`. `<module>:<filter>` keeps it
+specs run in its `test` task — a multiplatform module's, under `src/commonTest` and `src/jvmTest`, in `jvmTest` (S6.3 T7) —
+and the hero's (`kp-daemon`'s `kp/daemon/hero/`) in `hero`. `<module>:<filter>` keeps it
 to one module. `python:<module>.<Class>.<test>` names a test of the Python suite (S4.16), as `just many` takes one:
 `<module>` a file under tests/, `<Class>.<test>` optional — a module, or a class of it, runs each test in it. Several
 filters (S4.17 T6) run in one copy: red when one of their specs is; a filter that names nothing stops the run before it
@@ -47,18 +48,45 @@ def say(text):
     print(text, flush=True)
 
 
-def tasks_for(pattern):
-    """The test tasks whose specs the filter names, found by the specs' file names: `:<module>:test` or `:kp-daemon:hero`."""
+# A module's specs and the JVM test task that runs them (#215, KP S6.3 T7): a JVM module's `src/test/kotlin` in `test`; a
+# multiplatform module's `src/commonTest/kotlin` and `src/jvmTest/kotlin` in `jvmTest`, compiled to the JVM target's classes
+# of the same names.
+SOURCE_SETS = {"src/test/kotlin": "test", "src/commonTest/kotlin": "jvmTest", "src/jvmTest/kotlin": "jvmTest"}
+
+
+class TwoTestTasks(Exception):
+    """A module with specs for both `test` and `jvmTest`: none exists, and the tools refuse one rather than guess. Its text
+    is the module."""
+
+
+def test_task(module, root=ROOT):
+    """The JVM test task of [module] that runs its specs — `test` or `jvmTest` — or None when it has no test sources."""
+    tasks = {task for folder, task in SOURCE_SETS.items() if (root / module / folder).is_dir()}
+    if len(tasks) > 1:
+        raise TwoTestTasks(module)
+    return next(iter(tasks), None)
+
+
+def test_sources(root=ROOT, module=None):
+    """Each Kotlin test source of every module, or of [module]: (module, its path under its source set's folder), in order."""
+    found = []
+    for owner in sorted(folder.name for folder in root.glob("kp-*") if folder.is_dir() and (not module or folder.name == module)):
+        for folder in SOURCE_SETS:
+            base = root / owner / folder
+            found += [(owner, source.relative_to(base)) for source in sorted(base.rglob("*.kt"))]
+    return found
+
+
+def tasks_for(pattern, root=ROOT):
+    """The test tasks whose specs the filter names, found by the specs' file names: `:<module>:test`, `:<module>:jvmTest`
+    for a multiplatform module, or `:kp-daemon:hero`."""
     module, _, pattern = pattern.rpartition(":") if re.match(r"^kp-[\w-]+:", pattern) else ("", "", pattern)
     tasks = set()
-    for source in sorted(ROOT.glob("kp-*/src/test/kotlin/**/*.kt")):
-        owner = source.relative_to(ROOT).parts[0]
-        if module and owner != module:
-            continue
-        package = source.relative_to(ROOT / owner / "src/test/kotlin").with_suffix("")
+    for owner, path in test_sources(root, module or None):
+        package = path.with_suffix("")
         qualified, simple = ".".join(package.parts), package.name
         if fnmatchcase(qualified, pattern) or fnmatchcase(simple, pattern):
-            tasks.add(f":{owner}:{'hero' if package.as_posix().startswith(HERO) else 'test'}")
+            tasks.add(f":{owner}:{'hero' if package.as_posix().startswith(HERO) else test_task(owner, root)}")
     return sorted(tasks), pattern
 
 
@@ -66,12 +94,12 @@ class NamesNoSpec(Exception):
     """A filter that names no spec of any module: its text is the filter."""
 
 
-def tasks_of(filters):
+def tasks_of(filters, root=ROOT):
     """Each test task several filters name (S4.17 T6), with the patterns of the filters that name it, in the order given;
     `NamesNoSpec` with the first filter that names none — nothing is run for the others either."""
     tasks = {}
     for wanted in filters:
-        found, pattern = tasks_for(wanted)
+        found, pattern = tasks_for(wanted, root)
         if not found:
             raise NamesNoSpec(wanted)
         for task in found:
@@ -90,11 +118,12 @@ def narrowed(filters):
     return NARROWED % (", ".join(map(repr, hero)), ", ".join(map(repr, test)))
 
 
-def gradle_tests(tasks):
-    """Each task, run again, with a `--tests` for each pattern of its own."""
+def gradle_tests(tasks, rerun=True):
+    """Each task, run again — or, not [rerun], left to Gradle to skip when nothing it reads has changed (S6.3 T3) — with a
+    `--tests` for each pattern of its own."""
     command = []
     for task, patterns in tasks.items():
-        command += [task, "--rerun"]
+        command += [task, "--rerun"] if rerun else [task]
         for pattern in patterns:
             command += ["--tests", pattern]
     return command
@@ -299,6 +328,9 @@ def main(arguments):
         tasks = tasks_of(kotlins)
     except NamesNoSpec as none:
         say(f"error: the filter '{none}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
+        return RUNS_NOTHING
+    except TwoTestTasks as both:
+        say(f"error: {both} has specs for both `test` and `jvmTest` — refused rather than guessed; nothing was run (exit {RUNS_NOTHING})")
         return RUNS_NOTHING
     (ROOT / "build/mutant").mkdir(parents=True, exist_ok=True)
     for stale in (ROOT / "build/mutant").glob("copy-*"):

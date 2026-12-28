@@ -71,7 +71,8 @@ class JustLint(unittest.TestCase):
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
         ran = [line.split(" ")[0] for line in said.stdout.splitlines() if line.endswith(" ran")]
         self.assertEqual(ran, list(PARTS), said.stdout)
-        self.assertIn("specs ran: build-support/spec.py kp-rules:DecidesNothingSpec kp-engine:WalksCoveredSpec kp-mailroom:EveryRobotRuleSpec", said.stdout)
+        # S6.3 T3: the lint's specs are left to Gradle's up-to-date check, `--cached`; their inputs are declared.
+        self.assertIn("specs ran: build-support/spec.py --cached kp-rules:DecidesNothingSpec kp-engine:WalksCoveredSpec kp-mailroom:EveryRobotRuleSpec", said.stdout)
         for part in PARTS + ("specs",):
             self.assertRegex(said.stdout, rf"(?m)^== lint {part}: [0-9]+ s$")
         self.assertRegex(said.stdout.strip().splitlines()[-1], r"^== just lint: [0-9]+ s$")
