@@ -1,3 +1,4 @@
+import java.io.ByteArrayOutputStream
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
@@ -79,4 +80,51 @@ val castCheck by tasks.registering(JavaExec::class) {
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
     workingDir = rootDir
     args("cast-check", "--cast", "cast")
+}
+
+// The drift check (KT-a S3.1 T6, flag 8; kt/contracts.md §9): `cast-install --cast cast` run by the JVM program into a
+// folder under the module's build folder, then that tree compared with renders/skills/, file by file and byte by byte,
+// both ways — a file on one side only is a difference too. Each difference is a line that names the file; any fails the
+// task. `just cast-check` runs it after `castCheck`, so the step `cast` of `just check` and `just gate` holds both.
+val castDrift by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Compares renders/skills/ with what kp-cast cast-install gives for the repository's cast, both ways."
+    val main = kotlin.jvm().compilations.getByName("main")
+    classpath = files(main.output.allOutputs, main.runtimeDependencyFiles)
+    mainClass.set("kp.cast.MainKt")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    workingDir = rootDir
+    val generated = layout.buildDirectory.dir("cast-drift/skills").get().asFile
+    val kept = rootProject.file("renders/skills")
+    args("cast-install", "--cast", "cast", "--to", generated.path)
+    // What a run printed, its "written" lines, is shown only when it fails: the finding lines of a refusal are then there.
+    val printed = ByteArrayOutputStream()
+    standardOutput = printed
+    isIgnoreExitValue = true
+    doFirst { generated.deleteRecursively() }
+    doLast {
+        val exit = executionResult.get().exitValue
+        if (exit != 0) {
+            throw GradleException("kp-cast cast-install exited $exit:\n" + printed.toString(Charsets.UTF_8))
+        }
+        fun tree(root: File): Map<String, ByteArray> = if (!root.isDirectory) emptyMap() else
+            root.walkTopDown().filter { it.isFile }.associate { it.relativeTo(root).invariantSeparatorsPath to it.readBytes() }
+        val made = tree(generated)
+        val held = tree(kept)
+        val drift = (made.keys + held.keys).sorted().mapNotNull { path ->
+            val shown = "renders/skills/$path"
+            when {
+                path !in held -> "$shown: the cast gives it and renders/skills/ does not hold it"
+                path !in made -> "$shown: renders/skills/ holds it and the cast does not give it"
+                !made.getValue(path).contentEquals(held.getValue(path)) -> "$shown: differs from what the cast gives"
+                else -> null
+            }
+        }
+        if (drift.isNotEmpty()) {
+            throw GradleException(
+                (drift + "renders/skills/ is not what cast/ gives: run kp-cast cast-install --cast cast --to renders/skills, and commit it")
+                    .joinToString("\n"),
+            )
+        }
+    }
 }

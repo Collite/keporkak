@@ -10,7 +10,7 @@ import io.kotest.matchers.string.shouldContain
  */
 class TheEntrySpec : FunSpec({
     // kt/contracts.md §8, in its order: written here, not read from the program, so a command dropped there is seen.
-    val contract = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
+    val contract = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant", "cast-install")
 
     test("a command that is not one of the contract's exits 2 and names it") {
         val ran = entry(listOf("frobnicate", "--cast", "cast"))
@@ -18,13 +18,13 @@ class TheEntrySpec : FunSpec({
         ran.printed.joinToString("\n") shouldContain "'frobnicate'"
     }
 
-    test("with no command it prints the eight commands of the contract, one a line, and exits 2") {
+    test("with no command it prints the nine commands of the contract, one a line, and exits 2") {
         val ran = entry(emptyList())
         ran.printed shouldBe contract
         ran.exit shouldBe 2
     }
 
-    test("every command of the contract is built (KT-a S2.3): none says that it is not built") {
+    test("every command of the contract is built (KT-a S3.1): none says that it is not built") {
         contract.forEach { command ->
             val ran = entry(listOf(command))
             ran.exit shouldBe 2
