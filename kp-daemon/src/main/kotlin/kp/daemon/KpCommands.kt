@@ -33,7 +33,7 @@ class KpCommands(
     /** S5.16 T2: the table of views, built once for a fold and shared by every command that reads it. */
     private val table = ViewTable(office, views)
     /** S5.16 T10: the feeds and followed transcripts open now; at most [FOLLOWERS] at once. */
-    private val following = java.util.concurrent.atomic.AtomicInteger()
+    private val following = java.util.concurrent.Semaphore(FOLLOWERS)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
         // S5.16 (Amendment 127): the six reads of the views are no signal of presence, under sudo too.
@@ -196,7 +196,7 @@ class KpCommands(
         var follow = false
         val each = args.drop(1).iterator()
         while (each.hasNext()) when (each.next()) {
-            TAIL -> tail = if (tail != null || !each.hasNext()) return usage(out, TRANSCRIPT_FORM) else each.next().toIntOrNull()?.takeIf { it >= 0 } ?: return usage(out, TRANSCRIPT_FORM)
+            TAIL -> tail = if (tail != null || !each.hasNext()) return usage(out, TRANSCRIPT_FORM) else each.next().toUIntOrNull()?.toInt() ?: return usage(out, TRANSCRIPT_FORM)
             FOLLOW -> if (follow) return usage(out, TRANSCRIPT_FORM) else follow = true
             else -> return usage(out, TRANSCRIPT_FORM)
         }
@@ -230,11 +230,11 @@ class KpCommands(
 
     /** Runs [body] as one of the connections that stay open (a feed, a followed transcript); null when [FOLLOWERS] are open already. */
     private fun following(body: () -> Int): Int? {
-        if (following.incrementAndGet() > FOLLOWERS) return null.also { following.decrementAndGet() }
+        if (!following.tryAcquire()) return null
         return try {
             body()
         } finally {
-            following.decrementAndGet()
+            following.release()
         }
     }
 

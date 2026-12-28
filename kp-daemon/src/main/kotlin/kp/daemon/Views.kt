@@ -43,7 +43,7 @@ internal class Views(
         val tickets = state.tickets.toSortedMap()
         if (tickets.isEmpty() && told(state).isEmpty()) return listOf("no ticket has been issued")
         val lines = Index(lines())
-        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines, open = number in open).let { listOf(it.line) + it.under } } +
+        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines, open = number in open) } +
             told(told(state), lines)
     }
 
@@ -57,8 +57,8 @@ internal class Views(
         val tickets = state.tickets.filter { (number, _) -> number in open }.toSortedMap()
         val told = told(state)
         val lines = if (tickets.isEmpty() && told.isEmpty()) null else Index(lines())
-        val rows = tickets.map { (number, ticket) -> item(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
-        return ViewOf(INBOX, state.seq, "inbox · ${rows.size}", NOTHING_WAITS, rows)
+        val rows = tickets.map { (number, ticket) -> itemRow(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
+        return ViewOf(INBOX, state.seq, "inbox · ${rows.size}", NOTHING_FOR_BORA, rows)
     }
 
     /**
@@ -100,7 +100,7 @@ internal class Views(
         val tickets = office.state.tickets
         val lines = Index(lines())
         val open = Engine(office.rules.ruleSet).tickets(office.state)
-        return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }?.let { listOf(it.line) + it.under }.orEmpty() }
+        return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }.orEmpty() }
     }
 
     /**
@@ -112,8 +112,11 @@ internal class Views(
         return listOf(row.line) + row.under + (show(row.key!!.removePrefix("#")) ?: emptyList())
     }
 
+    /** A ticket's item as `kp inbox` prints it: its row's line, then what is printed under it. */
+    private fun item(number: Long, ticket: Ticket, lines: Index, open: Boolean): List<String> = itemRow(number, ticket, lines, open).let { listOf(it.line) + it.under }
+
     /** A ticket's item as `kp inbox` shows it; under an [open] one, the commands that answer it ([answering]); under each, `kp show <ticket>`. */
-    private fun item(number: Long, ticket: Ticket, lines: Index, open: Boolean): Row {
+    private fun itemRow(number: Long, ticket: Ticket, lines: Index, open: Boolean): Row {
         val message = lines.message(ticket.item)
         val raised = lines.seq[number]
         val itemClass = when (raised) {
@@ -315,15 +318,16 @@ internal class Views(
     fun messagesView(state: State = office.state, before: String? = null, match: String? = null): ViewOf? {
         val all = lines().counted().map { it.entry }.filterIsInstance<Message>()
             .filter { match == null || listOfNotNull(it.from.value, it.to.value, it.kind, it.stage?.value).any { word -> match in word } }
-        val upTo = before?.let { key -> all.indexOfFirst { it.id.value == key }.takeIf { it >= 0 } ?: return null } ?: all.size
-        val rows = all.subList((upTo - MESSAGES_SHOWN).coerceAtLeast(0), upTo).map(::messageRow)
+        val ids = all.map { it.id.value }
+        if (before != null && before !in ids) return null
+        val rows = (if (before == null) all else all.take(ids.indexOf(before))).takeLast(MESSAGES_SHOWN).map(::messageRow)
         val name = listOfNotNull(MESSAGES, before?.let { "$BEFORE $it" }, match?.let { "$MATCH $it" }).joinToString(" ")
         val empty = when {
             match != null -> "no message matches ${printable(match)}"
             before != null -> "the log holds no message before ${printable(before)}"
             else -> "the log holds no message"
         }
-        return ViewOf(name, state.seq, "messages · ${all.size}", empty, rows, shown = if (rows.size < all.size) rows.size.toLong() to all.size.toLong() else null)
+        return ViewOf(name, state.seq, "messages · ${all.size}", empty, rows, shown = if (rows.size != all.size) rows.size.toLong() to all.size.toLong() else null)
     }
 
     /** S5.16 T6: a message's row — time, id, kind, sender → addressee, stage, subject; Enter opens it, `d` prints it. */
@@ -353,7 +357,7 @@ internal class Views(
             val overview = runCatching { java.nio.file.Files.readAllLines(dir.resolve(OVERVIEW_FILE)) }.getOrDefault(emptyList())
             val read = PlanRows.of(plan)
             rows += Row(null, "$effort · ${read.size} stages")
-            read.groupBy { it.first }.toSortedMap(compareBy { it.toInt() }).forEach { (phase, of) ->
+            read.groupBy { it.first }.forEach { (phase, of) ->
                 val states = of.map { (_, local, title) ->
                     val stage = "$effort/P$phase/$local"
                     val held = state.machine(STAGE, stage)?.state ?: if (PlanRows.ticked(overview, local)) EXITED else PLANNED
@@ -558,7 +562,7 @@ internal class Views(
         private const val TRANSCRIPT = "transcript"
         private const val STATUS = "status"
         private const val SHOW_WORD = "show"
-        private const val NOTHING_WAITS = "nothing waits for Bora"
+        private const val NOTHING_FOR_BORA = "nothing waits for Bora"
         private const val PLAN_FILE = "plan.md"
         private const val OVERVIEW_FILE = "tasks-overview.md"
         private const val EXITED = "exited"
@@ -690,18 +694,19 @@ internal object Transcripts {
         return (if (tail == null) all else all.takeLast(tail)) to end
     }
 
-    /** S5.16 T7: the whole lines written to [file] after [offset], and the offset after the last of them; from the start again when it shrank. */
+    /** S5.16 T7: the whole lines written to [file] after [offset], and the offset after the last of them. A transcript is only appended to (contracts.md §10). */
     fun after(file: java.nio.file.Path, offset: Long): Pair<List<String>, Long> = runCatching {
         java.io.RandomAccessFile(file.toFile(), "r").use { raf ->
-            val from = if (raf.length() < offset) 0L else offset
-            val bytes = ByteArray((raf.length() - from).toInt())
-            raf.seek(from)
+            val bytes = ByteArray((raf.length() - offset).toInt())
+            raf.seek(offset)
             raf.readFully(bytes)
-            val last = bytes.lastIndexOf('\n'.code.toByte())
-            if (last < 0) return@use emptyList<String>() to from
-            String(bytes, 0, last, Charsets.UTF_8).split('\n') to from + last + 1
+            if (NEWLINE !in bytes) return@use emptyList<String>() to offset
+            val last = bytes.lastIndexOf(NEWLINE)
+            String(bytes, 0, last, Charsets.UTF_8).split('\n') to offset + last + 1
         }
     }.getOrDefault(emptyList<String>() to offset)
+
+    private const val NEWLINE = '\n'.code.toByte()
 
     /** How the driver begins a chunk of the agent's message, and a usage update. */
     private const val AGENT = "agent: "

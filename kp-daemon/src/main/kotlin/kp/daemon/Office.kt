@@ -197,7 +197,7 @@ class Office private constructor(
      * S5.16 T1 (#234; Amendment 127): what was read of the log at one point of it, kept for every reader of that point — `kp status`'s
      * facts asking `log.ended` for each stage, the views, the board's loop — until the log moves. The point is the fold itself: the
      * mailroom folds each line as it writes it, and a judgement it cannot finish takes its state back, so any line written or
-     * dropped is another fold. A read is kept only when it holds the fold's `seq`: a reader never gets a log older than the state it
+     * dropped is another fold. A read is kept only when it holds the line of the fold's `seq`: a reader never gets a log older than the state it
      * reads beside it; one that reaches further — a line on the disk the fold has not taken yet — is newer, never older.
      */
     private class Kept(val state: State, val lines: List<LogLine>) {
@@ -212,7 +212,7 @@ class Office private constructor(
         kept?.takeIf { it.state === state }?.let { return it }
         return synchronized(reading) {
             kept?.takeIf { it.state === state } ?: Kept(state, reader(project, OfficeId(name))).also { read ->
-                if ((read.lines.lastOrNull()?.entry?.seq?.toLong() ?: 0L) >= state.seq) kept = read
+                if (state.seq == 0L || read.lines.any { it.entry.seq.toLong() == state.seq }) kept = read
             }
         }
     }
