@@ -22,7 +22,7 @@ class TheChecksP1sRetroAskedFor(unittest.TestCase):
 
         self.assertEqual(sorted(inputs), [
             ":kp-board:test", ":kp-cast:jvmTest", ":kp-cli:jvmTest", ":kp-daemon:hero", ":kp-daemon:test", ":kp-driver:test", ":kp-engine:test", ":kp-facts:test",
-            ":kp-log:test", ":kp-mailroom:test", ":kp-model:test", ":kp-ops:test", ":kp-rules:test", ":kp-seat-api:test"])
+            ":kp-log:test", ":kp-mailroom:test", ":kp-model:test", ":kp-ops:test", ":kp-rules:test", ":kp-seat-api:test", ":kp-tui:jvmTest"])
         self.assertEqual({task: one_of_each - files for task, files in inputs.items()}, {task: set() for task in inputs})
 
     def test_a_test_run_that_its_filter_left_with_no_test_fails(self):
