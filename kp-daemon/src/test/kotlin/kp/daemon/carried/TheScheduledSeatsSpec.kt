@@ -1,5 +1,6 @@
 package kp.daemon.carried
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -272,7 +273,11 @@ class TheScheduledSeatsSpec : StringSpec({
             s.until("reaper-1's attack-plan, from a fresh session") { s.plans().isNotEmpty() }
             s.moves("reaper-1") shouldContainInOrder listOf("SEAT-01", "SEAT-02", "SEAT-06", "SEAT-46", "SEAT-66", "SEAT-02")
             s.sessions("reaper-1").let { sessions -> sessions.size shouldBe 2; sessions.last() shouldNotBe first }
-            s.prompts("reaper-1").count { "Wake REAP-1: your mode scan." in it } shouldBe 2
+            // S6.2 T2 (#214, CI 50919805036 saw three): one wake per start the log holds, counted under each start — not a number
+            // that holds only in one order of the wake's callers ([AKeptWakeIsGivenOnceSpec] drives those orders).
+            withClue("the prompts of reaper-1, by start: ${s.promptsByStart("reaper-1")}") {
+                s.promptsByStart("reaper-1").map { prompts -> prompts.count { "Wake REAP-1: your mode scan." in it } } shouldBe s.sessions("reaper-1").map { 1 }
+            }
             s.lines().filterIsInstance<Op>().count { it.op == "seat.wake" && it.phase == "requested" && it.text("role") == "reaper" } shouldBe 1
             s.until("reaper-1 idle after the wake given again") { s.running?.seated?.seats?.idle("reaper-1") == true }
             s.plans().size shouldBe 1
@@ -372,6 +377,15 @@ private fun Serviced.refused(kind: String, seat: String): List<String> {
 /** The prompts [seat]'s fake agent was given, in order. */
 private fun Serviced.prompts(seat: String): List<String> =
     agents.received(seat).filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }
+
+/** The prompts [seat]'s fake agents were given, under each start of a fake process, in order. */
+private fun Serviced.promptsByStart(seat: String): List<List<String>> = agents.received(seat).fold(emptyList()) { starts, event ->
+    when (event.text("event")) {
+        "start" -> starts + listOf(emptyList())
+        "session/prompt" -> starts.dropLast(1) + listOf(starts.last() + event.text("text").orEmpty())
+        else -> starts
+    }
+}
 
 /** The mail [seat]'s fake agent was prompted with, in order, by kind. */
 private fun Serviced.wokenBy(seat: String): List<String> {
