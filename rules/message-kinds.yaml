@@ -2017,14 +2017,6 @@ kinds:
       - arg: action
         eq: remove
       - not:
-          fact: stage.state
-          in:
-          - planned
-          - proposed
-    - any:
-      - arg: action
-        eq: remove
-      - not:
           any:
           - not:
               fact: budget.slot_open
@@ -2035,6 +2027,14 @@ kinds:
           - not:
               fact: budget.slot_open
               dimension: effort
+    - any:
+      - arg: action
+        eq: remove
+      - not:
+          fact: stage.state
+          in:
+          - planned
+          - proposed
     - any:
       - arg: action
         eq: remove

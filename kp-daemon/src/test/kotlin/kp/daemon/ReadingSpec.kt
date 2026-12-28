@@ -40,7 +40,12 @@ class ReadingSpec : FreeSpec({
             undated(office.kp("inbox").text) shouldBe """
                 #${office.ticket(office.id("ruling-request"))} · B · ruling-request · KP/P2/S2.1 · from principal
                    rolls: none · live: none · touches: unknown
+                   what happened: the question the spec asks
+                   the work: fine
+                   type, in this order:
+                      the line the spec types
                    default: cut the owning stage
+                   citation: contracts.md §4.5
                    sudo kp rule ${office.ticket(office.id("ruling-request"))} <outcome> [text]
                    kp show ${office.ticket(office.id("ruling-request"))}
 

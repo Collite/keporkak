@@ -47,12 +47,22 @@ class WhatAnswersAnItemSpec : StringSpec({
                    kp show $proposal
                 #$onASeat · B · ruling-request · KP/P2/S2.1 · from principal
                    rolls: none · live: none · touches: unknown
+                   what happened: the question the spec asks
+                   the work: fine
+                   type, in this order:
+                      the line the spec types
                    default: reseat
+                   citation: T-81
                    sudo kp rule $onASeat <outcome> seat=coder-1 [text]
                    kp show $onASeat
                 #$ruling · B · ruling-request · KP/P2/S2.1 · from principal
                    rolls: none · live: none · touches: unknown
+                   what happened: the question the spec asks
+                   the work: fine
+                   type, in this order:
+                      the line the spec types
                    default: cut the owning stage
+                   citation: contracts.md §4.5
                    sudo kp rule $ruling <outcome> [text]
                    kp show $ruling
                 $told · status-report · KP/P2/S2.1 · from teamlead
@@ -166,7 +176,8 @@ class WhatAnswersAnItemSpec : StringSpec({
             }
             printed.poll(10, TimeUnit.SECONDS) shouldBe "nothing waits for Bora"
             s.send("principal", RULING_ON_A_SEAT)
-            val item = List(4) { printed.poll(10, TimeUnit.SECONDS) }
+            // S5.17 T7: the item's line, its three lines, the request's form in its order (six lines), then the command.
+            val item = List(9) { printed.poll(10, TimeUnit.SECONDS) }
             val ticket = s.ticket(s.id("ruling-request"))
 
             undated(item.first()) shouldStartWith "#$ticket · B · ruling-request"

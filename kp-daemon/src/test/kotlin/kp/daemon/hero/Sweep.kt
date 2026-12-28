@@ -508,7 +508,9 @@ private class Sweeper(private val root: Path) {
             // Where the control holds two requirements of its owner by the same branch of their `any` — `session-request`'s two by
             // `action: remove` (S4.13) — breaking one breaks the other: its owner's other requirements are made to hold again.
             if (judged.any { (_, decision) -> names(decision, owned) }) judged
-            else judged + ways.flatMap { way -> siblings(owned).fold(listOf(way)) { worlds, other -> worlds.flatMap { world -> make(other.requirement, true, world).ifEmpty { listOf(world) } }.take(WAYS) } }
+            // S5.17: three of `session-request`'s requirements hold by `action: remove` — the stage's state (part A), the slots and a
+            // retired seat — and each way that makes one hold by it again comes first: the worlds kept are WAYS for each sibling made.
+            else judged + ways.flatMap { way -> siblings(owned).fold(listOf(way)) { worlds, other -> worlds.flatMap { world -> make(other.requirement, true, world).ifEmpty { listOf(world) } }.take(WAYS * WAYS) } }
                 .map { it to it.judge(rules) }
         }
         return (judged.firstOrNull { (_, decision) -> names(decision, owned) }

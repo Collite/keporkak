@@ -49,7 +49,7 @@ steps:
 """ + "".join(f"""\
 - who: principal
   kind: ruling-request
-{stage}  args: {{default: reseat, citation: T-81}}
+{stage}  args: {{happened: a question, work: fine, type: [a line], default: reseat, citation: T-81}}
 {expect}""" for stage, expect in [
     ("", ""), ("", ""), ("", ""),
     ("  stage: null\n", ""), ("  stage: null\n", ""), ("  stage: null\n", ""),
