@@ -93,8 +93,8 @@ class TheHashSpec : FunSpec({
     }
 
     test("S2.4: a byte-order mark before the front matter is dropped first: the file hashes as itself without the mark") {
-        hashOf("﻿$front$text") shouldBe hashOf("$front$text")
-        hashOf("﻿$front$text") shouldBe "ee9b1f578441"
+        hashOf("\uFEFF$front$text") shouldBe hashOf("$front$text")
+        hashOf("\uFEFF$front$text") shouldBe "ee9b1f578441"
     }
 
     test("S2.4: a file with no front matter hashes as before — all body; so does one whose first --- never closes (flag 3)") {
@@ -102,6 +102,13 @@ class TheHashSpec : FunSpec({
         hashOf(text) shouldBe hash(text)
         val open = "---\ntype: design\n# Design\nPlan.\n"
         hashOf(open) shouldBe hash(open)
+    }
+
+    test("S2.4: a first --- that closes over no mapping, or over YAML that cannot be read, is no front matter: all body") {
+        val list = "---\n- a\n---\n$text"
+        hashOf(list) shouldBe hash(list)
+        val broken = "---\nkey: [open\n---\n$text"
+        hashOf(broken) shouldBe hash(broken)
     }
 
     test("S2.4: a section's hash is what it was — it never held the front matter, and starts at its heading") {
