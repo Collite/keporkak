@@ -24,7 +24,7 @@ class TheCastInstallSpec : FunSpec({
             install(folder).exit shouldBe 0
             disk.list(folder / "skills").map { it.name } shouldContainExactly
                 listOf("craft-planning", "designer", "lens-skeptic", "personality-author", "personality-reviewer")
-            files(folder / "skills").keys shouldContainExactly listOf(
+            files(folder / "skills").keys.toList() shouldContainExactly listOf(
                 "craft-planning/SKILL.md", "craft-planning/references/checklist.md", "craft-planning/references/cuts/by-day.txt",
                 "designer/SKILL.md", "lens-skeptic/SKILL.md", "personality-author/SKILL.md", "personality-reviewer/SKILL.md",
             )
