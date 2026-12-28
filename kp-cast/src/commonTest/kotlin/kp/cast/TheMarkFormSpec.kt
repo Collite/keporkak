@@ -81,6 +81,33 @@ class TheMarkFormSpec : FunSpec({
         }
     }
 
+    // review-005 F3, S2.4 flag 7: a Reopened: value, whole and trimmed, is one path, blanks in it included. The note "more
+    // than a path" stands for a target only when the value begins with its path and a blank and is no file of the project.
+    test("F3: Reopened: kt/my design.md reopens that file, and is no note under the target kt/my") {
+        withRepo { repo, folder ->
+            repo.write("kt/my", text)
+            repo.write("kt/my design.md", text)
+            val ratified = repo.commit("Ratified: kt/my $h", "Ratified: kt/my design.md $h")
+            val reopened = repo.commit("Reopened: kt/my design.md")
+            marks(folder, "kt/my") shouldBe Ran(listOf("kt/my $h ratified ${ratified.take(12)} ${day(1)}"), 0)
+            marks(folder, "kt/my design.md") shouldBe Ran(listOf("kt/my design.md $h reopened ${reopened.take(12)}"), 1)
+        }
+    }
+
+    test("F3: a Reopened: of two files on one line is no file: still a note under the path it begins with, and reopens neither") {
+        withRepo { repo, folder ->
+            repo.write("a.md", text)
+            repo.write("b.md", text)
+            val ratified = repo.commit("Ratified: a.md $h", "Ratified: b.md $h")
+            val both = repo.commit("Reopened: a.md b.md")
+            marks(folder, "a.md", "b.md") shouldBe Ran(listOf(
+                "a.md $h ratified ${ratified.take(12)} ${day(1)}",
+                more("Reopened", both, "a.md b.md"),
+                "b.md $h ratified ${ratified.take(12)} ${day(1)}",
+            ), 0)
+        }
+    }
+
     test("--json: a note of level note, rule mark-form") {
         withRepo { repo, folder ->
             repo.write("a.md", text)

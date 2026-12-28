@@ -10,8 +10,8 @@ import okio.Path.Companion.toPath
  * its crafts make the type. It reads the cast alone: no project and no state.
  *
  * Exit 1, each cause a line after the closure: an id that is no type (`walk-type`); a type's craft not in the cast, or
- * only under a title's `unwritten` (`walk-craft`); a title that is not there (`walk-title`); a title that does not make a
- * type, said on the type's line. A cycle of `requires` — `cast-check` fails it, and `walk` may be run on such a cast — ends
+ * only under a title's `unwritten` (`walk-craft`); a title that is not there (`walk-title`); a type of the closure that none
+ * of the titles named makes, said on the type's line — a personality's own type is never counted (AF-25). A cycle of `requires` — `cast-check` fails it, and `walk` may be run on such a cast — ends
  * the walk: its one line names the cycle (`walk-cycle`). Exit 2: the cast cannot be read, or the command line.
  */
 fun walk(options: List<String>, files: FileSystem, environment: (String) -> String?): Ran {
@@ -71,9 +71,12 @@ fun walk(options: List<String>, files: FileSystem, environment: (String) -> Stri
     val lines = closure.map { type ->
         val crafts = type.list("crafts")
         val owner = type.text("personality")
-        val said = if (crafts.isEmpty() && owner != null) "own type of the personality $owner" else "crafts ${crafts.joinToString(", ").ifEmpty { "none" }}"
-        val made = asTitles.map { title -> " · ${title.name}: " + (makes(title, type, types) ?: "made").also { if (it != "made") unmade = true } }
-        "${type.name}: $said${made.joinToString("")}"
+        val own = crafts.isEmpty() && owner != null
+        val said = if (own) "own type of the personality $owner" else "crafts ${crafts.joinToString(", ").ifEmpty { "none" }}"
+        val why = asTitles.map { title -> title.name to makes(title, type, types) }
+        // AF-25: a type made by none of the titles named; a personality's own type is never counted.
+        if (!own && why.isNotEmpty() && why.none { it.second == null }) unmade = true
+        "${type.name}: $said${why.joinToString("") { (title, not) -> " · $title: ${not ?: "made"}" }}"
     }
     return Ran(lines + problems, if (problems.isEmpty() && !unmade) Exit.HOLDS else Exit.FAILS)
 }

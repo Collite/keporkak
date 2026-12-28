@@ -11,7 +11,7 @@ import io.kotest.matchers.string.shouldStartWith
  */
 class TheReopenSpec : FunSpec({
     val design = Writes.design
-    val h = hash(design)
+    val h = hashOf(design)
 
     test("one commit, one trailer a path; marks reads reopened whatever the text; a ratify after it reads ratified again") {
         withProject { repo, folder ->
