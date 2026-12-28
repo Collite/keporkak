@@ -151,7 +151,7 @@ class TheMarksSpec : FunSpec({
                   - {path: kt/gone.md, at: 77a1c2d09e45}
                   - kt/bare.md
                   - {path: kt/no-at.md}
-                  - {path: "Collite/keporkak:skills/planning/SKILL.md", at: "8fbba0b"}
+                  - {path: "Collite/keporkak:skills/planning/SKILL.md", at: "$COMMIT"}
                 ---
                 # Design
             """.trimIndent() + "\n"
@@ -164,7 +164,7 @@ class TheMarksSpec : FunSpec({
                 "  kt/gone.md changed since 77a1c2d09e45: it is gone",
                 "  kt/bare.md no version recorded",
                 "  kt/no-at.md no version recorded",
-                "  Collite/keporkak:skills/planning/SKILL.md at 8fbba0b: outside the project, not compared",
+                "  Collite/keporkak:skills/planning/SKILL.md at $COMMIT: outside the project, not compared",
             ), 1)
 
             val held = artefact.lines().filterNot { "two.md" in it || "gone.md" in it }.joinToString("\n")
@@ -174,7 +174,7 @@ class TheMarksSpec : FunSpec({
                     "  kt/one.md same",
                     "  kt/bare.md no version recorded",
                     "  kt/no-at.md no version recorded",
-                    "  Collite/keporkak:skills/planning/SKILL.md at 8fbba0b: outside the project, not compared",
+                    "  Collite/keporkak:skills/planning/SKILL.md at $COMMIT: outside the project, not compared",
                 )
                 it.exit shouldBe 1
             }
@@ -216,10 +216,75 @@ class TheMarksSpec : FunSpec({
 
     test("AF-21: an entry outside the project, alone, never makes the exit 1") {
         withRepo { repo, folder ->
-            val artefact = "---\ntype: design\nmade_from:\n  - {path: \"Collite/keporkak:skills/planning/SKILL.md\", at: \"8fbba0b\"}\n  - Collite/keporkak:README.md\n---\n# D\n"
+            val artefact = "---\ntype: design\nmade_from:\n  - {path: \"Collite/keporkak:skills/planning/SKILL.md\", at: \"$COMMIT\"}\n---\n# D\n"
             repo.write("d.md", artefact)
             repo.commit("Ratified: d.md ${hashOf(artefact)}")
             marks(folder, "d.md").exit shouldBe 0
+        }
+    }
+
+    // S3.2 flag 6 (kt/contracts.md §3; Collite/keporkak#238): the shape alone — one name, '/', one name, ':' — says an
+    // entry is outside. With an at of 40 hex digits it is printed and never changes the exit; with any other at, or none,
+    // it reads no version recorded, exit 1 (AF-21): it fails closed, and its line says how to write a path of the project.
+    test("flag 6: the shape with an at of 40 hex digits is outside, printed with its at, and never changes the exit") {
+        withRepo { repo, folder ->
+            repo.write("kt/plan:v2.md", "two\n")
+            val artefact = "---\ntype: design\nmade_from:\n  - {path: \"kt/plan:v2.md\", at: \"$COMMIT\"}\n---\n# D\n"
+            repo.write("d.md", artefact)
+            repo.commit("Ratified: d.md ${hashOf(artefact)}")
+            marks(folder, "d.md").let {
+                it.printed.drop(1) shouldBe listOf("  kt/plan:v2.md at $COMMIT: outside the project, not compared")
+                it.exit shouldBe 0
+            }
+        }
+    }
+
+    test("flag 6: the shape with an at of 12 hex digits, and with none, reads no version recorded, exit 1 — whether or not a file of that name is in the project") {
+        withRepo { repo, folder ->
+            repo.write("kt/one.md", "one\n")
+            repo.commit()
+            listOf(true, false).forEach { there ->
+                if (there) repo.write("kt/plan:v2.md", "two\n") else disk.delete(repo.folder / "kt/plan:v2.md")
+                listOf(
+                    "{path: \"kt/plan:v2.md\", at: ${hashOf("two\n")}}" to
+                        "  kt/plan:v2.md no version recorded: at is '${hashOf("two\n")}', and a path of the shape <owner>/<repo>:<path> is outside the project, " +
+                        "with a commit's whole id, 40 hex digits, as its at; a file of the project is written ./kt/plan:v2.md",
+                    "\"kt/plan:v2.md\"" to
+                        "  kt/plan:v2.md no version recorded: a path of the shape <owner>/<repo>:<path> is outside the project, " +
+                        "with a commit's whole id, 40 hex digits, as its at; a file of the project is written ./kt/plan:v2.md",
+                    "{path: \"Collite/keporkak:README.md\", at: \"${COMMIT.take(12)}\"}" to
+                        "  Collite/keporkak:README.md no version recorded: at is '${COMMIT.take(12)}', and a path of the shape <owner>/<repo>:<path> is outside the project, " +
+                        "with a commit's whole id, 40 hex digits, as its at; a file of the project is written ./Collite/keporkak:README.md",
+                ).forEach { (entry, line) ->
+                    val artefact = "---\ntype: design\nmade_from:\n  - $entry\n  - {path: kt/one.md, at: ${hashOf("one\n")}}\n---\n# D\n"
+                    repo.write("d.md", artefact)
+                    repo.commit("Ratified: d.md ${hashOf(artefact)}")
+                    marks(folder, "d.md").let {
+                        it.printed.drop(1) shouldBe listOf(line, "  kt/one.md same")
+                        it.exit shouldBe 1
+                    }
+                }
+            }
+        }
+    }
+
+    test("flag 6: a path of the project with a colon that has not the shape is compared as any other: same, changed since — and so is the shape written ./") {
+        withRepo { repo, folder ->
+            repo.write("kt/a/plan:v2.md", "two\n")
+            repo.write("kt/plan:v2.md", "two\n")
+            val artefact = "---\ntype: design\nmade_from:\n  - {path: \"kt/a/plan:v2.md\", at: ${hashOf("two\n")}}\n" +
+                "  - {path: \"./kt/plan:v2.md\", at: ${hashOf("two\n")}}\n---\n# D\n"
+            repo.write("d.md", artefact)
+            repo.commit("Ratified: d.md ${hashOf(artefact)}")
+            marks(folder, "d.md").let {
+                it.printed.drop(1) shouldBe listOf("  kt/a/plan:v2.md same", "  ./kt/plan:v2.md same")
+                it.exit shouldBe 0
+            }
+            repo.write("kt/a/plan:v2.md", "three\n")
+            marks(folder, "d.md").let {
+                it.printed.drop(1) shouldBe listOf("  kt/a/plan:v2.md changed since ${hashOf("two\n")}", "  ./kt/plan:v2.md same")
+                it.exit shouldBe 1
+            }
         }
     }
 
@@ -342,3 +407,6 @@ class TheMarksSpec : FunSpec({
         }
     }
 })
+
+/** A commit's whole id, 40 hex digits: the `at` of an entry outside the project (kt/contracts.md §3). */
+private const val COMMIT = "8fbba0b5c3e1d2f4a6b7c8d9e0f1a2b3c4d5e6f7"
