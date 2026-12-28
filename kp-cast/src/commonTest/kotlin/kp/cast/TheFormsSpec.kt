@@ -233,4 +233,12 @@ class TheFormsSpec : FunSpec({
         breaches(good).filter { it.first == "markers.yaml" }.shouldBeEmpty()
         breaches(good + ("markers.yaml" to markers.replace("Reopened: [project-owner]", "Reopened: [project-lead]"))) shouldContain ("markers.yaml" to "marks-role")
     }
+    // S3.2 T6 (Collite/keporkak#236): the calendar's leap rule — a year divisible by 100 is no leap year unless by 400.
+    test("a day of the calendar: 2000-02-29 is a day, 2100-02-29 is none; 2024-02-29 is one, 2023-02-29 none") {
+        day("2000-02-29") shouldBe 20000229
+        day("2100-02-29").shouldBeNull()
+        day("2024-02-29") shouldBe 20240229
+        day("2023-02-29").shouldBeNull()
+        day("2100-02-28") shouldBe 21000228
+    }
 })

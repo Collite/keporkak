@@ -200,4 +200,14 @@ class TheCastCheckSpec : FunSpec({
         neither.errors.single() shouldContain "--cast"
         neither.errors.single() shouldContain "KP_CAST"
     }
+    // S3.2 flag 5 (Collite/keporkak#233): §8's synopsis is one for all; a command that reads no project takes --project
+    // and reads nothing from it — and an option taken and not read is still checked for its value.
+    test("--project is taken and nothing is read from it, a folder that is not there among them; --project with no folder after it is exit 2") {
+        check(small, "--project", "/kp-cast-no-such-folder") shouldBe Ran(emptyList(), 0)
+        check(small, "--project", "/kp-cast-no-such-folder", env = mapOf("KP_PROJECT" to "/kp-cast-no-such-folder")) shouldBe Ran(emptyList(), 0)
+        check(small, "--project").let {
+            it.exit shouldBe 2
+            it.errors.single() shouldContain "--project names no folder"
+        }
+    }
 })

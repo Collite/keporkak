@@ -4,7 +4,7 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 
 /**
- * `walk [--cast DIR] <type>… [--title <id>]…` (kt/contracts.md §8; architecture §4, FC-15): the closure of the types asked
+ * `walk [--cast DIR] [--project DIR] [--json] [-v] <type>… [--title <id>]…` (kt/contracts.md §8; architecture §4, FC-15): the closure of the types asked
  * by `requires`, predecessors first — each type after the ones it requires, in the order they are written — one type a
  * line with its crafts, or with its personality when it is one's own. With `--title`, each line says per title whether
  * its crafts make the type. It reads the cast alone: no project and no state.
@@ -13,9 +13,15 @@ import okio.Path.Companion.toPath
  * only under a title's `unwritten` (`walk-craft`); a title that is not there (`walk-title`); a type of the closure that none
  * of the titles named makes, said on the type's line — a personality's own type is never counted (AF-25). A cycle of `requires` — `cast-check` fails it, and `walk` may be run on such a cast — ends
  * the walk: its one line names the cycle (`walk-cycle`). Exit 2: the cast cannot be read, or the command line.
+ *
+ * KT-a S3.2 flag 5: `--project` is taken and nothing is read from it; `-v` is taken, and the closure's lines — level `ok`,
+ * or `fail` on a type none of the titles named makes — are printed without it too: they are what `walk` is asked for.
+ * With `--json` each line is §8's object: a closure's line has the rule `walk`, the type's file as its path, and the
+ * line as its text.
  */
 fun walk(options: List<String>, files: FileSystem, environment: (String) -> String?): Ran {
     var cast: String? = null
+    var json = false
     val titles = mutableListOf<String>()
     val asked = mutableListOf<String>()
     var at = 0
@@ -23,8 +29,11 @@ fun walk(options: List<String>, files: FileSystem, environment: (String) -> Stri
         when (val option = options[at]) {
             "--cast" -> cast = options.getOrNull(++at) ?: return refused("--cast names no folder")
             "--title" -> titles += options.getOrNull(++at) ?: return refused("--title names no title")
+            "--project" -> options.getOrNull(++at) ?: return refused("--project names no folder")
+            "--json" -> json = true
+            "-v" -> {}
             else -> if (option.startsWith("-")) {
-                return refused("'$option' is no option; walk takes --cast DIR, <type>… and --title <id>…")
+                return refused("'$option' is no option; walk takes --cast DIR, --project DIR, --json, -v, <type>… and --title <id>…")
             } else {
                 asked += option
             }
@@ -36,20 +45,27 @@ fun walk(options: List<String>, files: FileSystem, environment: (String) -> Stri
     if (files.metadataOrNull(named.toPath())?.isDirectory != true) return refused("$named is no folder")
     val read = readCast(files, named.toPath())
     fun shown(path: String) = "${named.trimEnd('/')}/$path"
+    fun line(level: String, path: String, rule: String, text: String) = if (json) {
+        """{"level":${quote(level)},"path":${quote(shown(path))},"rule":${quote(rule)},"text":${quote(text)}}"""
+    } else if (rule == CLOSURE) {
+        text
+    } else {
+        "${shown(path)}: $rule: $text"
+    }
     if (read.unreadable.isNotEmpty()) {
-        return Ran(emptyList(), Exit.UNREADABLE, read.unreadable.map { "${shown(it.path)}: unreadable: ${it.text}" })
+        return Ran(emptyList(), Exit.UNREADABLE, read.unreadable.map { line("unreadable", it.path, "unreadable", it.text) })
     }
     val types = read.cast
     val typeForm = FORMS.first { it.kind == "type" }
     val problems = mutableListOf<String>()
-    fun problem(path: String, rule: String, text: String) = problems.add("${shown(path)}: $rule: $text")
+    fun problem(path: String, rule: String, text: String) = problems.add(line("fail", path, rule, text))
 
     val walked = closure(types, asked)
     walked.missing.forEach { (id, from) ->
         if (from == null) problem(typeForm.place(id), "walk-type", "'$id' is no type of the cast")
         else problem(from.path, "walk-type", "requires names the type '$id', and ${typeForm.place(id)} is not there")
     }
-    walked.cycle?.let { loop -> return Ran(listOf("${shown(typeForm.place(loop.first()))}: walk-cycle: ${loop.joinToString(" → ")}"), Exit.FAILS) }
+    walked.cycle?.let { loop -> return Ran(listOf(line("fail", typeForm.place(loop.first()), "walk-cycle", loop.joinToString(" → "))), Exit.FAILS) }
     val closure = walked.types
 
     // Each type's crafts: in the cast, or not — and then unwritten under a title, or nowhere.
@@ -75,8 +91,9 @@ fun walk(options: List<String>, files: FileSystem, environment: (String) -> Stri
         val said = if (own) "own type of the personality $owner" else "crafts ${crafts.joinToString(", ").ifEmpty { "none" }}"
         val why = asTitles.map { title -> title.name to makes(title, type, types) }
         // AF-25: a type made by none of the titles named; a personality's own type is never counted.
-        if (!own && why.isNotEmpty() && why.none { it.second == null }) unmade = true
-        "${type.name}: $said${why.joinToString("") { (title, not) -> " · $title: ${not ?: "made"}" }}"
+        val none = !own && why.isNotEmpty() && why.none { it.second == null }
+        if (none) unmade = true
+        line(if (none) "fail" else "ok", type.path, CLOSURE, "${type.name}: $said${why.joinToString("") { (title, not) -> " · $title: ${not ?: "made"}" }}")
     }
     return Ran(lines + problems, if (problems.isEmpty() && !unmade) Exit.HOLDS else Exit.FAILS)
 }
@@ -132,5 +149,8 @@ private fun makes(title: CastFile, type: CastFile, cast: Cast): String? {
     if (lacking.isEmpty()) return null
     return "not made, it lacks " + lacking.joinToString(" and ") { "the craft '$it'" + if (it in unwritten) " (unwritten)" else "" }
 }
+
+/** The rule of a line of the closure, with `--json` (S3.2 flag 5): no finding's id, the command's own. */
+private const val CLOSURE = "walk"
 
 private fun refused(why: String) = Ran(emptyList(), Exit.UNREADABLE, listOf("kp-cast: walk: $why"))

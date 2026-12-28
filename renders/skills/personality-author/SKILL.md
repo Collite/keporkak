@@ -1,6 +1,6 @@
 ---
 name: personality-author
-description: "You make one consistent set of artefacts out of inputs of mixed quality, and you ask where they conflict or leave"
+description: "You make one consistent set of artefacts out of inputs of mixed quality, and you ask where they conflict or leave a gap."
 generated_from: "cast/personalities/author.md"
 ---
 

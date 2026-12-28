@@ -79,7 +79,7 @@ private fun Trailer.path(): String? = when (key) {
 private fun Trailer.markOf(): String? = value.trim().substringAfterLast(' ', "").takeIf { markHash.matches(it) }
 
 /**
- * §5's answer for [target], `path` or `path#id`, whose text now hashes to [hash], from [history] newest first and
+ * §5's answer for [target], `path` or `path#id`, whose body — or section — now hashes to [hash], from [history] newest first and
  * [markers] — a function of these alone: no git and no file in it (AF-15, AF-16). A trailer is for [target] when it
  * names that path, never by its hash: a `Ratified:` names [target] itself, a `Reopened:` [target] or, for a section,
  * its file. "Newer" is earlier in [history]; a `Ratified:` in the same commit as a `Reopened:` is not newer than it.
