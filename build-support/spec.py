@@ -302,6 +302,9 @@ def main(arguments):
     failed = sum(1 for *_, why in ran if why is not None)
     specs = sorted({(module, spec) for module, spec, _, _ in ran})
     say(f"spec: {len(ran)} cases of {len(specs)} spec classes ran — {len(ran) - failed} passed, {failed} failed")
+    for task, state in re.findall(r"^> Task (\S+) (FROM-CACHE|UP-TO-DATE)$", run.stdout, re.MULTILINE) if cached else ():
+        if task in tasks:
+            say(f"spec: {task} {state} — its cases are those of an earlier run on the same inputs")
     # S5.1 T6: each filter reached a task; one whose run ran none of its cases did not run what was asked.
     empty = [each.text for each in filters if not any(each.ran(case) for case in ran)]
     if empty:
