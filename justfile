@@ -280,6 +280,34 @@ kp-cli:
     [ -x "$program" ] || { echo "kp-cli: $program was not linked" >&2; exit 1; }
     echo "$program"
 
+# The host's kp-tui (KB S0.1; project kb/architecture.md §9): the Admin's board on a terminal, the native program of the
+# machine it runs on — `macosArm64` on the Mac, `linuxX64` on dsk — linked by `:kp-tui:linkReleaseExecutable<target>`; the
+# last line is its path under kp-tui/build/. Linux on ARM64 has no target: it says so and exits 2. No step of `just check`.
+tui:
+    #!/usr/bin/env sh
+    set -eu
+    case "$(uname -s) $(uname -m)" in
+        "Linux x86_64") target=linuxX64; task=LinuxX64 ;;
+        "Darwin arm64") target=macosArm64; task=MacosArm64 ;;
+        *) echo "tui: no target builds here — $(uname -s) on $(uname -m); kp-tui is built on the Mac and on dsk" >&2; exit 2 ;;
+    esac
+    ./gradlew --console=plain -q ":kp-tui:linkReleaseExecutable$task"
+    program="$PWD/kp-tui/build/bin/$target/releaseExecutable/kp-tui.kexe"
+    [ -x "$program" ] || { echo "tui: $program was not linked" >&2; exit 1; }
+    echo "$program"
+
+# Links it and puts it at ~/.local/bin/kp-tui: a user's tool, which holds no right and needs no root. The new file takes the
+# old one's place by a rename, so one that runs is not written over.
+tui-install:
+    #!/usr/bin/env sh
+    set -eu
+    linked=$("{{just_executable()}}" --justfile "{{justfile()}}" tui)
+    program=$(printf '%s\n' "$linked" | tail -n 1)
+    mkdir -p "$HOME/.local/bin"
+    cp "$program" "$HOME/.local/bin/.kp-tui.new"
+    mv -f "$HOME/.local/bin/.kp-tui.new" "$HOME/.local/bin/kp-tui"
+    echo "tui-install: $HOME/.local/bin/kp-tui"
+
 # The office daemon (S1.5; architecture.md §4, §7). `just install` builds it, installs it and its systemd user unit for
 # the office user, and prints the one step that is Bora's, with sudo — it runs none (office/README.md).
 install: _python-env
