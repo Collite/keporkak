@@ -1,6 +1,7 @@
 package kp.daemon
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.doubles.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
@@ -77,6 +78,9 @@ class OneReadingOfTheLogSpec : StringSpec({
             println("S5.16 T1: kp status on a log of 27,000 lines with a kept build: %.2f s, %d reading(s) of the log".format(java.util.Locale.ROOT, seconds, k.readings.get()))
             status.lines().first() shouldContain "kept daemon ${k.merged.take(12)}"
             k.readings.get() shouldBe 1
+            // A reading around the counted reader — a fact that reads the disk itself — the count cannot see: the seconds do. On
+            // master it was 35 s on dsk; the exit asks a second there; five here, for a machine under load.
+            seconds shouldBeLessThan 5.0
             k.office.lines().size shouldBeGreaterThanOrEqual 27_000 // the fixture's 27,000, and what the start wrote after them
         }
     }
