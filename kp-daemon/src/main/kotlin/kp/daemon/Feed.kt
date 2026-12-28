@@ -86,11 +86,14 @@ internal class Feed(
         )))))
     }
 
-    private fun count(n: Int, what: String) = "$n $what" + if (n == 1) "" else "s"
+    /** [n] and [what], one or many as English says it — `1 ticket`, `2 tickets` — by the JDK's choice format. */
+    private fun count(n: Int, what: String): String = java.text.MessageFormat.format(COUNTED, n, what)
 
     companion object {
         /** The feed's version, `hello.feed`. */
         const val VERSION = 1
+        /** A count and its noun, singular for one: `{0}` the number, `{1}` the noun. */
+        private const val COUNTED = "{0} {1}{0,choice,0#s|1#|1<s}"
         val BEAT: java.time.Duration = java.time.Duration.ofSeconds(5)
         /** At most one view of a kind a second (kb/contracts.md §3). */
         val PACE: java.time.Duration = java.time.Duration.ofSeconds(1)

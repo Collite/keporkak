@@ -126,6 +126,51 @@ exceptions:
     line: accepting.join(JOIN_MILLIS)
     reason: 'the control socket''s stop: how long it waits for its accepting thread to end'
   - shape: timer
+    in: ControlSocket.watch
+    code: 'sleep((stall.toMillis() / 4).coerceIn(10L, 5_000L))'
+    line: 'Thread.sleep((stall.toMillis() / 4).coerceIn(10L, 5_000L))'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): the control socket''s watch waits a quarter of the stall between two looks at the writes in progress, at least 10 ms and at most 5 s, so that a reader that stopped reading is found within a quarter of the stall; how often the socket looks, not what any command answers. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: comparison
+    in: ControlSocket.watch
+    code: 'coerceIn(10L, 5_000L)'
+    line: 'Thread.sleep((stall.toMillis() / 4).coerceIn(10L, 5_000L))'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): bounds the watch''s wait between two looks to 10 ms and 5 s whatever stall is given (a spec''s 2 s, the service''s minute): a wait''s length, the socket''s own housekeeping. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: ControlSocket.watch
+    code: 'nanoTime()'
+    line: 'val now = System.nanoTime()'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): the watch reads the monotonic clock once per look, to measure how long each write in progress has waited on its reader. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: comparison
+    in: ControlSocket.watch
+    code: 'now - since > stall.toNanos()'
+    line: 'if (now - since > stall.toNanos()) {'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): a write that has waited longer than the stall — a minute on the service — means its reader stopped reading: that one connection is closed, so that it frees its thread and blocks no other command. It compares a write''s wait with the socket''s own limit, never a value of the rules. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: ControlSocket.watch
+    code: 'toNanos()'
+    line: 'if (now - since > stall.toNanos()) {'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): the stall in nanoseconds, the unit of the write''s noted start, for the comparison beside it. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: ControlSocket.watch
+    code: 'stall.seconds'
+    line: 'Journal.say("control socket: a reader has not read for ${stall.seconds} s; its connection is closed")'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): the journal''s line names the stall in seconds when it closes a connection whose reader did not read: words for the operator, nothing acts on them. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: ControlSocket.write
+    code: 'nanoTime()'
+    line: 'writing[channel] = System.nanoTime()'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): notes when a line''s write began, for the watch to measure how long it waits on its reader; removed when the write ends. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: comparison
+    in: ControlSocket.ended
+    code: 'channel.read(buffer.clear()) >= 0'
+    line: 'while (channel.read(buffer.clear()) >= 0) Unit'
+    reason: 'S5.16 T10 (kb/contracts.md §3, §5, Amendment 127): reads what kp sends after its request until the read says the end of the stream (-1): kp''s input ended and it closed its side, which ends a feed and a followed transcript. A socket''s end of stream, not a decision. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: ControlSocket.Companion.STALL
+    code: 'java.time.Duration.ofMinutes(1)'
+    line: 'val STALL: java.time.Duration = java.time.Duration.ofMinutes(1)'
+    reason: 'S5.16 T10 (kb/contracts.md §3, Amendment 127): the list''s minute: a connection whose reader has not read for a minute is closed by the daemon (office/README.md says it). Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
     in: ControlSocket.Companion.JOIN_MILLIS
     code: private const val JOIN_MILLIS = 5_000L
     line: private const val JOIN_MILLIS = 5_000L
@@ -202,6 +247,87 @@ exceptions:
     code: sleep(RELOAD_EVERY.toMillis())
     line: Thread.sleep(RELOAD_EVERY.toMillis())
     reason: 'the timers after an error: they rest until the next look at the rule texts'
+  kp-daemon/src/main/kotlin/kp/daemon/Feed.kt:
+  - shape: timer
+    in: Feed.run
+    code: 'nanoTime()'
+    line: 'var headAt = System.nanoTime()'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): notes when the first head was written, from which the feed counts its beat. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'nanoTime()'
+    line: 'val now = System.nanoTime()'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): the time of this look at the views, against which each view''s last writing is measured for the pace. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: comparison
+    in: Feed.run
+    code: 'now - it < pace.toNanos()'
+    line: 'if (wroteAt[kind]?.let { now - it < pace.toNanos() } == true) continue'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): a view of a kind is written at most once a pace — a second — on one connection, as the contract says: whether this connection wrote it within the last second, the feed''s own rate, never a value of the rules. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'toNanos()'
+    line: 'if (wroteAt[kind]?.let { now - it < pace.toNanos() } == true) continue'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): the pace in nanoseconds, the unit of the noted writes, for the comparison beside it. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'toNanos()'
+    line: 'val left = (beat.toNanos() - (System.nanoTime() - headAt)) / 1_000_000'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): the beat in nanoseconds, to reckon how long is left until the next head is due. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'nanoTime()'
+    line: 'val left = (beat.toNanos() - (System.nanoTime() - headAt)) / 1_000_000'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): reads the clock to reckon how long is left until the next head is due. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'await(version, left.coerceIn(1L, pace.toMillis()))'
+    line: 'office.changes.await(version, left.coerceIn(1L, pace.toMillis()))'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): the feed waits where kp inbox --follow waits, for the office''s next change, at most until the next head is due and never longer than a pace, so that a pending view is looked at again within a second. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: comparison
+    in: Feed.run
+    code: 'coerceIn(1L, pace.toMillis())'
+    line: 'office.changes.await(version, left.coerceIn(1L, pace.toMillis()))'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): bounds that wait to between a millisecond and a pace: a wait''s length, the feed''s own. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: comparison
+    in: Feed.run
+    code: 'System.nanoTime() - headAt >= beat.toNanos()'
+    line: 'if (now !== state || System.nanoTime() - headAt >= beat.toNanos()) {'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): a head is written with every change of the log and at every beat (5 s): whether a beat has passed since the last head, the feed''s own rhythm, never a value of the rules. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'nanoTime()'
+    line: 'if (now !== state || System.nanoTime() - headAt >= beat.toNanos()) {'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): reads the clock for the beat''s comparison beside it. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'toNanos()'
+    line: 'if (now !== state || System.nanoTime() - headAt >= beat.toNanos()) {'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): the beat in nanoseconds for the comparison beside it. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.run
+    code: 'nanoTime()'
+    line: 'headAt = System.nanoTime()'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): notes when this head was written, from which the next beat is counted. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.hello
+    code: 'beat.seconds'
+    line: '"beat" to JsonPrimitive("${beat.seconds}s"),'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): hello.beat names the feed''s beat in seconds ("5s") for the reader, which reads a feed as stale after two beats without a head. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.head
+    code: 'truncatedTo(java.time.temporal.ChronoUnit.SECONDS)'
+    line: '"at" to JsonPrimitive(office.clock.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()),'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): head.at is the office''s clock to the second, as the log writes its times: the reader''s "as of". Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.Companion.BEAT
+    code: 'java.time.Duration.ofSeconds(5)'
+    line: 'val BEAT: java.time.Duration = java.time.Duration.ofSeconds(5)'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): the beat the contract draws ("beat": "5s"): a head at least every five seconds. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: Feed.Companion.PACE
+    code: 'java.time.Duration.ofSeconds(1)'
+    line: 'val PACE: java.time.Duration = java.time.Duration.ofSeconds(1)'
+    reason: 'S5.16 T9 (kb/contracts.md §3, Amendment 127): the contract''s "at most once a second" for a view of a kind on one connection. Nothing about a seat, a stage or a rule turns on it.'
   kp-daemon/src/main/kotlin/kp/daemon/Journal.kt:
   - shape: timer
     in: Journal.say
@@ -226,6 +352,16 @@ exceptions:
     code: 'java.time.Duration.ofMillis(HAND_WAIT_MILLIS)'
     line: 'private val handWait: java.time.Duration = java.time.Duration.ofMillis(HAND_WAIT_MILLIS),'
     reason: 'Bora''s hand on a seat (S4.30 T2, contracts.md §6, Amendment 111): how long `kp tell|break|reseat|remove` waits for the result of the operation its kind''s arrow asked, to print it in the answer to Bora — a wait for a report, not a judgement; past it the answer says the operation is still in flight and nothing else changes'
+  - shape: timer
+    in: KpCommands.transcript
+    code: 'sleep(TRANSCRIPT_POLL_MILLIS)'
+    line: 'Thread.sleep(TRANSCRIPT_POLL_MILLIS)'
+    reason: 'S5.16 T7 (kb/contracts.md §5, Amendment 127): kp transcript --follow looks at the seat''s transcript file again after a quarter of a second for whole lines written since; a transcript''s writing is no change of the office the follower could wait on. Nothing about a seat, a stage or a rule turns on it.'
+  - shape: timer
+    in: KpCommands.Companion.TRANSCRIPT_POLL_MILLIS
+    code: 'const val TRANSCRIPT_POLL_MILLIS = 250L'
+    line: 'const val TRANSCRIPT_POLL_MILLIS = 250L'
+    reason: 'S5.16 T7 (kb/contracts.md §5, Amendment 127): how often a followed transcript is looked at: a quarter of a second, the delay a reader sees. Nothing about a seat, a stage or a rule turns on it.'
   - shape: timer
     in: KpCommands.outcome
     code: 'nanoTime()'
