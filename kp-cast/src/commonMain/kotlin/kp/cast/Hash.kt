@@ -33,8 +33,25 @@ fun section(text: String, id: String): String {
     return body.lines.filter { it.number in found.single() }.joinToString("\n") { it.text }
 }
 
-/** The hash of the file [text], or of its section [id] when there is one. */
-fun hashOf(text: String, id: String? = null): String = hash(if (id == null) text else section(text, id))
+/**
+ * The body of the file [text] (Bora's ruling m-dsk-026252; kt/contracts.md §4): what the reader gives after the front
+ * matter, a byte-order mark dropped first so that the front matter is found behind it. A file with no front matter is all
+ * body, and so is one whose first `---` never closes, or closes over what is no mapping — YAML that cannot be read included.
+ */
+fun bodyOf(text: String): String {
+    val lines = lineEnds(text.removePrefix("\uFEFF"))
+    return try {
+        frontMatter(lines).body
+    } catch (noMapping: Unreadable) {
+        lines
+    }
+}
+
+/**
+ * The hash of the file [text] — of its [bodyOf], never its front matter — or of its section [id] when there is one. The one
+ * function every mark, every `made_from` entry, every gating path and every `at` is hashed by.
+ */
+fun hashOf(text: String, id: String? = null): String = hash(if (id == null) bodyOf(text) else section(text, id))
 
 /** [text] with CRLF and CR made LF. */
 private fun lineEnds(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')

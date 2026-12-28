@@ -81,7 +81,7 @@ class TheMarksSpec : FunSpec({
             val section = hashOf(plan, "plan")
             val ratified = repo.commit("Ratified: p.md#plan $section")
             marks(folder, "p.md#plan") shouldBe Ran(listOf("p.md#plan $section ratified ${short(ratified)} ${day(1)}"), 0)
-            marks(folder, "p.md") shouldBe Ran(listOf("p.md ${hash(plan)} not ratified"), 1)
+            marks(folder, "p.md") shouldBe Ran(listOf("p.md ${hashOf(plan)} not ratified"), 1)
             marks(folder, "p.md#status") shouldBe Ran(listOf("p.md#status ${hashOf(plan, "status")} not ratified"), 1)
 
             val reopened = repo.commit("Reopened: p.md")
@@ -156,9 +156,9 @@ class TheMarksSpec : FunSpec({
                 # Design
             """.trimIndent() + "\n"
             repo.write("kt/design.md", artefact)
-            val ratified = repo.commit("Ratified: kt/design.md ${hash(artefact)}")
+            val ratified = repo.commit("Ratified: kt/design.md ${hashOf(artefact)}")
             marks(folder, "kt/design.md") shouldBe Ran(listOf(
-                "kt/design.md ${hash(artefact)} ratified ${short(ratified)} ${day(1)}",
+                "kt/design.md ${hashOf(artefact)} ratified ${short(ratified)} ${day(1)}",
                 "  kt/one.md same",
                 "  kt/two.md changed since 3f9c0a17be21",
                 "  kt/gone.md changed since 77a1c2d09e45: it is gone",
@@ -178,7 +178,7 @@ class TheMarksSpec : FunSpec({
                 )
                 it.exit shouldBe 1
             }
-            repo.commit("Ratified: kt/design.md ${hash(held)}")
+            repo.commit("Ratified: kt/design.md ${hashOf(held)}")
             marks(folder, "kt/design.md").exit shouldBe 1
         }
     }
@@ -218,8 +218,26 @@ class TheMarksSpec : FunSpec({
         withRepo { repo, folder ->
             val artefact = "---\ntype: design\nmade_from:\n  - {path: \"Collite/keporkak:skills/planning/SKILL.md\", at: \"8fbba0b\"}\n  - Collite/keporkak:README.md\n---\n# D\n"
             repo.write("d.md", artefact)
-            repo.commit("Ratified: d.md ${hash(artefact)}")
+            repo.commit("Ratified: d.md ${hashOf(artefact)}")
             marks(folder, "d.md").exit shouldBe 0
+        }
+    }
+
+    test("S2.4: a made_from entry is compared by its body's hash: a state written into its front matter leaves it same") {
+        withRepo { repo, folder ->
+            val one = "---\ntype: frame\nstate: draft\n---\n# One\n"
+            repo.write("kt/one.md", one)
+            val artefact = "---\ntype: design\nmade_from:\n  - {path: kt/one.md, at: ${hashOf(one)}}\n---\n# D\n"
+            repo.write("d.md", artefact)
+            repo.commit("Ratified: d.md ${hashOf(artefact)}")
+            repo.write("kt/one.md", one.replace("state: draft", "state: ratified"))
+            repo.commit()
+            marks(folder, "d.md").let {
+                it.printed.drop(1) shouldBe listOf("  kt/one.md same")
+                it.exit shouldBe 0
+            }
+            repo.write("kt/one.md", "---\ntype: frame\nstate: ratified\n---\n# Ones\n")
+            marks(folder, "d.md").printed.drop(1) shouldBe listOf("  kt/one.md changed since ${hashOf(one)}")
         }
     }
 
@@ -262,9 +280,9 @@ class TheMarksSpec : FunSpec({
         withRepo { repo, folder ->
             val artefact = "---\ntype: design\nmade_from: [kt/bare.md]\n---\n# D\n"
             repo.write("d.md", artefact)
-            val claude = repo.commit("Ratified: d.md ${hash(artefact)}", email = other)
+            val claude = repo.commit("Ratified: d.md ${hashOf(artefact)}", email = other)
             marks(folder, "--json", "d.md").printed shouldBe listOf(
-                """{"level":"fail","path":"d.md","rule":"marks","text":"${hash(artefact)} not ratified"}""",
+                """{"level":"fail","path":"d.md","rule":"marks","text":"${hashOf(artefact)} not ratified"}""",
                 """{"level":"note","path":"d.md","rule":"not-counted","text":"Ratified in ${short(claude)}: written by $other, not counted"}""",
                 """{"level":"fail","path":"d.md","rule":"made-from","text":"kt/bare.md no version recorded"}""",
             )
@@ -276,6 +294,27 @@ class TheMarksSpec : FunSpec({
             repo.write("a.md", text)
             val mark = repo.commit("Ratified: a.md $h")
             marks(folder, "a.md") shouldBe Ran(listOf("a.md $h not ratified", "  note: Ratified in ${short(mark)}: written by $owner, not counted"), 1)
+        }
+    }
+
+    test("S2.4: ratified by ratify, its state: then written and committed still reads ratified; one word of its body: claimed since") {
+        withProject { repo, folder ->
+            val design = Writes.design
+            repo.write("kt/design.md", design)
+            repo.commit()
+            command(folder, "ratify", "kt/design.md").exit shouldBe 0
+            val mark = repo.git("rev-parse", "HEAD").trim().take(12)
+            val day = repo.git("log", "-1", "--format=%as").trim()
+            val h = hashOf(design)
+
+            val checked = design.replace("state: draft", "state: checked")
+            repo.write("kt/design.md", checked)
+            repo.commit()
+            command(folder, "marks", "kt/design.md") shouldBe Ran(listOf("kt/design.md $h ratified $mark $day"), 0)
+
+            repo.write("kt/design.md", checked.replace("A frame.", "A frames."))
+            command(folder, "marks", "kt/design.md") shouldBe
+                Ran(listOf("kt/design.md ${hashOf(checked.replace("A frame.", "A frames."))} claimed since $mark"), 1)
         }
     }
 
