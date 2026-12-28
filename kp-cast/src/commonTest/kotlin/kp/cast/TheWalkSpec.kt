@@ -73,7 +73,42 @@ class TheWalkSpec : FunSpec({
         walk("findings", "--title", "reviewer", "--title", "designer", files = reviewer + type("plan", "requires: [design]", "requires: []")) shouldBe Ran(listOf(
             "plan: crafts planning · reviewer: not made, it lacks the craft 'planning' · designer: made",
             "findings: own type of the personality reviewer · reviewer: made · designer: not made, it is the reviewer's own",
+        ), 0)
+    }
+
+    // AF-25 (kt/architecture.md §9; KT-a S2.4 flag 5): with --title, 1 when a type of the closure is made by none of the
+    // titles named; a personality's own type is skipped before the question. Each line still says per title made or why not.
+    val architect = mapOf("cast/titles/architect.md" to "---\nform: 1\nkind: title\nid: architect\npersonality: author\ncrafts: [design]\nunwritten: []\nlenses: []\n---\n")
+
+    test("AF-25: two titles that between them make every type of the closure exit 0") {
+        walk("stage-list", "--title", "designer", "--title", "architect", files = architect) shouldBe Ran(listOf(
+            "design: crafts design · designer: not made, it lacks the craft 'design' · architect: made",
+            "plan: crafts planning · designer: made · architect: not made, it lacks the craft 'planning'",
+            "stage-list: crafts planning · designer: made · architect: not made, it lacks the craft 'planning'",
+        ), 0)
+    }
+
+    test("AF-25: the same two titles with a type neither makes exit 1, that type's line saying so for each") {
+        val testing = mapOf("cast/crafts/testing/CRAFT.md" to "---\nform: 1\nkind: craft\nid: testing\nmakes: [plan]\nhandles: []\nresources: [project-repo]\nmade_from: []\n---\n## How\n")
+        walk("plan", "--title", "designer", "--title", "architect", files = architect + testing + type("plan", "crafts: [planning]", "crafts: [planning, testing]")) shouldBe Ran(listOf(
+            "design: crafts design · designer: not made, it lacks the craft 'design' · architect: made",
+            "plan: crafts planning, testing · designer: not made, it lacks the craft 'testing' · architect: not made, it lacks the craft 'planning' and the craft 'testing'",
         ), 1)
+    }
+
+    test("AF-25: one title alone that lacks a type exits 1, as before") {
+        walk("plan", "--title", "architect", files = architect) shouldBe Ran(listOf(
+            "design: crafts design · architect: made",
+            "plan: crafts planning · architect: not made, it lacks the craft 'planning'",
+        ), 1)
+    }
+
+    test("AF-25: a personality's own type under titles of other personalities is not counted: 0") {
+        walk("findings", "--title", "designer", "--title", "architect", files = architect) shouldBe Ran(listOf(
+            "design: crafts design · designer: not made, it lacks the craft 'design' · architect: made",
+            "plan: crafts planning · designer: made · architect: not made, it lacks the craft 'planning'",
+            "findings: own type of the personality reviewer · designer: not made, it is the reviewer's own · architect: not made, it is the reviewer's own",
+        ), 0)
     }
 
     test("walk --title of an id that is no title exits 1 and names it") {

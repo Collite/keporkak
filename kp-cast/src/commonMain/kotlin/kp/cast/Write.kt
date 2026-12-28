@@ -159,6 +159,10 @@ fun ratify(options: List<String>, files: FileSystem, environment: (String) -> St
                 refuse("not tracked: git does not know $plain — commit it first, then ratify it")
                 continue
             }
+            if (tree.isLink(plain)) {
+                refuse("a symbolic link: git holds the name of what it points at, not a text — ratify the file it points at")
+                continue
+            }
             val changes = tree.changes(plain)
             if (changes.isNotEmpty()) {
                 refuse(refusal(changes))

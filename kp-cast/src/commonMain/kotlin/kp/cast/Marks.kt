@@ -83,8 +83,9 @@ private fun Trailer.markOf(): String? = value.trim().substringAfterLast(' ', "")
  * [markers] — a function of these alone: no git and no file in it (AF-15, AF-16). A trailer is for [target] when it
  * names that path, never by its hash: a `Ratified:` names [target] itself, a `Reopened:` [target] or, for a section,
  * its file. "Newer" is earlier in [history]; a `Ratified:` in the same commit as a `Reopened:` is not newer than it.
+ * [isFile] tells whether a `Reopened:` value is a file of the project's working folder; it decides a note, never the answer.
  */
-fun answer(target: String, hash: String, history: List<Commit>, markers: Markers): Reading {
+fun answer(target: String, hash: String, history: List<Commit>, markers: Markers, isFile: (String) -> Boolean = { false }): Reading {
     val file = target.substringBefore('#').takeIf { '#' in target }
     data class Mark(val at: Int, val commit: Commit, val trailer: Trailer)
 
@@ -108,22 +109,23 @@ fun answer(target: String, hash: String, history: List<Commit>, markers: Markers
             ?: ratifications.firstOrNull()?.let { Answer.ClaimedSince(it.commit.id) }
             ?: Answer.NotRatified
     }
-    return Reading(result, notes, malformed(target, file, history))
+    return Reading(result, notes, malformed(target, file, history, isFile))
 }
 
 /**
  * The trailers of [history] of no form for [target] (flag 7), newest first, whoever wrote them: a `Ratified:` or an
  * `Audited:` that names [target] — its value [target], or [target], a blank and more — and is for no path; a `Reopened:`
- * that is [target] or its [file], a blank and more. Each marks nothing: it changes no answer, and is never dropped
+ * that is [target] or its [file], a blank and more, and whose whole value is no file of the project ([isFile]): a value
+ * with blanks is one path (S2.4, flag 7), and one that is a file is its mark. Each marks nothing: it changes no answer, and is never dropped
  * without a word.
  */
-private fun malformed(target: String, file: String?, history: List<Commit>): List<Malformed> = history.flatMap { commit ->
+private fun malformed(target: String, file: String?, history: List<Commit>, isFile: (String) -> Boolean): List<Malformed> = history.flatMap { commit ->
     commit.trailers.filter { trailer ->
         val value = trailer.value.trim()
         fun names(path: String) = value.startsWith("$path ")
         when (trailer.key) {
             RATIFIED, AUDITED -> trailer.path() == null && (value == target || names(target))
-            REOPENED -> value != target && value != file && (names(target) || (file != null && names(file)))
+            REOPENED -> value != target && value != file && (names(target) || (file != null && names(file))) && !isFile(value)
             else -> false
         }
     }.map { Malformed(it.key, commit.id, it.value.trim()) }
