@@ -312,14 +312,34 @@ private fun Serviced.standingReady() = until("the three standing seats ready", s
     STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" }
 }
 
-/** [seat], its job done, passes the linger by the case's clock: the next watch reports its job done, and the robot retires it. */
+/**
+ * [seat], its job done, passes the linger by the case's clock: the next watch reports its job done, and the robot retires it.
+ *
+ * S6.2 T3 (#214, CI 50919805036): it waits first for all that `seat.job_done` reads but the time — the log holds the seat
+ * `ready` and no job of it open, and the seats hold it in no turn with no robot's wake kept for it. Waiting for "idle" alone, it
+ * could move the clock in the moment between the seat's `ready` and its first prompt (seq 277 and 279 of that run): the turn's
+ * end then set the seat's quiet to the moved clock, the linger of [LINGER] was still to pass in real time, and the wait of 120 s
+ * ended first. Then it waits for the `retire` POOL-24 sends for [seat] — the log read first, so one already written counts —
+ * at most [RETIRE_SECONDS], the limit it names when it fails.
+ */
 private fun Serviced.retiredAfterTheLinger(seat: String) {
-    until("$seat idle") { running?.seated?.seats?.idle(seat) == true }
+    val before = messages().count { it.kind == "retire" && it.arg("seat") == seat }
+    until("$seat quiet: ready on the log, no job of it open, in no turn and no wake kept for it") {
+        val log = fold()
+        log.machine("seat", seat)?.state == "ready" && log.openJobs(seat).isEmpty() &&
+            running?.seated?.seats?.now(seat)?.let { !it.busy && it.kept == 0 } == true
+    }
     clock.pass(Duration.ofMinutes(3))
+    until("POOL-24's retire of $seat after the linger, within RETIRE_SECONDS", seconds = RETIRE_SECONDS) {
+        messages().count { it.kind == "retire" && it.arg("seat") == seat } > before
+    }
     until("$seat retired after the linger") { fold().machine("seat", seat)?.state == "retired" }
     lines().filterIsInstance<Fact>().any { it.fact == "seat.job_done" && it.text("seat") == seat } shouldBe true
     messages().last { it.kind == "retire" && it.arg("seat") == seat }.by shouldBe "robot:POOL-24"
 }
+
+/** How long [retiredAfterTheLinger] waits for the retire once the clock has passed the linger (S6.2 T3): the watch's reading, the judgement and its record. */
+private const val RETIRE_SECONDS = 180L
 
 /** The Reaper's attack-plans on the log. */
 private fun Serviced.plans(): List<Message> = messages().filter { it.kind == "attack-plan" && it.by == "seat:reaper-1" }
