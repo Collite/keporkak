@@ -123,7 +123,7 @@ class WhatAnItemSaysSpec : StringSpec({
             val ticket = s.ticket(s.id("assignment-proposal"))
             val told = s.id("status-report")
 
-            val inbox = s.kp("inbox").text.lines()
+            val inbox = undated(s.kp("inbox").text).lines()
 
             inbox.filter { it.startsWith("   kp show ") } shouldBe listOf("   kp show $ticket", "   kp show $told")
             inbox.indexOf("   kp show $ticket") shouldBe inbox.indexOfFirst { it.startsWith("$told · ") } - 1

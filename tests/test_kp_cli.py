@@ -4,17 +4,22 @@ Every case talks to a socket the test opens in its own temporary folder; none ne
 The program is linked once for the module by `just kp-cli` (T8); a machine with no target of its own (Linux on ARM64)
 skips the module.
 """
+import json
 import os
 from pathlib import Path
 import platform
+import select
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_kp_client import ClientCases, KP  # noqa: E402
+from test_kp_client import ClientCases, KP, readline  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {("Linux", "x86_64"): "linuxX64", ("Darwin", "arm64"): "macosArm64"}
@@ -73,6 +78,73 @@ class TheLinkedKpClient(ClientCases, unittest.TestCase):
                                          timeout=30) for client in (PROGRAM, KP))
         self.assertEqual((linked.returncode, linked.stdout, linked.stderr), (python.returncode, python.stdout, python.stderr))
         self.assertIn(b"(AF_UNIX path too long)", linked.stderr)
+
+
+class InputEndDaemon:
+    """KP S5.16 B1 (review-085): one connection on `path`. It reads the request line and writes `first`; then it waits up to
+    `seconds` for the end of its socket's input — kp's writing side shut — notes whether it came (`ended`), and only then
+    writes `{"done": true, "code": 0}`."""
+
+    def __init__(self, test, first, seconds):
+        self.folder = Path(tempfile.mkdtemp(prefix="kp-"))
+        test.addCleanup(shutil.rmtree, self.folder, True)
+        self.path = self.folder / "kp.sock"
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(str(self.path))
+        self.server.listen(1)
+        test.addCleanup(self.server.close)
+        self.first, self.seconds, self.ended, self.request = first, seconds, None, None
+        self.answered = threading.Event()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        connection, _ = self.server.accept()
+        with connection:
+            stream = connection.makefile("rb")
+            self.request = json.loads(stream.readline())
+            connection.sendall((json.dumps(self.first) + "\n").encode())
+            ready, _, _ = select.select([connection], [], [], self.seconds)
+            self.ended = bool(ready) and connection.recv(1) == b""
+            try:
+                connection.sendall(b'{"done": true, "code": 0}\n')
+            except OSError:
+                pass
+            self.answered.set()
+
+
+class TheLinkedKpsInputEnd(unittest.TestCase):
+    """KP S5.16 T10, B1 (review-085): `kp feed` and `kp transcript --follow` end when kp's input ends — the linked program shuts
+    its connection's writing side, the daemon reads that end and answers done, which kp prints after all before it, exit 0.
+    `kp view` watches no input: its daemon sees no end before it answers."""
+
+    def run_with_input(self, words, first, seconds):
+        daemon = InputEndDaemon(self, first, seconds)
+        child = subprocess.Popen([str(PROGRAM), *words], env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "KP_SOCKET": str(daemon.path)},
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(lambda: child.poll() is None and child.kill())
+        first_line = readline(child.stdout)
+        return daemon, child, first_line
+
+    def test_kp_feed_and_kp_transcript_follow_end_when_their_input_ends(self):
+        for words, first in ((["feed"], {"frame": {"hello": {"feed": 1}}}), (["transcript", "coder-1", "--follow"], {"text": "a line"})):
+            with self.subTest(words=words):
+                daemon, child, first_line = self.run_with_input(words, first, seconds=20)
+                self.assertIsNotNone(first_line)
+                time.sleep(0.5)
+                self.assertIsNone(child.poll(), "kp ended before its input did")
+                self.assertFalse(daemon.answered.is_set(), "the daemon read an end of input before kp's input ended")
+                child.stdin.close()
+                out, err = child.communicate(timeout=10)
+                self.assertEqual(child.returncode, 0, err)
+                self.assertTrue(daemon.ended, "the daemon read no end of kp's input")
+                self.assertEqual(first_line.decode(), '{"hello":{"feed":1}}\n' if words == ["feed"] else "a line\n")
+
+    def test_kp_view_watches_no_input(self):
+        daemon, child, first_line = self.run_with_input(["view", "inbox"], {"frame": {"view": {"name": "inbox"}}}, seconds=2)
+        child.stdin.close()
+        out, err = child.communicate(timeout=10)
+        self.assertEqual((child.returncode, first_line), (0, b'{"view":{"name":"inbox"}}\n'), err)
+        self.assertFalse(daemon.ended, "kp view shut its writing side: it watches its input")
 
 
 class JustKpCli(unittest.TestCase):

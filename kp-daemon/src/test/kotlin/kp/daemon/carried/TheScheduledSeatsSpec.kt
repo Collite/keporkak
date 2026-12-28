@@ -1,5 +1,6 @@
 package kp.daemon.carried
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -272,7 +273,11 @@ class TheScheduledSeatsSpec : StringSpec({
             s.until("reaper-1's attack-plan, from a fresh session") { s.plans().isNotEmpty() }
             s.moves("reaper-1") shouldContainInOrder listOf("SEAT-01", "SEAT-02", "SEAT-06", "SEAT-46", "SEAT-66", "SEAT-02")
             s.sessions("reaper-1").let { sessions -> sessions.size shouldBe 2; sessions.last() shouldNotBe first }
-            s.prompts("reaper-1").count { "Wake REAP-1: your mode scan." in it } shouldBe 2
+            // S6.2 T2 (#214, CI 50919805036 saw three): one wake per start the log holds, counted under each start — not a number
+            // that holds only in one order of the wake's callers ([AKeptWakeIsGivenOnceSpec] drives those orders).
+            withClue("the prompts of reaper-1, by start: ${s.promptsByStart("reaper-1")}") {
+                s.promptsByStart("reaper-1").map { prompts -> prompts.count { "Wake REAP-1: your mode scan." in it } } shouldBe s.sessions("reaper-1").map { 1 }
+            }
             s.lines().filterIsInstance<Op>().count { it.op == "seat.wake" && it.phase == "requested" && it.text("role") == "reaper" } shouldBe 1
             s.until("reaper-1 idle after the wake given again") { s.running?.seated?.seats?.idle("reaper-1") == true }
             s.plans().size shouldBe 1
@@ -312,14 +317,34 @@ private fun Serviced.standingReady() = until("the three standing seats ready", s
     STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" }
 }
 
-/** [seat], its job done, passes the linger by the case's clock: the next watch reports its job done, and the robot retires it. */
+/**
+ * [seat], its job done, passes the linger by the case's clock: the next watch reports its job done, and the robot retires it.
+ *
+ * S6.2 T3 (#214, CI 50919805036): it waits first for all that `seat.job_done` reads but the time — the log holds the seat
+ * `ready` and no job of it open, and the seats hold it in no turn with no robot's wake kept for it. Waiting for "idle" alone, it
+ * could move the clock in the moment between the seat's `ready` and its first prompt (seq 277 and 279 of that run): the turn's
+ * end then set the seat's quiet to the moved clock, the linger of [LINGER] was still to pass in real time, and the wait of 120 s
+ * ended first. Then it waits for the `retire` POOL-24 sends for [seat] — the log read first, so one already written counts —
+ * at most [RETIRE_SECONDS], the limit it names when it fails.
+ */
 private fun Serviced.retiredAfterTheLinger(seat: String) {
-    until("$seat idle") { running?.seated?.seats?.idle(seat) == true }
+    val before = messages().count { it.kind == "retire" && it.arg("seat") == seat }
+    until("$seat quiet: ready on the log, no job of it open, in no turn and no wake kept for it") {
+        val log = fold()
+        log.machine("seat", seat)?.state == "ready" && log.openJobs(seat).isEmpty() &&
+            running?.seated?.seats?.now(seat)?.let { !it.busy && it.kept == 0 } == true
+    }
     clock.pass(Duration.ofMinutes(3))
+    until("POOL-24's retire of $seat after the linger, within RETIRE_SECONDS", seconds = RETIRE_SECONDS) {
+        messages().count { it.kind == "retire" && it.arg("seat") == seat } > before
+    }
     until("$seat retired after the linger") { fold().machine("seat", seat)?.state == "retired" }
     lines().filterIsInstance<Fact>().any { it.fact == "seat.job_done" && it.text("seat") == seat } shouldBe true
     messages().last { it.kind == "retire" && it.arg("seat") == seat }.by shouldBe "robot:POOL-24"
 }
+
+/** How long [retiredAfterTheLinger] waits for the retire once the clock has passed the linger (S6.2 T3): the watch's reading, the judgement and its record. */
+private const val RETIRE_SECONDS = 180L
 
 /** The Reaper's attack-plans on the log. */
 private fun Serviced.plans(): List<Message> = messages().filter { it.kind == "attack-plan" && it.by == "seat:reaper-1" }
@@ -352,6 +377,15 @@ private fun Serviced.refused(kind: String, seat: String): List<String> {
 /** The prompts [seat]'s fake agent was given, in order. */
 private fun Serviced.prompts(seat: String): List<String> =
     agents.received(seat).filter { it.text("event") == "session/prompt" }.mapNotNull { it.text("text") }
+
+/** The prompts [seat]'s fake agents were given, under each start of a fake process, in order. */
+private fun Serviced.promptsByStart(seat: String): List<List<String>> = agents.received(seat).fold(emptyList()) { starts, event ->
+    when (event.text("event")) {
+        "start" -> starts + listOf(emptyList())
+        "session/prompt" -> starts.dropLast(1) + listOf(starts.last() + event.text("text").orEmpty())
+        else -> starts
+    }
+}
 
 /** The mail [seat]'s fake agent was prompted with, in order, by kind. */
 private fun Serviced.wokenBy(seat: String): List<String> {

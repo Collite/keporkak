@@ -29,7 +29,11 @@ end run
 SCRIPT
 }
 
-# The fields of an item's first line, `#<ticket> · <class> · <kind> · <stage> · from <sender>`: sets ticket, class, kind, stage.
+# An item's first line and a told message's begin with their message's date and time in the office's zone, `12-28 07:41 · `
+# (S5.16 T4, Amendment 127): a line of that form is one, the rest of it read by `fields` or `told`; nothing else is.
+dated='[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9] · *'
+
+# The fields of an item's first line after its time, `#<ticket> · <class> · <kind> · <stage> · from <sender>`: sets ticket, class, kind, stage.
 fields() {
     rest=$1
     ticket=${rest%% · *}; rest=${rest#* · }
@@ -38,7 +42,7 @@ fields() {
     stage=${rest%% · *}
 }
 
-# The fields of a told message's first line, `<id> · <kind> · <stage> · from <sender>`: sets ticket (its id), class (told), kind, stage.
+# The fields of a told message's first line after its time, `<id> · <kind> · <stage> · from <sender>`: sets ticket (its id), class (told), kind, stage.
 told() {
     rest=$1
     ticket=${rest%% · *}; rest=${rest#* · }
@@ -53,8 +57,9 @@ waiting() {
     seen=" "
     while IFS= read -r line; do
         case $line in
-            '#'* | 'm-'*)
-                case $line in '#'*) fields "$line" ;; *) told "$line" ;; esac
+            $dated)
+                item=${line#* · }
+                case $item in '#'*) fields "$item" ;; *) told "$item" ;; esac
                 seen="$seen$ticket "
                 case $class in B | "B, held by "* | told) count=$((count + 1)) ;; esac
                 ;;
@@ -72,9 +77,10 @@ follow() {
     while IFS= read -r line; do
         came=yes
         case $line in
-            '#'* | 'm-'*)
+            $dated)
                 pending=no
-                case $line in '#'*) fields "$line" ;; *) told "$line" ;; esac
+                item=${line#* · }
+                case $item in '#'*) fields "$item" ;; *) told "$item" ;; esac
                 case $seen in *" $ticket "*) continue ;; esac
                 seen="$seen$ticket "
                 case $class in B | "B, held by "* | told) ;; *) continue ;; esac

@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainInOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import kp.daemon.undated
 import kp.daemon.KpCommands
 import kp.daemon.Peer
 import kp.daemon.Request
@@ -55,7 +56,7 @@ class TheLineThatWakesASeatSpec : StringSpec({
             proposed.dropWhile { it != "seats of $S2 in use:" }.filter { it.startsWith("   coder-2 · ") }.size shouldBe 1
             proposed.joinToString("\n") shouldNotContain "sudo kp rule"
 
-            val inbox = commands.lines("inbox")
+            val inbox = undated(commands.lines("inbox"))
             val underTheProposal = inbox.dropWhile { !it.startsWith("#$proposalTicket ·") }.takeWhile { it != "   kp show $proposalTicket" }
             underTheProposal.filter { it.startsWith("      coder-2 · ") || it.startsWith("   seats of $S2 in use:") }.size shouldBe 2
             underTheProposal.joinToString("\n") shouldNotContain "sudo kp rule $proposalTicket cleared"
@@ -83,7 +84,7 @@ class TheLineThatWakesASeatSpec : StringSpec({
         try {
             val commands = KpCommands(office, kp.mailroom.FactSource { _, _ -> null })
             val tickets = kinds.associateWith { kind -> office.state.tickets.entries.single { (_, t) -> office.state.delivered[t.item]?.kind == kind }.key }
-            val inbox = commands.lines("inbox")
+            val inbox = undated(commands.lines("inbox"))
             kinds.forEach { kind ->
                 val ticket = tickets.getValue(kind)
                 val wakes = "sudo kp rule $ticket cleared seat=coder-1"
@@ -105,7 +106,12 @@ class TheLineThatWakesASeatSpec : StringSpec({
         ServiceOffice(mapOf(S1 to "building"), budgets = ROOM).use { office ->
             office.started("coder-1", "coder", S1, level = "junior")
             val transcripts = office.roots.seats.resolve("_transcripts")
-            office.until("coder-1's transcript written and its turn ended") { transcripts.resolve("coder-1.log").exists() && office.seats.idle("coder-1") }
+            // S6.2 T4 (#257): waits for both facts the seat line shows — the fold holds the seat `ready`, and its turn has ended
+            // (a seat can be `ready` while its turn's last chunk is still written) — so that the line is rendered from a state
+            // that no longer moves, and the expected line names that state, not a second reading of it.
+            office.until("coder-1's transcript written, its turn ended and the fold holding it ready") {
+                transcripts.resolve("coder-1.log").exists() && office.seats.idle("coder-1") && office.office.state.machine("seat", "coder-1")?.state == "ready"
+            }
             val at = office.clock.now
             // What the driver writes of an agent's message (kp-driver Lines, Transcript): one line per chunk, a line break as `\n`,
             // a usage update between them; then a tool call — a message of its own — and the agent's last message after it.
@@ -124,7 +130,7 @@ class TheLineThatWakesASeatSpec : StringSpec({
 
             val seat = commands.lines("show", "$ticket").dropWhile { !it.startsWith("   coder-1 · ") }
             seat.take(5) shouldBe listOf(
-                "   coder-1 · ${office.office.state.machine("seat", "coder-1")!!.state} · its agent has written nothing for 25m · last: context: 1300 of 200000",
+                "   coder-1 · ready · its agent has written nothing for 25m · last: context: 1300 of 200000",
                 "      its last text:",
                 "      | I wait for the reviewer's verdict.",
                 "      | Then I repair.",
