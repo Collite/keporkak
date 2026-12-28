@@ -188,8 +188,9 @@ class TheMarksSpec : FunSpec({
             repo.write("kt/one.md", "one\n")
             val artefact = "---\ntype: design\nmade_from:\n  - {path: kt/one.md, at: draft of 2026-12-21}\n  - {path: kt/one.md, at: 8fbba0b}\n---\n# D\n"
             repo.write("d.md", artefact)
-            repo.commit("Ratified: d.md ${hash(artefact)}")
+            repo.commit("Ratified: d.md ${hashOf(artefact)}")
             marks(folder, "d.md").let {
+                it.printed.first() shouldBe "d.md ${hashOf(artefact)} ratified ${short(repo.git("rev-parse", "HEAD").trim())} ${day(1)}"
                 it.printed.drop(1) shouldBe listOf(
                     "  kt/one.md no version recorded: at is 'draft of 2026-12-21', no hash",
                     "  kt/one.md no version recorded: at is '8fbba0b', no hash",
@@ -208,8 +209,12 @@ class TheMarksSpec : FunSpec({
                 "---\ntype: design\nmade_from:\n  - {path: kt/one.md, at: draft of 2026-12-21}\n---\n# D\n",
             ).forEach { artefact ->
                 repo.write("d.md", artefact)
-                repo.commit("Ratified: d.md ${hash(artefact)}")
-                marks(folder, "d.md").exit shouldBe 1
+                repo.commit("Ratified: d.md ${hashOf(artefact)}")
+                // S3.2 T6 (#281, #283): the answer is ratified, so the entry alone gives the 1.
+                marks(folder, "d.md").let {
+                    it.printed.first() shouldContain " ratified "
+                    it.exit shouldBe 1
+                }
             }
         }
     }

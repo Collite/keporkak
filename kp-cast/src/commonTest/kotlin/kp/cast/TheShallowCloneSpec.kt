@@ -57,4 +57,20 @@ class TheShallowCloneSpec : FunSpec({
             run(folder, "nowhere", "marks", "kt/design/design-phase-plan.md").exit shouldBe 2
         }
     }
+    // S3.2 T6 (Collite/keporkak#265): git's answer to whether the history is shallow is read fail closed — what is neither
+    // true nor false is no answer, and nothing is answered.
+    test("git answers neither true nor false of whether it is shallow — nothing, or other text: exit 2, its answer named") {
+        withCast(mapOf("project/a.md" to "# A\n")) { folder ->
+            listOf("" to "nothing", "maybe\n" to "maybe", "true false\n" to "true false").forEach { (said, named) ->
+                val shallow = Runner { call ->
+                    call.arguments.takeLast(2) shouldBe listOf("rev-parse", "--is-shallow-repository")
+                    answer(0, out = said)
+                }
+                val ran = entry(listOf("marks", "--cast", "${Plans.cast}", "--project", "$folder/project", "a.md"), disk, { null }, shallow)
+                ran.exit shouldBe 2
+                ran.printed shouldBe emptyList()
+                ran.errors.single() shouldContain "git says neither true nor false of whether it is shallow: $named"
+            }
+        }
+    }
 })
