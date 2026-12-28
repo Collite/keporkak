@@ -1,0 +1,230 @@
+# D-434, D-463 (S5.3; the Principal's triage m-dsk-025054): a scheduled seat's job is a record of the log, and outlives a
+# stop of the office. The clock wakes the Reaper (REAP-1): its job is asked, and the seat is started for it (POOL-23,
+# SEAT-66). The office stops in the middle of the job; at its start the seat's process is gone (POOL-1, SEAT-06) and the
+# job is asked again. A `gone` seat is done whatever its jobs (`seat.job_done`, master's D-326 path): POOL-24 retires it
+# (SEAT-46), and the retire closes no job. The open job is work that waits (`pool.scheduled_owed`): POOL-23 starts the seat
+# fresh (SEAT-66), its first prompt the job, not the retire (#203). While the job is open the ready seat is not done, and
+# nothing retires it; the Reaper's attack-plan closes the job, and after the linger POOL-24 retires it (SEAT-44). That the
+# job is asked again, and what the first prompt holds, is the daemon's (AScheduledSeatsJobSpec): a walk plays the rules.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-scheduled-seats-job-is-asked-again-at-a-start
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  reaper-1: reaper
+seats_start: retired
+facts:
+  clock.due: false
+  pool.scheduled: true
+  pool.scheduled_owed: true
+  seat.job_done: false
+  log.count: 0
+  roster.model_allowed: true
+  budget.slot_open: true
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+steps:
+- id: wake
+  who: daemon
+  event:
+    fact: clock.due
+  trigger:
+    name: reaper-scan
+  facts:
+    clock.due: true
+  expect:
+    rules:
+    - REAP-1
+    sends: []
+    wakes:
+    - scan
+- id: owed
+  who: daemon
+  event:
+    fact: pool.scheduled_owed
+  trigger:
+    seat: reaper-1
+    role: reaper
+  expect:
+    rules:
+    - POOL-23
+    sends:
+    - session-report
+- id: start
+  who: pool
+  by: robot:POOL-23
+  kind: session-report
+  args:
+    seat: reaper-1
+    role: reaper
+  expect:
+    state: planned
+    transitions:
+    - SEAT-66
+    seats:
+      reaper-1: provisioned
+- operation: seat.start
+  request: start
+  result: ok
+  expect:
+    transitions:
+    - SEAT-15
+    seats:
+      reaper-1: provisioned
+- operation: token.mint
+  request: start
+  result: ok
+  expect:
+    transitions:
+    - SEAT-02
+    seats:
+      reaper-1: ready
+# The office stops in the job's turn. At its start the seat's process did not outlive the daemon before it.
+- id: stopped
+  who: daemon
+  event:
+    fact: seat.process_gone
+  facts:
+    seat.process_gone: true
+  trigger:
+    seat: reaper-1
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: reaper-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-06
+    seats:
+      reaper-1: gone
+# Gone is done whatever its jobs: the retire frees the slot, and closes no job.
+- id: done-as-gone
+  who: daemon
+  event:
+    fact: seat.job_done
+  facts:
+    seat.job_done: true
+  trigger:
+    seat: reaper-1
+  expect:
+    rules:
+    - POOL-24
+    sends:
+    - retire
+- id: retire-gone
+  who: pool
+  by: robot:POOL-24
+  kind: retire
+  args:
+    seat: reaper-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-46
+    seats:
+      reaper-1: retired
+- operation: seat.retire
+  request: retire-gone
+  result: ok
+  expect:
+    seats:
+      reaper-1: retired
+# The job asked again is work that waits: the seat is started fresh for it.
+- id: owed-by-the-job
+  who: daemon
+  event:
+    fact: pool.scheduled_owed
+  facts:
+    seat.job_done: false
+  trigger:
+    seat: reaper-1
+    role: reaper
+  expect:
+    rules:
+    - POOL-23
+    sends:
+    - session-report
+- id: again
+  who: pool
+  by: robot:POOL-23
+  kind: session-report
+  args:
+    seat: reaper-1
+    role: reaper
+  expect:
+    state: planned
+    transitions:
+    - SEAT-66
+    seats:
+      reaper-1: provisioned
+- operation: seat.start
+  request: again
+  result: ok
+  expect:
+    transitions:
+    - SEAT-15
+    seats:
+      reaper-1: provisioned
+- operation: token.mint
+  request: again
+  result: ok
+  expect:
+    transitions:
+    - SEAT-02
+    seats:
+      reaper-1: ready
+# The job is open: the ready seat is not done (`seat.job_done` false, `job.open` true), and no rule retires it — a fact
+# that fires nothing is no step of a walk.
+- id: report
+  who: reaper-1
+  kind: attack-plan
+  args:
+    attention_budget: ten minutes
+    items:
+    - the scan asked again at the start
+  expect:
+    state: planned
+    seats:
+      reaper-1: ready
+# The attack-plan closed the job; after the linger the seat is done.
+- id: done
+  who: daemon
+  event:
+    fact: seat.job_done
+  facts:
+    seat.job_done: true
+  trigger:
+    seat: reaper-1
+  expect:
+    rules:
+    - POOL-24
+    sends:
+    - retire
+- id: retire
+  who: pool
+  by: robot:POOL-24
+  kind: retire
+  args:
+    seat: reaper-1
+  expect:
+    state: planned
+    transitions:
+    - SEAT-44
+    seats:
+      reaper-1: retired
+- operation: seat.retire
+  request: retire
+  result: ok
+  expect:
+    seats:
+      reaper-1: retired

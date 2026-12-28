@@ -47,7 +47,7 @@ private class LogGenerator(seed: Int) {
     private fun ticketField() = if (maybe(40)) ""","ticket":${++ticket}""" else ""
 
     fun generate(size: Int): List<Envelope> {
-        while (lines.size < size) when (random.nextInt(12)) {
+        while (lines.size < size) when (random.nextInt(13)) {
             0, 1, 2 -> message()
             3 -> line(""""event":"transition","machine":"${pick(listOf("stage", "found", "flag", "seat", "phase", "presence"))}","subject":"${pick(stages + seats)}","from":"${pick(listOf("a", "b", "c"))}","to":"${pick(listOf("a", "b", "c"))}","cause":"${messages.lastOrNull() ?: "fact"}"${if (maybe(50)) "," + counted() else ""}""")
             4 -> waiting.randomOrNull(random)?.let { id ->
@@ -62,11 +62,28 @@ private class LogGenerator(seed: Int) {
                 line(""""event":"op","op":"$op","phase":"${pick(listOf("requested", "ok", "failed"))}","cause":"$id","with":{"seat":"${pick(seats)}"}$result""")
             }
             7 -> line(""""event":"rules","hash":"${random.nextInt().toString(16)}","files":{"rules/engagement.yaml":"x"}""")
+            // S5.3: a seat's job — asked, asked again, closed, or its promised time passed (an `expired` naming it).
+            12 -> job()
             9, 10 -> first?.let { opened -> line(""""event":"judged","first":$opened""").also { first = null } }
             11 -> first?.let { opened -> lines.size.let { last -> first = null; line(""""event":"voided","first":$opened,"last":$last""") } }
             else -> line(""""event":"fact","fact":"bora.present","subject":"bora","value":${random.nextBoolean()}""")
         }
         return lines.take(size).map(::parseLine)
+    }
+
+    private val jobs = mutableListOf<String>()
+
+    private fun job() {
+        val open = jobs.randomOrNull(random)
+        when {
+            open == null || maybe(40) -> "j-panda-%06d".format(lines.size + 1).let { id ->
+                jobs += id
+                line(""""event":"job","job":"$id","phase":"asked","seat":"${pick(seats)}","cause":"${messages.lastOrNull() ?: "fact"}","deadline":"${time(30)}","notes":"notes/x.md"""")
+            }
+            maybe(40) -> line(""""event":"job","job":"$open","phase":"asked_again","seat":"${pick(seats)}","cause":"start","deadline":"${time(30)}"""")
+            maybe(30) -> line(""""event":"expired","id":"$open","report":"bora","class":"C"${ticketField()},"deadline":null""")
+            else -> line(""""event":"job","job":"$open","phase":"closed","cause":"${messages.lastOrNull() ?: "turn"}"""").also { jobs -= open }
+        }
     }
 
     private fun message() {
@@ -99,7 +116,8 @@ private class LogGenerator(seed: Int) {
 /** Every time the state holds: when it was last folded, since when each machine is in its state, waits, holds, tickets. */
 private fun State.times(): List<String> = listOfNotNull(at) +
     machines.values.flatMap { subjects -> subjects.values.map { it.since } } +
-    deadlines.values.mapNotNull { it.deadline } + held.values.map { it.since } + tickets.values.map { it.at } + sessions.values + operations.map { it.since }
+    deadlines.values.mapNotNull { it.deadline } + held.values.map { it.since } + tickets.values.map { it.at } + sessions.values + operations.map { it.since } +
+    jobs.values.flatMap { listOfNotNull(it.since, it.deadline) }
 
 /**
  * What "every time in the state is a time of the log" reads of the state — [times], and the refusals' days — and what
@@ -107,7 +125,7 @@ private fun State.times(): List<String> = listOfNotNull(at) +
  */
 val TIMES_IN_THE_STATE = Projection(
     "every time in the state (FoldDeterminismSpec)",
-    compares = setOf("at", "machines", "deadlines", "held", "tickets", "sessions", "operations", "refusals"),
+    compares = setOf("at", "machines", "deadlines", "held", "tickets", "sessions", "operations", "refusals", "jobs"),
     leavesOut = mapOf(
         "seq" to "a line's number, not a time",
         "rules" to "the hash of the rule set in force, not a time",
@@ -132,7 +150,7 @@ val TIMES_IN_THE_STATE = Projection(
  */
 val QUESTIONS_THE_LOGS_EXERCISE = Projection(
     "every question the state answers (FoldDeterminismSpec)",
-    compares = setOf("deadlines", "held", "tickets", "unread", "refusals", "counters", "answered", "operations", "sessions"),
+    compares = setOf("deadlines", "held", "tickets", "unread", "refusals", "counters", "answered", "operations", "sessions", "jobs"),
     leavesOut = mapOf(
         "seq" to "every line moves it",
         "at" to "every line moves it",
@@ -165,7 +183,8 @@ class FoldDeterminismSpec : StringSpec({
             val lines = LogGenerator(seed).generate(size = 10 + seed % 50)
             val state = folded(lines)
             val logged = lines.flatMap {
-                listOfNotNull(it.at.value, (it as? Message)?.deadline?.value, (it as? Expired)?.deadline?.value, (it as? Delivered)?.deadline?.value, (it as? Held)?.deadline?.value)
+                listOfNotNull(it.at.value, (it as? Message)?.deadline?.value, (it as? Expired)?.deadline?.value, (it as? Delivered)?.deadline?.value, (it as? Held)?.deadline?.value,
+                    (it as? kp.model.Job)?.deadline?.value)
             }
             withClue("seed $seed") {
                 logged shouldContainAll state.times()
@@ -176,7 +195,7 @@ class FoldDeterminismSpec : StringSpec({
     "the generated logs exercise every record and every question the state answers" {
         val states = (1..150).map { seed -> LogGenerator(seed).generate(size = 10 + seed % 50) }
         states.flatten().map { (it as? Record)?.event ?: "message" }.toSet() shouldBe
-            setOf("message", "delivered", "refused", "held", "expired", "transition", "fact", "op", "rules", "read", "judged", "voided")
+            setOf("message", "delivered", "refused", "held", "expired", "transition", "fact", "op", "rules", "read", "judged", "voided", "job")
         val folded = states.map { folded(it) }
         listOf(
             folded.any { it.deadlines.values.any { wait -> wait.expiries > 0 } },
@@ -189,6 +208,8 @@ class FoldDeterminismSpec : StringSpec({
             folded.any { it.answered.isNotEmpty() },
             folded.any { it.operations.isNotEmpty() },
             folded.any { it.sessions.isNotEmpty() },
-        ) shouldBe List(10) { true }
+            folded.any { it.jobs.values.any { job -> job.askedAgain > 0 } },
+            folded.any { it.jobs.values.any { job -> job.deadline == null } },
+        ) shouldBe List(12) { true }
     }
 })

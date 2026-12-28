@@ -5,7 +5,7 @@
   "required": ["v", "seq", "at", "event"],
   "properties": {
     "v": {"const": 1}, "seq": {"type": "integer", "minimum": 1}, "at": {"type": "string", "format": "date-time"},
-    "event": {"enum": ["delivered", "refused", "held", "expired", "transition", "fact", "op", "rules", "read", "judged", "voided"]}
+    "event": {"enum": ["delivered", "refused", "held", "expired", "transition", "fact", "op", "rules", "read", "judged", "voided", "job"]}
   },
   "oneOf": [
     {"properties": {"event": {"const": "delivered"},
@@ -55,6 +55,11 @@
      "required": ["first"]},
     {"properties": {"event": {"const": "voided"},
        "first": {"type": "integer", "minimum": 1}, "last": {"type": "integer", "minimum": 1}},
-     "required": ["first", "last"]}
+     "required": ["first", "last"]},
+    {"properties": {"event": {"const": "job"},
+       "job": {"type": "string"}, "phase": {"enum": ["asked", "asked_again", "closed"]},
+       "seat": {"type": "string"}, "role": {"type": "string"}, "cause": {"type": "string"},
+       "deadline": {"type": ["string", "null"], "format": "date-time"}, "notes": {"type": ["string", "null"]}},
+     "required": ["job", "phase", "cause"]}
   ]
 }

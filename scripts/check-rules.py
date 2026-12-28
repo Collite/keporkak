@@ -568,6 +568,34 @@ for machine, transition in all_transitions:
             if name not in kind["args"]:
                 fail(f"{transition.get('id')}: undeclared argument '{name}'")
 
+def positive_duration(value):
+    """A positive duration as the rules write it (`30m`, `2h`): its seconds, else None."""
+    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(s|m|h|d)", value) if isinstance(value, str) else None
+    seconds = float(match[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[match[2]] if match else None
+    return seconds if seconds else None
+
+def roles_of(value):
+    return [part.strip() for part in value.split("|")] if isinstance(value, str) else []
+
+def opens_problems(name, kind):
+    """A kind's `opens` (KP S5.3, Amendment 124): {job: {closes, promised}} — closes a list of kinds, each one the kind's addressee
+    sends (its `from` names every role of the kind's `to`, which names roles); promised a positive duration, which a kind with
+    no deadline must give. In kp-rules' words (Read.kt `opens`, Rules.kt `jobsCheck`)."""
+    opens = kind["opens"]
+    job = opens.get("job") if isinstance(opens, dict) else None
+    if not isinstance(opens, dict) or set(opens) != {"job"} or not isinstance(job, dict): return ["opens must be {job: {closes, promised}}"]
+    problems = [f"opens.job: unknown field '{key}'" for key in sorted(set(job) - {"closes", "promised"})]
+    closes = job.get("closes")
+    if not isinstance(closes, list) or not closes or not all(isinstance(item, str) for item in closes): return problems + ["opens.job.closes must be a list of kinds"]
+    if "promised" in job and positive_duration(job["promised"]) is None: problems.append("opens.job.promised must be a duration such as 30m")
+    if "promised" not in job and kind.get("deadline") is None: problems.append("opens.job.promised is needed: the kind has no deadline")
+    to = kind.get("to")
+    if not isinstance(to, str) or to == "a seat": return problems + ["opens a job for no role: its to must name roles"]
+    for closer in closes:
+        if closer not in K: problems.append(f"opens.job.closes names unknown kind '{closer}'")
+        elif not all(role in roles_of(K[closer].get("from")) for role in roles_of(to)): problems.append(f"opens.job.closes names '{closer}', which {' | '.join(roles_of(to))} does not send")
+    return problems
+
 for name, kind in K.items():
     for field in ("args", "class", "window", "max_fires", "deadline", "expiry"):
         if field not in kind:
@@ -608,6 +636,9 @@ for name, kind in K.items():
             for role in kind["quiet"]:
                 if not isinstance(role, str): fail(f"{name}: quiet's item must be text")
                 elif role not in (kind.get("cc") or []): fail(f"{name}: quiet names '{role}', which is not in its cc")
+    # The job its delivery asks of its addressee (contracts.md §4.2, §9 "For S5.3", Amendment 124), as the loader reads it.
+    if "opens" in kind:
+        for problem in opens_problems(name, kind): fail(f"rules/message-kinds.yaml: {name}: {problem}")
     thresholds = sender_thresholds(kind.get("from"))
     check_requirements(kind.get("require", []), name, thresholds=thresholds)
     for effect in kind.get("expiry",[]):
@@ -1788,13 +1819,35 @@ def scheduled_problems(office):
     standing = {entry.get("seat") for entry in standing if isinstance(entry, dict)}
     seen = set()
     for number, entry in enumerate(seats, start=1):
-        if not isinstance(entry, dict) or set(entry) != {"seat", "role"} or not all(text(entry.get(key)) for key in ("seat", "role")):
+        if not isinstance(entry, dict) or set(entry) not in ({"seat", "role"}, {"seat", "role", "job"}) or not all(text(entry.get(key)) for key in ("seat", "role")):
             problems.append(f"scheduled entry {number} must be {{seat, role}}")
             continue
         if entry["role"] not in PERSONA_ROLES: problems.append(f"scheduled seat '{entry['seat']}' names role '{entry['role']}', which no persona declares")
         if entry["seat"] in seen: problems.append(f"scheduled names seat '{entry['seat']}' twice")
         if entry["seat"] in standing: problems.append(f"seat '{entry['seat']}' is both standing and scheduled")
         seen.add(entry["seat"])
+        if "job" in entry: problems += seat_job_problems(entry["seat"], entry["role"], entry["job"])
+    return problems
+
+def notes_path(path):
+    """A seat's notes (D-435): a relative path under the project checkout's notes/, a file in it, never out of it by `..`."""
+    return isinstance(path, str) and path.startswith("notes/") and len(path) > len("notes/") and not path.endswith("/") and "\\" not in path \
+        and all(part not in ("..", ".", "") for part in path.split("/"))
+
+def seat_job_problems(seat, role, job):
+    """A scheduled seat's `job` (KP S5.3, Amendment 124; D-434, D-435): {closes, promised, notes} — closes a list of kinds its role
+    sends, promised a positive duration, notes a path under notes/. In kp-rules' words (ReadPool.kt `seatJob`, Rules.kt `jobsCheck`)."""
+    label = f"scheduled seat '{seat}'"
+    if not isinstance(job, dict): return [f"{label}: job must be {{closes, promised, notes}}"]
+    problems = [f"{label}: job: unknown field '{key}'" for key in sorted(set(job) - {"closes", "promised", "notes"})]
+    closes = job.get("closes")
+    good = isinstance(closes, list) and closes and all(isinstance(item, str) for item in closes)
+    if not good: problems.append(f"{label}: job.closes must be a list of kinds")
+    if positive_duration(job.get("promised")) is None: problems.append(f"{label}: job.promised must be a duration such as 30m")
+    if not notes_path(job.get("notes")): problems.append(f"{label}: job.notes must be a path under notes/")
+    for closer in closes if good else []:
+        if closer not in K: problems.append(f"{label}: job.closes names unknown kind '{closer}'")
+        elif role not in roles_of(K[closer].get("from")): problems.append(f"{label}: job.closes names '{closer}', which {role} does not send")
     return problems
 
 def schedule_problems(office):

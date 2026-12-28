@@ -80,7 +80,8 @@ class RoutingSpec : StringSpec({
         // The wake is requested in the judgement that delivers, and performed once that judgement is on disk (S2.4) — the
         // other seat's wake, performed side by side, may have ended before it (contracts.md §7, Amendment 36).
         office.readBack()
-        onDisk.map { it.take(6) } shouldBe List(2) { listOf("Message", "Delivered", "Transition", "Op", "Op", "Judged") }
+        // The review-bind opens the reviewer's job (S5.3 T12, the worked rule edit): its `job` line is the judgement's last.
+        onDisk.map { it.take(7) } shouldBe List(2) { listOf("Message", "Delivered", "Transition", "Op", "Op", "Job", "Judged") }
     }
 
     "a class-B delivery raises a ticket — the seq of the record that carries it — and requests notify.bora for it; a party is never woken" {

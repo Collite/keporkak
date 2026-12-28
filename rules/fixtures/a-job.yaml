@@ -1,0 +1,96 @@
+# KP S5.3 T3 — the loader learns two keys (contracts.md §4.2, §9 "For S5.3", Amendment 124; D-434, D-435): `opens` on a kind
+# and `job` on a scheduled seat of an office. Each scenario is an edit of the rule files as the worked rule edit leaves them
+# (T12: `qa-request`, `review-bind` and `repair-done` open a job; dsk's scheduled seats have one), checked whole where the
+# loader is asked first: the same verdict from both validators (S5.2's one validator). The failures are the loader's words.
+name: a job — the two keys, as the loader and check-rules.py read them
+scenarios:
+  - name: a scheduled seat's job closed by one kind of two loads
+    given:
+      edit:
+        - file: pool/offices.yaml
+          replace: "job: {closes: [shadow-ruling, digest], promised: 30m"
+          with: "job: {closes: [digest], promised: 30m"
+    expect:
+      failures: []
+  - name: a kind's job closed by a kind its addressee does not send
+    given:
+      edit:
+        - file: rules/message-kinds.yaml
+          replace: "  review-request:\n    from: coder\n    to: teamlead\n"
+          with: "  review-request:\n    from: coder\n    to: teamlead\n    opens: {job: {closes: [verdict], promised: 2h}}\n"
+    expect:
+      failures: ["rules/message-kinds.yaml: review-request: opens.job.closes names 'verdict', which teamlead does not send"]
+  - name: a kind's job closed by no kind
+    given:
+      edit:
+        - file: rules/message-kinds.yaml
+          replace: "        closes: [qa-report]\n"
+          with: "        closes: [qa-reply]\n"
+    expect:
+      failures: ["rules/message-kinds.yaml: qa-request: opens.job.closes names unknown kind 'qa-reply'"]
+  - name: a kind with no deadline that promises nothing
+    given:
+      edit:
+        - file: rules/message-kinds.yaml
+          replace: "  verdict:\n    from: reviewer\n    to: coder\n"
+          with: "  verdict:\n    from: reviewer\n    to: coder\n    opens: {job: {closes: [repair-done]}}\n"
+    expect:
+      failures: ["rules/message-kinds.yaml: verdict: opens.job.promised is needed: the kind has no deadline"]
+  - name: a promise that is no duration, and a field opens does not know
+    given:
+      edit:
+        - file: rules/message-kinds.yaml
+          replace: "        closes: [verdict]\n        promised: 2h\n"
+          with: "        closes: [verdict]\n        promised: soon\n        owner: teamlead\n"
+    expect:
+      failures: ["rules/message-kinds.yaml: review-bind: opens.job: unknown field 'owner'", "rules/message-kinds.yaml: review-bind: opens.job.promised must be a duration such as 30m"]
+  - name: a job opened for no role
+    given:
+      edit:
+        - file: rules/message-kinds.yaml
+          replace: "  tell:\n    from: bora\n    to: a seat\n"
+          with: "  tell:\n    from: bora\n    to: a seat\n    opens: {job: {closes: [attack-plan], promised: 30m}}\n"
+    expect:
+      failures: ["rules/message-kinds.yaml: tell: opens a job for no role: its to must name roles"]
+  - name: opens that is no job
+    given:
+      edit:
+        - file: rules/message-kinds.yaml
+          replace: "    opens:\n      job:\n        closes: [verdict]\n        promised: 2h\n"
+          with: "    opens: job\n"
+    expect:
+      failures: ["rules/message-kinds.yaml: review-bind: opens must be {job: {closes, promised}}"]
+  - name: a scheduled seat's job closed by a kind its role does not send, and by no kind
+    given:
+      edit:
+        - file: pool/offices.yaml
+          replace: "job: {closes: [attack-plan], promised: 30m"
+          with: "job: {closes: [retro-report, scan-report], promised: 30m"
+    expect:
+      failures: ["pool/offices.yaml: dsk: scheduled seat 'reaper-1': job.closes names 'retro-report', which reaper does not send",
+                 "pool/offices.yaml: dsk: scheduled seat 'reaper-1': job.closes names unknown kind 'scan-report'"]
+  - name: a scheduled seat's notes outside notes/
+    given:
+      edit:
+        - file: pool/offices.yaml
+          replace: "notes: notes/retro-1.md}"
+          with: "notes: retro-1.md}"
+        - file: pool/offices.yaml
+          replace: "notes: notes/reaper-1.md}"
+          with: "notes: notes/../agents/reaper/AGENT.md}"
+        - file: pool/offices.yaml
+          replace: "notes: notes/deputy-1.md}"
+          with: "notes: /home/bora/notes/deputy-1.md}"
+    expect:
+      failures: ["pool/offices.yaml: dsk: scheduled seat 'retro-1': job.notes must be a path under notes/",
+                 "pool/offices.yaml: dsk: scheduled seat 'reaper-1': job.notes must be a path under notes/",
+                 "pool/offices.yaml: dsk: scheduled seat 'deputy-1': job.notes must be a path under notes/"]
+  - name: a scheduled seat's job that promises nothing, and a field it does not know
+    given:
+      edit:
+        - file: pool/offices.yaml
+          replace: "job: {closes: [attack-plan], promised: 30m, notes: notes/reaper-1.md}"
+          with: "job: {closes: [attack-plan], notes: notes/reaper-1.md, every: 1d}"
+    expect:
+      failures: ["pool/offices.yaml: dsk: scheduled seat 'reaper-1': job: unknown field 'every'",
+                 "pool/offices.yaml: dsk: scheduled seat 'reaper-1': job.promised must be a duration such as 30m"]

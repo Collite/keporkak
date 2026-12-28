@@ -20,7 +20,7 @@ reporter has answered since the last notes.
 1. **Read it all** — body, comments, labels, dates, earlier triage notes (do not re-ask what was answered).
 2. **Two checks against the code:** is it already implemented (search by concept, say where you looked)? was it
    rejected before (`docs/wow/_rejected/`)?
-3. **Verify the claim** — reproduce the bug from the reporter's steps; for a pull request, check it out and run what it
+3. **Verify the claim** — only for the cluster you took in this scan (the fast read reproduces nothing): reproduce the bug from the reporter's steps; for a pull request, check it out and run what it
    claims. Confirmed, failed, or not enough detail (a strong `needs-info` signal).
 4. **Apply the outcome:**
    - `ready-for-agent` — post an agent brief ([references/agent-brief.md](references/agent-brief.md)).
@@ -31,7 +31,7 @@ reporter has answered since the last notes.
      a rejected enhancement (record it in `_rejected/<concept>.md` and link it).
 
 ## Never
-Edit code, plans or stage lists. Close anything except as `wontfix` with its reason. Turn a group of briefs into a
+Edit code, plans or stage lists. Close anything except as `wontfix` with its reason, or as a duplicate with a comment naming its original. Turn a group of briefs into a
 stage — that is the Planner's, through Bora.
 
 Adapted from mattpocock/skills `triage` (MIT) — see `skills/_credits`.

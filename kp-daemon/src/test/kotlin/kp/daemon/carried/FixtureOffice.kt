@@ -39,6 +39,12 @@ val STANDING: List<Pair<String, String>> = listOf("pool-1" to "pool", "teamlead-
 val STANDING_WITH_QA: List<Pair<String, String>> = STANDING + ("qa-1" to "qa")
 /** S4.6: dsk's scheduled seats, as the pool's hunk names them (Amendment 119). */
 val SCHEDULED: List<Pair<String, String>> = listOf("retro-1" to "retro", "reaper-1" to "reaper", "deputy-1" to "deputy")
+/** S5.3: each scheduled seat's `job` as the worked rule edit gives dsk's (D-434, D-435): what closes it, its promise, its notes. */
+val SCHEDULED_JOBS: Map<String, String> = mapOf(
+    "retro-1" to "{closes: [retro-report], promised: 60m, notes: notes/retro-1.md}",
+    "reaper-1" to "{closes: [attack-plan], promised: 30m, notes: notes/reaper-1.md}",
+    "deputy-1" to "{closes: [shadow-ruling, digest], promised: 30m, notes: notes/deputy-1.md}",
+)
 /** The toy's fixture a QA seat's `qa-report` points at (S4.1): a file of the project checkout. */
 const val QA_FIXTURE = "toy/fixtures/s0.2-hello.txt"
 /** The stage the walk carries, and its list's branch, as the toy's list names it. */
@@ -193,7 +199,7 @@ class FixtureOffice(
             .replace(Regex("(?m)^    listen: .*$"), "    listen: {mcp: \"$listen\", board: \"127.0.0.1:${ports[1]}\"}")
             .replace(Regex("(?m)^    watch: .*$"), "    watch: {every: $watch${originEvery?.let { ", origin_every: $it" }.orEmpty()}}" + (tools?.let { "\n    seat_path: $it" } ?: "") +
                 (if (standing) "\n    standing:\n" + standingSeats.joinToString("\n") { (seat, role) -> "      - {seat: $seat, role: $role}" } else "") +
-                (scheduled?.let { linger -> "\n    scheduled:\n      linger: $linger\n      seats:\n" + SCHEDULED.joinToString("\n") { (seat, role) -> "        - {seat: $seat, role: $role}" } } ?: "") +
+                (scheduled?.let { linger -> "\n    scheduled:\n      linger: $linger\n      seats:\n" + SCHEDULED.joinToString("\n") { (seat, role) -> "        - {seat: $seat, role: $role, job: ${SCHEDULED_JOBS.getValue(seat)}}" } } ?: "") +
                 (schedule?.let { time -> "\n    schedule:\n      reaper-scan: \"$time\"" } ?: ""))
         offices.writeText(text.replace(panda, fixture))
         if (standing) pool.resolve("budgets.yaml").let { budgets ->

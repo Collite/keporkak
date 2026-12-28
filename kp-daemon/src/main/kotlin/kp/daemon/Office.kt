@@ -123,6 +123,15 @@ class Office private constructor(
         changes.signal()
     }
 
+    /** [seat]'s turn ended with its agent's answer (S5.3 T4): a job a `tell` it has read asked of it is closed. */
+    fun turnEnded(seat: String) {
+        mailroom.turnEnded(seat)
+        changes.signal()
+    }
+
+    /** A start asks again (S5.3 T5): every open job whose seat is not in [live] is `asked_again`; the ids, oldest first. */
+    fun askAgain(live: Set<String>): List<String> = mailroom.askAgain(live).also { changes.signal() }
+
     /** [seat]'s unread messages, oldest first, not marked read: what a re-seat replays. */
     fun unread(seat: String): List<kp.model.Message> = mailroom.unread(seat)
 
@@ -213,7 +222,7 @@ class Office private constructor(
             var office: Office? = null
             // A result is judged on its operation's thread (contracts.md §7, Amendment 36): its change is signalled there.
             Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = journal,
-                resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() },
+                resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() }, jobClosed = { office?.reports?.jobClosed() },
                 spent = { from, error -> office?.spentNow(from, error) }) { mailroom ->
                 val rules = InForceRules.of(files.lastRead).first ?: error("the mailroom started on rules kp-rules refuses")
                 presence.seed(mailroom.state)

@@ -69,6 +69,7 @@ sealed class Record protected constructor(value: JsonObject) : Envelope {
             "read" -> Read(value)
             "judged" -> Judged(value)
             "voided" -> Voided(value)
+            "job" -> Job(value)
             else -> UnknownEvent(value)
         }
     }
@@ -177,6 +178,23 @@ class Rules internal constructor(value: JsonObject) : Record(value) {
 class Read internal constructor(value: JsonObject) : Record(value) {
     val seat get() = json.string("seat")
     val ids get() = json.strings("ids")!!
+}
+/**
+ * A seat's job (contracts.md §2.2, §9 "For S5.3", Amendment 124; D-434, D-435): [phase] `asked` when the message, the wake or
+ * the tell that gives the seat a job is delivered or requested; `asked_again` at a start, while the job is open and its seat
+ * not live; `closed` by the delivery of the seat's report, or by the end of the turn that read a tell. [cause] is what asked
+ * or closed it; [deadline] the time it promises, on `asked` and `asked_again`; [notes] the path of the seat's own notes in
+ * the project checkout. A job with no `closed` record is open.
+ */
+@Serializable(with = JobSerializer::class)
+class Job internal constructor(value: JsonObject) : Record(value) {
+    val job get() = json.string("job")
+    val phase get() = json.string("phase")
+    val seat get() = json.optionalString("seat")
+    val role get() = json.optionalString("role")
+    val cause get() = json.string("cause")
+    val deadline get() = json.optionalString("deadline")?.let(::Timestamp)
+    val notes get() = json.optionalString("notes")
 }
 /**
  * Closes a judgement (contracts.md §2.2, §3, Amendment 23): everything one arrival produced, from the line [first] to

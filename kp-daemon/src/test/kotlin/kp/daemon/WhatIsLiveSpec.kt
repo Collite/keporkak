@@ -102,7 +102,53 @@ class WhatIsLiveSpec : StringSpec({
             plain[1] shouldBe "Bora: present"
         }
     }
+
+    // KP/P5/S5.3 T10 [one line per open job, oldest first · with a seat named, that seat's alone · nothing when none] (B3, review-083)
+    "an open job is one line each, oldest first — a closed one none; kp status coder-1 prints coder-1's alone; with no job open, no job line" {
+        val project = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "live-")
+        seedMoves(project, listOf(Move("seat", "coder-1", "provisioned", "ready", "07:00:00"), Move("seat", "coder-2", "ready", "gone", "07:05:00")))
+        seedJobs(project, listOf(
+            "07:10:00" to """"job":"j-panda-000010","phase":"asked","seat":"coder-1","cause":"m-panda-000009","deadline":"2026-11-17T09:10:00Z"""",
+            "07:20:00" to """"job":"j-panda-000020","phase":"asked","seat":"coder-2","cause":"m-panda-000019"""",
+            "07:25:00" to """"job":"j-panda-000030","phase":"asked","seat":"coder-1","cause":"m-panda-000029"""",
+            "07:50:00" to """"job":"j-panda-000030","phase":"closed","seat":"coder-1","cause":"m-panda-000049"""",
+            "08:30:00" to """"job":"j-panda-000020","phase":"asked_again","seat":"coder-2","cause":"start","deadline":"2026-11-17T10:30:00Z"""",
+        ))
+        TestOffice(project = project).also { it.now = java.time.Instant.parse("2026-11-17T09:00:00Z") }.use { office ->
+            office.jobLines("status") shouldBe listOf(
+                "job j-panda-000010 of coder-1: asked 2026-11-17T07:10:00Z, promised by 2026-11-17T09:10:00Z, asked again 0 times",
+                "job j-panda-000020 of coder-2: asked 2026-11-17T07:20:00Z, promised by 2026-11-17T10:30:00Z, asked again 1 times",
+            )
+            office.jobLines("status", "coder-1") shouldBe listOf(
+                "job j-panda-000010 of coder-1: asked 2026-11-17T07:10:00Z, promised by 2026-11-17T09:10:00Z, asked again 0 times",
+            )
+        }
+        live().use { office -> office.jobLines("status") shouldBe emptyList() }
+    }
 })
+
+/** [jobs] — each a time of 2026-11-17 and a `job` record's fields — on [project]'s log after what is there, one judgement each. */
+private fun seedJobs(project: Path, jobs: List<Pair<String, String>>) {
+    LogWriter.open(project, OfficeId("panda")).use { log ->
+        jobs.forEach { (time, fields) ->
+            val at = "2026-11-17T${time}Z"
+            val judgement = log.judgement()
+            judgement.add(Json.parseToJsonElement("""{"v":1,"at":"$at","event":"job",$fields}""").jsonObject, null)
+            judgement.close(at)
+        }
+    }
+}
+
+/**
+ * What `kp status [args]` prints after its seats and before `held:` — the scheduled list — less its scheduled seats' lines and the
+ * line that counts what it left out: the open jobs' lines, and nothing else.
+ */
+private fun TestOffice.jobLines(vararg args: String): List<String> {
+    val lines = kp(*args).text.lines()
+    val from = lines.indexOfLast { it.startsWith("stage ") || it.startsWith("seat ") || it.startsWith("   ") } + 1
+    return lines.subList(from, lines.indexOfFirst { it.startsWith("held: ") })
+        .filterNot { it.startsWith("scheduled seat ") || it.startsWith("left out as ended: ") }
+}
 
 /**
  * An office whose log holds, moved from `planned` or `provisioned`: KP/P2/S2.1 `building` at 07:00; with [ended], KP/P2/S2.2

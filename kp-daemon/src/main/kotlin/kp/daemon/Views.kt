@@ -304,7 +304,18 @@ internal class Views(
      * or not live, with what waits for it and why it is not started — nothing waits, no slot of the office or the subscription,
      * the day's cap of `POOL-23` reached, or else at the next watch. Read from the fold, the log and the facts a view asks.
      */
-    private fun scheduled(state: State, filter: String?): List<String> {
+    private fun scheduled(state: State, filter: String?): List<String> = scheduledSeats(state, filter) + jobs(state, filter)
+
+    /**
+     * S5.3 T10 (contracts.md §9 "For S5.3", Amendment 124): each open job — of the seat [filter] names alone, when it names one —
+     * one line, oldest first: its id, its seat, since when, the time it promises, and how often a start asked it again. None
+     * when no job is open. Read from the fold.
+     */
+    private fun jobs(state: State, filter: String?): List<String> = state.jobs.values.filter { filter == null || it.seat == filter }.map { job ->
+        "job ${job.id} of ${job.seat ?: "no seat"}: asked ${job.since}, promised by ${job.deadline ?: "no time — passed, or none named"}, asked again ${job.askedAgain} times"
+    }
+
+    private fun scheduledSeats(state: State, filter: String?): List<String> {
         val entry = office.rules.ruleSet.pool.offices[office.name]?.scheduled ?: return emptyList()
         val lines = lines().counted().map { it.entry }
         return entry.seats.filter { filter == null || it.seat == filter }.map { (seat, role) ->

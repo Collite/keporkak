@@ -68,11 +68,36 @@ object Rules {
         checkBlocksNotRepeated(report, engagement, uses)
         checkBlocksNameNoBlock(report, engagement)
         rosterRoles(report, roster, engagement)
+        jobsCheck(report, kinds, offices)
 
         val problems = report.problems
         return if (problems.isNotEmpty()) Loaded.Invalid(problems)
         else Loaded.Valid(RuleSet(lifecycle, kinds, engagement, vocabulary, robots, Pool(roster, offices, budgets, values, github,
             mapOf(ROSTER to lines(rosterNode), OFFICES to lines(officesNode), BUDGETS to lines(budgetsNode))), personaModes))
+    }
+
+    /**
+     * A job's `closes` (contracts.md §4.2, §9 "For S5.3", Amendment 124): of a kind's `opens`, each a kind whose `from` is the
+     * opening kind's `to` — a kind addressed to roles — and of a scheduled seat's `job`, each a kind its role sends. A job is
+     * closed only by a delivery from its own seat: a kind that seat never sends would leave it open for ever.
+     */
+    private fun jobsCheck(report: Report, kinds: Map<String, Kind>, offices: Map<String, Office>) {
+        kinds.values.forEach { kind ->
+            val opens = kind.opens ?: return@forEach
+            val to = (kind.to as? Destination.Parties)?.names ?: return@forEach report.add(KINDS, kind.name, "opens a job for no role: its to must name roles")
+            opens.closes.forEach { closes ->
+                val closer = kinds[closes] ?: return@forEach report.add(KINDS, kind.name, "opens.job.closes names unknown kind '$closes'")
+                if (!to.all { it in closer.from }) report.add(KINDS, kind.name, "opens.job.closes names '$closes', which ${to.joinToString(" | ")} does not send")
+            }
+        }
+        offices.forEach { (office, entry) ->
+            entry.scheduled?.seats.orEmpty().forEach { seat ->
+                seat.job?.closes?.forEach { closes ->
+                    val closer = kinds[closes] ?: return@forEach report.add(OFFICES, office, "scheduled seat '${seat.seat}': job.closes names unknown kind '$closes'")
+                    if (seat.role !in closer.from) report.add(OFFICES, office, "scheduled seat '${seat.seat}': job.closes names '$closes', which ${seat.role} does not send")
+                }
+            }
+        }
     }
 
     /** A role the roster reserves a model for, or puts on a model outright, is a role of the engagement. */

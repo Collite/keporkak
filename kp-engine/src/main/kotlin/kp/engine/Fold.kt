@@ -4,6 +4,7 @@ import kp.model.Delivered
 import kp.model.Envelope
 import kp.model.Expired
 import kp.model.Held
+import kp.model.Job
 import kp.model.Judged
 import kp.model.Message
 import kp.model.Op
@@ -39,6 +40,13 @@ data class Push(val conflict: Boolean, val settled: Boolean)
  * says it: [ok] — the handshake passed; [probesFailed] — `ok`, and its result's `probes` is `failed`.
  */
 data class Conformance(val ok: Boolean, val probesFailed: Boolean)
+
+/**
+ * An open job (contracts.md §2.2, §9 "For S5.3", Amendment 124; D-434): its id, its seat, what asked it ([cause]), when it was
+ * asked ([since]), the time it promises — null once that time has passed, or when none was given — its seat's notes, and how
+ * many times a start asked it again.
+ */
+data class OpenJob(val id: String, val seat: String?, val cause: String, val since: String, val deadline: String?, val notes: String?, val askedAgain: Int = 0)
 
 /** A held message: which robot held it, what releases it, since when. */
 data class Hold(val by: String, val until: String, val since: String)
@@ -121,7 +129,15 @@ data class State(
     val unjudged: List<Envelope> = emptyList(),
     /** The `seq` of the first line on disk of the judgement [unjudged] holds; null when none is open. */
     val opened: Long? = null,
+    /**
+     * The open jobs, by id, in the order they were asked (KP S5.3; contracts.md §2.2, Amendment 124): a `job` record `asked`
+     * or `asked_again` with no `closed` after it — what `job.open` and `seat.job_done` read.
+     */
+    val jobs: Map<String, OpenJob> = emptyMap(),
 ) {
+    /** [seat]'s open jobs, oldest first. */
+    fun openJobs(seat: String): List<OpenJob> = jobs.values.filter { it.seat == seat }
+
     fun stage(id: String): String? = machine("stage", id)?.state
     fun machine(machine: String, subject: String): MachineState? = machines[machine]?.get(subject)
     fun presence(subject: String): String? = machine("presence", subject)?.state
@@ -192,6 +208,10 @@ private class Folding(state: State) {
                     s = s.copy(delivered = s.delivered + (line.id to delivery))
                     wait(line.id, message, if (line.carriesDeadline) Carried(line.deadline?.value) else null)
                     if (countsAsHop(message.from)) s = s.copy(hops = s.hops + (message.thread to s.hops(message.thread).inc()))
+                    // A report of the seat that carries a deadline moves its oldest open job's (S5.3 T8, Amendment 124).
+                    line.deadline?.value?.takeIf { line.carriesDeadline }?.let { deadline ->
+                        s.openJobs(message.from).firstOrNull()?.let { open -> s = s.copy(jobs = s.jobs + (open.id to open.copy(deadline = deadline))) }
+                    }
                 }
                 line.answers?.let { answered ->
                     s = s.copy(answered = s.answered + answered, deadlines = s.deadlines - answered)
@@ -226,6 +246,8 @@ private class Folding(state: State) {
             }
             is Expired -> {
                 raise(line.ticket, line.id, line.event, at)
+                // A job's promised time passed (S5.3 T8): the job stays open, its deadline the record's — null, it is over.
+                s.jobs[line.id]?.let { open -> s = s.copy(jobs = s.jobs + (line.id to open.copy(deadline = line.deadline?.value))) }
                 val next = line.deadline?.value
                 val open = s.deadlines[line.id]
                 s = when {
@@ -265,6 +287,7 @@ private class Folding(state: State) {
                 s = s.copy(unread = if (left.isEmpty()) s.unread - line.seat else s.unread + (line.seat to left))
             }
             is Rules -> s = s.copy(rules = line.hash)
+            is Job -> job(line, at)
             else -> Unit
         }
     }
@@ -278,6 +301,20 @@ private class Folding(state: State) {
         val deadline = if (carried != null) carried.deadline else if (open != null) open.deadline else message.deadline
         if (open == null && deadline == null && message.deadline == null) return
         s = s.copy(deadlines = s.deadlines + (id to (open?.copy(deadline = deadline) ?: Wait(message.kind, message.stage, message.from, message.to, deadline, 0))))
+    }
+
+    /**
+     * A `job` record (S5.3): `asked` opens the job, `asked_again` counts once more and gives it the record's deadline — and opens
+     * one whose `asked` is not on this log — and `closed` ends it.
+     */
+    private fun job(line: Job, at: String) {
+        val open = s.jobs[line.job]
+        s = when (line.phase) {
+            CLOSED -> s.copy(jobs = s.jobs - line.job)
+            ASKED_AGAIN -> s.copy(jobs = s.jobs + (line.job to (open?.copy(askedAgain = open.askedAgain.inc(), deadline = line.deadline?.value, notes = line.notes ?: open.notes)
+                ?: OpenJob(line.job, line.seat, line.cause, at, line.deadline?.value, line.notes, askedAgain = 0.inc()))))
+            else -> s.copy(jobs = s.jobs + (line.job to OpenJob(line.job, line.seat, line.cause, at, line.deadline?.value, line.notes)))
+        }
     }
 
     /** A robot's own seat woken in a mode: from here on, `log.count … since: {wake: <mode>}` counts. */
@@ -307,6 +344,8 @@ private class Folding(state: State) {
 }
 
 private const val HAND = "hand:"
+private const val CLOSED = "closed"
+private const val ASKED_AGAIN = "asked_again"
 /** The `by` of a seat's own message (contracts.md §2.1). */
 private const val SEAT_BY = "seat:"
 private const val CLASS_B = "B"

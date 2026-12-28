@@ -371,10 +371,28 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val deadline = doc.duration(fields["deadline"], name, "deadline")
     val expiry = (doc.sequence(fields["expiry"], name, "expiry") ?: emptyList()).mapNotNull(forms::expiry)
     val require = if (fields.has("require")) forms.requirements(fields["require"]) else emptyList()
+    val opens = fields["opens"]?.let { opens(doc, name, it, deadline) }
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens)
+}
+
+/**
+ * A kind's `opens` (contracts.md §4.2, §9 "For S5.3", Amendment 124): `{job: {closes: [<kinds>], promised: <duration>}}` —
+ * `closes` a list of kinds, `promised` a positive duration, which a kind with no [deadline] must give. Whether each kind of
+ * `closes` is one its addressee sends is the rule set's to say ([jobsCheck]).
+ */
+private fun opens(doc: Doc, name: String, node: Node, deadline: Duration?): Opens? {
+    val outer = (node as? Node.Mapping)?.entries
+    val job = (outer?.get("job") as? Node.Mapping)?.entries
+    if (outer == null || outer.keys != setOf("job") || job == null) return null.also { doc.problem(name, "opens must be {job: {closes, promised}}") }
+    (job.keys - setOf("closes", "promised")).sorted().forEach { doc.problem(name, "opens.job: unknown field '$it'") }
+    val closes = (job["closes"] as? Node.Sequence)?.items?.map { (it as? Node.Scalar)?.text }
+    if (closes.isNullOrEmpty() || closes.any { it == null }) return null.also { doc.problem(name, "opens.job.closes must be a list of kinds") }
+    val promised = job["promised"]?.let { promised -> (promised as? Node.Scalar)?.text?.let(::duration)?.takeIf { it.isPositive() } ?: null.also { doc.problem(name, "opens.job.promised must be a duration such as 30m") } }
+    if (job["promised"] == null && deadline == null) doc.problem(name, "opens.job.promised is needed: the kind has no deadline")
+    return Opens(closes.filterNotNull(), promised)
 }
 
 private fun destination(doc: Doc, name: String, node: Node?): Destination? = when {

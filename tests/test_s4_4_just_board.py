@@ -50,6 +50,11 @@ def free_port():
         return s.getsockname()[1]
 
 
+def port_free(port):
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
 class JustBoard(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
@@ -91,6 +96,9 @@ class JustBoard(unittest.TestCase):
         self.assertIn("gives office nowhere no listen.board", ran.stderr)
         self.assertFalse((self.stubs / "ssh.args").exists())
 
+    # Taken out on Bora's word (D-312) where the pool's board port is taken on this machine — a seat on dsk, whose live board
+    # answers on it before the stand-in ssh ends. Collite/keporkak#182 names it and what puts it back; CI still runs it.
+    @unittest.skipIf(not port_free(7712), "127.0.0.1:7712 is taken here (dsk's live board): D-312, #182")
     def test_the_office_is_dsk_unless_given_and_its_port_is_the_pools(self):
         env = dict(self.env, KP_POOL=str(ROOT / "pool"))
         (self.stubs / "ssh").write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$STUBS/ssh.args\"\nexit 255\n")
