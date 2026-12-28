@@ -109,6 +109,95 @@ class TheCastInstallSpec : FunSpec({
             valueOf(folder, "designer/SKILL.md") shouldContain "Lenses, a skill each:\n- none\n\n"
         }
     }
+
+    // ---- T2: another's folder (flag 5) and where (flag 6)
+
+    test("a folder of another's where a title's skill would go: exit 1, the folder named, nothing written anywhere, that file as it was") {
+        withCast(fixture()) { folder ->
+            val skills = folder / "skills"
+            skills.write("designer/SKILL.md", BORAS)
+            val before = files(skills)
+            val ran = install(folder)
+            ran.exit shouldBe 1
+            ran.printed shouldBe listOf("$skills/designer: skill-not-ours: its SKILL.md has no generated_from; this run writes nothing")
+            files(skills) shouldBe before
+        }
+    }
+
+    test("two such folders: both named, nothing written") {
+        withCast(fixture()) { folder ->
+            val skills = folder / "skills"
+            skills.write("designer/SKILL.md", BORAS)
+            skills.write("personality-author/notes.md", "no SKILL.md at all")
+            val before = files(skills)
+            val ran = install(folder)
+            ran.exit shouldBe 1
+            ran.printed.map { it.substringBefore(": ") } shouldBe listOf("$skills/designer", "$skills/personality-author")
+            files(skills) shouldBe before
+        }
+    }
+
+    test("the program's own folder is written anew: a changed SKILL.md made again, a file beside it that the cast does not give gone") {
+        withCast(fixture()) { folder ->
+            val skills = folder / "skills"
+            install(folder).exit shouldBe 0
+            val fresh = files(skills)
+            skills.write("personality-author/SKILL.md", text(skills / "personality-author/SKILL.md") + "a line of mine\n")
+            skills.write("craft-planning/references/old.md", "gone from the cast")
+            install(folder).exit shouldBe 0
+            files(skills) shouldBe fresh
+        }
+    }
+
+    test("its own folder whose cast file is gone is removed, on a line that names it; another's folder beside it stays") {
+        withCast(fixture()) { folder ->
+            val skills = folder / "skills"
+            install(folder).exit shouldBe 0
+            skills.write("mine/SKILL.md", BORAS)
+            disk.delete(folder / "cast/lenses/skeptic.md")
+            folder.write("cast/titles/designer.md", text(folder / "cast/titles/designer.md").replace("lenses: [skeptic]", "lenses: []"))
+            val ran = install(folder)
+            ran.exit shouldBe 0
+            ran.printed shouldContain "$skills/lens-skeptic: removed: its cast file cast/lenses/skeptic.md is gone"
+            disk.exists(skills / "lens-skeptic") shouldBe false
+            text(skills / "mine/SKILL.md") shouldBe BORAS
+        }
+    }
+
+    test("a cast that fails cast-check: its findings, exit 1, nothing written — not even the skills folder") {
+        val tone = text("src/commonTest/fixtures/cast/tones/watson.md".toPath()).without("default:")
+        withCast(fixture() + ("cast/tones/watson.md" to tone)) { folder ->
+            val ran = install(folder)
+            ran.exit shouldBe 1
+            ran.printed.joinToString("\n") shouldContain "tone-default"
+            disk.exists(folder / "skills") shouldBe false
+        }
+    }
+
+    test("no --to and no HOME: exit 2, a line that says so") {
+        withCast(fixture()) { folder ->
+            val ran = entry(listOf("cast-install", "--cast", "$folder/cast"), disk) { null }
+            ran.exit shouldBe 2
+            ran.errors.joinToString("\n") shouldContain "HOME"
+        }
+    }
+
+    test("no --to: the skills are written under the HOME given, in .claude/skills, as --to writes them") {
+        withCast(fixture()) { folder ->
+            val home = folder / "home"
+            entry(listOf("cast-install", "--cast", "$folder/cast"), disk) { if (it == "HOME") "$home" else null }.exit shouldBe 0
+            install(folder).exit shouldBe 0
+            files(home / ".claude/skills") shouldBe files(folder / "skills")
+        }
+    }
+
+    test("the cast from KP_CAST when --cast is not given; with neither, exit 2") {
+        withCast(fixture()) { folder ->
+            entry(listOf("cast-install", "--to", "$folder/skills"), disk) { if (it == "KP_CAST") "$folder/cast" else null }.exit shouldBe 0
+            entry(listOf("cast-install", "--to", "$folder/other"), disk) { null }.exit shouldBe 2
+            disk.exists(folder / "other") shouldBe false
+        }
+    }
 })
 
 /** A SKILL.md of Bora's own, written by hand: no `generated_from`. */
