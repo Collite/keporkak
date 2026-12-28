@@ -76,7 +76,7 @@ class TheViewsSpec : StringSpec({
                 row.words("enter") shouldBe listOf("run", "status", S1)
             }
             plan.single { it.text("key") == S2 }.line() shouldBe "   $S2 · A stage · planned"
-            plan.filter { it.text("key") == null }.map { it.line() } shouldContainAll listOf("KP · 2 stages", "KP/P3 · 0 of 2 exited")
+            plan.filter { it.text("key") == null }.map { it.line() } shouldContainAll listOf("KP · 3 stages", "KP/P3 · 1 of 3 exited")
         }
         Views(empty = true).use { v ->
             v.kp("seats").lines shouldBe listOf("seats · 0", "no seat is in use")
@@ -160,6 +160,9 @@ class TheViewsSpec : StringSpec({
 
     "T9, T11: kp feed — hello, a head, each view whole; a head at every beat and with every change; a view again only when it changed, never with a seq above the last head's; presence is read, never moved" {
         Views(beat = Duration.ofMillis(400), pace = Duration.ofMillis(100)).use { v ->
+            // Bora away first: a read that counted as his acting, under sudo, would bring him back (S5.16: none of the six does).
+            v.office.office.submit(kp.mailroom.Sender.Bora(signed = true), kp.daemon.json("""{"kind": "away"}"""))
+            v.until("Bora away") { v.office.office.state.presence("bora") == "absent" }
             val presence = v.presence()
             val feed = v.follow("feed", peer = Peer(Peer.ROOT))
             v.until("hello, a head and the five views") { feed.frames.size >= 7 }
@@ -197,15 +200,33 @@ class TheViewsSpec : StringSpec({
             v.presence() shouldBe presence
         }
     }
+
+    "T10: at most eight feeds and followed transcripts at once — a ninth is refused in one text line, exit 1; when one ends, the next is served" {
+        Views().use { v ->
+            v.transcripts.createDirectories().resolve("coder-1.log").writeText("2026-11-25T09:00:00Z coder-1 one\n")
+            val open = List(4) { v.follow("feed") } + List(4) { v.follow("transcript", "coder-1", "--follow") }
+            v.until("eight served") { open.all { it.frames.isNotEmpty() || it.lines.isNotEmpty() } }
+            v.kp("feed").let { it.code to it.lines } shouldBe (1 to listOf("kp: the office serves 8 feeds and followed transcripts at once, and they are all open; try again when one ends"))
+            v.kp("transcript", "coder-1", "--follow").code shouldBe 1
+            open.first().gone = true
+            v.until("the first ended") { open.first().code != null }
+            val next = v.follow("feed")
+            v.until("the next served") { next.frames.isNotEmpty() }
+            (open.drop(1) + next).forEach { it.gone = true }
+            v.until("all ended") { (open + next).all { it.code != null } }
+        }
+    }
 })
 
 private const val S1 = "KP/P3/S3.1"
 private const val S2 = "KP/P3/S3.2"
+/** A stage that has ended: in the plan, and in no view of the live stages. */
+private const val S3 = "KP/P3/S3.3"
 
 /** The office of the views' specs ([ServiceOffice]): [empty], none of its stages and seats. */
 private class Views(empty: Boolean = false, private val beat: Duration = Duration.ofSeconds(5), private val pace: Duration = Duration.ofSeconds(1)) : AutoCloseable {
     val office = if (empty) ServiceOffice(emptyMap()) else ServiceOffice(
-        mapOf(S1 to "building", S2 to "planned"),
+        mapOf(S1 to "building", S2 to "planned", S3 to "exited"),
         seats = listOf(SeatAt("coder-1", "coder", S1, "junior", "idle"), SeatAt("principal-1", "principal", null, null, "idle"), SeatAt("coder-3", "coder", S1, "junior", "retired")),
     )
     val transcripts: Path = office.folder.resolve("transcripts")
