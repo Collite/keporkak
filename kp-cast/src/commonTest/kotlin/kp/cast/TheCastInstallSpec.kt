@@ -198,6 +198,38 @@ class TheCastInstallSpec : FunSpec({
             disk.exists(folder / "other") shouldBe false
         }
     }
+
+    // ---- T3: the same on every machine (flag 7)
+
+    test("two runs into two folders give the same tree, byte for byte, and name no folder of the run in any file") {
+        withCast(fixture()) { folder ->
+            install(folder, "$folder/one").exit shouldBe 0
+            install(folder, "$folder/two").exit shouldBe 0
+            files(folder / "one") shouldBe files(folder / "two")
+            files(folder / "one").values.forEach { it.utf8() shouldNotContain "$folder" }
+        }
+    }
+
+    test("a run over a tree of its own from before changes no file's bytes") {
+        withCast(fixture()) { folder ->
+            install(folder).exit shouldBe 0
+            val before = files(folder / "skills")
+            install(folder).exit shouldBe 0
+            files(folder / "skills") shouldBe before
+        }
+    }
+
+    test("the order in which the file system lists the cast's files shows in no file") {
+        withCast(fixture()) { folder ->
+            install(folder).exit shouldBe 0
+            val reversed = object : ForwardingFileSystem(disk) {
+                override fun list(dir: Path): List<Path> = super.list(dir).reversed()
+                override fun listOrNull(dir: Path): List<Path>? = super.listOrNull(dir)?.reversed()
+            }
+            entry(listOf("cast-install", "--cast", "$folder/cast", "--to", "$folder/reversed"), reversed) { null }.exit shouldBe 0
+            files(folder / "reversed") shouldBe files(folder / "skills")
+        }
+    }
 })
 
 /** A SKILL.md of Bora's own, written by hand: no `generated_from`. */
