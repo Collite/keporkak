@@ -245,6 +245,7 @@ cast:
 # it as their step `cast`, after `lint`.
 cast-check:
     ./gradlew --console=plain -q :kp-cast:castCheck
+    ./gradlew --console=plain -q :kp-cast:castDrift
 
 # The host's kp (KP S5.15 T8; contracts.md §6, Amendment 126): kp-cli's native program of the machine it runs on —
 # `linuxX64` on dsk, `macosArm64` on the Mac — linked by `:kp-cli:linkReleaseExecutable<target>`; the last line is its path
