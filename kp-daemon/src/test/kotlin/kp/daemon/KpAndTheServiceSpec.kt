@@ -18,7 +18,7 @@ class KpAndTheServiceSpec : FreeSpec({
             val inbox = office.kp("inbox")
 
             inbox.code shouldBe 0
-            inbox.text shouldBe """
+            undated(inbox.text) shouldBe """
                 #${office.ticket(office.id("assignment-proposal"))} · B · assignment-proposal · REHEARSAL/P2/S2.1 · from teamlead
                    rolls: none · live: none · touches: unknown
                    sudo kp approve ${office.ticket(office.id("assignment-proposal"))}

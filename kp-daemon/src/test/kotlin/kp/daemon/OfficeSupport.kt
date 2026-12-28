@@ -92,6 +92,17 @@ object NoSeats : Deliveries {
 fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
 
 /**
+ * S5.16 T4: how an inbox line begins — its message's date and time in the office's zone, `12-28 07:41 · ` — which the specs of
+ * what an item says pass over with [undated]; `TheViewsSpec` holds the time itself, in a zone of its own.
+ */
+val DATED = Regex("(?m)^[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} · ")
+
+/** [text] — `kp inbox`'s, a line or many — with no line's time ([DATED]). */
+fun undated(text: String): String = DATED.replace(text, "")
+
+fun undated(lines: List<String>): List<String> = lines.map(::undated)
+
+/**
  * A project whose daemon was killed after line [cut] (S1.10): an office on a throwaway project carries [what], and every
  * line after [cut] is taken off its files again — what a kill there leaves on disk. A [TestOffice] started on it voids
  * the judgement it ends in and carries that judgement's first line again.

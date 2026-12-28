@@ -22,14 +22,31 @@ class KpCommands(
     transcripts: java.nio.file.Path? = null,
     /** How long Bora's hand on a seat waits for its operation's result before it answers without it (S4.30 T2). */
     private val handWait: java.time.Duration = java.time.Duration.ofMillis(HAND_WAIT_MILLIS),
+    /** S5.16 T4: the office's time zone, the daemon's: what an inbox line's and a message's time are written in. */
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    /** S5.16 T9: the feed's beat, and how often at most it writes a view of a kind again. */
+    private val beat: java.time.Duration = Feed.BEAT,
+    private val pace: java.time.Duration = Feed.PACE,
 ) : Commands {
-    private val views = Views(office, world, transcripts)
+    private val transcripts = transcripts
+    private val views = Views(office, world, transcripts, zone = zone)
+    /** S5.16 T2: the table of views, built once for a fold and shared by every command that reads it. */
+    private val table = ViewTable(office, views)
+    /** S5.16 T10: the feeds and followed transcripts open now; at most [FOLLOWERS] at once. */
+    private val following = java.util.concurrent.Semaphore(FOLLOWERS)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
-        if (peer.root) office.acted()
+        // S5.16 (Amendment 127): the six reads of the views are no signal of presence, under sudo too.
+        if (peer.root && request.cmd !in VIEWS) office.acted()
         val args = request.args
         return when (request.cmd) {
             "inbox" -> inbox(args, out)
+            SEATS -> if (args.isNotEmpty()) usage(out, "kp seats") else print(out, table.view(Views.SEATS)!!.text())
+            PLAN -> if (args.isNotEmpty()) usage(out, "kp plan") else print(out, table.view(Views.PLAN)!!.text())
+            MESSAGES -> messages(args, out)
+            TRANSCRIPT -> transcript(args, out)
+            VIEW -> view(args, out)
+            FEED -> feed(args, out)
             SHOW -> if (args.size != 1) usage(out, "kp show <ticket | message id>")
                 else views.show(args.single())?.let { print(out, it) }
                     ?: NOT_FOUND.also { out.line("kp: the log holds no message for ${printable(args.single())} — kp inbox --all lists the tickets") }
@@ -67,7 +84,9 @@ class KpCommands(
         val seen = state.tickets.keys.toMutableSet()
         val heard = views.told(state).toMutableSet()
         var version = office.changes.version()
-        print(out, views.inbox(ALL in args, state))
+        // S5.16 T2: without --all, the view `inbox` of the table, each row's line and what is printed under it, or its empty line.
+        print(out, if (ALL in args) views.inbox(true, state)
+            else table.view(Views.INBOX, state)!!.let { view -> if (view.rows.isEmpty()) listOf(view.empty) else view.rows.flatMap { listOf(it.line) + it.under } })
         if (FOLLOW !in args) return OK
         while (!office.closed) {
             version = office.changes.await(version, FOLLOW_MILLIS)
@@ -103,6 +122,124 @@ class KpCommands(
         val reach = since?.let(Views.Reach::Since) ?: if (full) Views.Reach.Full else Views.Reach.Live
         return print(out, views.status(words.firstOrNull(), reach))
     }
+
+    /** `--before <key>` and `--match <text>`, each at most once, as `kp messages` and `kp view messages` take them; null: not this form. */
+    private fun messagesWords(args: List<String>): Pair<String?, String?>? {
+        var before: String? = null
+        var match: String? = null
+        val each = args.iterator()
+        while (each.hasNext()) when (each.next()) {
+            Views.BEFORE -> if (before != null || !each.hasNext()) return null else before = each.next()
+            Views.MATCH -> if (match != null || !each.hasNext()) return null else match = each.next()
+            else -> return null
+        }
+        return before to match
+    }
+
+    /** The view `messages` as [messagesWords] ask it: the table's when none is given; null when `--before` names no message. */
+    private fun messagesView(before: String?, match: String?): ViewOf? =
+        if (before == null && match == null) table.view(Views.MESSAGES) else views.messagesView(office.state, before, match)
+
+    /**
+     * S5.16 T6: `kp messages [--before <key>] [--match <text>]` — the view `messages` as text (kb/contracts.md §4's rule). A key no
+     * message has: exit 1 with one line.
+     */
+    private fun messages(args: List<String>, out: Out): Int {
+        val (before, match) = messagesWords(args) ?: return usage(out, MESSAGES_FORM)
+        val view = messagesView(before, match) ?: return NOT_FOUND.also { out.line("kp: the log holds no message ${printable(before!!)}") }
+        return print(out, view.text())
+    }
+
+    /**
+     * S5.16 T8: `kp view <name> [<word>…]` — one `view` frame and the end: the five kinds; `item <key>` — what `kp inbox` prints under
+     * the item, then `kp show`, as `lines`; `message <id>` — `kp show`'s lines; `messages --before`/`--match` as `kp messages` takes
+     * them. No such view or key: exit 1 with one text line.
+     */
+    private fun view(args: List<String>, out: Out): Int {
+        val name = args.firstOrNull() ?: return usage(out, VIEW_FORM)
+        val words = args.drop(1)
+        val state = office.state
+        val view = when (name) {
+            Views.ITEM -> words.singleOrNull()?.let { key ->
+                views.itemPage(key, state)?.let { ViewOf("$name $key", state.seq, "item $key", "nothing is printed of this item", lines = it) }
+                    ?: return NOT_FOUND.also { out.line("kp: no open item ${printable(key)} in the inbox — kp inbox lists them") }
+            } ?: return usage(out, VIEW_FORM)
+            Views.MESSAGE -> words.singleOrNull()?.let { id ->
+                views.show(id)?.takeIf { !id.removePrefix("#").all(Char::isDigit) }?.let { ViewOf("$name $id", state.seq, "message $id", "the message is empty", lines = it) }
+                    ?: return NOT_FOUND.also { out.line("kp: the log holds no message ${printable(id)}") }
+            } ?: return usage(out, VIEW_FORM)
+            Views.MESSAGES -> {
+                val (before, match) = messagesWords(words) ?: return usage(out, VIEW_FORM)
+                messagesView(before, match) ?: return NOT_FOUND.also { out.line("kp: the log holds no message ${printable(before!!)}") }
+            }
+            else -> if (words.isNotEmpty() && name in table.kinds) return usage(out, VIEW_FORM)
+                else table.view(name, state) ?: return NOT_FOUND.also { out.line("kp: no view ${printable(name)} — the views are ${table.kinds.joinToString(", ")}, item <key>, message <id>") }
+        }
+        out.frame(JsonObject(mapOf(Feed.VIEW to view.frame())))
+        return OK
+    }
+
+    /** S5.16 T9: `kp feed [<view>…]` — the feed of the views named, or of every kind, until `kp` is gone ([Feed]). */
+    private fun feed(args: List<String>, out: Out): Int {
+        args.firstOrNull { it !in table.kinds }?.let { return NOT_FOUND.also { _ -> out.line("kp: no view ${printable(it)} to feed — the views are ${table.kinds.joinToString(", ")}") } }
+        return following { Feed(office, table, out, beat, pace).run(args.distinct()); OK } ?: refusedFollower(out)
+    }
+
+    /**
+     * S5.16 T7: `kp transcript <seat> [--tail <n>] [--follow]` — the seat's transcript as text, each line escaped as `kp show` escapes;
+     * `--tail` the last n lines (500 when `--follow` comes alone); `--follow` then each whole line as it is written, never half of one,
+     * until `kp` is gone. No such seat: exit 1 with one line; a seat with no transcript yet, or a retired one, says so in one line.
+     */
+    private fun transcript(args: List<String>, out: Out): Int {
+        val seat = args.firstOrNull()?.takeIf { !it.startsWith("--") } ?: return usage(out, TRANSCRIPT_FORM)
+        var tail: Int? = null
+        var follow = false
+        val each = args.drop(1).iterator()
+        while (each.hasNext()) when (each.next()) {
+            TAIL -> tail = if (tail != null || !each.hasNext()) return usage(out, TRANSCRIPT_FORM) else each.next().toUIntOrNull()?.toInt() ?: return usage(out, TRANSCRIPT_FORM)
+            FOLLOW -> if (follow) return usage(out, TRANSCRIPT_FORM) else follow = true
+            else -> return usage(out, TRANSCRIPT_FORM)
+        }
+        val state = office.state
+        val entry = office.rules.ruleSet.pool.offices[office.name]
+        val pooled = entry?.let { it.standing.map { s -> s.seat } + it.scheduled?.seats.orEmpty().map { s -> s.seat } }.orEmpty()
+        if (state.machine(SEAT, seat) == null && seat !in kp.daemon.seats.SeatLog(office.counted()).known && seat !in pooled)
+            return NOT_FOUND.also { out.line("kp: the office holds no seat ${printable(seat)} — kp seats lists those in use") }
+        if (state.machine(SEAT, seat)?.state == RETIRED) return OK.also { out.line("seat $seat is retired: its transcript is no longer written") }
+        val file = transcripts?.resolve("$seat.log")?.takeIf { java.nio.file.Files.isRegularFile(it) }
+            ?: return OK.also { out.line("seat $seat has written no transcript yet") }
+        val first = tail ?: if (follow) FOLLOW_TAIL else null
+        val (lines, at) = Transcripts.lines(file, first)
+        lines.forEach { out.line(printable(it)) }
+        if (!follow) return OK
+        return following {
+            var offset = at
+            while (out.open && !office.closed) {
+                val (more, next) = Transcripts.after(file, offset)
+                more.forEach { out.line(printable(it)) }
+                offset = next
+                try {
+                    Thread.sleep(TRANSCRIPT_POLL_MILLIS)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+            OK
+        } ?: refusedFollower(out)
+    }
+
+    /** Runs [body] as one of the connections that stay open (a feed, a followed transcript); null when [FOLLOWERS] are open already. */
+    private fun following(body: () -> Int): Int? {
+        if (!following.tryAcquire()) return null
+        return try {
+            body()
+        } finally {
+            following.release()
+        }
+    }
+
+    private fun refusedFollower(out: Out): Int =
+        REFUSED.also { out.line("kp: the office serves $FOLLOWERS feeds and followed transcripts at once, and they are all open; try again when one ends") }
 
     /**
      * `sudo kp seen <message id>… | all` (contracts.md §6, Amendment 62): Bora has seen what was told to him — the messages
@@ -317,11 +454,37 @@ class KpCommands(
         /** A duration `kp status --since` takes (Amendment 81): a whole number and a unit, minutes, hours or days. */
         val DURATION = Regex("^[0-9]+[mhd]$")
         const val STATUS_FORM = "kp status [effort | stage | seat] [--full | --since <duration>] — a duration is a whole number and m, h or d"
+        /** S5.16 (Amendment 127): the six reads of the views — unsigned, writing nothing, no signal of presence. */
+        const val SEATS = "seats"
+        const val PLAN = "plan"
+        const val MESSAGES = "messages"
+        const val TRANSCRIPT = "transcript"
+        const val VIEW = "view"
+        const val FEED = "feed"
+        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED)
+        const val TAIL = "--tail"
+        /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
+        const val FOLLOWERS = 8
+        /** How many lines of a transcript `--follow` alone begins with. */
+        const val FOLLOW_TAIL = 500
+        /** How often a followed transcript is looked at for lines written since. */
+        const val TRANSCRIPT_POLL_MILLIS = 250L
+        const val MESSAGES_FORM = "kp messages [--before <key>] [--match <text>]"
+        const val VIEW_FORM = "kp view <inbox | stages | seats | messages [--before <key>] [--match <text>] | plan | item <key> | message <id>>"
+        const val TRANSCRIPT_FORM = "kp transcript <seat> [--tail <n>] [--follow]"
         val HELP = listOf(
             "kp inbox [--all] [--follow]        what waits for Bora, by ticket, and the commands that answer it",
             "kp show <ticket | message id>      the message the log holds: head, subject, body, pointers, args",
             "kp status [effort | stage | seat] [--full | --since <duration>]",
             "                                   what is live: stages and seats not ended, held items, budgets",
+            "kp seats                           the seats in use: state, stage, what each does",
+            "kp messages [--before <key>] [--match <text>]",
+            "                                   the newest 200 messages of the log, newest last",
+            "kp plan                            each effort's phases and stages, with their state",
+            "kp transcript <seat> [--tail <n>] [--follow]",
+            "                                   the seat's transcript; --follow then each line as it is written",
+            "kp view <name> [<word>…]           one view as a frame: inbox, stages, seats, messages, plan, item <key>, message <id>",
+            "kp feed [<view>…]                  the views as frames: hello, then heads and views as they change, until input ends",
             "kp check <log…>                    re-judges log files and prints every difference",
             "sudo kp approve <ticket>           approval on that item",
             "sudo kp decline <ticket> [reason]  decline",

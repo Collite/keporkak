@@ -26,12 +26,12 @@ class WhatIsLiveAfterAnExitSpec : StringSpec({
             val full = s.positions("status", "--full")
             // A stage's line goes on with its counters: "stage TOY/P0/S0.2: exited · proposals 1 · …".
             full.filter { it.startsWith("stage TOY/P0/S0.2: exited") } shouldHaveSize 1
-            full shouldContainAll listOf("seat coder-1: retired", "seat reviewer-1: retired")
+            full shouldContainAll listOf("seat coder-1: retired · $CARRIED", "seat reviewer-1: retired · $CARRIED")
             full shouldContain "seat teamlead-1: ready"
 
             val plain = s.positions("status")
             plain.filter { "TOY/P0/S0.2" in it } shouldBe emptyList()
-            full.filter { it.startsWith("seat ") && it.endsWith(": retired") }.forEach { retired -> plain shouldNotContain retired }
+            full.filter { it.startsWith("seat ") && ": retired" in it }.forEach { retired -> plain shouldNotContain retired }
             plain shouldContain "seat teamlead-1: ready"
             plain.last().startsWith("left out as ended: stages ") shouldBe true
         }
