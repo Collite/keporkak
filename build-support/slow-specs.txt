@@ -4,8 +4,11 @@
 # the line was 20 s, and lowered once to 10 s when the push run's gate at 20 s took over 900 s: CI run 51789512756).
 # Measured on dsk (a coder's seat, 2026-12-25) from the JUnit reports of the whole check, of the module's own run and of the
 # gate's, the larger; a Python module run alone. And the lint's own specs, which the gate's lint has run. A spec not named
-# here runs in the gate. One a line: `<module>:<SpecClass>` or `python:<test module>`, then its seconds or why. The heroes
-# (kp-daemon's hero/) are `just hero`'s and are never in a module's `test`.
+# here runs in the gate. One a line: `<module>:<SpecClass>` or `python:<test module>`, then its seconds or why. A spec class
+# is one class (S6.3 T5, #247): its simple name, when no other spec class of its module has it, or its qualified name
+# (`kp-daemon:kp.daemon.SomeSpec`); a line that names no spec class or test module, or a simple name two spec classes of
+# its module share, fails the gate with the line. The heroes (kp-daemon's hero/) are `just hero`'s and are never in a
+# module's `test`. Lines marked S6.3 were measured on dsk on 2026-12-28 from the gate's own JUnit reports (S6.3 T4).
 #
 # The lint's own specs (`just lint` ran them a moment before)
 kp-rules:DecidesNothingSpec              lint
@@ -39,6 +42,8 @@ kp-daemon:TheQaSeatSpec                   26 s
 kp-daemon:WhatStopsAStallSpec             24 s
 kp-rules:RulesLoadSpec                    24 s
 kp-daemon:BorasHandOnTheOfficeSpec        23 s
+kp-daemon:AScheduledSeatsJobSpec          73 s · S6.3
+kp-daemon:TheSameExpectationsSpec         35 s · S6.3
 #
 # Over 10 s
 kp-daemon:ThePoolsTwoKeysSpec             19 s
@@ -62,6 +67,16 @@ kp-daemon:TheFakesFollowTheirRendersSpec  11 s
 kp-daemon:TheFirstCarriedStageSpec        10 s
 kp-daemon:AStagesQuietReachesTheWatchSpec 10 s
 kp-daemon:AfterTheReviewsSpec             10 s
+kp-rules:LooseEndsSpec                    18 s · S6.3
+kp-model:SkeletonSpec                     17 s · S6.3
+kp-mailroom:AStartCarriesAgainSpec        16 s · S6.3
+kp-daemon:kp.daemon.SpecsThatFailByChanceSpec 14 s · S6.3
+kp-mailroom:AJobIsARecordSpec             12 s · S6.3
+kp-cast:TheGateSpec                       11 s · S6.3
+kp-ops:ThePushMendsItselfSpec             11 s · S6.3
+kp-daemon:ThePushMendsItselfSpec          11 s · S6.3
+kp-daemon:AQaJobThatCanEndSpec            11 s · S6.3
+kp-daemon:AFeedEndsSpec                   14 s · S6.3
 #
 # The Python suite's modules over 10 s (each module run alone)
 python:test_s3_8_after_the_first_wave    316 s

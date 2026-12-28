@@ -32,28 +32,40 @@ schema-check contracts="": _python-env
         build/python/bin/python build-support/check_schemas.py
     fi
 
-# The lints, in a minute and with no Gradle build of the daemon (S5.1 T4, D-362): `rules`, `changelog`, `schema-check`, then
-# the specs that are lints — kp-rules' DecidesNothingSpec, kp-engine's WalksCoveredSpec, kp-mailroom's EveryRobotRuleSpec —
-# in one run of `just spec`. Every part runs, whatever one before it did; each ends with its seconds, and the last line names
-# each part that failed — exit 1 when one did. A seat runs it before every push; `just check` runs it first.
+# The lints, with no Gradle build of the daemon (S5.1 T4, D-362): `rules`, `changelog`, `schema-check`, and the specs that
+# are lints — kp-rules' DecidesNothingSpec, kp-engine's WalksCoveredSpec, kp-mailroom's EveryRobotRuleSpec — in one run of
+# `just spec`. Within 90 s warm on a seat (S6.3 T3, #226): the four parts run side by side, and `just spec --cached` lets
+# Gradle skip the three specs' tasks — or take their results from the build cache — when nothing they read has changed:
+# their sources, the rules, robots, pool and personas, each a declared input of every test task. A change to any of them
+# runs them again. Every part runs, whatever another does; each part's output follows, in this order, with its seconds,
+# and the last line names each part that failed — exit 1 when one did. A seat runs it before every push; `just check` runs
+# it first.
 lint: _python-env
     #!/usr/bin/env sh
     set -u
     began=$(date +%s)
+    mkdir -p build/lint
+    for part in rules changelog schema-check specs; do
+        (
+            start=$(date +%s)
+            if [ "$part" = specs ]; then
+                build/python/bin/python build-support/spec.py --cached 'kp-rules:DecidesNothingSpec' 'kp-engine:WalksCoveredSpec' 'kp-mailroom:EveryRobotRuleSpec'
+            else
+                "{{just_executable()}}" --justfile "{{justfile()}}" "$part"
+            fi > "build/lint/$part.out" 2>&1
+            echo "$? $(( $(date +%s) - start ))" > "build/lint/$part.status"
+        ) &
+    done
+    wait
     failed=""
     for part in rules changelog schema-check specs; do
-        start=$(date +%s)
-        if [ "$part" = specs ]; then
-            build/python/bin/python build-support/spec.py 'kp-rules:DecidesNothingSpec' 'kp-engine:WalksCoveredSpec' 'kp-mailroom:EveryRobotRuleSpec'
-        else
-            "{{just_executable()}}" --justfile "{{justfile()}}" "$part"
-        fi
-        status=$?
+        cat "build/lint/$part.out"
+        read -r status seconds < "build/lint/$part.status" || { status=1; seconds=0; }
         if [ "$status" -ne 0 ]; then
-            echo "== lint $part failed after $(( $(date +%s) - start )) s"
+            echo "== lint $part failed after $seconds s"
             failed="$failed $part"
         else
-            echo "== lint $part: $(( $(date +%s) - start )) s"
+            echo "== lint $part: $seconds s"
         fi
     done
     if [ -n "$failed" ]; then
@@ -123,8 +135,8 @@ check:
 
 # The fast part of the check (KP S5.2 T8; D-453, D-463), a pull request's required check: `just lint`, the compile of every
 # module and its specs, and every spec and Python test that is not slow. Slow is named, not guessed: build-support/slow-specs.txt
-# lists the specs over 60 s — the heroes are `just hero`'s and never here — and a spec not in it runs here. `just check` stays
-# the whole check. After the lint, the step `cast` checks the repository's cast (`just cast-check`, KT S2.2). Each step ends
+# lists the slow specs, by the line its own header gives (#245: the number is written there alone) — the heroes are
+# `just hero`'s and never here — and a spec not in it runs here. `just check` stays the whole check. After the lint, the step `cast` checks the repository's cast (`just cast-check`, KT S2.2). Each step ends
 # with its seconds; a red lint ends the gate, as it ends the check; after it every step runs,
 # and the last line names each that failed, with the gate's seconds — exit 1 when one did.
 gate: _python-env
@@ -135,21 +147,19 @@ gate: _python-env
         echo "== just gate failed: lint — $(( $(date +%s) - began )) s"
         exit 1
     fi
-    mkdir -p build/gate
     # What the gate leaves out: per module, each slow spec class's files, the class and its nested ones, are no candidate
     # of the test task. Not Gradle's name filter: for a spec with a nested class (a companion) Gradle hands Kotest the spec
     # whatever the filter excludes, and Kotest 6.2 applies no exclusion of its own (`kotest.filter.specs` is read nowhere).
-    printf '%s\n' \
-        "def slow = new File(gradle.startParameter.currentDir, 'build-support/slow-specs.txt').readLines()*.trim().findAll { it && !it.startsWith('#') && !it.startsWith('python:') }*.split(/\\s+/)*.getAt(0)" \
-        "allprojects { p -> p.tasks.withType(Test).configureEach { t -> slow.findAll { it.startsWith(p.name + ':') }.each { def c = it.substring(it.indexOf(':') + 1); t.exclude('**/' + c + '.class', '**/' + c + '\$*.class') } } }" \
-        > build/gate/slow.gradle
+    # Each line of the list is one spec class, by its path in its package (S6.3 T5, #247): `just spec --slow-script` writes
+    # the init script, and a line that names no spec class, or a simple name two of its module's spec classes share, fails
+    # the step `specs` with the line, before Gradle runs.
     failed=""
     for step in cast compile specs python; do
         start=$(date +%s)
         case "$step" in
             cast) "{{just_executable()}}" --justfile "{{justfile()}}" cast-check ;;
             compile) ./gradlew --console=plain --continue assemble testClasses ;;
-            specs) ./gradlew --console=plain --continue --init-script build/gate/slow.gradle test ;;
+            specs) build/python/bin/python build-support/spec.py --slow-script build/gate/slow.gradle && ./gradlew --console=plain --continue --init-script build/gate/slow.gradle test ;;
             python) build/python/bin/python -c 'import pathlib, sys, unittest; root = pathlib.Path("tests").resolve(); slow = {line.split()[0].removeprefix("python:") for line in pathlib.Path("build-support/slow-specs.txt").read_text().splitlines() if line.startswith("python:")}; loader = unittest.defaultTestLoader; suite = unittest.TestSuite(loader.discover(str(root), pattern=path.name, top_level_dir=str(root)) for path in sorted(root.glob("test_*.py")) if path.stem not in slow); result = unittest.TextTestRunner().run(suite); print(f"the Python suite executed {result.testsRun} tests, {len(slow)} slow ones left to just check"); sys.exit(0 if result.wasSuccessful() and result.testsRun else 1)' ;;
         esac
         status=$?

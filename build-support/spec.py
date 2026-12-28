@@ -16,9 +16,17 @@ and the counts. KP_SPEC_TIMEOUT, as for every test task, sets the default timeou
 Stopped — SIGTERM, SIGINT, SIGHUP, or `just` above it gone — it stops its Gradle run and waits until the run's test
 workers have ended before it exits, 128 and the signal's number (S3.8 T6): a run ended by its timeout leaves nothing
 going.
+S6.3 T7 (#215): a multiplatform module's specs, under `src/commonTest/kotlin` and `src/jvmTest/kotlin`, run in its
+`jvmTest` and are read from that task's reports; a module with specs for both `test` and `jvmTest` is refused (exit 3).
+S6.3 T3 (#226): `--cached` leaves each task to Gradle, which skips it — or takes its result from the build cache — when
+nothing it reads has changed: `just lint`'s way, where the specs' inputs are declared. Without it every task runs again.
+S6.3 T2, T5 (#247): `--slow-script <file>` writes the gate's init script that leaves out the specs
+build-support/slow-specs.txt lists, each line resolved to exactly one spec class of its module; a line that names none,
+or a simple name two spec classes of its module share (both named), writes nothing and exits 3.
 Exit: 0 every case passed · 1 one failed · 3 the filter names no spec — a bare module among them — or the run left a
 filter none of its cases (before a failure: what was asked did not run) · 4 the build failed before its specs reported.
-Usage: python3 build-support/spec.py <spec filter>…
+Usage: python3 build-support/spec.py [--cached] <spec filter>…
+       python3 build-support/spec.py --slow-script <file>
 """
 import os
 import re
@@ -32,7 +40,7 @@ import xml.etree.ElementTree as ElementTree
 from fnmatch import fnmatchcase
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mutant import ROOT, NamesNoSpec, gradle_tests, narrowed, tasks_for, tasks_of  # noqa: E402
+from mutant import ROOT, NamesNoSpec, TwoTestTasks, gradle_tests, narrowed, tasks_for, tasks_of, test_sources  # noqa: E402
 
 PASSED, FAILED, RUNS_NOTHING, DOES_NOT_BUILD = 0, 1, 3, 4
 
@@ -106,38 +114,116 @@ def run_gradle(command, environment=None):
         raise
 
 
-def cases(tasks):
-    """Every spec case the tasks ran, from their JUnit reports: (module, spec, case, its failure's message or None)."""
-    found = []
+def cases(tasks, root=None):
+    """Every spec case the tasks ran, from their JUnit reports: (module, spec, case, its failure's message or None). A
+    multiplatform module's `jvmTest` names each case with its target, `[jvm]`, which is no part of the case's name."""
+    root, found = root or ROOT, []
     for task in tasks:
         _, module, name = task.split(":")
-        for report in sorted((ROOT / module / "build/test-results" / name).glob("TEST-*.xml")):
+        for report in sorted((root / module / "build/test-results" / name).glob("TEST-*.xml")):
             for case in ElementTree.parse(report).getroot().iter("testcase"):
                 if case.find("skipped") is None:
                     broke = case.find("failure") if case.find("failure") is not None else case.find("error")
                     why = None if broke is None else ((broke.get("message") or broke.text or "(no message)").strip())
-                    found.append((module, case.get("classname").rsplit(".", 1)[-1], case.get("name"), why))
+                    title = case.get("name")
+                    title = title.removesuffix("[jvm]") if name == "jvmTest" else title
+                    found.append((module, case.get("classname").rsplit(".", 1)[-1], title, why))
     return found
 
 
-def modules():
-    """The modules that hold Kotlin specs: each `kp-*` folder with a `src/test/kotlin`."""
-    return sorted(folder.name for folder in ROOT.glob("kp-*") if (folder / "src/test/kotlin").is_dir())
+def modules(root=ROOT):
+    """The modules that hold Kotlin specs: each `kp-*` folder with a test source set — `src/test/kotlin`, or a
+    multiplatform module's `src/commonTest/kotlin` or `src/jvmTest/kotlin`."""
+    return sorted({module for module, _ in test_sources(root)})
 
 
-def spec_classes(module):
+def spec_classes(module, root=ROOT):
     """[module]'s spec classes, by name: each file of its tests whose name ends in `Spec`."""
-    return sorted(source.stem for source in (ROOT / module / "src/test/kotlin").rglob("*Spec.kt"))
+    return sorted(path.stem for _, path in test_sources(root, module) if path.name.endswith("Spec.kt"))
+
+
+def qualified_specs(module, root=ROOT):
+    """[module]'s spec classes by qualified name — the folders under the source set, as every spec's package is."""
+    return sorted(".".join(path.with_suffix("").parts) for _, path in test_sources(root, module) if path.name.endswith("Spec.kt"))
+
+
+# ---- the slow specs (S6.3 T2, T5): what `just gate` leaves to `just check`
+
+SLOW = ROOT / "build-support/slow-specs.txt"
+
+
+def slow_entries(listed=SLOW):
+    """The list's lines that name something: (line number, `<module>:<spec>` or `python:<test module>`), in order."""
+    found = []
+    for number, line in enumerate(listed.read_text().splitlines(), start=1):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            found.append((number, line.split()[0]))
+    return found
+
+
+def slow_classes(listed=SLOW, root=ROOT):
+    """Each line of the list resolved: ({module: [qualified spec class]}, {python test module}, [each line that is wrong,
+    with why]). A spec is named by its simple name, which one spec class of its module has, or by its qualified name; a
+    simple name two of the module's spec classes share is wrong, both named (#247); so is a line that names nothing."""
+    kotlin, python, wrong = {}, set(), []
+    for number, entry in slow_entries(listed):
+        if entry.startswith("python:"):
+            name = entry.removeprefix("python:")
+            if (root / "tests" / f"{name}.py").is_file():
+                python.add(name)
+            else:
+                wrong.append(f"{listed.name}:{number}: '{entry}' names no test module of tests/")
+            continue
+        module, colon, spec = entry.partition(":")
+        if not colon or not spec:
+            wrong.append(f"{listed.name}:{number}: '{entry}' is no `<module>:<SpecClass>` nor `python:<test module>`")
+            continue
+        named = [each for each in qualified_specs(module, root) if spec in (each, each.rsplit(".", 1)[-1])]
+        if not named:
+            wrong.append(f"{listed.name}:{number}: '{entry}' names no spec class of {module}")
+        elif len(named) > 1:
+            wrong.append(f"{listed.name}:{number}: '{entry}' names {len(named)} spec classes of {module} — "
+                         f"{', '.join(named)}: name the one meant by its qualified name")
+        else:
+            kotlin.setdefault(module, []).append(named[0])
+    return kotlin, python, wrong
+
+
+def slow_script(kotlin):
+    """The gate's init script: per module, each listed spec class's files — the class and its nested ones, by their path,
+    in its package and no other — are no candidate of its test tasks."""
+    excluded = {module: [pattern for each in sorted(classes) for pattern in (each.replace(".", "/") + ".class",
+                                                                             each.replace(".", "/") + "$*.class")]
+                for module, classes in sorted(kotlin.items())}
+    listed = ", ".join(f"'{module}': [{', '.join(repr(pattern) for pattern in patterns)}]" for module, patterns in excluded.items())
+    return (f"def slow = [{listed or ':'}]\n"
+            "allprojects { p -> p.tasks.withType(Test).configureEach { t -> (slow[p.name] ?: []).each { t.exclude(it) } } }\n")
+
+
+def write_slow_script(target, listed=SLOW, root=ROOT):
+    """[target] written as the gate's init script, 0; or each wrong line of the list said, nothing written, 3."""
+    kotlin, _, wrong = slow_classes(listed, root)
+    if wrong:
+        for line in wrong:
+            say(f"error: {line}")
+        say(f"error: the slow-spec list names what is not one spec class or test module — the gate leaves nothing out (exit {RUNS_NOTHING})")
+        return RUNS_NOTHING
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(slow_script(kotlin))
+    say(f"spec: the gate leaves {sum(len(each) for each in kotlin.values())} slow spec classes to `just check` ({listed.name})")
+    return PASSED
 
 
 class Filter:
     """One filter as `just spec` reads it (S5.1 T6): what `just mutant` takes, and after a `/` the case it keeps to."""
 
-    def __init__(self, text):
+    def __init__(self, text, root=ROOT):
         self.text = text
         named, _, case = text.partition("/")
         self.named, self.case = named, case or None
-        self.tasks, self.pattern = tasks_for(named)
+        self.tasks, self.pattern = tasks_for(named, root)
 
     def ran(self, case):
         """Whether [case] — (module, spec, case, why) as [cases] reads it — is one this filter asked for."""
@@ -150,36 +236,45 @@ class Filter:
 
 
 def main(arguments):
+    if arguments[:1] == ["--slow-script"] and len(arguments) == 2:
+        return write_slow_script(arguments[1])
+    cached = "--cached" in arguments
+    arguments = [argument for argument in arguments if argument != "--cached"]
     if not arguments:
-        say(__doc__.strip().splitlines()[-1])
+        say(__doc__.strip().splitlines()[-2])
         return RUNS_NOTHING
     wanted = " ".join(arguments)
     # S5.1 T6: a bare module's name is no spec's; it reached nothing, and Gradle's own filter would run the module whole.
-    for bare in (argument for argument in arguments if argument in modules()):
+    for bare in (argument for argument in arguments if argument in modules(ROOT)):
         say(f"error: '{bare}' is a module, not a spec — name its specs as '{bare}:*', or one of them as '{bare}:<Spec>' "
             f"(exit {RUNS_NOTHING}). Its spec classes:")
-        for name in spec_classes(bare):
+        for name in spec_classes(bare, ROOT):
             say(f"  {bare}:{name}")
         return RUNS_NOTHING
-    filters = [Filter(argument) for argument in arguments]
+    try:
+        filters = [Filter(argument, ROOT) for argument in arguments]
+        tasks = tasks_of([each.named for each in filters], ROOT)
+    except NamesNoSpec as none:
+        say(f"error: the filter '{none}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
+        return RUNS_NOTHING
+    except TwoTestTasks as both:
+        say(f"error: {both} has specs for both `test` and `jvmTest` — refused rather than guessed; nothing was run (exit {RUNS_NOTHING})")
+        return RUNS_NOTHING
     cased = [each for each in filters if each.case is not None]
     if cased and len(filters) > 1:
         say(f"error: the filter '{cased[0].text}' names a case: it runs alone, for Kotest keeps one case filter a run "
             f"(exit {RUNS_NOTHING}) — nothing was run")
         return RUNS_NOTHING
-    try:
-        tasks = tasks_of([each.named for each in filters])
-    except NamesNoSpec as none:
-        say(f"error: the filter '{none}' names no spec of any module — nothing was run (exit {RUNS_NOTHING})")
-        return RUNS_NOTHING
     script = ROOT / "build/spec/narrowed.gradle"
     script.parent.mkdir(parents=True, exist_ok=True)
     script.write_text(narrowed([each.named for each in filters]))
-    command = ["./gradlew", "--console=plain", "--continue", "--init-script", str(script)] + gradle_tests(tasks)
+    command = ["./gradlew", "--console=plain", "--continue", "--init-script", str(script)] + gradle_tests(tasks, rerun=not cached)
     # A task that does not run — its compile failed — leaves no report of an earlier run behind to be read as this one's.
     for task in tasks:
         _, module, name = task.split(":")
         shutil.rmtree(ROOT / module / "build/test-results" / name, ignore_errors=True)
+    # With --cached a task Gradle skips as up to date would leave no report once its folder is gone: the folder is an output
+    # of the task, so Gradle runs it again, or takes it back from the build cache — the reports of a run of the same inputs.
     # Kotest matches its filter against `<spec>/<case>` (as `just many` runs one): the spec's name goes first, as any.
     environment = {"kotest_filter_tests": "*/" + cased[0].case} if cased else None
     say(f"spec: running {' '.join(tasks)} --tests " + " ".join(f"'{pattern}'" for patterns in tasks.values() for pattern in patterns)
@@ -207,6 +302,9 @@ def main(arguments):
     failed = sum(1 for *_, why in ran if why is not None)
     specs = sorted({(module, spec) for module, spec, _, _ in ran})
     say(f"spec: {len(ran)} cases of {len(specs)} spec classes ran — {len(ran) - failed} passed, {failed} failed")
+    for task, state in re.findall(r"^> Task (\S+) (FROM-CACHE|UP-TO-DATE)$", run.stdout, re.MULTILINE) if cached else ():
+        if task in tasks:
+            say(f"spec: {task} {state} — its cases are those of an earlier run on the same inputs")
     # S5.1 T6: each filter reached a task; one whose run ran none of its cases did not run what was asked.
     empty = [each.text for each in filters if not any(each.ran(case) for case in ran)]
     if empty:

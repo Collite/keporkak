@@ -14,8 +14,15 @@ just office-check   # on the office: what it has, and what Bora must still do (r
 ```
 
 Before a push, `just lint` (S5.1): the rule, changelog and schema checks and the three specs that are lints, with no build
-of the daemon; `just check` runs it first and ends at a red one. `just spec <module>:<Spec>[/<case>]` runs specs by name and
-refuses a filter that ran nothing (`office/README.md` §24).
+of the daemon, side by side; the three specs run again only when something they read has changed, else Gradle hands back
+their last run's results (S6.3). `just check` runs it first and ends at a red one. A pull request's check is `just gate`:
+the lint, the cast, the compile of every module, and every spec and Python test module but the slow ones, which
+`build-support/slow-specs.txt` names, each with its seconds, by the line its header gives; they run in `just check`, on
+master after the merge. A line of that list names one spec class — `<module>:<SpecClass>` when no other spec class of the
+module has that name, else `<module>:<qualified name>` — or `python:<test module>`; a line that names nothing, or a name
+two spec classes of its module share, fails the gate with the line. `just spec <module>:<Spec>[/<case>]` runs specs by name
+and refuses a filter that ran nothing (`office/README.md` §24); it and `just mutant` find a multiplatform module's specs,
+under `src/commonTest` and `src/jvmTest`, and run them in its `jvmTest`.
 
 A seat's job is a record of the log (S5.3): `job` asked by a robot's wake of a scheduled seat, by Bora's `tell` to one, or by
 a kind whose row `opens` one; closed by that seat's report, or a tell's by the turn that read it; asked again at a start.
