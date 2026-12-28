@@ -207,6 +207,30 @@ stage and seat on the log, as it did before. The two together, or another durati
 seat named exactly (`kp status KP/P4/S4.16`, `kp status coder-3`) is shown whether it has ended or not; an effort's
 name (`kp status KP`) follows the flags. Held items, waits, operations in flight, open tickets and budgets are as before.
 
+**The views and the feed (S5.16, Amendment 127).** Six reads, unsigned: they write nothing and, under `sudo` too, are
+no sign that you are there. Since S5.16 an item's first line in `kp inbox` — a ticket or a message told to you — begins
+with its message's date and time in the office's time zone (`12-28 07:41 · #4127 · B · …`), and a seat's line in
+`kp status` names its stage after its state (`seat coder-45: busy · KP/P6/S6.2`; a standing seat names none).
+
+    kp seats                              # the seats in use: `seat coder-1: idle · KP/P5/S5.16`, one a line
+    kp messages                           # the newest 200 messages, newest last: time · id · kind · from → to · stage · subject
+    kp messages --match coder-47          # those whose sender, addressee, kind or stage holds the text
+    kp messages --before m-dsk-028000     # the 200 before that message
+    kp plan                               # each effort's phases and stages, each stage with its state
+    kp transcript coder-47 --tail 50      # the last 50 lines of the seat's transcript, escaped as kp show escapes them
+    kp transcript coder-47 --follow       # its last 500 lines, then each whole line as it is written, until its input ends
+    kp view inbox                         # one view as one line of JSON (a frame): inbox, stages, seats, messages, plan,
+                                          #   item <ticket or id>, message <id>
+    kp feed                               # every view as frames: hello, then a head every 5 s and a view when it changes
+
+Each of `seats`, `messages` and `plan` prints its view's title, then each row's line, or the one line that says it has
+none; `kp inbox` and `kp status` print the same rows' lines as they did. **How the board is fed:** the Admin's board on
+the Mac runs `ssh dsk kp feed` and draws what comes; every row, title and count is the office's. `kp feed` and
+`kp transcript --follow` end when their input ends — the far side of a fallen ssh — and `kp --client` says `kp-cli 2`
+from this stage. The office serves at most **8** feeds and followed transcripts at once; a ninth is refused in one line
+(`kp: the office serves 8 feeds …`), exit 1. A reader that stops reading for a minute has its connection closed by the
+daemon, and blocks no other command.
+
 **A seat that died a fourth time in its stage** (D-118). A stage's seats may die three times; each death pauses the
 stage and the Pool Manager re-seats the seat. A fourth leaves the stage `paused` and the seat `gone`, and the Pool
 Manager asks you: `kp inbox` shows a `ruling-request` from `pool`, `default: reseat`. Answer it one of two ways:
@@ -236,7 +260,9 @@ so `git pull` there before you start it, and start it again after a pull that ch
     tools/kp-notify dsk        # dsk: the office, as your ~/.ssh/config names it
 
 It holds `ssh dsk kp inbox --follow` and raises one notification for every class-B item as it comes — one `kp inbox`
-marks `B`, or `B, held by …` when the Deputy kept it for you: the ticket and kind as its title, the stage under it,
+marks `B`, or `B, held by …` when the Deputy kept it for you — and for every message told to you; it reads an item's line
+in its form since S5.16, the date and time first, and needs a `git pull` on the Mac after this stage's swap: the ticket
+and kind as its title, the stage under it,
 and the first of the list's three lines (`rolls: …`). Nothing else of the message is shown; `kp inbox` on the office
 has the rest. What waited when it started is raised once, as a count. When the connection ends it says so once and
 tries again, waiting longer each time up to a minute. It reads no secret, writes no file and needs nothing macOS does
