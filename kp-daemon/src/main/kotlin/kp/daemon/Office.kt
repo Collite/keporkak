@@ -188,10 +188,34 @@ class Office private constructor(
     }
 
     /** The log read back — every file the mailroom folds, in `seq` order — for what the state does not keep. */
-    fun lines(): List<LogLine> = reader(project, OfficeId(name))
+    fun lines(): List<LogLine> = read().lines
 
     /** The log's lines as they count: a voided judgement's left out but its first (contracts.md §3, Amendment 23). */
-    fun counted(): List<kp.model.Envelope> = lines().counted().map { it.entry }
+    fun counted(): List<kp.model.Envelope> = read().counted
+
+    /**
+     * S5.16 T1 (#234; Amendment 127): what was read of the log at one point of it, kept for every reader of that point — `kp status`'s
+     * facts asking `log.ended` for each stage, the views, the board's loop — until the log moves. The point is the fold itself: the
+     * mailroom folds each line as it writes it, and a judgement it cannot finish takes its state back, so any line written or
+     * dropped is another fold. A read is kept only when it holds the fold's `seq`: a reader never gets a log older than the state it
+     * reads beside it; one that reaches further — a line on the disk the fold has not taken yet — is newer, never older.
+     */
+    private class Kept(val state: State, val lines: List<LogLine>) {
+        val counted: List<kp.model.Envelope> by lazy { lines.counted().map { it.entry } }
+    }
+
+    @Volatile private var kept: Kept? = null
+    private val reading = Any()
+
+    private fun read(): Kept {
+        val state = mailroom.state
+        kept?.takeIf { it.state === state }?.let { return it }
+        return synchronized(reading) {
+            kept?.takeIf { it.state === state } ?: Kept(state, reader(project, OfficeId(name))).also { read ->
+                if ((read.lines.lastOrNull()?.entry?.seq?.toLong() ?: 0L) >= state.seq) kept = read
+            }
+        }
+    }
 
     override fun close() {
         closed = true
