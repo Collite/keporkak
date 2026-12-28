@@ -38,6 +38,8 @@ class Office private constructor(
     rules: InForceRules,
     val presence: Presence,
     val clock: Clock,
+    /** S5.16 T1 (#234): what reads the log back from the disk — the one reader every view and fact reads through. */
+    private val reader: (Path, OfficeId) -> List<LogLine>,
 ) : AutoCloseable {
     val changes = Changes()
     @Volatile var rules: InForceRules = rules
@@ -186,7 +188,7 @@ class Office private constructor(
     }
 
     /** The log read back — every file the mailroom folds, in `seq` order — for what the state does not keep. */
-    fun lines(): List<LogLine> = LogReader(project, OfficeId(name)).read().lines
+    fun lines(): List<LogLine> = reader(project, OfficeId(name))
 
     /** The log's lines as they count: a voided judgement's left out but its first (contracts.md §3, Amendment 23). */
     fun counted(): List<kp.model.Envelope> = lines().counted().map { it.entry }
@@ -214,7 +216,10 @@ class Office private constructor(
          */
         fun start(
             name: String, project: Path, root: Path, world: FactSource, operations: Operations, deliveries: Deliveries, clock: Clock,
-            disk: Channels = Channels.files, journal: (String) -> Unit = Journal::say, folded: (Office) -> Unit = {},
+            disk: Channels = Channels.files, journal: (String) -> Unit = Journal::say,
+            /** S5.16 T1: how the log is read back after the start; a spec counts the readings here. */
+            reader: (Path, OfficeId) -> List<LogLine> = { at, office -> LogReader(at, office).read().lines },
+            folded: (Office) -> Unit = {},
         ): Office {
             val files = RuleFiles(root)
             val presence = Presence(clock)
@@ -227,7 +232,7 @@ class Office private constructor(
                 val rules = InForceRules.of(files.lastRead).first ?: error("the mailroom started on rules kp-rules refuses")
                 presence.seed(mailroom.state)
                 presence.state = { mailroom.state }
-                office = Office(name, project, mailroom, files, rules, presence, clock).also(folded)
+                office = Office(name, project, mailroom, files, rules, presence, clock, reader).also(folded)
             }
             return checkNotNull(office) { "the mailroom started without folding its log" }
         }
