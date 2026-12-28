@@ -25,7 +25,7 @@ class KpNotifySpec : StringSpec({
             val stage = hero.stage()
             fun send(seat: String, kind: String, args: String) = hero.office.submit(Sender.Seat(seat), json("""{"kind": "$kind", "stage": "$stage", "subject": "$kind", "args": $args}"""))
             fun classify(question: String) = send("reviewer-1", "classify-request", """{"question": "$question", "default": "follow-up"}""")
-            fun inbox(): List<String> = hero.kp("inbox").text.lines()
+            fun inbox(): List<String> = undated(hero.kp("inbox").text).lines()
             classify("waiting before it starts?")
             val started = fakes.notify("dsk")
             try {
@@ -49,6 +49,16 @@ class KpNotifySpec : StringSpec({
                 fakes.until("the next item raised") { fakes.notifications().size == 3 }
                 fakes.notifications().last().substringAfter("classify-request|") shouldBe "$stage|rolls: none"
                 fakes.notifications().filter { "merge" in it } shouldBe emptyList()
+
+                // S5.16 T4: an inbox line begins with its time (`12-28 07:41 · `); a told message is still raised, once, as a class-B item is.
+                val told = (send("teamlead", "status-report", """{"doing_now": "the entry", "bora_now": "nothing", "after_approval": "nothing"}""") as kp.mailroom.Offer.Answered).answer.id
+                fakes.until("the told message raised") { fakes.notifications().size == 4 }
+                inbox().any { it.startsWith("$told · status-report · $stage") } shouldBe true
+                DATED.containsMatchIn(hero.kp("inbox").text.lines().first { told in it }) shouldBe true
+                fakes.notifications().last() shouldBe "$told status-report|$stage|rolls: none"
+                classify("and one more after it?")
+                fakes.until("the class-B item after the told one raised") { fakes.notifications().size == 5 }
+                fakes.notifications().count { told in it } shouldBe 1
             } finally {
                 started.destroy()
                 started.waitFor(10, TimeUnit.SECONDS)

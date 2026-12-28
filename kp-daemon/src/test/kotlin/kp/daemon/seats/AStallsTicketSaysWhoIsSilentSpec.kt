@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainInOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import kp.daemon.undated
 import kp.daemon.KpCommands
 import kp.daemon.Peer
 import kp.daemon.Request
@@ -49,7 +50,7 @@ class AStallsTicketSaysWhoIsSilentSpec : StringSpec({
             }
             shown.joinToString("\n") shouldNotContain "coder-2"
 
-            val inbox = commands.lines("inbox")
+            val inbox = undated(commands.lines("inbox"))
             inbox.shouldContainInOrder(listOf("#$ticket · B · ruling-request · $S1 · from teamlead") + seats.filter { "its last text" !in it }.map { "   $it" } + "   kp show $ticket")
         }
     }

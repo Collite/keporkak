@@ -36,7 +36,7 @@ class WhatAnswersAnItemSpec : StringSpec({
 
             s.settled()
             val before = s.lines()
-            val inbox = s.kp("inbox").text
+            val inbox = undated(s.kp("inbox").text)
             s.lines() shouldBe before
 
             inbox shouldBe """
@@ -77,7 +77,7 @@ class WhatAnswersAnItemSpec : StringSpec({
             val (first, second) = listOf(0, 1).map { s.ticket(s.id("assignment-proposal", it)) }
             val (rulingOne, rulingTwo) = listOf(0, 1).map { s.ticket(s.id("ruling-request", it)) }
             val (toldOne, toldTwo) = listOf(0, 1).map { s.id("status-report", it) }
-            val printed = s.answering(s.kp("inbox").text)
+            val printed = s.answering(undated(s.kp("inbox").text))
             // One answer to each item: a proposal is answered once — approved or declined — and a told message once.
             val chosen = listOf("approve $first", "decline $second [reason]", "rule $rulingOne <outcome> seat=coder-1 [text]", "rule $rulingTwo <outcome> [text]",
                 "rule $toldOne <outcome> [text]", "seen $toldTwo")
@@ -87,8 +87,8 @@ class WhatAnswersAnItemSpec : StringSpec({
 
             answers.filter { (_, ran) -> ran.code != 0 || !(ran.text.startsWith("delivered ") || ran.text.startsWith("seen: ")) }.shouldBeEmpty()
             s.messages().single { it.kind == "ruling" && it.re?.value == s.id("ruling-request", 0) }.args?.get("seat").toString() shouldBe "\"coder-1\""
-            s.kp("inbox").text shouldBe "nothing waits for Bora\n"
-            s.answering(s.kp("inbox", "--all").text).shouldBeEmpty()
+            undated(s.kp("inbox").text) shouldBe "nothing waits for Bora\n"
+            s.answering(undated(s.kp("inbox", "--all").text)).shouldBeEmpty()
         }
     }
 
@@ -100,12 +100,12 @@ class WhatAnswersAnItemSpec : StringSpec({
             s.send("teamlead", REPORT)
             s.settled()
         }
-        val printed = withTheItems().closing { s -> s.answering(s.kp("inbox").text) }
+        val printed = withTheItems().closing { s -> s.answering(undated(s.kp("inbox").text)) }
         printed.size shouldBe 6
 
         val taken = printed.indices.map { at ->
             withTheItems().closing { s ->
-                val line = s.answering(s.kp("inbox").text)[at]
+                val line = s.answering(undated(s.kp("inbox").text))[at]
                 val ran = s.kp(*line.split(" ").toTypedArray(), root = true)
                 line to (ran.code == 0 && (ran.text.startsWith("delivered ") || ran.text.startsWith("seen: ")))
             }
@@ -128,8 +128,8 @@ class WhatAnswersAnItemSpec : StringSpec({
             judgement.close("2026-11-17T09:30:00Z")
         }
         Socketed(TestOffice(project = project)).closing { s ->
-            s.kp("inbox").text shouldBe "nothing waits for Bora\n"
-            s.kp("inbox", "--all").text shouldBe """
+            undated(s.kp("inbox").text) shouldBe "nothing waits for Bora\n"
+            undated(s.kp("inbox", "--all").text) shouldBe """
                 #$ticket · B · assignment-proposal · KP/P2/S2.1 · from teamlead — closed: its stage has ended
                    rolls: none · live: none · touches: unknown
                    kp show $ticket
@@ -149,7 +149,7 @@ class WhatAnswersAnItemSpec : StringSpec({
             s.send("teamlead", proposal("KP/P2/S2.1"))
             val ticket = s.ticket(s.id("assignment-proposal"))
 
-            val printed = s.answering(s.kp("inbox").text)
+            val printed = s.answering(undated(s.kp("inbox").text))
 
             printed shouldBe listOf("approve $ticket")
         }
@@ -169,7 +169,7 @@ class WhatAnswersAnItemSpec : StringSpec({
             val item = List(4) { printed.poll(10, TimeUnit.SECONDS) }
             val ticket = s.ticket(s.id("ruling-request"))
 
-            item.first() shouldStartWith "#$ticket · B · ruling-request"
+            undated(item.first()) shouldStartWith "#$ticket · B · ruling-request"
             item.last() shouldBe "   sudo kp rule $ticket <outcome> seat=coder-1 [text]"
             s.kp("help").text.lines() shouldContain "kp inbox [--all] [--follow]        what waits for Bora, by ticket, and the commands that answer it"
             s.close()

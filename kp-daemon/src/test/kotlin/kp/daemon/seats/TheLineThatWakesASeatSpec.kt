@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainInOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import kp.daemon.undated
 import kp.daemon.KpCommands
 import kp.daemon.Peer
 import kp.daemon.Request
@@ -55,7 +56,7 @@ class TheLineThatWakesASeatSpec : StringSpec({
             proposed.dropWhile { it != "seats of $S2 in use:" }.filter { it.startsWith("   coder-2 · ") }.size shouldBe 1
             proposed.joinToString("\n") shouldNotContain "sudo kp rule"
 
-            val inbox = commands.lines("inbox")
+            val inbox = undated(commands.lines("inbox"))
             val underTheProposal = inbox.dropWhile { !it.startsWith("#$proposalTicket ·") }.takeWhile { it != "   kp show $proposalTicket" }
             underTheProposal.filter { it.startsWith("      coder-2 · ") || it.startsWith("   seats of $S2 in use:") }.size shouldBe 2
             underTheProposal.joinToString("\n") shouldNotContain "sudo kp rule $proposalTicket cleared"
@@ -83,7 +84,7 @@ class TheLineThatWakesASeatSpec : StringSpec({
         try {
             val commands = KpCommands(office, kp.mailroom.FactSource { _, _ -> null })
             val tickets = kinds.associateWith { kind -> office.state.tickets.entries.single { (_, t) -> office.state.delivered[t.item]?.kind == kind }.key }
-            val inbox = commands.lines("inbox")
+            val inbox = undated(commands.lines("inbox"))
             kinds.forEach { kind ->
                 val ticket = tickets.getValue(kind)
                 val wakes = "sudo kp rule $ticket cleared seat=coder-1"

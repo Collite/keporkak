@@ -17,13 +17,13 @@ class ReadingSpec : FreeSpec({
     "an item keeps its ticket — the seq of the line that opened it — across a restart and later items" {
         TestOffice().use { office ->
             office.send("teamlead", proposal("KP/P2/S2.1"))
-            val first = office.kp("inbox").text
+            val first = undated(office.kp("inbox").text)
             office.restart()
             office.send("teamlead", proposal("KP/P2/S2.2"))
             val (one, two) = listOf(0, 1).map { office.ticket(office.id("assignment-proposal", it)) }
 
             first.lines().first() shouldStartWith "#$one · B · assignment-proposal · KP/P2/S2.1"
-            office.kp("inbox").text.lines().filter { it.startsWith("#") } shouldBe listOf(
+            undated(office.kp("inbox").text).lines().filter { it.startsWith("#") } shouldBe listOf(
                 "#$one · B · assignment-proposal · KP/P2/S2.1 · from teamlead",
                 "#$two · B · assignment-proposal · KP/P2/S2.2 · from teamlead",
             )
@@ -37,7 +37,7 @@ class ReadingSpec : FreeSpec({
             val proposal = office.id("assignment-proposal")
             office.office.submit(kp.mailroom.Sender.Bora(signed = true), json("""{"kind": "approval", "re": "$proposal", "stage": "KP/P2/S2.1"}"""))
 
-            office.kp("inbox").text shouldBe """
+            undated(office.kp("inbox").text) shouldBe """
                 #${office.ticket(office.id("ruling-request"))} · B · ruling-request · KP/P2/S2.1 · from principal
                    rolls: none · live: none · touches: unknown
                    default: cut the owning stage
@@ -45,7 +45,7 @@ class ReadingSpec : FreeSpec({
                    kp show ${office.ticket(office.id("ruling-request"))}
 
             """.trimIndent()
-            office.kp("inbox", "--all").text.lines() shouldContain
+            undated(office.kp("inbox", "--all").text).lines() shouldContain
                 "#${office.ticket(proposal)} · B · assignment-proposal · KP/P2/S2.1 · from teamlead — answered by ${office.id("approval")}"
         }
     }
@@ -69,8 +69,8 @@ class ReadingSpec : FreeSpec({
             office.close()
             follower.join(5_000)
 
-            first shouldBe "#$one · B · assignment-proposal · KP/P2/S2.1 · from teamlead"
-            next shouldBe "#$two · B · assignment-proposal · KP/P2/S2.2 · from teamlead"
+            undated(first) shouldBe "#$one · B · assignment-proposal · KP/P2/S2.1 · from teamlead"
+            undated(next) shouldBe "#$two · B · assignment-proposal · KP/P2/S2.2 · from teamlead"
             follower.isAlive shouldBe false
         }
     }

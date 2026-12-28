@@ -25,6 +25,8 @@ import kotlin.time.toJavaDuration
  */
 internal class Views(
     private val office: Office, private val world: FactSource, private val transcripts: java.nio.file.Path? = null,
+    /** S5.16 T4: the office's time zone — the daemon's — in which an inbox line and a message's line give their time. */
+    private val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     /** S4.4: the log's lines as a view reads them — the office's files read again, or what the board has read of them already. */
     private val lines: () -> List<LogLine> = { office.lines() },
 ) {
@@ -33,14 +35,30 @@ internal class Views(
      * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).
      * Under them, what is told to him (Amendment 62): each message to Bora that is no ticket, until he answers it or marks
      * it seen ([told]). It writes nothing. [state] is the fold it reads: `--follow` notes what it printed from the same one.
+     * Without [all] it is the view `inbox` of the table (S5.16 T2): each row's line, then what is printed under it, or its `empty`.
      */
     fun inbox(all: Boolean, state: State = office.state): List<String> {
+        if (!all) return inboxView(state).let { view -> if (view.rows.isEmpty()) listOf(view.empty) else view.rows.flatMap { listOf(it.line) + it.under } }
         val open = Engine(office.rules.ruleSet).tickets(state)
-        val tickets = state.tickets.filter { (number, _) -> all || number in open }.toSortedMap()
-        val told = told(state)
-        if (tickets.isEmpty() && told.isEmpty()) return listOf(if (all) "no ticket has been issued" else "nothing waits for Bora")
+        val tickets = state.tickets.toSortedMap()
+        if (tickets.isEmpty() && told(state).isEmpty()) return listOf("no ticket has been issued")
         val lines = Index(lines())
-        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines, open = number in open) } + told(told, lines)
+        return tickets.flatMap { (number, ticket) -> item(number, ticket, lines, open = number in open).let { listOf(it.line) + it.under } } +
+            told(told(state), lines)
+    }
+
+    /**
+     * S5.16 T2 (kb/contracts.md §4): the view `inbox` — the open tickets, then what is told to Bora, in `kp inbox`'s order. A row's
+     * `line` is the item's first line as `kp inbox` prints it, made here once; what `kp inbox` prints under it rides beside it,
+     * and is no part of a frame.
+     */
+    fun inboxView(state: State = office.state): ViewOf {
+        val open = Engine(office.rules.ruleSet).tickets(state)
+        val tickets = state.tickets.filter { (number, _) -> number in open }.toSortedMap()
+        val told = told(state)
+        val lines = if (tickets.isEmpty() && told.isEmpty()) null else Index(lines())
+        val rows = tickets.map { (number, ticket) -> item(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
+        return ViewOf(INBOX, state.seq, "inbox · ${rows.size}", NOTHING_WAITS, rows)
     }
 
     /**
@@ -60,26 +78,42 @@ internal class Views(
      * report's three parts, and the two commands that answer it (Amendment 66): a ruling on it, or marking it seen; then
      * `kp show <id>`, which prints it (Amendment 68).
      */
-    fun told(ids: Collection<String>, lines: Index = Index(lines())): List<String> = ids.flatMap { id ->
-        val message = lines.message(id) ?: return@flatMap listOf("$id · ? · not on the log")
+    fun told(ids: Collection<String>, lines: Index = Index(lines())): List<String> = ids.flatMap { id -> told(id, lines).let { listOf(it.line) + it.under } }
+
+    /** A told message's row (S5.16 T2, T4): its first line — its time, id, kind, stage and sender — and what `kp inbox` prints under it. */
+    private fun told(id: String, lines: Index): Row {
+        val message = lines.message(id) ?: return Row(id, "$id · ? · not on the log", enter = listOf(VIEW, ITEM, id), prints = listOf(SHOW_WORD, id))
         val stage = message.stage?.value
-        val head = listOf(id, message.kind, stage ?: "no stage", "from ${message.from.value}").joinToString(" · ")
+        val head = listOf(time(message.at.value), id, message.kind, stage ?: "no stage", "from ${message.from.value}").joinToString(" · ")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val said = REPORT.map { (name, _) -> (message.args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content }
             .takeIf { parts -> parts.all { it != null } }?.let { parts -> "   " + REPORT.zip(parts).joinToString(" · ") { (part, text) -> "${part.second}: $text" } }
-        listOfNotNull(head, three, said) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id", "$SHOW $id").map { "   $it" }
+        return Row(id, head, enter = listOf(VIEW, ITEM, id), prints = listOf(SHOW_WORD, id),
+            under = listOfNotNull(three, said) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id", "$SHOW $id").map { "   $it" })
     }
+
+    /** S5.16 T4: a time the log writes, as an inbox line and a message's line begin with it — `12-28 07:41` in the office's zone. */
+    fun time(at: String): String = runCatching { SHORT.withZone(zone).format(java.time.Instant.parse(at)) }.getOrDefault(at)
 
     /** The items of [numbers] — those `--follow` has not shown yet. */
     fun items(numbers: Collection<Long>): List<String> {
         val tickets = office.state.tickets
         val lines = Index(lines())
         val open = Engine(office.rules.ruleSet).tickets(office.state)
-        return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }.orEmpty() }
+        return numbers.sorted().flatMap { number -> tickets[number]?.let { item(number, it, lines, open = number in open) }?.let { listOf(it.line) + it.under }.orEmpty() }
+    }
+
+    /**
+     * S5.16 T8: the page `item <key>` — what `kp inbox` prints under the item, then `kp show`'s lines; null when [key] is no open item
+     * of the inbox, a ticket (`#5`, `5`) or a told message's id. No hands in this stage (Amendment 127).
+     */
+    fun itemPage(key: String, state: State = office.state): List<String>? {
+        val row = inboxView(state).rows.firstOrNull { it.key == key || it.key == "#${key.removePrefix("#")}" && key.removePrefix("#").toLongOrNull() != null } ?: return null
+        return listOf(row.line) + row.under + (show(row.key!!.removePrefix("#")) ?: emptyList())
     }
 
     /** A ticket's item as `kp inbox` shows it; under an [open] one, the commands that answer it ([answering]); under each, `kp show <ticket>`. */
-    private fun item(number: Long, ticket: Ticket, lines: Index, open: Boolean): List<String> {
+    private fun item(number: Long, ticket: Ticket, lines: Index, open: Boolean): Row {
         val message = lines.message(ticket.item)
         val raised = lines.seq[number]
         val itemClass = when (raised) {
@@ -91,14 +125,15 @@ internal class Views(
             else -> "-"
         }
         val stage = message?.stage?.value
-        val head = listOfNotNull("#$number", itemClass, message?.kind ?: "?", stage ?: "no stage", message?.from?.value?.let { "from $it" })
+        val head = listOfNotNull(message?.at?.value?.let(::time), "#$number", itemClass, message?.kind ?: "?", stage ?: "no stage", message?.from?.value?.let { "from $it" })
             .joinToString(" · ") + (if (raised is Expired) " — its deadline passed" else "") + (ticket.answeredBy?.let { " — answered by $it" } ?: "") +
             (if (ticket.answeredBy == null && Engine(office.rules.ruleSet).ended(office.state, stage)) " — closed: its stage has ended" else "")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
         val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
         val seats = if (open && stage != null) seats(number, stage, wakes = rulingAnswers(message)).map { "   $it" } else emptyList()
-        return listOfNotNull(head, three, default) + answers + seats + "   $SHOW $number"
+        return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"),
+            under = listOfNotNull(three, default) + answers + seats + "   $SHOW $number")
     }
 
     /**
@@ -212,14 +247,15 @@ internal class Views(
      * reading no longer holds it in use ([PoolFacts.inUse]) — the view names no state. A stage or a seat [filter] names exactly
      * is shown whether it has ended or not; one line after them counts what was left out.
      */
-    fun status(filter: String?, reach: Reach = Reach.Full): List<String> {
-        val status = reading(filter, reach) ?: return listOf("nothing on the log is '$filter': an effort, a stage or a seat")
+    fun status(filter: String?, reach: Reach = Reach.Full, state: State = office.state): List<String> {
+        val status = reading(filter, reach, state) ?: return listOf("nothing on the log is '$filter': an effort, a stage or a seat")
+        val stages = seatStages()
         return buildList {
             add(status.head)
             add("Bora: ${status.presence}")
-            status.stages.forEach { add("stage ${it.name}: ${it.state}" + counters(it)) }
+            status.stages.forEach { add(stageRow(it).line) }
             status.seats.forEach { seat ->
-                add("seat ${seat.name}: ${seat.state}" + counters(seat))
+                add(seatRow(seat, stages).line)
                 // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
                 if (seat.name == filter) hands(seat.name).forEach { add("   $it") }
             }
@@ -235,6 +271,102 @@ internal class Views(
             // S4.4 T7 (Amendment 117): whether the office's board is served — said only by a daemon that has one.
             status.board?.let { add("board: $it") }
         }
+    }
+
+    /** S5.16 T2: a stage's row — the line `kp status` prints of it, made here once; Enter leads to its status. */
+    private fun stageRow(stage: kp.board.Position): Row =
+        Row(stage.name, "stage ${stage.name}: ${stage.state}" + counters(stage), enter = listOf(RUN, STATUS, stage.name), prints = listOf(STATUS, stage.name))
+
+    /**
+     * S5.16 T2, T4 (P5 retro item 11): a seat's row — the line `kp status` prints of it, naming its stage after its state (a standing
+     * or scheduled seat names none), made here once; its transcript is the seat's, and Enter follows it.
+     */
+    private fun seatRow(seat: kp.board.Position, stages: Map<String, String>): Row =
+        Row(seat.name, "seat ${seat.name}: ${seat.state}" + (stages[seat.name]?.let { " · $it" } ?: "") + counters(seat),
+            enter = listOf(TRANSCRIPT, seat.name), prints = listOf(STATUS, seat.name), transcript = seat.name)
+
+    /** Each seat the log started for a stage, with that stage; none for a seat the pool names as standing or scheduled. */
+    private fun seatStages(): Map<String, String> {
+        val entry = office.rules.ruleSet.pool.offices[office.name]
+        val standing = entry?.let { it.standing.map { seat -> seat.seat } + it.scheduled?.seats.orEmpty().map { seat -> seat.seat } }.orEmpty().toSet()
+        return kp.daemon.seats.SeatLog(lines().counted().map { it.entry }).known
+            .mapNotNull { (seat, known) -> known.stage?.takeIf { seat !in standing }?.let { seat to it } }.toMap()
+    }
+
+    /** S5.16 T2: the view `stages` — the stages that have not ended, each its line in `kp status`. */
+    fun stagesView(state: State = office.state): ViewOf {
+        val rows = checkNotNull(reading(null, Reach.Live, state)).stages.map(::stageRow)
+        return ViewOf(STAGES, state.seq, "stages · ${rows.size}", "no stage is live", rows)
+    }
+
+    /** S5.16 T2, T5: the view `seats` — the seats in use, each its line in `kp status`, with its stage and its transcript. */
+    fun seatsView(state: State = office.state): ViewOf {
+        val stages = seatStages()
+        val rows = checkNotNull(reading(null, Reach.Live, state)).seats.map { seatRow(it, stages) }
+        return ViewOf(SEATS, state.seq, "seats · ${rows.size}", "no seat is in use", rows)
+    }
+
+    /**
+     * S5.16 T6: the view `messages` — the newest [MESSAGES_SHOWN] messages of the log, newest last, each on one line: its time, id,
+     * kind, sender, addressee, stage and subject, each written by [printable]. [before] — a message's id — gives the ones before it;
+     * [match], those whose sender, addressee, kind or stage holds the text. `shown` says of how many, when not all are shown. Null
+     * when [before] is no message on the log.
+     */
+    fun messagesView(state: State = office.state, before: String? = null, match: String? = null): ViewOf? {
+        val all = lines().counted().map { it.entry }.filterIsInstance<Message>()
+            .filter { match == null || listOfNotNull(it.from.value, it.to.value, it.kind, it.stage?.value).any { word -> match in word } }
+        val upTo = before?.let { key -> all.indexOfFirst { it.id.value == key }.takeIf { it >= 0 } ?: return null } ?: all.size
+        val rows = all.subList((upTo - MESSAGES_SHOWN).coerceAtLeast(0), upTo).map(::messageRow)
+        val name = listOfNotNull(MESSAGES, before?.let { "$BEFORE $it" }, match?.let { "$MATCH $it" }).joinToString(" ")
+        val empty = when {
+            match != null -> "no message matches ${printable(match)}"
+            before != null -> "the log holds no message before ${printable(before)}"
+            else -> "the log holds no message"
+        }
+        return ViewOf(name, state.seq, "messages · ${all.size}", empty, rows, shown = if (rows.size < all.size) rows.size.toLong() to all.size.toLong() else null)
+    }
+
+    /** S5.16 T6: a message's row — time, id, kind, sender → addressee, stage, subject; Enter opens it, `d` prints it. */
+    private fun messageRow(message: Message): Row = Row(message.id.value,
+        listOf(time(message.at.value), message.id.value, message.kind, "${message.from.value} → ${message.to.value}", message.stage?.value ?: "no stage", message.subject)
+            .joinToString(" · ") { printable(it) },
+        enter = listOf(VIEW, MESSAGE, message.id.value), prints = listOf(SHOW_WORD, message.id.value))
+
+    /**
+     * S5.16 T5: the view `plan` — each effort of the office's project, its phases and their stages with their state: a stage's state
+     * is the log's, or for one the log holds no record of, `exited` when its effort's `tasks-overview.md` ticks it and `planned`
+     * otherwise — the reading `plan.proposable` makes of the plans and the log (kp-facts `Plan`, `Waves`). A stage's row leads to its
+     * status. An effort's line and a phase's are lines of the office's between rows, with no key. A plan that cannot be read is one
+     * line saying so.
+     */
+    fun planView(state: State = office.state): ViewOf {
+        val efforts = office.rules.ruleSet.pool.offices[office.name]?.project?.efforts.orEmpty().toSortedMap()
+        val rows = ArrayList<Row>()
+        var stages = 0
+        for ((effort, folder) in efforts) {
+            val dir = office.project.resolve(folder).normalize()
+            val plan = runCatching { java.nio.file.Files.readAllLines(dir.resolve(PLAN_FILE)) }.getOrNull()
+            if (plan == null) {
+                rows += Row(null, "$effort · ${printable("$folder/$PLAN_FILE".removePrefix("./"))} cannot be read")
+                continue
+            }
+            val overview = runCatching { java.nio.file.Files.readAllLines(dir.resolve(OVERVIEW_FILE)) }.getOrDefault(emptyList())
+            val read = PlanRows.of(plan)
+            rows += Row(null, "$effort · ${read.size} stages")
+            read.groupBy { it.first }.toSortedMap(compareBy { it.toInt() }).forEach { (phase, of) ->
+                val states = of.map { (_, local, title) ->
+                    val stage = "$effort/P$phase/$local"
+                    val held = state.machine(STAGE, stage)?.state ?: if (PlanRows.ticked(overview, local)) EXITED else PLANNED
+                    Triple(stage, title, held)
+                }
+                rows += Row(null, "$effort/P$phase · ${states.count { it.third == EXITED }} of ${states.size} exited")
+                states.forEach { (stage, title, held) ->
+                    rows += Row(stage, "   ${printable(stage)} · ${printable(title)} · $held", enter = listOf(RUN, STATUS, stage), prints = listOf(STATUS, stage))
+                }
+                stages += states.size
+            }
+        }
+        return ViewOf(PLAN, state.seq, "plan · $stages stages", "the office reads no plan", rows)
     }
 
     /**
@@ -407,8 +539,33 @@ internal class Views(
         fun notified(ticket: Long): Boolean = "#$ticket" in notified
     }
 
-    private companion object {
-        val THREE = listOf("rolls", "live", "touches")
+    companion object {
+        /** S5.16: the five kinds of view of this stage, in the office's order (Amendment 127), and the pages `kp view` asks. */
+        const val INBOX = "inbox"
+        const val STAGES = "stages"
+        const val SEATS = "seats"
+        const val MESSAGES = "messages"
+        const val PLAN = "plan"
+        const val ITEM = "item"
+        const val MESSAGE = "message"
+        const val BEFORE = "--before"
+        const val MATCH = "--match"
+        /** How many messages the view `messages` shows: the newest (kb/contracts.md §4). */
+        const val MESSAGES_SHOWN = 200
+        /** The words a row's `enter` and `prints` begin with (kb/contracts.md §4). */
+        private const val VIEW = "view"
+        private const val RUN = "run"
+        private const val TRANSCRIPT = "transcript"
+        private const val STATUS = "status"
+        private const val SHOW_WORD = "show"
+        private const val NOTHING_WAITS = "nothing waits for Bora"
+        private const val PLAN_FILE = "plan.md"
+        private const val OVERVIEW_FILE = "tasks-overview.md"
+        private const val EXITED = "exited"
+        private const val PLANNED = "planned"
+        /** S5.16 T4: how an inbox line and a message's line give their time: month, day, hour and minute. */
+        private val SHORT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm")
+        private val THREE = listOf("rolls", "live", "touches")
         /** A report's three parts (the managers' three-part shape, `status-report`), as its args name them and as `kp inbox` says them. */
         val REPORT = listOf("doing_now" to "doing now", "bora_now" to "Bora now", "after_approval" to "after approval")
         const val DEFAULT = "default"
@@ -523,6 +680,28 @@ internal object Transcripts {
         }
         return chunks.asReversed().joinToString("").replace("\\r", "\r").replace("\\n", "\n")
     }
+
+    /**
+     * S5.16 T7: [file]'s whole lines — the last [tail] of them, or all when null — and the offset after the last whole line: where a
+     * follower reads on from. A line the driver has not ended yet is none of them.
+     */
+    fun lines(file: java.nio.file.Path, tail: Int?): Pair<List<String>, Long> {
+        val (all, end) = after(file, 0L)
+        return (if (tail == null) all else all.takeLast(tail)) to end
+    }
+
+    /** S5.16 T7: the whole lines written to [file] after [offset], and the offset after the last of them; from the start again when it shrank. */
+    fun after(file: java.nio.file.Path, offset: Long): Pair<List<String>, Long> = runCatching {
+        java.io.RandomAccessFile(file.toFile(), "r").use { raf ->
+            val from = if (raf.length() < offset) 0L else offset
+            val bytes = ByteArray((raf.length() - from).toInt())
+            raf.seek(from)
+            raf.readFully(bytes)
+            val last = bytes.lastIndexOf('\n'.code.toByte())
+            if (last < 0) return@use emptyList<String>() to from
+            String(bytes, 0, last, Charsets.UTF_8).split('\n') to from + last + 1
+        }
+    }.getOrDefault(emptyList<String>() to offset)
 
     /** How the driver begins a chunk of the agent's message, and a usage update. */
     private const val AGENT = "agent: "

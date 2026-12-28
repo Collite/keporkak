@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.JsonPrimitive
+import kp.daemon.undated
 import kp.daemon.ControlSocket
 import kp.daemon.KpCommands
 import kp.daemon.Peer
@@ -127,7 +128,7 @@ class BorasHandOnASeatSpec : StringSpec({
             val hands = listOf("sudo kp tell coder-1 <text>", "sudo kp break coder-1")
 
             commands.ran("show", "$ticket").second.dropWhile { !it.startsWith("   coder-1 · ") }.map { it.trim() }.filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe hands
-            commands.ran("inbox").second.dropWhile { !it.startsWith("#$ticket ·") }.takeWhile { it != "   kp show $ticket" }.map { it.trim() }
+            undated(commands.ran("inbox").second).dropWhile { !it.startsWith("#$ticket ·") }.takeWhile { it != "   kp show $ticket" }.map { it.trim() }
                 .filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe hands
 
             // A ticket of another kind — one an `approval` answers, a proposal's (review-068 B1): the seat's two lines under it
@@ -144,7 +145,7 @@ class BorasHandOnASeatSpec : StringSpec({
                 shown.dropWhile { !it.startsWith("   coder-2 · ") }.map { it.trim() }.filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe handsOf2
                 shown.none { "sudo kp rule" in it } shouldBe true
             }
-            commands.ran("inbox").second.dropWhile { !it.startsWith("#$proposed ·") }.takeWhile { it != "   kp show $proposed" }.map { it.trim() }
+            undated(commands.ran("inbox").second).dropWhile { !it.startsWith("#$proposed ·") }.takeWhile { it != "   kp show $proposed" }.map { it.trim() }
                 .filter { it.startsWith("sudo kp t") || it.startsWith("sudo kp b") } shouldBe handsOf2
             commands.ran("status", "coder-1").second.dropWhile { !it.startsWith("seat coder-1:") }.drop(1).take(2).map { it.trim() } shouldBe hands
             office.office.state.openTickets().keys shouldContainAll listOf(ticket)

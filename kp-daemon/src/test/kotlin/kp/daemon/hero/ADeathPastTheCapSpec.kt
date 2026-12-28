@@ -55,7 +55,7 @@ class ADeathPastTheCapSpec : FreeSpec({
             evidence = Files.createTempDirectory("kp-s3.4-scratch-"))).use { hero ->
             hero.through(15) // the fourth death, its seat-gone and its ruling-request
             hero.office.state.stage(hero.stage()) shouldBe "paused"
-            hero.kp("inbox").text.lines().filter { it.startsWith("#") }.map { it.substringAfter(" · ").substringBefore(" · from") } shouldBe
+            kp.daemon.undated(hero.kp("inbox").text).lines().filter { it.startsWith("#") }.map { it.substringAfter(" · ").substringBefore(" · from") } shouldBe
                 listOf("B · ruling-request · ${hero.stage()}")
             hero.rest()
             hero.office.state.stage(hero.stage()) shouldBe "recut"

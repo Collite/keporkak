@@ -46,7 +46,7 @@ class TheSeatEndsSpec : FreeSpec({
             // No ticket waits; the Deputy's digest of his absence is told to him, until he sees it (S4.10, Amendment 62).
             // Under it, the commands that answer it (S4.9, Amendment 66), and the one that shows it (S4.11, Amendment 68).
             val digest = office.log().messages("digest").single().id.value
-            office.kp("inbox").text.lines().filter { it.isNotEmpty() }.map { it.substringAfter(" · ") } shouldBe
+            undated(office.kp("inbox").text).lines().filter { it.isNotEmpty() }.map { it.substringAfter(" · ") } shouldBe
                 listOf("digest · no stage · from deputy", "   sudo kp rule $digest <outcome> [text]", "   sudo kp seen $digest", "   kp show $digest")
         }
     }
