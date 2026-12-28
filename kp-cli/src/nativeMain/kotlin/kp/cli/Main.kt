@@ -6,7 +6,10 @@ import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
+import platform.posix.EINTR
 import platform.posix.PATH_MAX
+import platform.posix.errno
+import platform.posix.read
 import platform.posix.SIGINT
 import platform.posix.SIGPIPE
 import platform.posix.SIG_IGN
@@ -60,4 +63,26 @@ object NativeMachine : Machine {
     override fun err(bytes: ByteArray) {
         writeAll(2, bytes)
     }
+
+    /**
+     * S5.16 T10: a worker reads standard input and throws away what it reads; at its end — or a read that fails for any reason but
+     * an interruption — the program ends with 0, and with it its connection: the daemon reads the end and ends the feed.
+     */
+    @OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
+    override fun watchInput() {
+        kotlin.native.concurrent.Worker.start(name = "kp-input").executeAfter(0L) {
+            memScoped {
+                val buffer = allocArray<ByteVar>(INPUT_BUFFER)
+                while (true) {
+                    val count = read(0, buffer, INPUT_BUFFER.toULong())
+                    if (count > 0) continue
+                    if (count < 0 && errno == EINTR) continue
+                    break
+                }
+            }
+            _exit(0)
+        }
+    }
+
+    private const val INPUT_BUFFER = 4096
 }

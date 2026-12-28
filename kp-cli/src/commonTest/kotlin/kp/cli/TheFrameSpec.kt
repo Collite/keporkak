@@ -75,9 +75,53 @@ class TheFrameSpec : FunSpec({
         machine.printed.toString() shouldBe """{"zeta":1,"alpha":{"b":[1,2.5,"ü """ + " " + """"],"a":null}}""" + "\n"
     }
 
+    test("S5.16 T3: hello.goes and sitting.accepted — a frame written and read again is the same") {
+        val hello = """{"hello":{"feed":1,"office":"dsk","beat":"5s","kinds":["inbox","stages","seats","messages","plan"],"first":["inbox","stages"],"goes":{"inbox":"first","stages":"first"}}}"""
+        FrameJson.decodeFromString(Frame.serializer(), hello).hello!!.goes shouldBe mapOf("inbox" to "first", "stages" to "first")
+        again(hello) shouldBe hello
+        val head = """{"head":{"seq":3,"at":"2026-12-28T08:00:00Z","line":"office dsk","presence":"Bora: present","counts":"0 tickets","sitting":{"gives":true,"accepted":["fence.written-and-run"]}}}"""
+        FrameJson.decodeFromString(Frame.serializer(), head).head!!.sitting shouldBe Sitting(true, accepted = listOf("fence.written-and-run"))
+        again(head) shouldBe head
+        val note = """{"view":{"name":"inbox","seq":1,"title":"inbox · 1","empty":"e","rows":[{"key":"m-1","line":"l","hands":[{"key":"S","name":"seen","words":["seen","m-1"],"first":0,"tail":[],"text":false,"note":"sends no message","signed":"signed by Bora"}]}]}}"""
+        FrameJson.decodeFromString(Frame.serializer(), note).view!!.rows!!.single().hands!!.single().note shouldBe "sends no message"
+        again(note) shouldBe note
+    }
+
+    test("S5.16 T3: a frame with fields it does not know decodes — at every level — and drops only them") {
+        val line = """{"hello":{"feed":1,"office":"dsk","beat":"5s","kinds":[],"first":[],"goes":{},"later":{"x":1}},"head":{"seq":1,"at":"t","line":"l","presence":"p","counts":"c","sitting":{"gives":false,"reason":"r","accepted":[],"since":"t"}},"view":{"name":"v","seq":1,"title":"t","empty":"e","rows":[{"line":"x","colour":"red"}],"budget":3}}"""
+        val frame = FrameJson.decodeFromString(Frame.serializer(), line)
+        frame.hello!!.goes shouldBe emptyMap()
+        frame.head!!.sitting shouldBe Sitting(false, "r", emptyList())
+        frame.view!!.rows!!.single() shouldBe Row(line = "x")
+    }
+
+    test("S5.16 T12: kp view and kp feed print their frames one a line; kp feed and kp transcript --follow watch kp's input, kp view does not") {
+        for (words in listOf(listOf("view", "inbox"), listOf("feed"), listOf("transcript", "coder-1", "--follow"), listOf("transcript", "coder-1"))) {
+            val machine = Watching(FakeMachine(lines("""{"frame": {"view": {"name": "inbox"}}}""", """{"frame": {"head": {"seq": 2}}}""", """{"done": true, "code": 0}""")))
+            client(words, machine) shouldBe 0
+            machine.inner.printed.toString() shouldBe """{"view":{"name":"inbox"}}""" + "\n" + """{"head":{"seq":2}}""" + "\n"
+            machine.watched shouldBe (words.first() == "feed" || "--follow" in words)
+        }
+    }
+
+    test("S5.16 T12: kp --client prints version 2") {
+        val machine = FakeMachine(emptyList())
+        client(listOf("--client"), machine) shouldBe 0
+        machine.printed.toString() shouldBe "kp-cli 2 jvm\n"
+    }
+
     test("a text, a frame and a kind of line the client does not know, in order: the unknown one prints nothing") {
         val machine = FakeMachine(lines("""{"text": "a"}""", """{"frame": {"hello": {"feed": 1}}}""", """{"figure": {"x": 1}}""", """{"done": true, "code": 0}"""))
         client(listOf("feed"), machine) shouldBe 0
         machine.printed.toString() shouldBe "a\n" + """{"hello":{"feed":1}}""" + "\n"
     }
 })
+
+/** S5.16 T12: a [FakeMachine] that notes whether the client asked it to watch its input. */
+private class Watching(val inner: FakeMachine) : Machine by inner {
+    var watched = false
+
+    override fun watchInput() {
+        watched = true
+    }
+}

@@ -32,6 +32,8 @@ data class Hello(
     val beat: String,
     val kinds: List<String>,
     val first: List<String>,
+    /** S5.16 (kb/contracts.md §3, RV N-3): where `:` and a kind's word lead when it is not that view's own screen — `first`. */
+    val goes: Map<String, String>? = null,
 )
 
 /** At every beat and with every change (`kb/contracts.md` §3); `at` is the office's clock. No `sitting`: read as it gives one. */
@@ -45,9 +47,12 @@ data class Head(
     val sitting: Sitting? = null,
 )
 
-/** Whether this office gives a sitting now, and the office's reason when it does not. */
+/**
+ * Whether this office gives a sitting now, and the office's reason when it does not; S5.16 (kb/contracts.md §3, RV): the red points
+ * the Admin has accepted for this office ([accepted]).
+ */
 @Serializable
-data class Sitting(val gives: Boolean, val reason: String? = null)
+data class Sitting(val gives: Boolean, val reason: String? = null, val accepted: List<String>? = null)
 
 /** A view, written whole (`kb/contracts.md` §4): `rows`, or `lines`, or both — lines first. */
 @Serializable

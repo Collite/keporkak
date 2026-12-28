@@ -1,8 +1,12 @@
 package kp.cli
 
-/** The client's name and version, as `kp --client` prints them. */
+/**
+ * The client's name and version, as `kp --client` prints them. The version moves when the client learns a command or a kind of
+ * line, and at no other time (contracts.md §6, Amendment 127): 2 from S5.16, which taught it that `kp feed` and
+ * `kp transcript --follow` end when its input ends.
+ */
 const val CLIENT = "kp-cli"
-const val VERSION = "1"
+const val VERSION = "2"
 
 /** Exit 4: no daemon answers, or the connection ends without a code (contracts.md §6). */
 const val NO_DAEMON = 4
@@ -39,7 +43,18 @@ interface Machine {
     fun out(bytes: ByteArray): Boolean
 
     fun err(bytes: ByteArray)
+
+    /**
+     * S5.16 T10 (kb/contracts.md §3, §5): watches standard input from now on and, when it ends, ends the program — its connection
+     * closed with it, so that the far side of a fallen ssh connection does not live on. Asked of a feed and a followed transcript
+     * only; a machine that cannot watch does nothing.
+     */
+    fun watchInput() {}
 }
+
+/** S5.16 T10: whether [words] ask for an answer that lives until `kp`'s input ends: `kp feed`, `kp transcript … --follow`. */
+fun endsWithInput(words: List<String>): Boolean =
+    words.firstOrNull() == "feed" || (words.firstOrNull() == "transcript" && "--follow" in words.drop(1))
 
 /**
  * `kp` (contracts.md §6, Amendment 126), behaviour for behaviour what `scripts/kp` does: one request line, then each line
@@ -65,6 +80,7 @@ fun client(words: List<String>, machine: Machine): Int {
     }
     try {
         if (!link.send((request(words, machine::cwd, machine.tty) + "\n").encodeToByteArray())) return 0
+        if (endsWithInput(words)) machine.watchInput()
         val lines = Lines()
         val buffer = ByteArray(65536)
         while (true) {
