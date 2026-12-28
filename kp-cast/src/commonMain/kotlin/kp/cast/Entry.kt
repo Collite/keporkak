@@ -16,9 +16,9 @@ object Exit {
 
 /**
  * The commands of kt/contracts.md §8, in its order. Each comes with its stage: `cast-check` with KT-a S1.1, `marks` with
- * S2.1, `ratify`, `reopen` and `grant` with S2.2, `gate` with S2.3: none is left not built.
+ * S2.1, `ratify`, `reopen` and `grant` with S2.2, `gate` with S2.3, `cast-install` with S3.1: none is left not built.
  */
-val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant")
+val COMMANDS: List<String> = listOf("cast-check", "artefact-check", "walk", "gate", "marks", "ratify", "reopen", "grant", "cast-install")
 
 /**
  * The system's files, okio's `FileSystem.SYSTEM`: each platform has it, the common source set does not see it. Each
@@ -56,6 +56,7 @@ fun entry(arguments: List<String>, files: FileSystem, environment: (String) -> S
         "ratify" -> ratify(arguments.drop(1), files, environment, run)
         "reopen" -> reopen(arguments.drop(1), files, environment, run)
         "grant" -> grant(arguments.drop(1), files, environment, run, today)
+        "cast-install" -> castInstall(arguments.drop(1), files, environment)
         else -> Ran(listOf("kp-cast: '$command' is no command; the commands are ${COMMANDS.joinToString(", ")}"), Exit.UNREADABLE)
     }
 }
