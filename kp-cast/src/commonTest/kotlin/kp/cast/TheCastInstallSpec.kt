@@ -60,11 +60,26 @@ class TheCastInstallSpec : FunSpec({
         }
     }
 
-    // The description is the body's first sentence: from the first line neither empty nor a heading to the first '. ' or
-    // the line's end; written quoted, and read back by the program's own reader as the same text.
+    // The description is the body's first sentence (kt/contracts.md §9; S3.2 flag 1): the first paragraph that is no
+    // heading, its lines joined by one blank, up to and with the first '.' a blank follows, or the paragraph's end; Markdown
+    // kept as written. Written quoted, and read back by the program's own reader as the same text.
     listOf(
         "a first sentence ending in '. '" to ("# A title\n\nThe first sentence. The second one." to "The first sentence."),
-        "one ending at the line's end" to ("\nA line with no stop at all\nand its next line. More." to "A line with no stop at all"),
+        "a sentence that wraps over two lines is whole, joined by one blank" to
+            ("You make one set out of inputs, and you ask where they conflict or leave\na gap. You are a worker." to
+                "You make one set out of inputs, and you ask where they conflict or leave a gap."),
+        "a sentence that wraps over three lines, blanks at the lines' ends and starts dropped" to
+            ("One sentence  \n  runs over\nthree lines. Then more." to "One sentence runs over three lines."),
+        "a first paragraph with no '.' a blank follows ends at the paragraph" to
+            ("A paragraph with no stop\nat all, and file.md inside\n\nThe next paragraph. More." to "A paragraph with no stop at all, and file.md inside"),
+        "a paragraph that ends in its stop" to ("It ends here.\n\nNot this." to "It ends here."),
+        "headings and empty lines before it are passed over" to ("\n\n# A title\n\n### A sub-heading\n\nThe sentence. More." to "The sentence."),
+        "a heading ends the paragraph" to ("No stop in it\n### A heading. Not this." to "No stop in it"),
+        "'e.g. x' inside a sentence cuts after 'e.g.': the contract's first '.' a blank follows" to
+            ("Use a tool, e.g. a hammer, to drive it. Then stop." to "Use a tool, e.g."),
+        "Markdown in it is kept as written" to
+            ("**`design.md` — for the agent that works next,** the Architect, or the Planner where the size has no architecture.\nCompact." to
+                "**`design.md` — for the agent that works next,** the Architect, or the Planner where the size has no architecture."),
         "one holding a colon, a quote and a '#'" to ("Say: \"it\" — 'so' # no comment, \\ no escape. After." to "Say: \"it\" — 'so' # no comment, \\ no escape."),
         "one beginning with '- ' and holding ': '" to ("- key: value, a list's first line" to "- key: value, a list's first line"),
     ).forEach { (case, given) ->
@@ -107,6 +122,127 @@ class TheCastInstallSpec : FunSpec({
         val title = text("src/commonTest/fixtures/cast/titles/designer.md".toPath()).replace("lenses: [skeptic]", "lenses: []")
         withCast(fixture() + ("cast/titles/designer.md" to title)) { folder ->
             valueOf(folder, "designer/SKILL.md") shouldContain "Lenses, a skill each:\n- none\n\n"
+        }
+    }
+
+    // S3.2 flag 3 (Collite/keporkak#298): a lens under unwritten is listed apart from the crafts, as a lens not written yet.
+    test("an unwritten lens is listed apart, as a lens not written yet with no skill named; an unwritten craft stays among the crafts") {
+        val title = text("src/commonTest/fixtures/cast/titles/designer.md".toPath())
+            .replace("lenses: [skeptic]", "lenses: [skeptic, critic]")
+            .replace("unwritten: [managing-the-design-phase]", "unwritten: [managing-the-design-phase, critic]")
+        withCast(fixture() + ("cast/titles/designer.md" to title)) { folder ->
+            install(folder).exit shouldBe 0
+            val written = valueOf(folder, "designer/SKILL.md")
+            written shouldContain "Crafts not written yet, with no skill to load:\n- managing-the-design-phase\n\n" +
+                "Lenses, a skill each:\n- `lens-skeptic`\n\n" +
+                "Lenses not written yet, with no skill to load:\n- critic\n\n" +
+                "The tone: `cast/tones/watson.md`.\n\n"
+            written shouldNotContain "lens-critic"
+        }
+    }
+
+    // ---- S3.2 flag 2 (Collite/keporkak#288 item 3): --json and -v, as §8's synopsis gives them to every command
+
+    test("without -v: no line a folder, one closing line; with -v also one ok line a folder written, naming its cast file") {
+        withCast(fixture()) { folder ->
+            val skills = folder / "skills"
+            install(folder).let {
+                it.exit shouldBe 0
+                it.printed shouldBe listOf("$skills: written: 5 skills from cast/")
+            }
+            install(folder, "$skills", "-v").printed shouldBe listOf(
+                "$skills/craft-planning: written: from cast/crafts/planning/CRAFT.md",
+                "$skills/designer: written: from cast/titles/designer.md",
+                "$skills/lens-skeptic: written: from cast/lenses/skeptic.md",
+                "$skills/personality-author: written: from cast/personalities/author.md",
+                "$skills/personality-reviewer: written: from cast/personalities/reviewer.md",
+                "$skills: written: 5 skills from cast/",
+            )
+        }
+    }
+
+    test("--json: each line one object of level, path, rule and text, read back by the program's reader — the writes, a removal, the closing line") {
+        withCast(fixture()) { folder ->
+            val skills = folder / "skills"
+            install(folder).exit shouldBe 0
+            disk.delete(folder / "cast/lenses/skeptic.md")
+            folder.write("cast/titles/designer.md", text(folder / "cast/titles/designer.md").replace("lenses: [skeptic]", "lenses: []"))
+            val ran = install(folder, "$skills", "--json", "-v")
+            ran.exit shouldBe 0
+            ran.printed.map(::object4) shouldBe listOf(
+                listOf("ok", "$skills/craft-planning", "written", "from cast/crafts/planning/CRAFT.md"),
+                listOf("ok", "$skills/designer", "written", "from cast/titles/designer.md"),
+                listOf("ok", "$skills/personality-author", "written", "from cast/personalities/author.md"),
+                listOf("ok", "$skills/personality-reviewer", "written", "from cast/personalities/reviewer.md"),
+                listOf("note", "$skills/lens-skeptic", "removed", "its cast file cast/lenses/skeptic.md is gone"),
+                listOf("note", "$skills", "written", "4 skills from cast/"),
+            )
+            install(folder, "$skills", "--json").printed.map(::object4) shouldBe listOf(listOf("note", "$skills", "written", "4 skills from cast/"))
+        }
+    }
+
+    test("--json: another's folder is a fail object of skill-not-ours, nothing written; a cast that fails cast-check, its findings as objects") {
+        withCast(fixture()) { folder ->
+            val skills = folder / "skills"
+            skills.write("designer/SKILL.md", BORAS)
+            install(folder, "$skills", "--json").let {
+                it.exit shouldBe 1
+                it.printed.map(::object4) shouldBe
+                    listOf(listOf("fail", "$skills/designer", "skill-not-ours", "its SKILL.md has no generated_from; this run writes nothing"))
+            }
+        }
+        val tone = text("src/commonTest/fixtures/cast/tones/watson.md".toPath()).without("default:")
+        withCast(fixture() + ("cast/tones/watson.md" to tone)) { folder ->
+            install(folder, "$folder/skills", "--json").let {
+                it.exit shouldBe 1
+                it.printed.map(::object4).map { line -> line[0] to line[2] } shouldContain ("fail" to "tone-default")
+            }
+        }
+    }
+
+    test("--project is taken and nothing is read from it; with no folder after it, exit 2 as for every option") {
+        withCast(fixture()) { folder ->
+            install(folder, "$folder/skills", "--project", "/no/such/folder").exit shouldBe 0
+            install(folder, "$folder/skills", "--project").let {
+                it.exit shouldBe 2
+                it.errors.single() shouldContain "--project"
+            }
+        }
+    }
+
+    // ---- S3.2 flag 4 (Collite/keporkak#299): generated_from is cast/ and the path inside, whatever the folder is called
+
+    test("the same tree from --cast <folder>/cast, from --cast . inside it, and from a copy of the cast under another name") {
+        withCast(fixture()) { folder ->
+            install(folder, "$folder/one").exit shouldBe 0
+            // A working folder of its own, inside the cast: a relative path is read from there.
+            val inside = object : ForwardingFileSystem(disk) {
+                override fun onPathParameter(path: Path, functionName: String, parameterName: String): Path =
+                    if (path.isAbsolute) path else folder / "cast" / path
+
+                // What it lists is named as from that working folder: relative, as a real one gives it.
+                override fun onPathResult(path: Path, functionName: String): Path =
+                    if ("$path".startsWith("$folder/cast/")) path.relativeTo(folder / "cast") else path
+            }
+            entry(listOf("cast-install", "--cast", ".", "--to", "$folder/two"), inside) { null }.exit shouldBe 0
+            fixture().forEach { (path, text) -> folder.write(path.replaceFirst("cast/", "kept-cast/"), text) }
+            entry(listOf("cast-install", "--cast", "$folder/kept-cast/", "--to", "$folder/three"), disk) { null }.exit shouldBe 0
+            files(folder / "two") shouldBe files(folder / "one")
+            files(folder / "three") shouldBe files(folder / "one")
+            text(folder / "three/lens-skeptic/SKILL.md") shouldContain "generated_from: \"cast/lenses/skeptic.md\"\n"
+        }
+    }
+
+    test("a run from a cast under another name removes its own folder whose cast file is gone, as a run from cast/ does") {
+        withCast(fixture()) { folder ->
+            fixture().forEach { (path, text) -> folder.write(path.replaceFirst("cast/", "kept-cast/"), text) }
+            install(folder).exit shouldBe 0
+            disk.delete(folder / "kept-cast/lenses/skeptic.md")
+            folder.write("kept-cast/titles/designer.md", text(folder / "kept-cast/titles/designer.md").replace("lenses: [skeptic]", "lenses: []"))
+            val ran = entry(listOf("cast-install", "--cast", "$folder/kept-cast", "--to", "$folder/skills"), disk) { null }
+            ran.exit shouldBe 0
+            ran.printed shouldContain "$folder/skills/lens-skeptic: removed: its cast file cast/lenses/skeptic.md is gone"
+            disk.exists(folder / "skills/lens-skeptic") shouldBe false
         }
     }
 
@@ -243,9 +379,16 @@ private fun fixture(): Map<String, String> = disk.listRecursively(FIXTURE).filte
 
 private fun text(path: Path): String = disk.read(path) { readUtf8() }
 
-/** `cast-install --cast <folder>/cast --to <to>`, with no environment. */
-private fun install(folder: Path, to: String = "$folder/skills"): Ran =
-    entry(listOf("cast-install", "--cast", "$folder/cast", "--to", to), disk) { null }
+/** `cast-install --cast <folder>/cast --to <to>` and [more], with no environment. */
+private fun install(folder: Path, to: String = "$folder/skills", vararg more: String): Ran =
+    entry(listOf("cast-install", "--cast", "$folder/cast", "--to", to) + more, disk) { null }
+
+/** A line of `--json` read back by the program's own reader (JSON is YAML): its level, path, rule and text, exactly these four. */
+private fun object4(line: String): List<String> {
+    val read = readYaml(line) as Tree.Mapping
+    read.entries.keys.toList() shouldBe listOf("level", "path", "rule", "text")
+    return read.entries.values.map { (it as Tree.Scalar).text }
+}
 
 /** Every file under [root], by its path relative to it with `/`, sorted, and its bytes. */
 private fun files(root: Path): Map<String, okio.ByteString> = disk.listRecursively(root).filter { disk.metadata(it).isRegularFile }
@@ -260,7 +403,7 @@ private fun skillOf(folder: Path, path: String): Path? {
 /** The text of the file at [path] among the skills [skills] gives for the cast in `<folder>/cast` — the values, nothing written. */
 private fun valueOf(folder: Path, path: String): String {
     val read = readCast(disk, folder / "cast")
-    val made = skills(read.cast, "cast")
+    val made = skills(read.cast)
     made.map { it.path } shouldContain path
     return made.single { it.path == path }.bytes.utf8()
 }
