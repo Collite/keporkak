@@ -1,6 +1,7 @@
 package kp.mailroom
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 
 /**
@@ -38,13 +39,13 @@ class TheLineInTheMailroomSpec : StringSpec({
     "T4: under refusals: {ask: reports_to}, a refusal names the sender's manager — on the refused record and in the sender's answer" {
         val office = Office(rules = asking)
         val refused = office.send("pool-1", badReport)
-        refused.status shouldBe Status.REFUSED
+        refused should refusedBy("status-report", "args: 'bora_now' is required")
         refused.ask shouldBe "teamlead"
         refused.result()["ask"]?.toString() shouldBe "\"teamlead\""
-        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.json["ask"]?.toString() shouldBe "\"teamlead\""
+        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'bora_now' is required") }.json["ask"]?.toString() shouldBe "\"teamlead\""
         // A sender at the top of the line has no one to ask: the record and the answer name nobody.
         val bora = office.bora("""{"kind": "tell", "args": {}}""")
-        bora.status shouldBe Status.REFUSED
+        bora should refusedBy("tell", "args: 'seat' is required")
         bora.ask shouldBe null
     }
 
@@ -53,7 +54,7 @@ class TheLineInTheMailroomSpec : StringSpec({
         val refused = office.send("pool-1", badReport)
         refused.ask shouldBe null
         refused.result().keys shouldBe setOf("status", "id", "rule", "requirement", "refusals_today")
-        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.json.keys shouldBe
+        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'bora_now' is required") }.json.keys shouldBe
             setOf("v", "seq", "at", "event", "id", "rule", "requirement", "observed", "refusals_today")
     }
 

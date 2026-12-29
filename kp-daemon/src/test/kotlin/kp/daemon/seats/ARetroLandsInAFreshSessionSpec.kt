@@ -45,7 +45,7 @@ class ARetroLandsInAFreshSessionSpec : StringSpec({
 
                 office.prompts("retro-1").size shouldBe 1
                 office.lines().filterIsInstance<Message>().filter { it.kind == "retro-report" }.size shouldBe 1
-                office.lines().filterIsInstance<kp.model.Refused>().filter { it.rule == "retro-report" } shouldBe emptyList()
+                office.told().filter { it.startsWith("refused retro-report") } shouldBe emptyList() // the second report is never sent
                 office.seats.now("retro-1")?.kept shouldBe 1
             }
         } finally {

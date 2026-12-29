@@ -1,6 +1,7 @@
 package kp.engine
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import kp.engine.Trigger.Arrival
 
@@ -29,7 +30,7 @@ class TheFifthOutcomeSpec : StringSpec({
     }
 
     "a require that fails refuses, as today: the wait is not reached" {
-        supervised(ruleSet(waiting)).judge(assigned, started, table("now" to NOW, "git.branch_exists" to false, "ci.state" to "red")).outcome shouldBe Outcome.REFUSE
+        supervised(ruleSet(waiting)).judge(assigned, started, table("now" to NOW, "git.branch_exists" to false, "ci.state" to "red")) should refusedBy("started", "{fact: git.branch_exists}")
     }
 
     "a robot's rule whose if holds and whose wait fails is kept back: nothing of it is done" {
