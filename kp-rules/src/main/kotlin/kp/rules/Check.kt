@@ -328,6 +328,8 @@ internal class RulesCheck(
                 problem(Owner(KINDS, kind.name), "to: {manager: from}, and its sender '$role' has no manager: no asks_first, no reports_to")
         }
         engagement.graduation.never.filterNot { it in kinds }.forEach { problem(Owner(ENGAGEMENT, null), "graduation.never names unknown kind '$it'") }
+        // S5.4 T12: a cap counted apart names, for each, the kind its messages reply to.
+        for (kind in kinds.values) kind.maxFiresInReplyTo.keys.filterNot { it in kinds }.forEach { problem(Owner(KINDS, kind.name), "max_fires_in_reply_to names unknown kind '$it'") }
     }
 
     /** Every non-terminal state has an exit, every active state is reachable, and no cycle runs without a cap or a Bora gate. */

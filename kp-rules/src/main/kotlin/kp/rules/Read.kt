@@ -384,6 +384,9 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val maxFires = fields["max_fires"]?.let { if ((it as? Node.Scalar)?.literal == Literal.Null) null else doc.whole(it, name, "max_fires") }
     // S5.17 T6: a robot's sends of the kind have a cap of their own, apart from the seats' (P5 retro item 14).
     val maxFiresByRobots = fields["max_fires_by_robots"]?.let { doc.whole(it, name, "max_fires_by_robots") }
+    // S5.4 T12: the replies to some kinds have a cap of their own, apart from the others'.
+    val inReplyTo = doc.mapping(fields["max_fires_in_reply_to"], name, "max_fires_in_reply_to")?.entries
+        ?.mapNotNull { (replied, cap) -> doc.whole(cap, name, "max_fires_in_reply_to.$replied")?.let { replied to it } }?.toMap() ?: emptyMap()
     val window = Window.entries.firstOrNull { it.key == (fields["window"] as? Node.Scalar)?.text }
     if (window == null) doc.problem(name, "invalid window")
     val deadline = doc.duration(fields["deadline"], name, "deadline")
@@ -393,7 +396,7 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo)
 }
 
 /**

@@ -134,7 +134,9 @@ class Engine(private val rules: RuleSet) {
      */
     fun allowed(state: State, seat: String, stage: String?, now: String): List<Allowance> =
         rules.kinds.values.filter { kind -> kind.from.any { roleOwns(it, seat) } }.map { kind ->
-            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }) { now }).coerceAtLeast(0) }
+            // S5.4 T12: what is left of `max_fires` counts the messages not in reply to a kind capped apart.
+            val others: ((Delivery) -> Boolean)? = kind.maxFiresInReplyTo.takeIf { it.isNotEmpty() }?.let { apart -> { it.re?.let(state.delivered::get)?.kind !in apart } }
+            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }, others) { now }).coerceAtLeast(0) }
             Allowance(kind.name, describe(kind.to), kind.replies, kind.deadline?.let(::written), kind.window.key, left)
         }
 }
@@ -303,9 +305,22 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         // S5.17 T6: a robot's send of a kind that caps the robots' sends apart is counted among those, against that cap.
         val robots = kind.maxFiresByRobots
         val byRobot = robots?.let { message.by.startsWith(ROBOT_BY) }
-        val maximum = if (byRobot == true && robots != null) robots.toBigDecimal() else maximum(rules, kind)
-        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, ::now).toBigDecimal() >= maximum) {
+        // S5.4 T12: a message in reply to a kind the kind caps apart is counted among those replies, against that cap; any other
+        // among the others, against `max_fires`.
+        val apart = kind.maxFiresInReplyTo
+        val inReply = message.re?.let { state.delivered[it]?.kind }?.takeIf { it in apart }
+        val among: ((Delivery) -> Boolean)? = if (apart.isEmpty()) null else { delivery ->
+            val replied = delivery.re?.let { state.delivered[it]?.kind }
+            if (inReply != null) replied == inReply else replied !in apart
+        }
+        val maximum = when {
+            inReply != null -> apart.getValue(inReply).toBigDecimal()
+            byRobot == true && robots != null -> robots.toBigDecimal()
+            else -> maximum(rules, kind)
+        }
+        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, among, ::now).toBigDecimal() >= maximum) {
             val written = when {
+                inReply != null -> "max_fires_in_reply_to: {$inReply: ${apart.getValue(inReply)}}"
                 byRobot == true -> "max_fires_by_robots: ${kind.maxFiresByRobots}"
                 kind.maxFires != null -> "max_fires: ${kind.maxFires}"
                 else -> "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
@@ -538,8 +553,11 @@ internal fun maximum(rules: RuleSet, kind: Kind): java.math.BigDecimal? =
  * day count is its own; one that names no seat counts them all, as before. S5.17 T6: [robots] true counts only the robots' sends
  * of the kind, false only the others' — for a kind with `max_fires_by_robots`; null counts them all.
  */
-internal fun fires(state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, now: () -> String?): Int {
-    val earlier = state.delivered.values.filter { it.kind == kind.name && (robots == null || it.by.startsWith(ROBOT_BY) == robots) }
+internal fun fires(
+    state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, among: ((Delivery) -> Boolean)? = null, now: () -> String?,
+): Int {
+    // S5.4 T12: [among], when given, keeps only the deliveries counted with this one — the replies to one kind, or the others.
+    val earlier = state.delivered.values.filter { it.kind == kind.name && (robots == null || it.by.startsWith(ROBOT_BY) == robots) && (among == null || among(it)) }
     val bySender = earlier.filter { it.from == from }
     fun today(deliveries: List<Delivery>) = now()?.let { day(it) }?.let { today -> deliveries.count { day(it.at) == today } } ?: deliveries.size
     fun named(delivery: Delivery) = seat == null || (delivery.args.fields[SEAT_FIELD] as? Datum.Text)?.value == seat

@@ -319,6 +319,15 @@ for name, requirements in BLOCKS.items():
     for named in sorted({block for requirement in requirements or [] for block in named_blocks(requirement)}):
         fail(f"{name}: names the block '{named}' — a block never names a block")
 
+def counted_as(kind_name, kind, by_robot, reply):
+    """What a message of [kind] is counted among for its cap, and that cap when it is one of its own: S5.17 T6's robots' sends
+    apart from the others'; S5.4 T12's replies to a kind `max_fires_in_reply_to` names, apart from the rest."""
+    apart = kind.get("max_fires_in_reply_to") or {}
+    replied = reply.get("kind") if isinstance(reply, dict) else None
+    if apart:
+        return ((kind_name, "re:" + replied), apart[replied]) if replied in apart else ((kind_name, "re:others"), None)
+    return (kind_name if "max_fires_by_robots" not in kind else (kind_name, "robots" if by_robot else "others")), None
+
 def manager_of(role):
     """S5.4 T3: a role's manager, as `to: {manager: from}` reads it — its asks_first, else its reports_to; None off the line."""
     place = E.get("roles", {}).get(role) or {}
@@ -1355,9 +1364,9 @@ class Walk:
             window=kind.get("window","stage")
             # S5.17 T6: a robot's send of a kind with `max_fires_by_robots` is counted among the robots' sends, against that cap.
             by_robot="max_fires_by_robots" in kind and str(self.ctx["by"]).startswith("robot:")
-            counted=kind_name if "max_fires_by_robots" not in kind else (kind_name,"robots" if by_robot else "others")
+            counted,apart=counted_as(kind_name,kind,by_robot,reply)
             key=fires_key(counted,window,self.stage,who,step.get("session","default"),args.get("seat"))
-            maximum=kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
+            maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum:raise Refusal(kind_name,f"kind {kind_name} cap exhausted")
@@ -1396,9 +1405,9 @@ class Walk:
             self.ctx=copy.deepcopy(held);kind_name=held["kind"];kind=K[kind_name]
             window=kind.get("window","stage")
             by_robot="max_fires_by_robots" in kind and str(held.get("by","")).startswith("robot:")
-            counted=kind_name if "max_fires_by_robots" not in kind else (kind_name,"robots" if by_robot else "others")
+            counted,apart=counted_as(kind_name,kind,by_robot,held.get("re") or {})
             key=fires_key(counted,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"))
-            maximum=kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
+            maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if self.require(kind["require"]) is not None or (isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum):
                 self.ctx.update(status="refused",tick=self.index)

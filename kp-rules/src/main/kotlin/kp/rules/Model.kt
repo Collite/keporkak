@@ -107,6 +107,12 @@ data class Kind(
      * robots' sends alone; the others' are counted among their own against [maxFires]. Null: a robot's send shares [maxFires].
      */
     val maxFiresByRobots: Int? = null,
+    /**
+     * S5.4 T12 (D-483): `max_fires_in_reply_to` — by the kind a message of this one replies to (its `re`), the cap of those in its
+     * window, counted among them alone; the others are counted among themselves against [maxFires]. `re-verdict`'s confirmations
+     * after a `master-taken` are counted apart from its fix rounds' re-verdicts. Empty: every message shares [maxFires].
+     */
+    val maxFiresInReplyTo: Map<String, Int> = emptyMap(),
 )
 
 /**

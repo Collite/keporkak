@@ -21,8 +21,8 @@ import kotlin.io.path.isSymbolicLink
  * `retro-report` a session (its `max_fires` 1, window `session`); RET-1 and RET-3 woke `retro-1` for one exit, and the second wake
  * landed in the session that had sent its report: refused, the job left open, and the Admin re-seated the seat by hand. A
  * scheduled seat whose session has spent its report is given no wake: the wake stays kept, and the session ends — the log holds
- * the seat gone, which is `seat.job_done`; POOL-24 retires it and POOL-23 starts it fresh for the wake (the walk
- * `two-retros-owed-at-once-are-both-sent` plays that chain). The seam: the seats' fixture office ([SeatsOffice]) on a pool whose
+ * the seat gone, which is `seat.job_done`; POOL-24 retires it and POOL-23 starts it fresh for the wake (master's walk
+ * `a-scheduled-seat-is-started-for-its-job-and-retired-after-it` plays that chain). The seam: the seats' fixture office ([SeatsOffice]) on a pool whose
  * office schedules `retro-1`, its fake agent sending a `retro-report` a turn, two robots' wakes of the Retro's role asked of the
  * seats in turn.
  */
