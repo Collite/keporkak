@@ -191,6 +191,10 @@ data class Engagement(
     val refusalsNotCounted: List<String> = emptyList(),
     /** S5.17 T10 (#203): `read_with_a_retire` — the kinds a seat's carried-out `retire` records read with it. */
     val readWithARetire: List<String> = listOf("retire"),
+    /** S5.4 T2 (D-351): `budgets` — each by the cap it is; read and checked, and nothing spends or tops up by it before S5.5. */
+    val budgets: Map<String, Budget> = emptyMap(),
+    /** S5.4 T2, T4 (D-350): `refusals` — `ask: reports_to` names whom a refused sender asks; null, a refusal names nobody. */
+    val refusals: Refusals? = null,
 ) {
     /**
      * The blocks of requirements a `{holds: …}` may name, by name — `second_key`. `stop_gate` is none (contracts.md §4.1,
@@ -199,6 +203,15 @@ data class Engagement(
     val blocks: Map<String, List<Requirement>>
         get() = listOfNotNull(secondKey?.let { "second_key" to it.require }).toMap()
 }
+
+/**
+ * S5.4 T2 (D-351): a budget of `engagement.yaml:budgets` — who spends it ([owner], prose), who tops it up ([topsUp]: a role, or
+ * `reports_to`, the spender's manager), from which allotment (a cap) and by which kind ([with]).
+ */
+data class Budget(val owner: String?, val topsUp: String?, val allotment: String?, val with: String?)
+
+/** S5.4 T2 (D-350): `engagement.yaml:refusals` — [ask] is `reports_to`: a refusal names the refused sender's manager. */
+data class Refusals(val ask: String)
 
 // rules/vocabulary.yaml (contracts.md §4.4)
 

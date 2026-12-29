@@ -511,13 +511,30 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
             else if (value !in values) doc.problem(null, "permissions.$key must be ${values.joinToString(" or ")}")
         }
     }
+    // S5.4 T2 (D-351, D-350): the budgets, and whom a refusal names.
+    val budgets = doc.mapping(fields["budgets"], null, "budgets")?.entries?.mapNotNull { (cap, node) ->
+        if (cap !in caps) doc.problem(null, "budgets: '$cap' is no cap")
+        doc.textMap(node, null, "budgets.$cap")?.let { read ->
+            read.keys.filterNot { it in BUDGET_FIELDS }.forEach { doc.problem(null, "budgets.$cap: unknown field '$it'") }
+            read["tops_up"]?.takeIf { it != REPORTS_TO && it !in roles }?.let { doc.problem(null, "budgets.$cap: tops_up names unknown role '$it'") }
+            read["allotment"]?.takeIf { it !in caps }?.let { doc.problem(null, "budgets.$cap: allotment '$it' is no cap") }
+            cap to Budget(read["owner"], read["tops_up"], read["allotment"], read["with"])
+        }
+    }?.toMap() ?: emptyMap()
+    val refusals = fields["refusals"]?.let { node ->
+        val read = doc.textMap(node, null, "refusals") ?: return@let null
+        if (read != mapOf("ask" to REPORTS_TO)) null.also { doc.problem(null, "refusals: only ask: $REPORTS_TO") } else Refusals(REPORTS_TO)
+    }
     fields.close()
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
-        stopGate, permissions, flatten(mapping), notCounted, withARetire)
+        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals)
 }
 
 /** S5.4: the word for "the spender's manager", "the sender's manager" — a role's own field, and what a budget or a refusal may name. */
 internal const val REPORTS_TO = "reports_to"
+
+/** S5.4 T2: a budget's fields. */
+private val BUDGET_FIELDS = setOf("owner", "tops_up", "allotment", "with")
 
 /** S5.4 T1 (D-350): each `reports_to` and `asks_first` names a role of the engagement, and `reports_to` goes round in no circle. */
 private fun line(doc: Doc, roles: Map<String, Role>) {
