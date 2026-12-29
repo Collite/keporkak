@@ -37,14 +37,20 @@ schema-check contracts="": _python-env
 # `just spec`. Within 90 s warm on a seat (S6.3 T3, #226): the four parts run side by side, and `just spec --cached` lets
 # Gradle skip the three specs' tasks — or take their results from the build cache — when nothing they read has changed:
 # their sources, the rules, robots, pool and personas, each a declared input of every test task. A change to any of them
-# runs them again. Every part runs, whatever another does; each part's output follows, in this order, with its seconds,
-# and the last line names each part that failed — exit 1 when one did. A seat runs it before every push; `just check` runs
-# it first.
+# runs them again. `rules` and `specs` each start a Gradle that needs kp-rules built, and two of them building one module
+# at a time break each other, so it is built once before the parts start; the last line names it like a part when it fails.
+# Every part runs, whatever another does; each part's output follows, in this order, with its seconds, and the last line
+# names each part that failed — exit 1 when one did. A seat runs it before every push; `just check` runs it first.
 lint: _python-env
     #!/usr/bin/env sh
     set -u
     began=$(date +%s)
     mkdir -p build/lint
+    failed=""
+    if ! ./gradlew --console=plain -q :kp-rules:jar > build/lint/kp-rules.out 2>&1; then
+        echo "== lint kp-rules failed: it does not build, see build/lint/kp-rules.out"
+        failed=" kp-rules"
+    fi
     for part in rules changelog schema-check specs; do
         (
             start=$(date +%s)
@@ -57,7 +63,6 @@ lint: _python-env
         ) &
     done
     wait
-    failed=""
     for part in rules changelog schema-check specs; do
         cat "build/lint/$part.out"
         read -r status seconds < "build/lint/$part.status" || { status=1; seconds=0; }
