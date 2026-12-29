@@ -251,6 +251,8 @@ data class RobotRule(
     val on: RobotTrigger?,
     val condition: List<Requirement>,
     val then: List<Action>,
+    /** S5.4 T5: `wait:` beside `if:` — while one fails and all of [condition] holds, the rule is kept back; no rule on master has one. */
+    val wait: List<Requirement> = emptyList(),
 )
 
 sealed interface Intercept {

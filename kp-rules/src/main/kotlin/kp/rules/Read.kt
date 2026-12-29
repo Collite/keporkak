@@ -216,28 +216,32 @@ internal class Forms(private val doc: Doc, private val id: String?) {
         }
     }
 
-    /** A transition's effect: `emit`, `do` or `count`, each with an optional `if:`. */
-    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count"), "unknown effect")
+    /** A transition's effect: `emit`, `do`, `count` or (S5.4 T5) `hold`, each with an optional `if:` and `wait:`. */
+    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count", "hold"), "unknown effect")
 
     /** A kind's expiry effect: `emit`, `report`, `transition`, `do` or `wait`. */
     fun expiry(node: Node): Effect? = effectOf(node, setOf("emit", "report", "transition", "do", "wait"), "invalid expiry effect")
 
     private fun effectOf(node: Node, allowed: Set<String>, refusal: String): Effect? {
         val mapping = node as? Node.Mapping
-        val kinds = mapping?.entries?.keys?.filter { it in setOf("emit", "do", "count", "report", "transition", "wait") }.orEmpty()
+        // S5.4 T5: on a transition's effect `wait:` stands beside `if:`; on an expiry `{wait: again}` is an effect of its own.
+        val forms = setOf("emit", "do", "count", "report", "transition", "hold") + (if (WAIT_AGAIN in allowed) setOf(WAIT_AGAIN) else emptySet())
+        val kinds = mapping?.entries?.keys?.filter { it in forms }.orEmpty()
         if (mapping == null || kinds.size != 1 || kinds.single() !in allowed) return null.also { problem(refusal) }
         val fields = Fields(mapping, doc, id)
         val condition = fields["if"]?.let(::single)
+        val wait = if (WAIT_AGAIN in allowed) emptyList() else fields["wait"]?.let(::requirements).orEmpty()
+        if (kinds.single() == "hold") return hold(fields, condition, wait).also { fields.close() }
         val name = doc.text(fields[kinds.single()], id, kinds.single()) ?: return null
         val effect = when (kinds.single()) {
             "emit" -> {
                 val to = fields["to"]?.let { value(it) }
                 val args = arguments(fields["args"])
                 if (!fields.has("to")) problem("an emit names its destination")
-                to?.let { Effect.Emit(name, it, args, condition) }
+                to?.let { Effect.Emit(name, it, args, condition, wait) }
             }
-            "do" -> Effect.Do(name, arguments(fields["with"]), condition)
-            "count" -> Effect.Count(name, condition)
+            "do" -> Effect.Do(name, arguments(fields["with"]), condition, wait)
+            "count" -> Effect.Count(name, condition, wait)
             "report" -> MessageClass.entries.firstOrNull { it.name == (fields["class"] as? Node.Scalar)?.text }
                 ?.let { Effect.Report(name, it, condition) }.also { if (it == null) problem("a report names its class: A, B or C") }
             "wait" -> if (name == "again") Effect.Wait(condition) else null.also { problem("wait must be again") }
@@ -245,6 +249,18 @@ internal class Forms(private val doc: Doc, private val id: String?) {
         }
         fields.close()
         return effect
+    }
+
+    /**
+     * S5.4 T5: `{hold: <subject>, release: <role | reports_to>, until: <requirement>}` — the subject a value, whose the release is
+     * a role (checked against the engagement at load) or `reports_to`, and the one requirement that ends it.
+     */
+    private fun hold(fields: Fields, condition: Requirement?, wait: List<Requirement>): Effect? {
+        val subject = fields["hold"]?.let { value(it) }
+        val release = fields["release"]?.let { doc.text(it, id, "release") }.also { if (!fields.has("release")) problem("a hold names whose the release is: release") }
+        val until = fields["until"]?.let(::single).also { if (!fields.has("until")) problem("a hold names the requirement that ends it: until") }
+        if (subject == null || release == null || until == null) return null
+        return Effect.Hold(subject, release, until, condition, wait)
     }
 
     /** An effect's `with:` or `args:`, or a send's `args:`: named values. */
@@ -531,6 +547,9 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
         stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals)
 }
+
+/** An expiry's effect that starts the wait again; on a transition's effect, the field beside `if:` that keeps it back (S5.4 T5). */
+private const val WAIT_AGAIN = "wait"
 
 /** S5.4: the word for "the spender's manager", "the sender's manager" — a role's own field, and what a budget or a refusal may name. */
 internal const val REPORTS_TO = "reports_to"

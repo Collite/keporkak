@@ -479,7 +479,8 @@ for machine, transition in all_transitions:
     check_requirements(transition["require"], owner, thresholds=thresholds)
     check_references(transition.get("effects", []), owner, thresholds=thresholds)
     for effect in transition.get("effects", []):
-        if not isinstance(effect, dict) or not set(effect) & {"do", "emit", "count"}:
+        # S5.4 T5, T8: a `hold`, and `wait:` beside `if:`, are the loader's to judge — asked above; no copy of its checks here.
+        if not isinstance(effect, dict) or not set(effect) & {"do", "emit", "count", "hold"}:
             fail(f"{owner}: unknown effect")
         if "emit" in effect and effect["emit"] not in E["mailroom_declared_effects"]:
             fail(f"{owner}: undeclared mailroom emit '{effect['emit']}'")
@@ -1187,6 +1188,7 @@ class Walk:
     def effects(self, effects, request_id):
         for effect in effects:
             if "if" in effect and not self.holds(effect["if"]):continue
+            self.waited(effect.get("wait"),self.ctx.get("kind"))
             if "count" in effect:
                 name=effect["count"]
                 declaration=L.get("counters",{}).get(name,{}) if isinstance(L.get("counters"),dict) else {}
@@ -1201,6 +1203,11 @@ class Walk:
                 self.requested.append(f"{operation} ({self.ctx.get('kind')}{' '+seat if isinstance(seat,str) else ''})")
             elif "emit" in effect:
                 self.emissions.append({"kind":effect["emit"],"from":"mailroom","to":self.value(effect["to"]),"args":filled(self.value(effect.get("args",{})),self.stage)})
+    def waited(self,wait,owner):
+        """S5.4 T5: a `wait:` that fails keeps its rule back — the engine's HOLD, whose `held` record S5.6 writes. The walker
+        does not play a hold before then: a walk that meets one stops, saying so; a wait that holds changes nothing."""
+        failed=self.require(wait or [])
+        if failed is not None:raise WalkError(f"{owner}: a wait: keeps it back ({failed}) — the walker plays no hold before S5.6")
     def matches(self,transition,machine,event,kind):
         if transition.get("on","message")!=event:return False
         src=transition["from"];state=self.state(machine)
@@ -1239,6 +1246,7 @@ class Walk:
                 if trigger.get(event)!=name:continue
                 if event=="op" and trigger.get("eq")!=self.ctx.get("result"):continue
                 if self.require(rule["if"]) is not None:continue
+                self.waited(rule.get("wait"),rule["id"])
                 rules.append(rule["id"])
                 for action in rule["then"]:
                     if "send" in action:

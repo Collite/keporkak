@@ -224,7 +224,9 @@ internal class Check(private val rules: InForceRules) {
     private fun rejudged(decision: Decision): String = when (decision.outcome) {
         Outcome.REFUSE -> refusal(decision.rule, decision.requirement, decision.failed)
         Outcome.DELIVER -> delivery(decision.rule, decision.moves.map(::move), decision.messageClass?.name, decision.waitsForBora, decision.deadline, decision.answers, decision.counted)
-        else -> decision.outcome.name.lowercase()
+        // S5.4 T5: kept back by its rule's `wait:` — nothing of it is on the log before S5.6, and it is said as it is judged.
+        Outcome.HOLD -> "held ${decision.rule}: ${decision.requirement}"
+        Outcome.FIRE, Outcome.NOTHING -> decision.outcome.name.lowercase()
     }
 
     private fun refusal(rule: String?, requirement: String?, failed: Datum?): String =
@@ -326,7 +328,9 @@ internal class Check(private val rules: InForceRules) {
                         }
                     }
                 }
-                else -> say("$where: ${decision.outcome.name.lowercase()}")
+                // S5.4 T5: a message kept back by a `wait:` is said so, with the rule and the requirement.
+                Outcome.HOLD -> say("$where: held by ${decision.rule}: ${decision.requirement}")
+                Outcome.FIRE, Outcome.NOTHING -> say("$where: ${decision.outcome.name.lowercase()}")
             }
         }
         stages.forEach { stage -> say(if (stage in middle && stage !in moved) "$stage is left in a state the log does not show" else "$stage is left in ${stageOf(state, stage)}") }

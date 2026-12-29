@@ -496,9 +496,20 @@ class Mailroom private constructor(
             first(JsonObject(message.json - "seq"))
             return keep(message, held, refusal, reaction, now)
         }
+        if (decision.outcome == Outcome.HOLD) return keptBack(message, decision)
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         first(JsonObject(message.json - "seq" + listOfNotNull(deadline?.let { DEADLINE to JsonPrimitive(it) })))
         return settle(message, decision, now, arrival = reaction)
+    }
+
+    /**
+     * S5.4 T5: a message whose rule keeps it back — HOLD: every `require` held and a `wait:` failed (architecture.md §10.2). No
+     * rule on master has a `wait:`, so only a spec's rule set meets it. Its `held` record and its release are S5.6's: until then
+     * nothing of it is written, the journal says why, and the sender is answered `held` with the rule and the requirement.
+     */
+    private fun keptBack(message: Message, decision: Decision): Answer {
+        journal("${message.kind} from ${message.from.value} is kept back by ${decision.rule}: ${decision.requirement} — nothing of it is written before S5.6")
+        return Answer(Status.HELD, message.id.value, rule = decision.rule, requirement = decision.requirement, failed = decision.failed)
     }
 
     /**
@@ -576,6 +587,8 @@ class Mailroom private constructor(
      */
     private fun settle(message: Message, decision: Decision, now: String, arrival: Reaction? = null): Answer {
         val id = message.id.value
+        // S5.4 T5: a message let go by a robot and kept back by its rule stays as it is — the robot's `held` stands (S5.6 writes more).
+        if (decision.outcome == Outcome.HOLD) return keptBack(message, decision)
         if (decision.outcome == Outcome.REFUSE) {
             // `refusals.today` is a seat's (contracts.md §4.4): Bora's, a robot's and the mailroom's refusals are not reported. S5.17 T9: nor
             // is one for no fault of the seat — its failed requirement reads a fact of `refusals_not_counted` (no slot open): the count

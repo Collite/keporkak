@@ -64,12 +64,24 @@ sealed interface Requirement {
 
 enum class MessageClass { A, B, C }
 
-/** An effect of a transition (`emit`, `do`, `count`) or of a kind's expiry (`emit`, `report`, `transition`, `do`, `wait`). */
+/**
+ * An effect of a transition (`emit`, `do`, `count`, `hold`) or of a kind's expiry (`emit`, `report`, `transition`, `do`, `wait`).
+ * S5.4 T5 (architecture.md §10.2): a transition's effect may carry [wait] beside its `if:` — requirements that, failing while
+ * every one of the transition's `require` holds, keep it back: the engine's outcome HOLD. No rule on master has a `wait:`.
+ */
 sealed interface Effect {
     val condition: Requirement?
-    data class Emit(val kind: String, val to: Value, val args: Map<String, Value>, override val condition: Requirement?) : Effect
-    data class Do(val operation: String, val with: Map<String, Value>, override val condition: Requirement?) : Effect
-    data class Count(val counter: String, override val condition: Requirement?) : Effect
+    /** S5.4 T5: what keeps the effect back while it fails; empty, nothing does. */
+    val wait: List<Requirement> get() = emptyList()
+    data class Emit(val kind: String, val to: Value, val args: Map<String, Value>, override val condition: Requirement?, override val wait: List<Requirement> = emptyList()) : Effect
+    data class Do(val operation: String, val with: Map<String, Value>, override val condition: Requirement?, override val wait: List<Requirement> = emptyList()) : Effect
+    data class Count(val counter: String, override val condition: Requirement?, override val wait: List<Requirement> = emptyList()) : Effect
+    /**
+     * S5.4 T5 (architecture.md §10.2, source 4): `{hold: <subject>, release: <role | reports_to>, until: <requirement>}` — a rule
+     * declares a hold: its subject, whose the release is, and the requirement that ends it. Read and checked; the mailroom writes
+     * no `held` record for it before S5.6.
+     */
+    data class Hold(val subject: Value, val release: String, val until: Requirement, override val condition: Requirement?, override val wait: List<Requirement> = emptyList()) : Effect
     data class Report(val to: String, val messageClass: MessageClass, override val condition: Requirement?) : Effect
     data class Transition(val id: String, override val condition: Requirement?) : Effect
     /**

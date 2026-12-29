@@ -184,6 +184,8 @@ private class WalkThrough(private val walk: Datum.Fields) {
         messages[id] = message
         val trigger = Trigger.Arrival(message)
         val decision = engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger), ::observe))
+        // S5.4 T5: a hold's `held` record is S5.6's; the harness plays none before, as the walker plays none.
+        check(decision.outcome != Outcome.HOLD) { "walk ${definition["name"].text()} step $index: ${decision.rule} keeps it back (${decision.requirement}) — no hold is played before S5.6" }
         if (decision.outcome == Outcome.REFUSE) write(refusedRecord(decision, id))
         else {
             write(deliveredRecord(decision, id, to))
