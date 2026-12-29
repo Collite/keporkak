@@ -81,7 +81,7 @@ internal class Reacting(
                 rule.then.forEach { action ->
                     when (action) {
                         is Action.Send -> sends += RobotSend(rule.id, robot.role, action.kind, (evaluation.value(action.to) as? Datum.Text)?.value,
-                            action.args.mapValues { evaluation.value(it.value) ?: Datum.Null }, context.message?.id, context.stage)
+                            filled(action.args.mapValues { evaluation.value(it.value) ?: Datum.Null }, context.stage), context.message?.id, context.stage)
                         is Action.Wake -> wakes += RobotWake(rule.id, robot.role, action.mode)
                     }
                 }

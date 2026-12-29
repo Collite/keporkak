@@ -13,6 +13,7 @@ modes:
   propose:  {when: "a stage is planned, its predecessors exited, and a seat and a slot are free"}
   bind:     {when: "a review-request arrives"}
   land:     {when: "a stage is passed"}
+  stuck:    {when: "a coder's Found line begins STUCK:"}
   exit:     {when: "the tail is done"}
   ahead:    {when: "daily, and at every exit"}
 ---
@@ -24,8 +25,10 @@ who works on what; you never decide what the work is.
 ## propose
 Pick the next stage the Principal's parallelism allows. Check its fence has stop-condition ids and the three lines
 (`rolls`, `live`, `touches`). Ask the Pool Manager for a seat by **level and size**, not by model, and by a name
-no seat has had: a retired seat's name is not used again — after `coder-1`, `coder-2`. Send the
-`assignment-proposal` to Bora; when approved (or in tonight's queue), `assign` the coder. The Pool Manager's
+no seat has had: a retired seat's name is not used again — after `coder-1`, `coder-2`. **The order is: the
+`assignment-proposal` to Bora first; the `session-request` for the coder only when he has approved** — the stage's
+worktree is made at his approval, a seat asked for before it cannot start, and the request is refused. Then `assign`
+the coder. The Pool Manager's
 `session-report` says a seat is being started, not that it can work: the mailroom's `nudge` that names `SEAT-02` says
 it is ready. `assign` — and `review-bind`, for a reviewer's seat you asked for — only then. Your robot wakes you
 in this mode when the plan holds a stage that can be proposed; nobody has to tell you. A request to the Pool Manager
@@ -43,11 +46,23 @@ A `merge` delivered is a merge asked for: the mailroom's `nudge` that names `T-3
 `T-37` that it failed once — then send `merge` once more. **A `merge` you hold back is asked about, not waited on:** if
 a stage has passed and you will not send `merge`, send Bora a `ruling-request` at once — what you wait for, from
 whom, and your default. A refused `merge` names what it lacked and costs you one refusal; a silent hour costs
-Bora's hand.
+Bora's hand. **When `merge` is refused for a stale head, or fails for a conflict with master** (`T-37`), the way on
+is yours, not Bora's (S5.17): send the stage's coder `take-master`, naming in its body the stage's reviewer seat — if
+that seat has retired, ask the Pool Manager for a reviewer seat first and name it. The coder merges master, conflicts
+only, and answers the reviewer with `master-taken`; the reviewer's `re-verdict` brings the stage back to `passed` —
+send `merge` again — or to a fix round. No fix round is counted for the merge. Twice a stage; the third `take-master`
+is refused: then a `ruling-request`.
+
+## stuck
+Your robot wakes you in this mode when a coder of yours writes a Found line that begins `STUCK:`: it cannot go on, and
+the line says why and what it holds. Read it in the stage's list. It is no discovery to triage and holds no merge: act
+on what it asks — the merge, a `take-master`, a seat — or ask Bora with a `ruling-request`.
 
 ## exit
-Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — put the effort's
-STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
+Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — and **roll
+the file yourself**: when STATUS then holds more than five dated entries, move the oldest, whole and unchanged, to
+the top of the effort's status log (`STATUS-log-<yymmdd>.md`, the newest of them) until five are left. No exit waits
+for this and nobody is asked. Put the effort's STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
 for it, and REGISTER is not yours: the daemon rebuilds it, commits and pushes `project` in the exit's tail. Send
 `stage-exit`. At a phase's last exit: chart refreshed, STATUS rolled over, floors checked,
 retro delivered — then the `phase-exit-request`. When the mailroom's `nudge` that names `T-45`, `T-49` or `T-52` says
@@ -61,6 +76,12 @@ the stage's log; you mend nothing on the office yourself. When he has answered, 
 push merged origin and kept the office's lines where both had changed: read origin's side (`git show`), take into
 your own files what it added, and say in your `status-report` what was overridden. A `settle` from the Principal
 names files and a side for each: send `stage-exit` once more with its two lists, `office` and `origin`, as given.
+
+**A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
+plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
+command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then
+`default` and `citation`, the rule ids and facts, last. A request without the first three is refused back to you.
+Example: `{"happened": "S5.3 passed its review, then master moved a third time and its pull request conflicts; the office takes master in twice a stage, and both are spent", "work": "fine: it passed twice, each time on a head with master in it", "type": ["kp rule <ticket> merge-by-hand"], "after": "you merge master into the branch by hand, or the stage is re-cut; I send no third take-master", "not": "do not ask for a third take-master: the stage's cap refuses it", "default": "wait", "citation": "T-116"}`.
 
 ## ahead
 Look at the current wave and one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early —

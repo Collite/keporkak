@@ -1,0 +1,93 @@
+# S5.17 T4: master can move under a passed stage more than once; the way on is capped. Two `take-master` a stage, each
+# confirmed by the reviewer; the third is refused by the kind's cap (max_fires: 2), and the TeamLead asks Bora — a
+# ruling-request in the form he reads. The chart has no circle without a cap.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-stage-takes-master-in-twice-and-then-asks-bora
+stage: S9.9
+initial: passed
+final: passed
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  pr.head: head-1
+  review.open_blockers: []
+  pr.review_on: approved
+  ci.state: green
+  pr.commits_since: 1
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+steps:
+- id: take-1
+  who: teamlead
+  kind: take-master
+  args: {}
+  expect:
+    state: taking_master
+- id: taken-1
+  who: coder-1
+  kind: master-taken
+  re: take-1
+  args:
+    take: take-1
+  facts:
+    pr.head: head-2
+  expect:
+    state: re_review
+- who: reviewer-1
+  kind: re-verdict
+  re: taken-1
+  args:
+    verdict: PASS
+    sha: head-2
+    blockers: []
+    reviewed: []
+  expect:
+    state: passed
+- id: take-2
+  who: teamlead
+  kind: take-master
+  args: {}
+  expect:
+    state: taking_master
+- id: taken-2
+  who: coder-1
+  kind: master-taken
+  re: take-2
+  args:
+    take: take-2
+  facts:
+    pr.head: head-3
+  expect:
+    state: re_review
+- who: reviewer-1
+  kind: re-verdict
+  re: taken-2
+  args:
+    verdict: PASS
+    sha: head-3
+    blockers: []
+    reviewed: []
+  expect:
+    state: passed
+- who: teamlead
+  kind: take-master
+  args: {}
+  expect:
+    refused: true
+    refused_by: take-master
+    state: passed
+- who: teamlead
+  kind: ruling-request
+  args:
+    happened: "Master moved under S9.9 a third time after its review passed; the office takes master in twice a stage by itself."
+    work: "The work is fine: it passed its review twice since, each time on the head with master in it."
+    type:
+    - "kp rule <the number of this ticket> merge-by-hand"
+    default: wait
+    citation: T-116
+  expect:
+    state: passed

@@ -31,7 +31,7 @@ steps:
 - who: principal
   kind: ruling-request
   stage: null
-  args: {{default: reseat, citation: T-81{f", seat: {seat}" if seat else ""}}}
+  args: {{happened: a question, work: fine, type: [a line], default: reseat, citation: T-81{f", seat: {seat}" if seat else ""}}}
 {REFUSED if refused else ""}""" for seat, refused in steps)
 
 

@@ -101,6 +101,10 @@ steps:
   who: teamlead
   kind: ruling-request
   args:
+    happened: 'the walk''s question, in plain words'
+    work: 'the walk''s word on the work'
+    type:
+    - 'kp rule <the number of this ticket> revert'
     default: revert
     citation: T-102
   expect:

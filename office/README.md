@@ -1791,3 +1791,31 @@ whatever the seat. The job stays open — nothing is retired, nothing is cut; th
 either: `sudo kp tell <seat> <text>` — your word to it, a job of its own, read first; or nothing — the job is asked again at
 the next start, and a seat that is gone is started for it. A Retro whose second `retro-report` of a session is refused leaves
 its job open: this ticket is how you hear of it.
+
+## 27. The office does not stand still (S5.17)
+
+**What changed (S5.17, D-480, Amendment 128).** In two days the office stood still nine times and each time you opened it by
+hand. Each of the nine now has a step of the office's own; what still reaches you is written so that you can read it and act.
+
+| what stood still | what the office does now |
+|---|---|
+| 1. STATUS held more than five entries, and three exits waited for you (S6.1, S5.3, S6.2) | The count of entries guards no exit. The TeamLead rolls the oldest entries into the effort's status log, `STATUS-log-<yymmdd>.md`, when it writes its own; the log is its file as STATUS is. |
+| 2. S5.3 passed, then master moved and its pull request conflicted: nine hours, no step to take | From `passed` the TeamLead sends its coder `take-master`; the coder merges `origin/master`, conflicts only, and answers the stage's reviewer with `master-taken`; the reviewer confirms the new head (`re-verdict` and its GitHub review) — back to `passed`, then `merge`. No fix round is counted. Twice a stage, then a ruling-request to you. |
+| 3. The TeamLead had no way to reach its coder after `assign` | `take-master` is that way, and nothing wider. |
+| 4. A coder's `STUCK:` line in Found held the merge it asked for | A Found line that begins `STUCK:` is no untriaged line and holds no merge; it wakes the TeamLead at once, in the mode `stuck`. |
+| 5. The stall alarm was refused eight times in a night: the seats' questions had spent the stage's three | A robot's ruling-requests have a cap of their own, six a stage, apart from the seats' three: the alarm is delivered, and still cannot fire without end. |
+| 6. A robot's request arrived empty, and most others were hard to read | Every ruling-request carries, in this order: what happened, whether the work is fine, the lines to type; then what you will see and what not to do; its default and citation last. `kp inbox` and `kp show` print it so. A seat's request without the first three is refused back to it; a robot's carries its rule's text, the seat and the stage filled in. |
+| 7. The wake to propose KT's lists was lost, and nothing asked again | A wake that nothing of its effort followed is given again at ten, twenty and thirty minutes, then told to you once (a status-report naming that the plan holds stages to propose). |
+| 8. Coders were asked for at the proposal, created and never started | A seat is asked for a stage only once you approved it — the request before is refused with the reason. A start that failed shows on the seat's line in `kp status` and in the view `seats` ("start failed: <reason>"), and the TeamLead is told the seat and the reason (SEAT-67). |
+| 9. An approved stage beyond the slots locked the TeamLead after three refusals | A refusal for no slot names the limit, what holds it and what frees one ("2 of 6 stages of KP in flight …; a seat opens when one exits"), and counts nothing toward the pause of POOL-4. |
+
+The tenth — that the office runs in waves, and nothing is proposed after a KP merge until the swap — is S5.6's (the holds),
+not this stage's.
+
+**What you will notice.** Fewer tickets, and those you get read differently: under a ruling-request in `kp inbox` its parts
+come first, each on its own line, then the commands that answer it. **After the swap, the first day:** a seat rendered before
+the swap that asks you something in the old way has its request refused back with the form — expected, and no fault; the seat
+writes it again.
+
+**What not to do.** Do not move STATUS entries by hand, do not merge a passed pull request by hand when master moved, and do
+not edit `pool/budgets.yaml` to let a seat through: each has its step now.

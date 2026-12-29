@@ -123,7 +123,7 @@ class TheScheduledSeatsSpec : StringSpec({
             s.start()
             s.standingReady()
             s.kp("away", root = true).code shouldBe 0
-            val asked = s.byTheTeamLead("""{"kind": "ruling-request", "to": "bora", "subject": "a ruling", "args": {"default": "wait", "citation": "the fixture"}}""")
+            val asked = s.byTheTeamLead("""{"kind": "ruling-request", "to": "bora", "subject": "a ruling", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "the fixture"}}""")
             s.until("deputy-1's shadow-ruling") { s.messages().any { it.kind == "shadow-ruling" } }
             val ruling = s.messages().single { it.kind == "shadow-ruling" }
             ruling.by shouldBe "seat:deputy-1"

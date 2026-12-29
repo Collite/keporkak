@@ -25,6 +25,8 @@ class WalksCoveredSpec : StringSpec({
         // S4.5: three — a pin touched unannounced is not merged (T-35), the adapter's stage merged after its conformance
         // (T-113, T-114), a failing handshake blocks the pin (T-115).
         // S4.34: two — a build beside work in flight keeps its swap (T-106), another effort's exit asks the kept swap (T-45, T-108).
+        // S5.17: six — a seat is asked for only after the approval, a seat whose start failed is told to the TeamLead, and T4's four:
+        // a passed stage takes master in and is merged, twice and then asks Bora, a merge of master that changed more, a retired reviewer.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-failing-qa-report-is-taken-and-the-candidate-is-asked-again", "a-second-qa-item-is-reported", "a-live-stage-with-a-fix-round-is-verified-again",
             "a-roll-that-fails-is-told-and-rolled-once-more", "a-roll-that-fails-twice-is-reverted-with-nothing-rolled", "a-revert-that-fails-reaches-the-teamlead",
@@ -36,7 +38,10 @@ class WalksCoveredSpec : StringSpec({
             "a-failing-handshake-blocks-the-pin",
             "a-build-beside-work-in-flight-keeps-its-swap", "another-efforts-exit-builds-nothing-and-asks-the-kept-swap",
             "a-push-fails-at-the-exit-and-the-exit-is-sent-again", "an-exits-tail-fails-before-the-push-and-the-teamlead-is-told", "a-re-seated-seat-in-its-stage-is-not-retired",
-            "a-retired-seats-name-is-not-asked-for-again", "a-retired-seat-is-not-reported-gone",
+            "a-retired-seats-name-is-not-asked-for-again", "a-retired-seat-is-not-reported-gone", "a-seat-is-asked-for-only-after-the-approval",
+            "a-seat-whose-start-failed-is-told-to-the-teamlead", "a-passed-stage-takes-master-in-and-is-merged",
+            "a-stage-takes-master-in-twice-and-then-asks-bora", "a-merge-of-master-that-changed-more-goes-to-a-fix-round",
+            "a-passed-stage-whose-reviewer-retired-gets-one-to-confirm-master",
             "a-seat-that-never-worked-is-retired", "a-teamlead-asks-eleven-times-in-a-day", "approval-create-failure", "body-lines-cap",
             "bora-answers-a-seat-four-times-in-a-stage", "the-reaper-sends-the-attack-plan", "a-stage-of-the-current-wave-without-a-list-is-told", "H-3", "H-3-rollback", "no-roll-live-D-42", "reserved-model")
     }

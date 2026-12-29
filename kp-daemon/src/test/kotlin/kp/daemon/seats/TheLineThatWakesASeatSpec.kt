@@ -39,7 +39,7 @@ class TheLineThatWakesASeatSpec : StringSpec({
             val list = office.project.resolve("tasks-p3-s3.2-a-stage.md")
             list.writeText(list.readText().replace("- [ ] T4 — The rest\n", "- [ ] T4 — The rest\n- [ ] T5 — Then this\n- [ ] T6 — And that\n"))
             git(office.project, "commit", "--quiet", "-am", "S3.2's list, six tasks")
-            val stall = office.send("teamlead", "ruling-request", """{"default": "wait for the coder", "citation": "D-230"}""", S1)
+            val stall = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait for the coder", "citation": "D-230"}""", S1)
             val proposal = office.send("teamlead", "assignment-proposal", """{"role": "reviewer", "level": "junior", "seat": "reviewer-2"}""", S2)
             stall.status shouldBe Status.DELIVERED
             withClue("$proposal") { proposal.status shouldBe Status.DELIVERED }
@@ -124,7 +124,7 @@ class TheLineThatWakesASeatSpec : StringSpec({
                 "$at coder-1 context: 1300 of 200000",
             )
             office.clock.now = office.clock.now.plus(Duration.ofMinutes(25))
-            val asked = office.send("teamlead", "ruling-request", """{"default": "wait for the coder", "citation": "D-230"}""", S1)
+            val asked = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait for the coder", "citation": "D-230"}""", S1)
             val ticket = ticketOf(office.lines(), asked.id)
             val commands = KpCommands(office.office, office.world.view, transcripts = transcripts)
 

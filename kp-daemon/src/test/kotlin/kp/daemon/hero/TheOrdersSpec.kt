@@ -27,13 +27,14 @@ class TheOrdersSpec : FreeSpec({
         "every walk on master that marks unordered events or binds two seats to a stage" {
             val walks = Orders.ofTheWalksOnMaster().onEach(HeroReport::orders)
 
+            // S5.17: a passed stage whose reviewer retired binds a second reviewer to confirm master.
             // S3.4: two seats of a stage dying past the cap — the first's two reports in either order, the second's death a
             // step of its own that fires T-82 (D-118; review-038 B1).
             // S4.8: two seats of a stage end with the daemon at the cap. S4.16: the TeamLead's and the Principal's seats, each sent
             // a compact at a stage's exit.
-            walks.map { it.walk } shouldBe listOf("a-second-seat-dies-past-the-cap", "a-standing-seat-is-compacted-at-a-stages-exit", "seat-deaths-paused-D-81",
+            walks.map { it.walk } shouldBe listOf("a-passed-stage-whose-reviewer-retired-gets-one-to-confirm-master", "a-second-seat-dies-past-the-cap", "a-standing-seat-is-compacted-at-a-stages-exit", "seat-deaths-paused-D-81",
                 "seat-ends-by-operation-D-85", "two-seats-end-with-the-daemon-at-the-cap")
-            walks.map { it.played.size } shouldBe listOf(2, 1, 1, 6, 1)
+            walks.map { it.played.size } shouldBe listOf(1, 2, 1, 1, 6, 1)
             walks.flatMap { it.played }.filter { it.end != it.walkers } shouldBe emptyList()
         }
     }

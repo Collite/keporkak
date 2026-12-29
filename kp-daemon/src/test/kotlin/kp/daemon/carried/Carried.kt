@@ -922,7 +922,7 @@ object FakeScripts {
             # S4.2 (T-102): a revert failed — Bora is asked, default revert, with what the nudge said (S4.25: a seat reads no log,
             # and no mail names the operation's reason); nothing on the office is mended here.
             said = (mail.get("args") or {}).get("failed_guard", "")
-            send("ruling-request", {"default": "revert", "citation": "T-102"},
+            send("ruling-request", {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "revert", "citation": "T-102"},
                  "A revert of " + stage + " failed (T-102): the live target may stand on a pin nobody verified. The daemon said: " + said)
 
         def told(name):
@@ -952,7 +952,7 @@ object FakeScripts {
             records = [json.loads(line) for line in log.read_text().splitlines() if line.strip()] if log.exists() else []
             failed = [r for r in records if r.get("op") in ("worktree.remove", "register.rebuild") and r.get("phase") == "failed"]
             said = (failed[-1]["op"] + " failed: " + failed[-1].get("reason", "")) if failed else "a step of the exit's tail failed"
-            asked = send("ruling-request", {"default": "mend the cause; I send stage-exit once more", "citation": rule},
+            asked = send("ruling-request", {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "mend the cause; I send stage-exit once more", "citation": rule},
                 "The exit of " + stage + " is not done: " + said)
             if asked.get("id"):
                 (marks / ("exit-asked-" + asked["id"])).touch()
@@ -1017,7 +1017,7 @@ object FakeScripts {
                 elif kind == "nudge" and args.get("rule") in ("T-109", "T-112"):
                     # S4.26 (Amendment 104): the swap to the office's new daemon did not happen — Bora is asked, default wait,
                     # with what the nudge said; his ruling `swap` asks it again (T-110). Nothing is mended by the TeamLead.
-                    once("swap-asked-" + mail["id"], lambda args=args: send("ruling-request", {"default": "wait", "citation": args.get("rule")},
+                    once("swap-asked-" + mail["id"], lambda args=args: send("ruling-request", {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": args.get("rule")},
                         "The office did not swap to its new daemon after " + stage + ": " + args.get("failed_guard", "")))
                 elif kind == "nudge" and args.get("rule") in ("T-45", "T-49", "T-52"):
                     for seat in ("coder-1", "reviewer-1"):

@@ -1,0 +1,189 @@
+# S5.17 T6 (P5 retro item 14's rider; S4.30, D-304): on the night of 27 December S5.3's stall alarm was refused eight
+# times — the stage's cap of three ruling-requests was spent by the seats' own questions. A robot's ruling-request now has
+# a cap of its own (`max_fires_by_robots`): with the seats' three spent, the alarm is delivered; and the alarm itself is
+# capped — it cannot fire without end. Supplied observations; this walk never runs external actions.
+name: the-stall-alarm-has-a-cap-of-its-own
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  stage.quiet_for: 70m
+steps:
+- who: teamlead
+  kind: ruling-request
+  args:
+    happened: S9.9's coder asks whether it may take a library the list does not name.
+    work: 'fine: nothing is changed yet.'
+    type:
+    - kp rule <the number of this ticket> no
+    default: 'no'
+    citation: SC-1
+  expect:
+    state: building
+- who: teamlead
+  kind: ruling-request
+  args:
+    happened: S9.9's coder asks whether it may take a library the list does not name.
+    work: 'fine: nothing is changed yet.'
+    type:
+    - kp rule <the number of this ticket> no
+    default: 'no'
+    citation: SC-1
+  expect:
+    state: building
+- who: teamlead
+  kind: ruling-request
+  args:
+    happened: S9.9's coder asks whether it may take a library the list does not name.
+    work: 'fine: nothing is changed yet.'
+    type:
+    - kp rule <the number of this ticket> no
+    default: 'no'
+    citation: SC-1
+  expect:
+    state: building
+- who: teamlead
+  kind: ruling-request
+  args:
+    happened: S9.9's coder asks whether it may take a library the list does not name.
+    work: 'fine: nothing is changed yet.'
+    type:
+    - kp rule <the number of this ticket> no
+    default: 'no'
+    citation: SC-1
+  expect:
+    refused: true
+    refused_by: ruling-request
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    refused: true
+    refused_by: ruling-request
+    state: building

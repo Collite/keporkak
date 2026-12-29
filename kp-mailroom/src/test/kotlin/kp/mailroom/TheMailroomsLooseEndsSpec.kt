@@ -142,7 +142,6 @@ private fun Office.nudges(): List<String> {
 /** The facts a stage's exit reads that the H-1′ walk leaves elsewhere: STATUS has its entry, and no Found line is untriaged. */
 private fun Office.readyToExit() {
     facts.set("status.entry_present", true)
-    facts.set("status.entries", 5)
     facts.set("list.found_untriaged", 0)
 }
 

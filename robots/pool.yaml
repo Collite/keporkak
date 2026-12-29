@@ -79,6 +79,12 @@ rules:
     args:
       seat:
         trigger: seat
+      happened: 'The seat {seat} of {stage} ended again, past the three times a stage the office re-seats a seat by itself; so it asks you.'
+      work: 'What the seat pushed is safe on its branch; what it had not pushed may be lost. Its transcript (kp transcript {seat}) says what it was doing.'
+      type:
+      - 'kp rule <the number of this ticket> reseat seat={seat}'
+      after: 'A fresh seat is started for {seat}, given its list, STATUS and unread mail, and goes on from its last push.'
+      not: 'Do not start a seat by hand outside the office, and do not restart the daemon for it.'
       default: reseat
       citation: T-81
 - id: POOL-12
@@ -154,6 +160,12 @@ rules:
     args:
       seat:
         trigger: seat
+      happened: 'The seat {seat} of {stage} ended again, past the three times a stage the office re-seats a seat by itself; so it asks you.'
+      work: 'What the seat pushed is safe on its branch; what it had not pushed may be lost. Its transcript (kp transcript {seat}) says what it was doing.'
+      type:
+      - 'kp rule <the number of this ticket> reseat seat={seat}'
+      after: 'A fresh seat is started for {seat}, given its list, STATUS and unread mail, and goes on from its last push.'
+      not: 'Do not start a seat by hand outside the office, and do not restart the daemon for it.'
       default: reseat
       citation: T-81
 - id: POOL-14
@@ -183,6 +195,13 @@ rules:
     args:
       seat:
         trigger: seat
+      happened: 'The office tried to re-seat {seat} of {stage}, and the re-seat failed; the reason is on its line in kp status {seat}.'
+      work: 'What the seat pushed is safe on its branch; nothing works on the stage until a seat does.'
+      type:
+      - 'kp status {seat}'
+      - 'kp rule <the number of this ticket> reseat seat={seat}'
+      after: 'The re-seat is tried once more. If its reason stands (its stage''s worktree missing, say), it fails again and asks you again.'
+      not: 'Do not make the worktree or start the seat by hand.'
       default: reseat
       citation: SEAT-43
 - id: POOL-2
@@ -249,6 +268,12 @@ rules:
     args:
       seat:
         trigger: seat
+      happened: 'The seat {seat} had three of its messages refused today about {stage}, and the office paused it so that it stops trying. kp inbox and kp messages --match {seat} show what was refused and why.'
+      work: 'The work is not harmed: nothing was lost, and the seat only waits. A refused message changed nothing.'
+      type:
+      - 'kp rule <the number of this ticket> cleared seat={seat}'
+      after: 'The seat resumes at once and goes on where it stopped; its count of refusals starts again tomorrow.'
+      not: 'Do not edit a rule or pool file by hand to let its messages through, and do not restart the daemon for it.'
       default: cleared
       citation: POOL-4
 - id: POOL-5
@@ -487,6 +512,13 @@ rules:
   - send: ruling-request
     to: bora
     args:
+      happened: 'Nothing has moved on {stage} for an hour or more: no message about it, and none of its seats has written a line. This is the office''s alarm, not a seat''s question.'
+      work: 'Not known from here: a long build, a wait on you, or a stuck seat look the same. kp status {stage} shows each of its seats, how long each has been quiet and the last line it wrote.'
+      type:
+      - 'kp status {stage}'
+      - 'kp rule <the number of this ticket> wait'
+      after: 'With wait, the alarm is answered and the office keeps watching: it asks again after another quiet hour. A seat you see stuck: kp tell <seat> <text>, printed under it in kp status.'
+      not: 'Do not answer recut unless you mean to send the stage back to the Planner.'
       default: wait
       citation: POOL-18
 - id: POOL-20

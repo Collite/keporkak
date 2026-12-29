@@ -366,6 +366,8 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val args = doc.mapping(fields["args"], name, "args")?.entries?.mapNotNull { (arg, spec) -> argSpec(doc, name, arg, spec)?.let { arg to it } }?.toMap() ?: emptyMap()
     val classRule = classRule(doc, name, forms, fields["class"])
     val maxFires = fields["max_fires"]?.let { if ((it as? Node.Scalar)?.literal == Literal.Null) null else doc.whole(it, name, "max_fires") }
+    // S5.17 T6: a robot's sends of the kind have a cap of their own, apart from the seats' (P5 retro item 14).
+    val maxFiresByRobots = fields["max_fires_by_robots"]?.let { doc.whole(it, name, "max_fires_by_robots") }
     val window = Window.entries.firstOrNull { it.key == (fields["window"] as? Node.Scalar)?.text }
     if (window == null) doc.problem(name, "invalid window")
     val deadline = doc.duration(fields["deadline"], name, "deadline")
@@ -375,7 +377,7 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots)
 }
 
 /**
@@ -490,6 +492,10 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
             blocks ?: Value.Constant(Literal.Null).also { doc.problem("stop_gate", "max_consecutive_blocks names its cap") },
             forms.requirements(read["require"])).also { read.close() }
     }
+    // S5.17 T9: the facts whose failure is no fault of the seat that sent the message — its refusal is not counted.
+    val notCounted = fields["refusals_not_counted"]?.let { doc.texts(it, null, "refusals_not_counted") } ?: emptyList()
+    // S5.17 T10 (#203): the kinds a carried-out retire records read with it.
+    val withARetire = fields["read_with_a_retire"]?.let { doc.texts(it, null, "read_with_a_retire") } ?: listOf("retire")
     val permissions = fields["permissions"]?.let { doc.textMap(it, null, "permissions") } ?: emptyMap()
     if (fields["permissions"] != null) {
         // What a request no deny: word covers gets (contracts.md §4.3, §10): these keys and these values, no other.
@@ -502,7 +508,7 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
     }
     fields.close()
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
-        stopGate, permissions, flatten(mapping))
+        stopGate, permissions, flatten(mapping), notCounted, withARetire)
 }
 
 /** `engagement.yaml:permissions`: each key and the values it may take (contracts.md §4.3, §10; D-18 (4)). */

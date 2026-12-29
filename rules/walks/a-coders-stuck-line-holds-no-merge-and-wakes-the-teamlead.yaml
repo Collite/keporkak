@@ -1,0 +1,50 @@
+# S5.17 T5 (P5 retro item 13): on the night of 27 December S5.3's coder, with no stop left, wrote `STUCK:` into Found as
+# its list told it to. An untriaged Found line blocks the merge, and no found-batch came to triage it: the merge the line
+# asked for was held by the line itself. Now a `STUCK:` line is no untriaged Found line, and it wakes the TeamLead at once
+# (TL-2) in the mode `stuck`; the merge goes. Supplied observations and fake operation results.
+name: a-coders-stuck-line-holds-no-merge-and-wakes-the-teamlead
+stage: S9.9
+initial: passed
+final: merged
+seats:
+  coder-1: coder
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: head-2
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  list.found_stuck: []
+  git.stray_changes: 0
+  stage.pin_unannounced: false
+  stage.moves_the_adapter: false
+steps:
+- who: daemon
+  event:
+    fact: list.found_stuck
+  trigger:
+    stage: S9.9
+  facts:
+    list.found_stuck:
+    - 'STUCK: the merge of origin/master is pushed (4fa12ab) and review-request is refused in passed; I hold nothing unpushed'
+  expect:
+    rules:
+    - TL-2
+    wakes:
+    - stuck
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    state: passed
+- operation: git.merge
+  request: merge
+  result: ok
+  expect:
+    state: merged

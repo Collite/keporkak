@@ -131,7 +131,7 @@ private fun asking(keepsRuns: Boolean): Serviced {
 /** The TeamLead's seat asks Bora — a `ruling-request` about [stage], or none — and the mailroom delivers it: its id. */
 private fun Serviced.asks(stage: String?): String {
     val input = """{"kind": "ruling-request", "to": "bora", ${stage?.let { "\"stage\": \"$it\", " }.orEmpty()}"subject": "a question for Bora", """ +
-        """"body": "the spec asks", "args": {"default": "wait", "citation": "contracts.md §7"}}"""
+        """"body": "the spec asks", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "contracts.md §7"}}"""
     running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(input) as JsonObject)
     val asked = messages().last { it.kind == "ruling-request" }.id.value
     until("the ruling-request delivered") { lines().any { it is Delivered && it.id == asked } }

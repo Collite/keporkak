@@ -46,6 +46,10 @@ facts:
     params: stage, id
     returns: bool
     source: P
+  list.found_stuck:
+    params: stage
+    returns: 'list of text — the Found lines that begin `STUCK:`, each its text, in the list''s order (S5.17): a coder''s word that it cannot go on; no such line is counted by list.found_untriaged'
+    source: P
   list.found_untriaged:
     params: stage
     returns: int
@@ -342,6 +346,10 @@ facts:
     params: thread or (stage, topic)
     returns: asked, held, ruled or expired
     source: L
+  plan.unproposed_for:
+    params: effort
+    returns: 'duration — since the first wake to propose that nothing of the effort followed: no assignment-proposal of it delivered since (S5.17); 0m when none waits. Read from the log, not the plan; reported each ten minutes it enters'
+    source: P+L
   log.count:
     params: 'kind, scope (stage, seat, phase, effort or office); optional where (args to match), window (a duration),
       since (a kind, or {wake: <mode>} — the entity’s last wake in that mode)'

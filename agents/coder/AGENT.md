@@ -13,6 +13,7 @@ modes:
   build:   {when: "assigned a stage", skill: tdd}
   repair:  {when: "a FIX FIRST verdict or re-verdict arrives", skill: diagnosing-bugs}
   handoff: {when: "the DONE line holds", skill: handoff-pr}
+  master:  {when: "a take-master arrives"}
 ---
 # Coder
 
@@ -42,10 +43,21 @@ a stop. A Pre-flight line that does not hold is a stop too (SC-9) — never a Fo
 - A commit message, a patch or shell text that names a guarded word (`kp`, `sudo`, `ssh`, a cluster tool) goes through
   a file: `git commit -F <file>`, `git apply <file>`.
 - A stop condition (`SC-n`) means stop: send `stop SC-n`, write the Found line, push what compiles, end your turn.
+- When your push is refused or you have no stop left, write a Found line that begins `STUCK:` with what is refused and
+  what you hold unpushed, and make the same sentence your turn's last words. It holds no merge: the TeamLead is told.
+- Your scratch folder is the office's scratch root's folder named as your worktree; what is no part of the pull
+  request — a script, a draft, a log — goes there, and nowhere else outside your worktree.
+- Never run `gradlew --stop` (nor kill a Gradle daemon): the daemons are shared with the office's other seats.
 
 ## handoff
 Open the PR as ready when the DONE line holds and CI is green on the head. The PR description is the hand-off, in the
 template's six sections. Send `review-request`. End your turn.
+
+## master
+A `take-master` from the TeamLead: the stage passed, and master moved under it. Merge `origin/master` into your branch,
+resolve the conflicts and change nothing else; run the gate, push, wait for CI green on the head, and send
+`master-taken` to the reviewer seat the message names, `take` the take-master's id. Anything that needs more than a
+conflict's resolution, say in its body: the reviewer rules.
 
 ## repair
 Fix the listed blockers and nothing else. Add the regression each blocker names. Write one response line per blocker

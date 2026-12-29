@@ -1,6 +1,13 @@
 package kp.facts
 
+import java.time.Duration
+import java.time.Instant
 import java.time.OffsetDateTime
+import kotlinx.serialization.json.JsonPrimitive
+import kp.model.Delivered
+import kp.model.Envelope
+import kp.model.Message
+import kp.model.Op
 import java.time.format.DateTimeParseException
 
 /** A table of `plan.md`: its header's cells, and the line it is on (from 0). */
@@ -211,6 +218,48 @@ internal fun Reading.proposable(): Observation {
 }
 
 private const val PLANNED = "planned"
+
+/**
+ * S5.17 T8 (P5 retro item 14; Bora's yes, m-dsk-031140): `plan.unproposed_for(effort)` — how long since the first robot's wake
+ * to propose that nothing of [effort] followed: a `seat.wake` requested in the mode `propose` whose cause is a report about
+ * [effort] (`TL-1`'s `plan.proposable`, `TL-3`'s own), with no `assignment-proposal` of a stage of [effort] delivered after it;
+ * `0m` when none waits. Read from the log's lines as they count, [lines], in their order, to [now], in whole minutes. The daemon
+ * hands the lines over at its watch, as it hands its fold for the facts that read the log; what a time means is the rules'
+ * (`TL-3`, `TL-4`).
+ */
+fun unproposedFor(effort: String, lines: List<Envelope>, now: Instant): Observation.Value {
+    val messages = HashMap<String, Message>()
+    var waiting: Op? = null
+    var proposed: String? = null
+    for (line in lines) when (line) {
+        is Message -> messages[line.id.value] = line
+        is Delivered -> messages[line.id]?.takeIf { it.kind == PROPOSAL && it.stage?.value?.substringBefore('/') == effort }?.let {
+            waiting = null
+            proposed = it.id.value
+        }
+        is Op -> if (waiting == null && line.op == WAKE && line.phase == REQUESTED && line.with.text(MODE) == PROPOSE && effortOf(line.cause) == effort) waiting = line
+        else -> Unit
+    }
+    val wake = waiting ?: return Observation.Value(NONE_WAITS, "no wake to propose $effort waits: " +
+        (proposed?.let { "its proposal $it was delivered after the last" } ?: "the log holds none"))
+    val minutes = Duration.between(Instant.parse(wake.at.value), now).toMinutes().coerceAtLeast(0L)
+    return Observation.Value("${minutes}m", "the wake to propose $effort of ${wake.with.text(RULE) ?: "a robot"} at ${wake.at.value} " +
+        "(seq ${wake.seq}, caused by ${wake.cause}); no proposal of $effort delivered since" + (proposed?.let { " — its last, $it, before it" } ?: ""))
+}
+
+/** The effort a report names, as its cause writes it — `plan.proposable(effort=KP)` — or none. */
+private fun effortOf(cause: String): String? = EFFORT_PARAM.find(cause)?.groupValues?.get(1)
+
+private fun kotlinx.serialization.json.JsonObject?.text(name: String): String? = (this?.get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private const val PROPOSAL = "assignment-proposal"
+private const val WAKE = "seat.wake"
+private const val REQUESTED = "requested"
+private const val MODE = "mode"
+private const val RULE = "rule"
+private const val PROPOSE = "propose"
+private const val NONE_WAITS = "0m"
+private val EFFORT_PARAM = Regex("""[(,]\s*effort=([^,)]+)""")
 
 /** The list files of [stage] in its effort's folder: `tasks-p<n>-s<n.m>-*.md`, sorted, each by its path in the checkout. */
 internal fun Reading.listFiles(stage: StageId): Pair<String, List<String>> {

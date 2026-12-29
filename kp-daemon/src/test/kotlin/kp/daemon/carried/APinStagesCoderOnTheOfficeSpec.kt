@@ -27,6 +27,8 @@ class APinStagesCoderOnTheOfficeSpec : StringSpec({
     "the pin file of the toy's profile: written by the pin stage's coder, refused to its reviewer, and refused to a coder started once the list moves none".config(timeout = 10.minutes) {
         val office = FixtureOffice(standing = true)
         Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, office.folder.resolve("markers").createDirectories(), proposes = false))).use { s ->
+            // S5.17 (D-480): the stages are approved — a seat is asked for a stage only once Bora approved it.
+            office.assigned()
             s.start()
             s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
             val worktree = office.worktrees.resolve("toy-p0-s0.2").createDirectories()
@@ -37,7 +39,7 @@ class APinStagesCoderOnTheOfficeSpec : StringSpec({
             office.list.rewrite { it.replace(TOYS_PINS, "Pins: gradle/libs.versions.toml kotlin 2.3.0 → 2.3.10").also { text -> check(text != it) } }
 
             s.asTheTeamLead("""{"kind": "session-request", "stage": "$CARRIED", "subject": "a coder", "args": {"action": "add", "role": "coder", "level": "senior S", "seat": "coder-1"}}""")
-            s.until("coder-1 ready") { s.fold().machine("seat", "coder-1")?.state == "ready" }
+            s.until("coder-1 ready") { s.fold().machine("seat", "coder-1")?.state in setOf("ready", "busy") }
             s.asTheTeamLead("""{"kind": "session-request", "stage": "$CARRIED", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}}""")
             s.until("reviewer-1 ready") { s.fold().machine("seat", "reviewer-1")?.state == "ready" }
 
@@ -49,7 +51,7 @@ class APinStagesCoderOnTheOfficeSpec : StringSpec({
 
             office.list.rewrite { it.replace("Pins: gradle/libs.versions.toml kotlin 2.3.0 → 2.3.10", "Pins: none moved") }
             s.asTheTeamLead("""{"kind": "session-request", "stage": "$CARRIED", "subject": "a second coder", "args": {"action": "add", "role": "coder", "level": "senior S", "seat": "coder-2"}}""")
-            s.until("coder-2 ready") { s.fold().machine("seat", "coder-2")?.state == "ready" }
+            s.until("coder-2 ready") { s.fold().machine("seat", "coder-2")?.state in setOf("ready", "busy") }
 
             s.asks("coder-2", pin) shouldBe "refused by pin-files"
             borders("coder-2") shouldContain "pin-files"

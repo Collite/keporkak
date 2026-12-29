@@ -100,6 +100,11 @@ data class Kind(
     val quiet: List<String> = emptyList(),
     /** `opens: {job: …}` (contracts.md §4.2, §9 "For S5.3", Amendment 124): its delivery asks the addressed seat a job; null, none. */
     val opens: Opens? = null,
+    /**
+     * S5.17 T6 (P5 retro item 14): `max_fires_by_robots` — the cap of a robot's sends of the kind in its window, counted among the
+     * robots' sends alone; the others' are counted among their own against [maxFires]. Null: a robot's send shares [maxFires].
+     */
+    val maxFiresByRobots: Int? = null,
 )
 
 /**
@@ -158,6 +163,13 @@ data class Engagement(
     val permissions: Map<String, String>,
     /** Every scalar of the file by its dotted path — what `{engagement: <path>}` reads. */
     val values: Map<String, Literal>,
+    /**
+     * S5.17 T9 (P5retro items 4, 6): `refusals_not_counted` — the facts whose failure refuses a seat's message for no fault of its
+     * own (no slot open): such a refusal is not counted in the seat's `refusals.today`, and POOL-4 does not pause it for it.
+     */
+    val refusalsNotCounted: List<String> = emptyList(),
+    /** S5.17 T10 (#203): `read_with_a_retire` — the kinds a seat's carried-out `retire` records read with it. */
+    val readWithARetire: List<String> = listOf("retire"),
 ) {
     /**
      * The blocks of requirements a `{holds: …}` may name, by name — `second_key`. `stop_gate` is none (contracts.md §4.1,

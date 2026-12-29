@@ -124,6 +124,13 @@ caps:  # defaults; message-kinds.yaml may narrow, never widen
   task_days_min: 0.5
   task_days_max: 1
   spec_behaviours: 5
+read_with_a_retire:  # S5.17 (#203): a seat's unread messages of these kinds are recorded read when its retire is carried out — they ask no work of a retired seat
+- retire
+- remove
+- kill
+- break
+refusals_not_counted:  # S5.17 (D-480): a refusal for no fault of the seat — no slot open — is not counted in its refusals.today (POOL-4)
+- budget.slot_open
 presence:  # a fact the daemon reports; what absence *means* is the Deputy's (D-28, D-35)
   idle_hours_to_absent: 4h
   signals:

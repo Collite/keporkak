@@ -337,6 +337,19 @@ def same_literal(a, b):
     return isinstance(a, bool) == isinstance(b, bool) and a == b
 def literal_text(value):
     return ("true" if value else "false") if isinstance(value, bool) else str(value)
+def filled(args, stage):
+    """S5.17 T7: the texts a rule writes for a message it sends, each `{seat}` and `{stage}` filled in — the seat its own args
+    name, the stage it is about — as the engine fills them (`filled`, Engine.kt)."""
+    seat = args.get("seat") if isinstance(args, dict) else None
+    def fill(value):
+        if isinstance(value, str):
+            if isinstance(seat, str): value = value.replace("{seat}", seat)
+            if isinstance(stage, str): value = value.replace("{stage}", stage)
+            return value
+        if isinstance(value, list): return [fill(item) for item in value]
+        return value
+    return {name: fill(value) for name, value in args.items()} if isinstance(args, dict) else args
+
 def check_emit_args(effect, owner):
     if not isinstance(effect, dict) or "emit" not in effect or not isinstance(K.get(effect["emit"]), dict):
         return
@@ -607,6 +620,10 @@ for name, kind in K.items():
     maximum = kind.get("max_fires")
     if maximum is not None and (isinstance(maximum, bool) or not isinstance(maximum, (int, float)) or maximum < 0 or not float(maximum).is_integer()):
         fail(f"{name}: max_fires must be a whole number")
+    # S5.17 T6: a robot's sends of the kind have a cap of their own, a whole number as max_fires is.
+    robots = kind.get("max_fires_by_robots")
+    if "max_fires_by_robots" in kind and (isinstance(robots, bool) or not isinstance(robots, (int, float)) or robots < 0 or not float(robots).is_integer()):
+        fail(f"{name}: max_fires_by_robots must be a whole number")
     if kind.get("window") not in ("stage","day","return","session"):
         fail(f"{name}: invalid window")
     classification = kind.get("class")
@@ -1178,7 +1195,7 @@ class Walk:
                 seat=self.ctx.get("args",{}).get("seat")
                 self.requested.append(f"{operation} ({self.ctx.get('kind')}{' '+seat if isinstance(seat,str) else ''})")
             elif "emit" in effect:
-                self.emissions.append({"kind":effect["emit"],"from":"mailroom","to":self.value(effect["to"]),"args":self.value(effect.get("args",{}))})
+                self.emissions.append({"kind":effect["emit"],"from":"mailroom","to":self.value(effect["to"]),"args":filled(self.value(effect.get("args",{})),self.stage)})
     def matches(self,transition,machine,event,kind):
         if transition.get("on","message")!=event:return False
         src=transition["from"];state=self.state(machine)
@@ -1220,7 +1237,7 @@ class Walk:
                 rules.append(rule["id"])
                 for action in rule["then"]:
                     if "send" in action:
-                        message={"kind":action["send"],"from":robot["role"],"to":self.value(action["to"]),"args":self.value(action.get("args",{})),"by":"robot:"+rule["id"]}
+                        message={"kind":action["send"],"from":robot["role"],"to":self.value(action["to"]),"args":filled(self.value(action.get("args",{})),self.stage),"by":"robot:"+rule["id"]}
                         error=self.arguments(K[message["kind"]],message["args"])
                         if error:raise WalkError(f"{rule['id']}: {error}")
                         sends.append(message)
@@ -1280,6 +1297,8 @@ class Walk:
             # (`expect: {result: failed}`, S3.16) — else `ok` (S4.0; Collite/keporkak#83, item 1).
             self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
             self.ctx["trigger"]={"seat":self.ctx.get("args",{}).get("seat"),"args":self.ctx.get("args",{}),"stage":self.stage}
+            # S5.17 T3: a failed result's `reason:` is what `{trigger: reason}` reads, as the engine gives it.
+            if self.ctx["result"]=="failed" and "reason" in step:self.ctx["trigger"]["reason"]=step["reason"]
             kind_name=self.ctx["kind"]
         else:
             kind_name=step["kind"]
@@ -1287,6 +1306,10 @@ class Walk:
             kind=K[kind_name];who=step.get("who",kind["from"].split("|")[0].strip());role=self.definition.get("seats",{}).get(who,who)
             if role not in {part.strip() for part in kind["from"].split("|")}:raise Refusal(kind_name,f"role '{role}' may not send '{kind_name}'")
             args=step.get("args",{})
+            # S5.17 T7: a robot's send step names the args it checks; the texts of the rule's send it leaves out are the rule's.
+            if str(step.get("by",who)).startswith("robot:"):
+                emitted=next((item for item in self.emissions if item.get("by")==step.get("by") and item["kind"]==kind_name and all(item["args"].get(name)==value for name,value in args.items())),None)
+                if emitted is not None:args={**emitted["args"],**args}
             error=self.arguments(kind,args)
             if error:raise Refusal(kind_name,error)
             reply_id=step.get("re")
@@ -1314,8 +1337,11 @@ class Walk:
             failure=self.require(kind["require"])
             if failure is not None:raise Refusal(kind_name,f"kind {kind_name} requirement failed: {failure}")
             window=kind.get("window","stage")
-            key=fires_key(kind_name,window,self.stage,who,step.get("session","default"),args.get("seat"))
-            maximum=kind.get("max_fires")
+            # S5.17 T6: a robot's send of a kind with `max_fires_by_robots` is counted among the robots' sends, against that cap.
+            by_robot="max_fires_by_robots" in kind and str(self.ctx["by"]).startswith("robot:")
+            counted=kind_name if "max_fires_by_robots" not in kind else (kind_name,"robots" if by_robot else "others")
+            key=fires_key(counted,window,self.stage,who,step.get("session","default"),args.get("seat"))
+            maximum=kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum:raise Refusal(kind_name,f"kind {kind_name} cap exhausted")
@@ -1353,8 +1379,10 @@ class Walk:
             self.set_stage(held["stage"])
             self.ctx=copy.deepcopy(held);kind_name=held["kind"];kind=K[kind_name]
             window=kind.get("window","stage")
-            key=fires_key(kind_name,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"))
-            maximum=kind.get("max_fires")
+            by_robot="max_fires_by_robots" in kind and str(held.get("by","")).startswith("robot:")
+            counted=kind_name if "max_fires_by_robots" not in kind else (kind_name,"robots" if by_robot else "others")
+            key=fires_key(counted,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"))
+            maximum=kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if self.require(kind["require"]) is not None or (isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum):
                 self.ctx.update(status="refused",tick=self.index)

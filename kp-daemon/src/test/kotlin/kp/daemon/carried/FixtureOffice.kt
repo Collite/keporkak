@@ -633,3 +633,10 @@ fun FixtureOffice.rulesAsTheyAre() = listOf("rules", "robots").forEach { folder 
 
 /** The checkout's rules but every copy of [kinds] wakes its seat, as before S4.8 (Amendment 61): a case that plays a copy's wake. */
 fun FixtureOffice.withCopiesWaking(vararg kinds: String) = rulesEdited { root -> kp.daemon.loud(root.resolve("rules"), *kinds) }
+
+/**
+ * S5.17 (D-480): each of [stages] on the office's log as approved — moved from `planned` to `assigned` by a fixture judgement,
+ * before the office starts — so that the TeamLead may ask for its seats: a seat is asked for a stage only once Bora approved it.
+ */
+fun FixtureOffice.assigned(vararg stages: String = arrayOf(CARRIED)) =
+    kp.daemon.seats.FixtureLog(stages = stages.associateWith { "assigned" }).writeTo(project)

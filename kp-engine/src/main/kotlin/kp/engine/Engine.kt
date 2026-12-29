@@ -133,7 +133,7 @@ class Engine(private val rules: RuleSet) {
      */
     fun allowed(state: State, seat: String, stage: String?, now: String): List<Allowance> =
         rules.kinds.values.filter { kind -> kind.from.any { roleOwns(it, seat) } }.map { kind ->
-            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null) { now }).coerceAtLeast(0) }
+            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }) { now }).coerceAtLeast(0) }
             Allowance(kind.name, describe(kind.to), kind.replies, kind.deadline?.let(::written), kind.window.key, left)
         }
 }
@@ -206,6 +206,8 @@ private fun written(duration: Duration): String = when {
 private const val BODY_LINES = "body_lines"
 private const val HOPS = "hops_per_thread"
 private const val MAX_FIRES_DEFAULT = "max_fires_default"
+/** What a robot's send is `by`: `robot:<rule>` (contracts.md §8). */
+private const val ROBOT_BY = "robot:"
 
 private const val MAILROOM = "mailroom"
 
@@ -283,9 +285,16 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val hops = cap(HOPS)
         // A message the mailroom itself sends is no hop and is never refused by the cap (Amendment 102).
         if (hops != null && countsAsHop(message.from) && state.hops(message.thread).toBigDecimal() >= hops) return "caps.$HOPS: ${hops.toPlainString()}" to null
-        val maximum = maximum(rules, kind)
-        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, ::now).toBigDecimal() >= maximum) {
-            val written = if (kind.maxFires != null) "max_fires: ${kind.maxFires}" else "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
+        // S5.17 T6: a robot's send of a kind that caps the robots' sends apart is counted among those, against that cap.
+        val robots = kind.maxFiresByRobots
+        val byRobot = robots?.let { message.by.startsWith(ROBOT_BY) }
+        val maximum = if (byRobot == true && robots != null) robots.toBigDecimal() else maximum(rules, kind)
+        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, ::now).toBigDecimal() >= maximum) {
+            val written = when {
+                byRobot == true -> "max_fires_by_robots: ${kind.maxFiresByRobots}"
+                kind.maxFires != null -> "max_fires: ${kind.maxFires}"
+                else -> "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
+            }
             return "$written, window: ${kind.window.key}" to null
         }
         if (!declared(message) && !addressed(kind.to, message)) return "to: ${describe(kind.to)}" to null
@@ -471,7 +480,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         if (effect.condition?.let(evaluation::holds) == false) return@mapNotNull null
         when (effect) {
             is Effect.Count -> null.also { evaluation.count(effect.counter) }
-            is Effect.Emit -> Requested.Emit(rule, effect.kind, (evaluation.value(effect.to) as? Datum.Text)?.value, resolved(effect.args))
+            is Effect.Emit -> Requested.Emit(rule, effect.kind, (evaluation.value(effect.to) as? Datum.Text)?.value, filled(resolved(effect.args), context.stage))
             is Effect.Do -> Requested.Do(rule, effect.operation, resolved(effect.with))
             is Effect.Report -> Requested.Report(rule, effect.to, effect.messageClass)
             is Effect.Transition, is Effect.Wait -> null
@@ -502,10 +511,11 @@ internal fun maximum(rules: RuleSet, kind: Kind): java.math.BigDecimal? =
  * is read as a day is (contracts.md §4.2, Amendment 58): the sender's deliveries of the kind about no stage on the day of
  * the judgement — else a kind about no stage would fire its `max_fires` times in an office's life. Amendment 120 (S4.33):
  * a message about no stage whose `seat` argument names [seat] counts only those of them that name the same seat — a seat's
- * day count is its own; one that names no seat counts them all, as before.
+ * day count is its own; one that names no seat counts them all, as before. S5.17 T6: [robots] true counts only the robots' sends
+ * of the kind, false only the others' — for a kind with `max_fires_by_robots`; null counts them all.
  */
-internal fun fires(state: State, kind: Kind, from: String, stage: String?, seat: String?, now: () -> String?): Int {
-    val earlier = state.delivered.values.filter { it.kind == kind.name }
+internal fun fires(state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, now: () -> String?): Int {
+    val earlier = state.delivered.values.filter { it.kind == kind.name && (robots == null || it.by.startsWith(ROBOT_BY) == robots) }
     val bySender = earlier.filter { it.from == from }
     fun today(deliveries: List<Delivery>) = now()?.let { day(it) }?.let { today -> deliveries.count { day(it.at) == today } } ?: deliveries.size
     fun named(delivery: Delivery) = seat == null || (delivery.args.fields[SEAT_FIELD] as? Datum.Text)?.value == seat
@@ -516,6 +526,22 @@ internal fun fires(state: State, kind: Kind, from: String, stage: String?, seat:
         Window.SESSION -> state.sessions[from]?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
     }
 }
+
+/**
+ * S5.17 T7 (P5 retro item 5): the texts a rule writes for a message it sends, each `{seat}` and `{stage}` in them filled in — with
+ * the `seat` the message's own args name and the [stage] it is about — as Bora reads them; one with nothing to fill stays as written.
+ */
+internal fun filled(args: Map<String, Datum>, stage: String?): Map<String, Datum> {
+    val seat = (args[SEAT_FIELD] as? Datum.Text)?.value
+    fun fill(datum: Datum): Datum = when (datum) {
+        is Datum.Text -> Datum.Text(datum.value.let { text -> seat?.let { text.replace(SEAT_HOLE, it) } ?: text }.let { text -> stage?.let { text.replace(STAGE_HOLE, it) } ?: text })
+        is Datum.Items -> Datum.Items(datum.items.map(::fill))
+        else -> datum
+    }
+    return args.mapValues { (_, value) -> fill(value) }
+}
+private const val SEAT_HOLE = "{seat}"
+private const val STAGE_HOLE = "{stage}"
 
 /** A kind's `to`, as a refusal quotes it and `whoami` shows it (contracts.md §4.1, §5). */
 internal fun describe(to: Destination): String = when (to) {

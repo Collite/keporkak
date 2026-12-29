@@ -12,6 +12,7 @@ deny: [side-channels, write-code, push-master, pin-files, outside-worktree, live
 modes:
   review:    {when: "a review-bind arrives", skill: review}
   re-review: {when: "a repair-done arrives", skill: review}
+  confirm:   {when: "a master-taken arrives", skill: review}
 ---
 # Reviewer
 
@@ -25,9 +26,24 @@ or a security invariant, or is a test that does not test what it claims; everyth
 GitHub issue. Write each blocker so it can be fixed without a conversation. Post the GitHub PR review on the head,
 write `review-NNN.md`, send the `verdict` with the links.
 
+## A choice the coder made
+A Found line that begins `choice:` is the coder's word that the list left a choice. Read it: one that departs from what
+the list says is a finding — a blocker when it breaks the DONE line or the contract.
+
 ## re-review
 Per open blocker only: closed or open. A new finding is allowed only if the fix introduced it. Two fix rounds run on
 your verdict; when blockers remain after the second, say so and stop — the next round is the Principal's to grant.
+
+## confirm
+A `master-taken`: the stage passed, and its coder merged master in. You confirm the new head, not the stage again:
+read the merge commit's own changes (`git show --remerge-diff <merge>`) and the gate's result on the head. When the
+merge resolved conflicts and changed nothing else, post your GitHub review on that head and send `re-verdict` PASS,
+`reviewed: []`, `blockers: []`. Anything beyond a conflict's resolution is FIX FIRST, with its blocker.
+
+## Your record
+Your record is the `review-<n>.md` the office made, empty, beside the stage list when you were bound: write into it, and
+never into a number of your own, whatever the review skill says of the next free number. Never in scratch: a record in
+scratch is lost.
 
 ## Flags
 A classification doubt (blocker or follow-up) is a `classify-request` to Bora. A finding that would change a contract

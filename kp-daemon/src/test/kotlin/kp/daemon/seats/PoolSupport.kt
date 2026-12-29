@@ -301,7 +301,9 @@ fun plain(datum: Datum?): Any? = when (datum) {
  * reports by the spec, as the seats tell them; the start is the spec's to call. [repos] are the office's main checkouts
  * in place of the pool's; [vendor] what the vendor last reported through the seats.
  */
-class PoolOffice(log: FixtureLog = FixtureLog(), budgets: String = BUDGETS, repos: Map<String, Path> = emptyMap(), reporting: Boolean = false) : AutoCloseable {
+class PoolOffice(log: FixtureLog = FixtureLog(), budgets: String = BUDGETS, repos: Map<String, Path> = emptyMap(), reporting: Boolean = false,
+    /** The office's clock (S5.17): 09:00 on 20 November, unless a case moves it. */
+    now: () -> Instant = { Instant.parse("2026-11-20T09:00:00Z") }) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "pool-")
     val project: Path = repository(folder.resolve("project")).also { project ->
         write(project, "plan.md", "## 2 · Stages\n\n| stage | after | goal |\n|---|---|---|\n| **S3.1 Facts** | — | the facts |\n\n## 3 · Chart\n```mermaid\nflowchart LR\n  S3.1[S3.1 Facts]\n```\n")
@@ -335,7 +337,7 @@ class PoolOffice(log: FixtureLog = FixtureLog(), budgets: String = BUDGETS, repo
     /** What the vendor last reported through the seats — what the seats hand the pool's facts. */
     @Volatile var vendor: List<VendorReport> = emptyList()
     val office: Office = Office.start("panda", project, root, facts, Operations { _, done -> done(OperationResult.Ok()) }, NoSeats,
-        Clock { Instant.parse("2026-11-20T09:00:00Z") }, folded = { office ->
+        Clock { now() }, folded = { office ->
             world.reading(office)
             pool.reading(PoolFacts.Reading({ office.rules }, { office.state }, { office.counted() }, { office.clock.now() }, reports = { vendor }, arriving = office::arriving))
         })

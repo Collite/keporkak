@@ -1,0 +1,61 @@
+# S5.17 T7 (P5 retro items 5, 8): on 27 December POOL-4's request reached Bora empty — `default: cleared`, `citation:
+# POOL-4`, no body: nothing said that the TeamLead was paused, why, or what to type. And the seats' requests spoke in rule
+# ids. Now a ruling-request carries what happened, whether the work is fine and the lines to type, before its default and
+# citation: a seat's without them is refused back; a robot's carries its rule's texts with the seat and the stage filled in.
+# Supplied observations; this walk never runs external actions.
+name: a-ruling-request-is-written-for-bora-to-read
+stage: S9.9
+initial: building
+final: building
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  refusals.today: 2
+  bora.present: true
+steps:
+- who: teamlead
+  kind: ruling-request
+  args:
+    default: cleared
+    citation: POOL-4
+  expect:
+    refused: true
+    refused_by: ruling-request
+    state: building
+- who: daemon
+  event:
+    fact: refusals.today
+  trigger:
+    seat: teamlead-1
+  facts:
+    refusals.today: 3
+  expect:
+    rules:
+    - POOL-4
+    sends:
+    - pause
+    - ruling-request
+- id: pause-1
+  who: pool
+  by: robot:POOL-4
+  kind: pause
+  args:
+    seat: teamlead-1
+    cause: refusal cap
+  expect:
+    state: building
+- operation: seat.cancel
+  request: pause-1
+- who: pool
+  by: robot:POOL-4
+  kind: ruling-request
+  args:
+    seat: teamlead-1
+    happened: 'The seat teamlead-1 had three of its messages refused today about S9.9, and the office paused it so that it stops trying. kp inbox and kp messages --match teamlead-1 show what was refused and why.'
+    type:
+    - 'kp rule <the number of this ticket> cleared seat=teamlead-1'
+    default: cleared
+    citation: POOL-4
+  expect:
+    state: building

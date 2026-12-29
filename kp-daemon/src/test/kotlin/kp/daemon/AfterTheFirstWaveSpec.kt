@@ -73,7 +73,7 @@ class AfterTheFirstWaveSpec : FreeSpec({
         // daemon started on it carries it again.
         val project = Project(log = mapOf("KP/P3/S3.8" to "building"), ticked = listOf("S3.0", "S3.1"), rolls = false)
         val firstTime = project.carry(
-            "teamlead" to """{"kind": "ruling-request", "stage": "KP/P3/S3.8", "subject": "a ruling", "args": {"default": "go on", "citation": "D-98"}}""",
+            "teamlead" to """{"kind": "ruling-request", "stage": "KP/P3/S3.8", "subject": "a ruling", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "go on", "citation": "D-98"}}""",
             "principal" to """{"kind": "parallelism", "stage": "KP/P3/S3.8", "subject": "one wave", "args": {"stages": ["KP/P3/S3.8"], "wave": "the sixth"}}""",
             "coder-1" to """{"kind": "stop", "stage": "KP/P3/S3.8", "subject": "a stop", "args": {"sc": "SC-1"}}""",
             "coder-1" to """{"kind": "qa-request", "stage": "KP/P3/S3.8", "subject": "verify T1", "args": {"task": "T1", "done": "D1", "verify": "the facts"}}""",

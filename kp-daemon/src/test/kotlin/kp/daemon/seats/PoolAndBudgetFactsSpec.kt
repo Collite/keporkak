@@ -10,6 +10,8 @@ import kp.daemon.FakeSeating
 import kp.daemon.TestOffice
 import kp.daemon.checkRules
 import kp.daemon.daemonLoad
+import kp.daemon.json
+import kp.daemon.answered
 import kp.daemon.hero.Hero
 import kp.daemon.refusedBy
 import kp.daemon.rewrite
@@ -205,6 +207,9 @@ class PoolAndBudgetFactsSpec : StringSpec({
             office.send("teamlead", "assignment-proposal", """{"role": "coder", "level": "junior", "seat": "coder-2"}""").status shouldBe Status.DELIVERED
             office.observedOf("assignment-proposal").filterValues { it == """{"unknown":"not supplied"}""" } shouldBe emptyMap()
             office.observedOf("assignment-proposal").keys shouldContain "budget.slot_open(dimension=effort)"
+            // S5.17 (D-480): Bora approves the proposal — a seat is asked for a stage only once he has.
+            val proposal = office.office.counted().filterIsInstance<kp.model.Message>().last { it.kind == "assignment-proposal" }.id.value
+            office.office.submit(kp.mailroom.Sender.Bora(signed = true), json("""{"kind": "approval", "re": "$proposal", "stage": "KP/P3/S3.1"}""")).answered().status shouldBe Status.DELIVERED
             val first = office.send("teamlead", "session-request", """{"action": "add", "role": "reviewer", "seat": "reviewer-1"}""").id
             val second = office.send("teamlead", "session-request", """{"action": "add", "role": "coder", "seat": "coder-3"}""").id
             office.send("pool", "session-report", """{"seat": "reviewer-1", "role": "reviewer"}""", re = first).status shouldBe Status.DELIVERED

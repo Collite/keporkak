@@ -281,14 +281,15 @@ class HeroesSpec : FreeSpec({
         sweep.onMaster shouldBe requirements.size
         sweep.swept shouldBe (requirements - sweep.exceptions.map { it.requirement }.toSet()).size
         sweep.reasons() shouldBe listOf(
-            "95 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
+            "94 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
                 "T-01#1-6 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
                 "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-96#4-5 (qa-report), T-97#4-5 (qa-report), T-98#4-5 (qa-report), " +
                 "T-99#4-5 (qa-report), T-100#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
-                "T-30#1 (ruling), T-31#1 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1,3 (stage-exit), T-47#1 (deploy-done), T-48#1,3 (stage-exit), " +
-                "T-50#3 (deploy-failed), T-51#1,3 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), " +
+                "T-30#1 (ruling), T-31#1 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1-2 (stage-exit), T-47#1 (deploy-done), T-48#1-2 (stage-exit), " +
+                "T-50#3 (deploy-failed), T-51#1-2 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), " +
                 "T-60#1 (re-seated), T-113#1-7 (merge), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-3 (seat-gone), " +
-                "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-5 (phase-exit-request), PHASE-02#1 (approval)",
+                "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-4 (phase-exit-request), PHASE-02#1 (approval)",
+            // S5.17: part A takes the count of STATUS entries out of T-44, T-48, T-51 and PHASE-01; SEAT-67 is judged on seat.start's result.
             // S4.5: T-113, the adapter's merge, beside T-35: #1-7 under the kind, #8 and #10 tell it from T-38 and T-35, #9 and
             // #11 named under T-35, the first candidate of passed.
             // S4.23: T-96 to T-100, a qa-report taken beside T-15 — a pass or a fail from building, candidate_deployed and fix_round:
@@ -299,9 +300,9 @@ class HeroesSpec : FreeSpec({
             // S4.2: T-101 and T-102, a roll and a revert that failed, each beside the roll or revert that ended ok.
             // S4.26: T-104 to T-109, T-111 and T-112, the results of run.keep, office.build and office.swap judged once the stage
             // is exited — T-110, Bora's ruling swap, is a message's and swept. S4.5: T-114 and T-115, the conformance's result.
-            "67 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
+            "68 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
                 "T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-89#1-2, T-86#1-2, T-93#1, T-63#1, T-64#1, T-90#1-2, T-87#1-2, T-94#1, " +
-                "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, T-104#1, T-105#1, T-106#1, T-107#1, T-108#1, T-109#1, T-111#1, T-112#1, T-114#1, T-115#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, " +
+                "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, T-104#1, T-105#1, T-106#1, T-107#1, T-108#1, T-109#1, T-111#1, T-112#1, T-114#1, T-115#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, SEAT-67#1, " +
                 "PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
             "23 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
                 "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55), T-113#9,11 (T-35)",

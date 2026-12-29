@@ -25,10 +25,10 @@ class AFixturesHomeSpec : StringSpec({
         Seats.ownGlobs("qa", project, listOf("./toy", "toy")) shouldBe listOf("/office/project/toy/fixtures/**")
     }
 
-    "a seat of any other role has the globs it had: the TeamLead's and the Principal's as before, the Retro's and the Reaper's report (S4.6), every other role none" {
+    "a seat of any other role has the globs it had: the TeamLead's as before and its status logs (S5.17), the Principal's as before, the Retro's and the Reaper's report (S4.6), every other role none" {
         Seats.ownGlobs("teamlead", project, dsk) shouldBe listOf(
-            "/office/project/STATUS.md", "/office/project/tasks-overview.md", "/office/project/tasks-p*-s*-*.md",
-            "/office/project/toy/STATUS.md", "/office/project/toy/tasks-overview.md", "/office/project/toy/tasks-p*-s*-*.md",
+            "/office/project/STATUS.md", "/office/project/STATUS-log-*.md", "/office/project/tasks-overview.md", "/office/project/tasks-p*-s*-*.md",
+            "/office/project/toy/STATUS.md", "/office/project/toy/STATUS-log-*.md", "/office/project/toy/tasks-overview.md", "/office/project/toy/tasks-p*-s*-*.md",
         )
         Seats.ownGlobs("principal", project, dsk) shouldBe listOf(
             "/office/project/tasks-p*-s*-*.md", "/office/project/_closed/**", "/office/project/toy/tasks-p*-s*-*.md", "/office/project/toy/_closed/**",

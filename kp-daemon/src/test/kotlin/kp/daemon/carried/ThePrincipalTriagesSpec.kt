@@ -251,6 +251,8 @@ class ThePrincipalTriagesSpec : StringSpec({
     // [Seats' record of a stage's review: the next over the effort's folder and the numbers kept for its stages (Amendment 63)]
     "two stages of one effort, both reviewers opened before either writes: two record numbers".config(timeout = 5.minutes) {
         quietly().use { s ->
+            // S5.17 (D-480): both stages approved — a seat is asked for a stage only once Bora approved it.
+            s.office.assigned("TOY/P0/S0.2", "TOY/P0/S0.1")
             s.start()
             s.until("the three standing seats ready") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" } }
             // A coder's seat for each stage first, as the TeamLead asks for one: a reviewer's level is set at or above its coder's.
@@ -283,6 +285,8 @@ private fun quietly(edit: (FixtureOffice) -> Unit = {}): Serviced {
  * them — the reviewer's level is set at or above the coder's — in a worktree made by hand.
  */
 private fun withAReviewer(s: Serviced): Serviced = s.apply {
+    // S5.17 (D-480): the stage is approved — a seat is asked for a stage only once Bora approved it.
+    office.assigned()
     start()
     until("the three standing seats ready") { STANDING.all { (seat, _) -> fold().machine("seat", seat)?.state == "ready" } }
     office.worktrees.resolve("toy-p0-s0.2").createDirectories()
@@ -290,10 +294,13 @@ private fun withAReviewer(s: Serviced): Serviced = s.apply {
     seated(CARRIED, "reviewer", "reviewer-1")
 }
 
-/** A seat of [role] for [stage], named [seat], as the TeamLead asks for one, and ready. */
+/**
+ * A seat of [role] for [stage], named [seat], as the TeamLead asks for one, and ready — or busy already: on an approved stage
+ * (S5.17) the TeamLead's script assigns the coder as soon as the mailroom says it is ready.
+ */
 private fun Serviced.seated(stage: String, role: String, seat: String) {
     asTheTeamLead("""{"kind": "session-request", "stage": "$stage", "subject": "a $role", "args": {"action": "add", "role": "$role", "level": "senior S", "seat": "$seat"}}""")
-    until("$seat ready") { fold().machine("seat", seat)?.state == "ready" }
+    until("$seat ready") { fold().machine("seat", seat)?.state in setOf("ready", "busy") }
 }
 
 /** How the robot's wake for [rule] ended: `ok`, or `failed: <reason>`; null while it has not ended, or none was asked. */

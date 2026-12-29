@@ -33,14 +33,19 @@ class ReadingSpec : FreeSpec({
     "an item that asks Bora to choose shows its default; one no longer waiting shows only with --all" {
         TestOffice().use { office ->
             office.send("teamlead", proposal())
-            office.send("principal", """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage owns it", "args": {"default": "cut the owning stage", "citation": "contracts.md §4.5"}}""")
+            office.send("principal", """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage owns it", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "cut the owning stage", "citation": "contracts.md §4.5"}}""")
             val proposal = office.id("assignment-proposal")
             office.office.submit(kp.mailroom.Sender.Bora(signed = true), json("""{"kind": "approval", "re": "$proposal", "stage": "KP/P2/S2.1"}"""))
 
             undated(office.kp("inbox").text) shouldBe """
                 #${office.ticket(office.id("ruling-request"))} · B · ruling-request · KP/P2/S2.1 · from principal
                    rolls: none · live: none · touches: unknown
+                   what happened: the question the spec asks
+                   the work: fine
+                   type, in this order:
+                      the line the spec types
                    default: cut the owning stage
+                   citation: contracts.md §4.5
                    sudo kp rule ${office.ticket(office.id("ruling-request"))} <outcome> [text]
                    kp show ${office.ticket(office.id("ruling-request"))}
 

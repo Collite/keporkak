@@ -38,7 +38,8 @@ class TheWorkedEditOfS413Spec : FreeSpec({
             ends("a-push-fails-at-the-exit-and-the-exit-is-sent-again") shouldBe listOf(mapOf("S9.9" to "exited") to mapOf("teamlead-1" to "ready"))
         }
         "a retired seat's name is not asked for again: the request is refused, another name is delivered" {
-            ends("a-retired-seats-name-is-not-asked-for-again") shouldBe listOf(mapOf("S9.9" to "planned") to mapOf("coder-1" to "retired", "teamlead-1" to "ready"))
+            // S5.17 (D-480): the stage is assigned — a seat is asked for only once Bora approved it.
+            ends("a-retired-seats-name-is-not-asked-for-again") shouldBe listOf(mapOf("S9.9" to "assigned") to mapOf("coder-1" to "retired", "teamlead-1" to "ready"))
         }
     }
 

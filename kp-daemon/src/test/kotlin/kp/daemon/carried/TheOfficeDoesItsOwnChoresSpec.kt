@@ -257,7 +257,7 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             c.exitNow()
             s.start()
             s.until("the run.keep in flight, its grab holding", seconds = 300) { s.fold().operations.any { it.op == "run.keep" } && c.tools.resolve("grab-held").exists() }
-            val input = """{"kind": "ruling-request", "to": "bora", "subject": "a question for Bora", "body": "the spec asks", "args": {"default": "wait", "citation": "contracts.md §7"}}"""
+            val input = """{"kind": "ruling-request", "to": "bora", "subject": "a question for Bora", "body": "the spec asks", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "contracts.md §7"}}"""
             s.running!!.office.submit(kp.mailroom.Sender.Seat("teamlead-1"), kotlinx.serialization.json.Json.parseToJsonElement(input) as kotlinx.serialization.json.JsonObject)
             val asked = s.messages().last { it.kind == "ruling-request" }.id.value
             s.until("the ruling-request delivered") { s.lines().any { it is kp.model.Delivered && it.id == asked } }
@@ -294,7 +294,7 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
             s.until("the exit's project.commit_push in flight, held at origin", seconds = 300) {
                 s.fold().operations.any { it.op == "project.commit_push" } && c.tools.resolve("push-held").exists()
             }
-            val input = """{"kind": "ruling-request", "to": "bora", "subject": "a question for Bora", "body": "the spec asks", "args": {"default": "wait", "citation": "contracts.md §7"}}"""
+            val input = """{"kind": "ruling-request", "to": "bora", "subject": "a question for Bora", "body": "the spec asks", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "contracts.md §7"}}"""
             s.running!!.office.submit(kp.mailroom.Sender.Seat("teamlead-1"), kotlinx.serialization.json.Json.parseToJsonElement(input) as kotlinx.serialization.json.JsonObject)
             val asked = s.messages().last { it.kind == "ruling-request" }.id.value
             s.until("the ruling-request delivered") { s.lines().any { it is kp.model.Delivered && it.id == asked } }

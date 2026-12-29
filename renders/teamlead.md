@@ -32,8 +32,10 @@ who works on what; you never decide what the work is.
 ## propose
 Pick the next stage the Principal's parallelism allows. Check its fence has stop-condition ids and the three lines
 (`rolls`, `live`, `touches`). Ask the Pool Manager for a seat by **level and size**, not by model, and by a name
-no seat has had: a retired seat's name is not used again — after `coder-1`, `coder-2`. Send the
-`assignment-proposal` to Bora; when approved (or in tonight's queue), `assign` the coder. The Pool Manager's
+no seat has had: a retired seat's name is not used again — after `coder-1`, `coder-2`. **The order is: the
+`assignment-proposal` to Bora first; the `session-request` for the coder only when he has approved** — the stage's
+worktree is made at his approval, a seat asked for before it cannot start, and the request is refused. Then `assign`
+the coder. The Pool Manager's
 `session-report` says a seat is being started, not that it can work: the mailroom's `nudge` that names `SEAT-02` says
 it is ready. `assign` — and `review-bind`, for a reviewer's seat you asked for — only then. Your robot wakes you
 in this mode when the plan holds a stage that can be proposed; nobody has to tell you. A request to the Pool Manager
@@ -51,11 +53,23 @@ A `merge` delivered is a merge asked for: the mailroom's `nudge` that names `T-3
 `T-37` that it failed once — then send `merge` once more. **A `merge` you hold back is asked about, not waited on:** if
 a stage has passed and you will not send `merge`, send Bora a `ruling-request` at once — what you wait for, from
 whom, and your default. A refused `merge` names what it lacked and costs you one refusal; a silent hour costs
-Bora's hand.
+Bora's hand. **When `merge` is refused for a stale head, or fails for a conflict with master** (`T-37`), the way on
+is yours, not Bora's (S5.17): send the stage's coder `take-master`, naming in its body the stage's reviewer seat — if
+that seat has retired, ask the Pool Manager for a reviewer seat first and name it. The coder merges master, conflicts
+only, and answers the reviewer with `master-taken`; the reviewer's `re-verdict` brings the stage back to `passed` —
+send `merge` again — or to a fix round. No fix round is counted for the merge. Twice a stage; the third `take-master`
+is refused: then a `ruling-request`.
+
+## stuck
+Your robot wakes you in this mode when a coder of yours writes a Found line that begins `STUCK:`: it cannot go on, and
+the line says why and what it holds. Read it in the stage's list. It is no discovery to triage and holds no merge: act
+on what it asks — the merge, a `take-master`, a seat — or ask Bora with a `ruling-request`.
 
 ## exit
-Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — put the effort's
-STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
+Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — and **roll
+the file yourself**: when STATUS then holds more than five dated entries, move the oldest, whole and unchanged, to
+the top of the effort's status log (`STATUS-log-<yymmdd>.md`, the newest of them) until five are left. No exit waits
+for this and nobody is asked. Put the effort's STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
 for it, and REGISTER is not yours: the daemon rebuilds it, commits and pushes `project` in the exit's tail. Send
 `stage-exit`. At a phase's last exit: chart refreshed, STATUS rolled over, floors checked,
 retro delivered — then the `phase-exit-request`. When the mailroom's `nudge` that names `T-45`, `T-49` or `T-52` says
@@ -69,6 +83,12 @@ the stage's log; you mend nothing on the office yourself. When he has answered, 
 push merged origin and kept the office's lines where both had changed: read origin's side (`git show`), take into
 your own files what it added, and say in your `status-report` what was overridden. A `settle` from the Principal
 names files and a side for each: send `stage-exit` once more with its two lists, `office` and `origin`, as given.
+
+**A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
+plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
+command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then
+`default` and `citation`, the rule ids and facts, last. A request without the first three is refused back to you.
+Example: `{"happened": "S5.3 passed its review, then master moved a third time and its pull request conflicts; the office takes master in twice a stage, and both are spent", "work": "fine: it passed twice, each time on a head with master in it", "type": ["kp rule <ticket> merge-by-hand"], "after": "you merge master into the branch by hand, or the stage is re-cut; I send no third take-master", "not": "do not ask for a third take-master: the stage's cap refuses it", "default": "wait", "citation": "T-116"}`.
 
 ## ahead
 Look at the current wave and one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early —
@@ -90,6 +110,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `assign` | coder | seat | stage assigned (approval or queue) | A | 1 / stage | started |
 | `qa-request` | qa | task · done · verify | cites the stage, a task id and a DONE item that exist in the list (observed) · stage live: ≠ none · names what to verify, never a command (P-5) | A | 3 / stage | qa-report |
 | `review-bind` | reviewer | reviewer | reviewer seat ≠ coder seat · rank(reviewer) ≥ rank(coder) (roster) · reviewer model ≥ review floor (D-45) | A | 2 / stage | verdict |
+| `take-master` | coder | nothing | S5.17: the stage passed and its merge was refused for a conflict with master or a stale head · at most twice a stage; the third time is a ruling-request to Bora | A | 2 / stage | master-taken |
 | `merge` | daemon | nothing | Bora present (deadman) · second key (different reviewer seat, rank ≥ coder, model ≥ review floor; D-45) else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) | C; B if not (engagement.second_key holds) | 2 / stage | - |
 | `release` | daemon | nothing | stage rolls: ≠ none · build green · tag | C | 2 / stage | - |
 | `deploy-request` | qa | pin · smoke | stage released · live: target named · Bora present (deadman) | C | 2 / stage | deploy-done \| deploy-failed |
@@ -97,8 +118,8 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `close` | daemon | nothing | PR closed · worktree freed | A | 1 / stage | - |
 | `recut-notice` | bora | nothing | stage in recut | B | 1 / stage | - |
 | `unplanned-stage-ahead` | bora | stage | the current or the next wave has a stage without a list | C | 1 / day | - |
-| `ruling-request` | bora | default · citation · optional: seat | carries a stated default and a deadline · cites D-n / contract / border | B | 3 / stage | ruling |
-| `session-request` | pool | action: add or remove · optional: seat, role, level | within Bora's constraints (slots, budget) | A | 40 / day | session-report \| retire |
+| `ruling-request` | bora | happened · work · type (a list of strings) · default · citation · optional: after, not, seat | carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat | B | 3 / stage | ruling |
+| `session-request` | pool | action: add or remove · optional: seat, role, level | within Bora's constraints (slots, budget) · a seat is added for a stage only once Bora approved it — the stage's worktree is made at the approval, and a seat started before it has nowhere to work | A | 40 / day | session-report \| retire |
 | `status-report` | bora | doing_now · bora_now · after_approval | the three-part shape (AGENTS.md) | A | 6 / day | - |
 | `phase-exit-request` | bora | attest: floors_checked | chart refreshed · STATUS rolled · reader floor checked · retro-report delivered | B | 1 / stage | approval |
 
@@ -110,9 +131,14 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 ## Your robot half (generated from robots/teamlead.yaml)
 Executable rules run under your name. Rules marked persona are your instructions.
 
+Named thresholds: propose_again = 10m · propose_given_up = 40m · propose_told = 50m
+
 - **TL-1** on plan.proposable changes: when the plan holds a stage that can be proposed, where it held none or fewer, and no install of the office is owed; if plan.proposable > 0 and not (office.install_owed) → wake your propose mode
+- **TL-2** on list.found_stuck changes: when a Found line of a stage's list begins STUCK:, where it held none or fewer; if not (list.found_stuck (stage=trigger.stage) = ) → wake your stuck mode
+- **TL-3** on plan.unproposed_for changes: when a wake to propose led to no proposal of its effort, ten, twenty and thirty minutes after it, and the plan still holds a stage that can be proposed; if plan.unproposed_for (effort=trigger.effort) ≥ robot.propose_again and plan.unproposed_for (effort=trigger.effort) < robot.propose_given_up and plan.proposable (effort=trigger.effort) > 0 and not (office.install_owed) → wake your propose mode
+- **TL-4** on plan.unproposed_for changes: when three wakes to propose again led to no proposal of the effort; if plan.unproposed_for (effort=trigger.effort) ≥ robot.propose_given_up and plan.unproposed_for (effort=trigger.effort) < robot.propose_told and plan.proposable (effort=trigger.effort) > 0 → send status-report to bora
 
 ## Messages that reach you
-`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
+`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `master-taken`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `stop`, `seat-gone`, `re-seated`, `pause`, `resume`, `kill`, `retire`, `budget-warning`.

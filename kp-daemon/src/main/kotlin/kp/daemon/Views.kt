@@ -132,11 +132,29 @@ internal class Views(
             .joinToString(" · ") + (if (raised is Expired) " — its deadline passed" else "") + (ticket.answeredBy?.let { " — answered by $it" } ?: "") +
             (if (ticket.answeredBy == null && Engine(office.rules.ruleSet).ended(office.state, stage)) " — closed: its stage has ended" else "")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
-        val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: $it" }
+        val form = message?.let(::form).orEmpty()
+        val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: ${printable(it)}" }.takeIf { form.isEmpty() }
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
         val seats = if (open && stage != null) seats(number, stage, wakes = rulingAnswers(message)).map { "   $it" } else emptyList()
         return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"),
-            under = listOfNotNull(three, default) + answers + seats + "   $SHOW $number")
+            under = listOfNotNull(three, default) + form + answers + seats + "   $SHOW $number")
+    }
+
+    /**
+     * S5.17 T7 (P5 retro items 5, 8): a request's form, as Bora reads it — in this order, each part a line of its own: what happened,
+     * whether the work is fine, the lines to type (each on its own line, in order), what he will see, what not to do; then its
+     * default and its citation, last. None for a message that carries none of the first three: it is printed as before.
+     */
+    private fun form(message: Message): List<String> {
+        val args = message.args ?: return emptyList()
+        fun text(name: String) = (args[name] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val lines = (args[FORM_TYPE] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            ?: text(FORM_TYPE)?.let(::listOf)
+        if (text(FORM_HAPPENED) == null && text(FORM_WORK) == null && lines == null) return emptyList()
+        return listOfNotNull(text(FORM_HAPPENED)?.let { "   what happened: ${printable(it)}" }, text(FORM_WORK)?.let { "   the work: ${printable(it)}" }) +
+            (lines?.let { listOf("   type, in this order:") + it.map { line -> "      ${printable(line)}" } } ?: emptyList()) +
+            listOfNotNull(text(FORM_AFTER)?.let { "   you will see: ${printable(it)}" }, text(FORM_NOT)?.let { "   do not: ${printable(it)}" },
+                text(DEFAULT)?.let { "   default: ${printable(it)}" }, text(FORM_CITATION)?.let { "   citation: ${printable(it)}" })
     }
 
     /**
@@ -176,7 +194,9 @@ internal class Views(
         val pointers = message.pointers?.takeIf { it.isNotEmpty() }?.map { "   - ${printable(it.value)}" } ?: listOf("   (none)")
         val args = message.args?.takeIf { it.isNotEmpty() }?.let { listOf("   ${printable(it.toString(), json = true)}") } ?: listOf("   (none)")
         val seats = if (number != null) message.stage?.let { seats(number, it.value, wakes = rulingAnswers(message), texts = true) }.orEmpty() else emptyList()
-        return listOf(head, "subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args + seats
+        // S5.17 T7: a request's form first, in its order, before what is printed of every message.
+        val form = form(message).takeIf { it.isNotEmpty() }?.let { listOf("the request:") + it }.orEmpty()
+        return listOf(head) + form + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args + seats
     }
 
     /**
@@ -253,12 +273,13 @@ internal class Views(
     fun status(filter: String?, reach: Reach = Reach.Full, state: State = office.state): List<String> {
         val status = reading(filter, reach, state) ?: return listOf("nothing on the log is '$filter': an effort, a stage or a seat")
         val stages = seatStages()
+        val failed = startsFailed()
         return buildList {
             add(status.head)
             add("Bora: ${status.presence}")
             status.stages.forEach { add(stageRow(it).line) }
             status.seats.forEach { seat ->
-                add(seatRow(seat, stages).line)
+                add(seatRow(seat, stages, failed).line)
                 // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
                 if (seat.name == filter) hands(seat.name).forEach { add("   $it") }
             }
@@ -282,11 +303,23 @@ internal class Views(
 
     /**
      * S5.16 T2, T4 (P5 retro item 11): a seat's row — the line `kp status` prints of it, naming its stage after its state (a standing
-     * or scheduled seat names none), made here once; its transcript is the seat's, and Enter follows it.
+     * or scheduled seat names none), made here once; its transcript is the seat's, and Enter follows it. S5.17 T3 (P5 retro item 15):
+     * a seat whose last start failed says so last, with the reason the start gave ([startsFailed]).
      */
-    private fun seatRow(seat: kp.board.Position, stages: Map<String, String>): Row =
-        Row(seat.name, "seat ${seat.name}: ${seat.state}" + (stages[seat.name]?.let { " · $it" } ?: "") + counters(seat),
+    private fun seatRow(seat: kp.board.Position, stages: Map<String, String>, failed: Map<String, String>): Row =
+        Row(seat.name, "seat ${seat.name}: ${seat.state}" + (stages[seat.name]?.let { " · $it" } ?: "") + counters(seat) +
+            (failed[seat.name]?.let { " · start failed: ${printable(it)}" } ?: ""),
             enter = listOf(TRANSCRIPT, seat.name), prints = listOf(STATUS, seat.name), transcript = seat.name)
+
+    /**
+     * S5.17 T3 (P5 retro item 15): each seat whose last start failed — the `seat.start` the log last requested for it ended `failed` —
+     * with the reason the operation gave. A seat started again since is known by that later start, and is not here.
+     */
+    private fun startsFailed(): Map<String, String> {
+        val lines = lines().counted().map { it.entry }
+        val failed = lines.filterIsInstance<Op>().filter { it.op == SEAT_START && it.phase == FAILED }.associate { it.cause to (it.reason ?: NO_REASON) }
+        return kp.daemon.seats.SeatLog(lines).known.mapNotNull { (seat, known) -> known.cause?.let(failed::get)?.let { seat to it } }.toMap()
+    }
 
     /** Each seat the log started for a stage, with that stage; none for a seat the pool names as standing or scheduled. */
     private fun seatStages(): Map<String, String> {
@@ -305,7 +338,8 @@ internal class Views(
     /** S5.16 T2, T5: the view `seats` — the seats in use, each its line in `kp status`, with its stage and its transcript. */
     fun seatsView(state: State = office.state): ViewOf {
         val stages = seatStages()
-        val rows = checkNotNull(reading(null, Reach.Live, state)).seats.map { seatRow(it, stages) }
+        val failed = startsFailed()
+        val rows = checkNotNull(reading(null, Reach.Live, state)).seats.map { seatRow(it, stages, failed) }
         return ViewOf(SEATS, state.seq, "seats · ${rows.size}", "no seat is in use", rows)
     }
 
@@ -573,6 +607,13 @@ internal class Views(
         /** A report's three parts (the managers' three-part shape, `status-report`), as its args name them and as `kp inbox` says them. */
         val REPORT = listOf("doing_now" to "doing now", "bora_now" to "Bora now", "after_approval" to "after approval")
         const val DEFAULT = "default"
+        /** S5.17 T7: the parts of a ruling-request's form, as its args name them (rules/message-kinds.yaml). */
+        const val FORM_HAPPENED = "happened"
+        const val FORM_WORK = "work"
+        const val FORM_TYPE = "type"
+        const val FORM_AFTER = "after"
+        const val FORM_NOT = "not"
+        const val FORM_CITATION = "citation"
         const val STAGE = "stage"
         const val SEAT = "seat"
         /** S4.6 (Amendment 119): what the scheduled seats' lines read. */
@@ -601,6 +642,9 @@ internal class Views(
         const val HASH = 12
         const val NOTIFY_BORA = "notify.bora"
         const val REQUESTED = "requested"
+        /** S5.17 T3: an operation that ended failed, and what a seat's line says when its failed start gave no reason. */
+        const val FAILED = "failed"
+        const val NO_REASON = "no reason given"
         /** How each command that answers an item begins: Bora's answers count only under `sudo` (contracts.md §6). */
         const val SUDO = "sudo kp"
         /** The command that prints an item's message (Amendment 68): a read, not signed. */

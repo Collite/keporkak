@@ -13,7 +13,6 @@ class WakesSpec : StringSpec({
         val stages = (1..6).map { "KP/P4/S4.$it" }
         val office = Office(walk = "H-2-prime", others = stages.associateWith { "merged" }, robots = true)
         office.facts.set("status.entry_present", true)
-        office.facts.set("status.entries", 5)
 
         val exits = stages.map { stage -> office.send("teamlead", """{"kind": "stage-exit", "stage": "$stage"}""").id }
 
@@ -28,7 +27,6 @@ class WakesSpec : StringSpec({
     "an exit after a FIX FIRST wakes the Retro at once" {
         val office = Office(walk = "H-2-prime", seed = "merged", counters = """{"fix_rounds": 1}""", robots = true)
         office.facts.set("status.entry_present", true)
-        office.facts.set("status.entries", 5)
 
         val exit = office.send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
 

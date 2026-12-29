@@ -33,8 +33,10 @@ internal data class Context(
         /** The context the engine's guard judges in; null for what only a robot hears. */
         fun of(trigger: Trigger, state: State): Context? = when (trigger) {
             is Trigger.Arrival -> arrival(trigger, state)
+            // S5.17 T3: what `{trigger: …}` reads of a result — the request's fields, its seat and a failed operation's reason — as a robot reads it.
             is Trigger.Result -> state.delivered[trigger.request]?.let { request ->
-                Context(kp.rules.Event.OP_RESULT, request.kind, request.view(), request.re?.let(state.delivered::get), trigger.operation, trigger.ok)
+                Context(kp.rules.Event.OP_RESULT, request.kind, request.view(), request.re?.let(state.delivered::get), trigger.operation, trigger.ok,
+                    trigger = result(trigger, request))
             }
             // An expiry's `{re: …}` — "the asker" — is the message whose deadline passed.
             is Trigger.Expiry -> state.delivered[trigger.message]?.let { waiting ->
@@ -57,9 +59,8 @@ internal data class Context(
             }
             is Trigger.Expiry -> of(trigger, state)?.let { it.copy(trigger = fields(it.message!!)) }
             is Trigger.Result -> state.delivered[trigger.request]?.let { request ->
-                val seat = listOf(trigger.result, trigger.with, request.args).firstNotNullOfOrNull { it.fields[SEAT] }
                 Context(kp.rules.Event.OP_RESULT, request.kind, request.view(), request.re?.let(state.delivered::get), trigger.operation, trigger.ok,
-                    trigger = Datum.Fields(fields(request.view()).fields + listOfNotNull(seat?.let { SEAT to it })))
+                    trigger = result(trigger, request))
             }
             is Trigger.Changed -> Context(kp.rules.Event.FACT, null, null, null, changed = trigger.fact, about = trigger.stage,
                 trigger = Datum.Fields(trigger.params + listOfNotNull(trigger.stage?.let { STAGE to Datum.Text(it) })))
@@ -78,6 +79,16 @@ internal data class Context(
             val delivered = re?.let(state.delivered::get)
             val held = if (delivered == null) re?.let { state.heldView(it) } else null
             return Context(kp.rules.Event.MESSAGE, message.kind, view, delivered ?: held, replyHeld = held != null)
+        }
+
+        /**
+         * What `{trigger: …}` reads of an operation's result: the request's fields, the seat the result, the request's `with` or its
+         * `args` name, and — S5.17 T3 — the reason a failed operation gave, as `reason`.
+         */
+        private fun result(trigger: Trigger.Result, request: Delivery): Datum.Fields {
+            val seat = listOf(trigger.result, trigger.with, request.args).firstNotNullOfOrNull { it.fields[SEAT] }
+            val reason = trigger.result.fields[REASON]?.takeUnless { trigger.ok }
+            return Datum.Fields(fields(request.view()).fields + listOfNotNull(seat?.let { SEAT to it }, reason?.let { REASON to it }))
         }
 
         /** What `{trigger: …}` reads of a message: its fields, its `args`, and the seat its `args` name. */
@@ -99,5 +110,6 @@ internal fun State.heldView(id: String): Delivery? {
 }
 
 private const val SEAT = "seat"
+private const val REASON = "reason"
 private const val STAGE = "stage"
 private const val STATE = "state"

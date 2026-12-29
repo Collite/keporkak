@@ -1,0 +1,91 @@
+# S5.17 T8 (P5 retro item 14): at the swap of 28 December (06:59Z) the office read `plan.proposable` for KP (2) and KT (2)
+# and woke the TeamLead once for each, in one second; it proposed KP's two, and KT's S2.4 and S3.1 waited, since the fact
+# did not change and no second wake came. Now the time since a wake that nothing of its effort followed is reported each
+# ten minutes: at ten, twenty and thirty the TeamLead is woken again (TL-3), at forty Bora is told once (TL-4), and after
+# that nothing more is sent. KP, proposed, is never woken again. Supplied observations; this walk runs no action.
+name: a-wake-to-propose-that-led-to-nothing-is-given-again
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  plan.proposable: 2
+  office.install_owed: false
+  plan.unproposed_for: 0m
+steps:
+- who: daemon
+  event:
+    fact: plan.proposable
+  trigger:
+    effort: KT
+  expect:
+    rules:
+    - TL-1
+    wakes:
+    - propose
+- who: daemon
+  event:
+    fact: plan.proposable
+  trigger:
+    effort: KP
+  expect:
+    rules:
+    - TL-1
+    wakes:
+    - propose
+- who: daemon
+  event:
+    fact: plan.unproposed_for
+  trigger:
+    effort: KT
+  facts:
+    plan.unproposed_for: 10m
+  expect:
+    rules:
+    - TL-3
+    wakes:
+    - propose
+- who: daemon
+  event:
+    fact: plan.unproposed_for
+  trigger:
+    effort: KT
+  facts:
+    plan.unproposed_for: 20m
+  expect:
+    rules:
+    - TL-3
+    wakes:
+    - propose
+- who: daemon
+  event:
+    fact: plan.unproposed_for
+  trigger:
+    effort: KT
+  facts:
+    plan.unproposed_for: 30m
+  expect:
+    rules:
+    - TL-3
+    wakes:
+    - propose
+- who: daemon
+  event:
+    fact: plan.unproposed_for
+  trigger:
+    effort: KT
+  facts:
+    plan.unproposed_for: 40m
+  expect:
+    rules:
+    - TL-4
+    sends:
+    - status-report
+- who: teamlead
+  by: robot:TL-4
+  kind: status-report
+  args: {}
+  expect:
+    state: planned

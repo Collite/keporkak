@@ -104,7 +104,7 @@ steps:
 - who: {who}
   kind: ruling-request
   stage: null
-  args: {{default: reseat, citation: T-81}}
+  args: {{happened: a question, work: fine, type: [a line], default: reseat, citation: T-81}}
 {expect}""" for who, expect in [
     ("principal", ""), ("principal", ""), ("principal", ""),
     ("principal", "  expect:\n    refused: true\n    refusal_contains: cap exhausted\n    refused_by: ruling-request\n"),
