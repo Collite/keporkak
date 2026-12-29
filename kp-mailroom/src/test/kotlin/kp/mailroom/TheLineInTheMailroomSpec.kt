@@ -72,6 +72,24 @@ class TheLineInTheMailroomSpec : StringSpec({
         nudge.args?.get("ask")?.toString() shouldBe "\"teamlead\""
     }
 
+    "T4 (B1): under refusals: {ask: reports_to} with master's nudge row, which names no ask, the nudge is delivered without it; the record and the answer still name the manager" {
+        val office = Office(walk = "H-2-prime", seed = "passed", robots = true, at = "2026-11-13T22:00:00Z", rules = {
+            toTheManager()
+            edit("rules/engagement.yaml", "presence:  #", "refusals:\n  ask: reports_to\npresence:  #")
+            line(line + ("reviewer" to listOf("reports_to: teamlead")))
+        }).apply { bora("""{"kind": "away"}""") }
+        val asked = (1..4).map { office.send("reviewer-1", """{"kind": "classify-request", "stage": "$STAGE", "args": {"question": "q$it?", "default": "follow-up"}}""") }
+        asked.map { it.status }.distinct() shouldBe listOf(Status.HELD)
+        office.command(signed = true)
+        val nudge = office.readBack().sent("nudge").single { it.re?.value == asked.last().id }
+        nudge.to.value shouldBe "reviewer-1"
+        nudge.args?.containsKey("ask") shouldBe false
+        office.readBack().records<kp.model.Refused>().single { it.id == asked.last().id }.also { it should refusedBy("classify-request", "max_fires: 3, window: stage") }.json["ask"]?.toString() shouldBe "\"teamlead\""
+        val refused = office.send("pool-1", badReport)
+        refused should refusedBy("status-report", "args: 'bora_now' is required")
+        refused.ask shouldBe "teamlead"
+    }
+
     "T5: a message its rule keeps back — HOLD — is answered held with the rule and the requirement, and nothing of it is written before S5.6" {
         val t08 = "  id: T-08\n  'on': message\n  require:\n  - fact: git.branch_exists\n  effects: []\n"
         val office = Office(seed = "assigned", rules = {
