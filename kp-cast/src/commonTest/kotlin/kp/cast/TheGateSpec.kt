@@ -185,7 +185,7 @@ class TheGateSpec : FunSpec({
             gate(folder, "KT-a", "4") shouldBe Ran(listOf("- {path: kt/design/design.md, at: $design}"), 0)
             repo.write("kt/design/design.md", text(repo, "kt/design/design.md").replace("design.", "designs."))
             gate(folder, "KT-a", "4") shouldBe Ran(listOf(
-                "kt/design/design.md: gate: entry 2 gates 4 and is taken over at $design, and its text now hashes to ${h(repo, "kt/design/design.md")}",
+                "kt/design/design.md: gate: entry 2 gates 4 and is taken over at $design, and its body now hashes to ${h(repo, "kt/design/design.md")}",
             ), 1)
         }
     }

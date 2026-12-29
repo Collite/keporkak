@@ -191,17 +191,25 @@ fun headingName(heading: String): String {
 /**
  * An artefact's headings (AF-19), held otherwise than the cast's: each heading [named] is among [found] by its whole
  * name — never a name that only begins with it — and the named ones stand in the type's order; other headings stand
- * free before, between and after them. A named heading that is absent is missing; when none is, the first named one
- * that stands before the one the type names ahead of it is out of order. No heading named holds for any file (AF-20).
+ * free before, between and after them. A named heading that is absent is missing; when none is, the order holds when
+ * some choice of one occurrence each stands in the type's order (S3.2 flag 7: a named heading may stand twice) — each
+ * taken at its first occurrence after the one before, which finds such a choice whenever there is one. The first named
+ * one that has no occurrence after the one before it is out of order. No heading named holds for any file (AF-20).
  */
 internal fun holdArtefactHeadings(named: List<String>, found: List<String>): List<Breach> {
     val names = found.map(::headingName)
-    val at = named.map { names.indexOf(headingName(it)) }
-    val missing = named.filterIndexed { index, _ -> at[index] < 0 }.map { Breach("heading-missing", "the heading '$it' is missing") }
+    val missing = named.filter { headingName(it) !in names }.map { Breach("heading-missing", "the heading '$it' is missing") }
     if (missing.isNotEmpty()) return missing
-    val wrong = (1 until named.size).firstOrNull { at[it] < at[it - 1] } ?: return emptyList()
-    return listOf(Breach(
-        "heading-order",
-        "the heading '${named[wrong - 1]}' stands after '${named[wrong]}'; the type names them in the order ${named.joinToString(" · ") { "'$it'" }}",
-    ))
+    var after = -1
+    for ((index, heading) in named.withIndex()) {
+        val at = (after + 1 until names.size).firstOrNull { names[it] == headingName(heading) }
+        if (at == null) {
+            return listOf(Breach(
+                "heading-order",
+                "the heading '${named[index - 1]}' stands after '$heading'; the type names them in the order ${named.joinToString(" · ") { "'$it'" }}",
+            ))
+        }
+        after = at
+    }
+    return emptyList()
 }

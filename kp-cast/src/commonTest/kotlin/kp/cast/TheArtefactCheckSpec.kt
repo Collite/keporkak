@@ -209,6 +209,17 @@ class TheArtefactCheckSpec : FunSpec({
             Ran(listOf("kt/plan.md: heading-missing: the heading '## 1. Phases' is missing"), 1)
     }
 
+    // S3.2 flag 7 (Collite/keporkak#266): a named heading that stands more than once holds heading-order when some choice
+    // of one occurrence each stands in the type's order.
+    test("AF-19: a named heading that stands twice holds the order when one choice of occurrences stands in it; none: heading-order") {
+        val body = Artefacts.plan.substringBefore("## 1. Phases")
+        val twice = body + "## 2. Stages\nAn early one.\n\n## 1. Phases {#plan}\nOne phase.\n\n## 2. Stages {#status}\nOne stage.\n"
+        check(mapOf("kt/plan.md" to twice), "kt/plan.md") shouldBe Ran(emptyList(), 0)
+        val none = body + "## 2. Stages {#status}\nOne stage.\n\n## 2. Stages\nAgain.\n\n## 1. Phases {#plan}\nOne phase.\n"
+        check(mapOf("kt/plan.md" to none), "kt/plan.md") shouldBe
+            Ran(listOf("kt/plan.md: heading-order: the heading '## 1. Phases' stands after '## 2. Stages'; the type names them in the order '## 1. Phases' · '## 2. Stages'"), 1)
+    }
+
     test("AF-20: a type that names no heading holds for any headings, or none") {
         check(mapOf("kt/design.md" to "---\ntype: design\n---\n## Z\n## A (a)\n## Z\n"), "kt/design.md") shouldBe Ran(emptyList(), 0)
         check(mapOf("kt/design.md" to "---\ntype: design\n---\nNo heading.\n"), "kt/design.md") shouldBe Ran(emptyList(), 0)

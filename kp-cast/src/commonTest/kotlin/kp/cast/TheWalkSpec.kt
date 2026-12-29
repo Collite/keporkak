@@ -2,6 +2,7 @@ package kp.cast
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 
 /**
  * `walk` (KT-a S1.3 T2; kt/contracts.md §8; architecture §4, FC-15): a type's closure by `requires`, predecessors first,
@@ -133,9 +134,36 @@ class TheWalkSpec : FunSpec({
             Ran(listOf("cast/types/stage-list/TYPE.md: walk-cycle: stage-list → plan → design → stage-list"), 1)
     }
 
-    test("walk reads no project and no state: no --project needed, and \$KP_PROJECT is not read; --project is no option of walk") {
+    test("walk reads no project and no state: \$KP_PROJECT is not read; --project is taken and nothing is read from it (S3.2 flag 5)") {
         walk("plan", env = mapOf("KP_PROJECT" to "/no/such/folder")) shouldBe Ran(listOf("design: crafts design", "plan: crafts planning"), 0)
-        walk("plan", "--project", "/tmp").exit shouldBe 2
+        walk("plan", "--project", "/no/such/folder") shouldBe Ran(listOf("design: crafts design", "plan: crafts planning"), 0)
+    }
+
+    test("--project with no folder after it is exit 2, as for every command") {
+        walk("plan", "--project").let {
+            it.exit shouldBe 2
+            it.errors.single() shouldContain "--project names no folder"
+        }
+    }
+
+    test("-v is taken: the closure's lines are printed without it and with it, the same (S3.2 flag 5)") {
+        walk("plan", "-v") shouldBe walk("plan")
+        walk("plan", "-v").printed shouldBe listOf("design: crafts design", "plan: crafts planning")
+    }
+
+    test("--json: one object a line — the closure's lines level ok, rule walk, the type's file as path; each cause level fail with its rule") {
+        walk("plan", "--json", files = type("plan", "crafts: [planning]", "crafts: [planning, testing]")) shouldBe Ran(listOf(
+            """{"level":"ok","path":"cast/types/design/TYPE.md","rule":"walk","text":"design: crafts design"}""",
+            """{"level":"ok","path":"cast/types/plan/TYPE.md","rule":"walk","text":"plan: crafts planning, testing"}""",
+            """{"level":"fail","path":"cast/types/plan/TYPE.md","rule":"walk-craft","text":"the type 'plan' names the craft 'testing', and crafts/testing/CRAFT.md is not there"}""",
+        ), 1)
+        walk("plan", "--json", "--title", "architect", files = architect).printed shouldBe listOf(
+            """{"level":"ok","path":"cast/types/design/TYPE.md","rule":"walk","text":"design: crafts design · architect: made"}""",
+            """{"level":"fail","path":"cast/types/plan/TYPE.md","rule":"walk","text":"plan: crafts planning · architect: not made, it lacks the craft 'planning'"}""",
+        )
+        walk("stage-list", "--json", files = type("design", "requires: []", "requires: [stage-list]")).printed shouldBe listOf(
+            """{"level":"fail","path":"cast/types/stage-list/TYPE.md","rule":"walk-cycle","text":"stage-list → plan → design → stage-list"}""",
+        )
     }
 
     test("walk with no type exits 2") {

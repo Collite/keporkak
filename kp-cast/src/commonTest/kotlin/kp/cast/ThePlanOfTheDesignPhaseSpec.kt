@@ -123,6 +123,21 @@ class ThePlanOfTheDesignPhaseSpec : FunSpec({
         finding(breaks("    why: required\n    gated_by: [2]\n" to "    why: decided\n    gated_by: [2]\n"), "plan-closure", "'architecture'")
     }
 
+    // S3.2 flag 7 (Collite/keporkak#264): an id the closure reaches by requires that is no type of the cast is named.
+    test("plan-closure: a type of the closure requires an id the cast does not hold — named, with the type that requires it") {
+        val fixture = Plans.cast.parent!!
+        val copied = disk.listRecursively(fixture).filter { disk.metadata(it).isRegularFile }
+            .associate { it.relativeTo(fixture).segments.joinToString("/") to disk.read(it) { readUtf8() } }
+        val ghostly = copied + ("cast/types/frame/TYPE.md" to copied.getValue("cast/types/frame/TYPE.md").replace("requires: []", "requires: [ghost]"))
+        withCast(ghostly + ("project/${Plans.PLAN}" to Plans.plan(Plans.BLOCK))) { folder ->
+            val ran = entry(listOf("artefact-check", "--cast", "$folder/cast", "--project", "$folder/project", "$folder/project/${Plans.PLAN}"), disk, { null }, StandIn())
+            ran.printed.filter { ": plan-closure: " in it } shouldBe listOf(
+                "$folder/project/${Plans.PLAN}: plan-closure: plan.outcomes: the type 'frame' of their closure by requires names the type 'ghost', and types/ghost/TYPE.md is not there",
+            )
+            ran.exit shouldBe 1
+        }
+    }
+
     test("plan-requires: a required entry's gated_by holds an entry of each type its type requires") {
         finding(breaks("    why: required\n    gated_by: [2]\n" to "    why: required\n    gated_by: [3]\n"), "plan-requires", "set[3]", "'design'")
     }

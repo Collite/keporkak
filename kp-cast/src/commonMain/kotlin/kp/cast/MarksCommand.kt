@@ -136,7 +136,7 @@ private fun look(given: String, root: Path, files: FileSystem): Looked {
     val written = if (id == null) given else given.removeSuffix("#$id")
     val plain = plainPath(written) ?: throw Unreadable("$written leaves the project's root $root, or is no path relative to it")
     val file = inside(root, plain)
-    if (files.metadataOrNull(file)?.isRegularFile != true) throw Unreadable("$plain is not in the working folder of $root: there is no text to hash")
+    if (files.metadataOrNull(file)?.isRegularFile != true) throw Unreadable("$plain is not in the working folder of $root: there is no body to hash")
     val text = try {
         files.read(file) { readUtf8() }
     } catch (failed: IOException) {
@@ -192,19 +192,31 @@ private fun madeFrom(text: String): List<Source> {
 /** A hash of §4: 12 hex digits, lower case. */
 private val versionHash = Regex("[0-9a-f]{12}")
 
-/** A path outside the project repo: `<owner>/<repo>:<path>` (kt/contracts.md §1). */
+/**
+ * The shape of a path outside the project repo (kt/contracts.md §3; KT-a S3.2 flag 6): `<owner>/<repo>:<path>` — one
+ * name, `/`, one name, `:`. The shape alone says an entry is outside; a path of the project of that shape is written
+ * otherwise, `./` before it.
+ */
 private val elsewhere = Regex("^[^/:#\\s]+/[^/:#\\s]+:")
+
+/** A commit's whole id (kt/contracts.md §3): 40 hex digits, lower case — the `at` of an entry outside the project. */
+private val commitWhole = Regex("[0-9a-f]{40}")
 
 /**
  * How [entry] stands (flag 5), as a level and a line: `same` when the hash of its file — or of its section — now equals
- * its `at`, else `changed since` (and a file that is not there is gone); `no version recorded` with no `at`; outside the
- * project, its `at` printed as text and never compared. `changed since` and `no version recorded` fail (AF-21, kt/contracts.md
- * §8); an entry outside the project never does.
+ * its `at`, else `changed since` (and a file that is not there is gone); `no version recorded` with no `at`. Outside the
+ * project — the shape of [elsewhere] — with a commit's whole id as its `at`: printed with it and never compared; with any
+ * other `at`, or none, `no version recorded` (S3.2 flag 6: it fails closed, and says how a path of the project is written).
+ * `changed since` and `no version recorded` fail (AF-21, kt/contracts.md §8); an entry outside the project never does.
  */
 private fun stand(entry: Source, root: Path, files: FileSystem): Pair<String, String> {
     val path = entry.path ?: return "fail" to entry.shown
     if (elsewhere.containsMatchIn(path)) {
-        return "note" to (if (entry.at == null) "$path: outside the project, not compared" else "$path at ${entry.at}: outside the project, not compared")
+        val at = entry.at
+        if (at != null && commitWhole.matches(at)) return "note" to "$path at $at: outside the project, not compared"
+        val how = "a path of the shape <owner>/<repo>:<path> is outside the project, with a commit's whole id, 40 hex digits, as its at; " +
+            "a file of the project is written ./$path"
+        return "fail" to (if (at == null) "$path no version recorded: $how" else "$path no version recorded: at is '$at', and $how")
     }
     val at = entry.at ?: return "fail" to "$path no version recorded"
     // §3: an `at` that is no hash of §4 is free text, and marks compares only hashes.

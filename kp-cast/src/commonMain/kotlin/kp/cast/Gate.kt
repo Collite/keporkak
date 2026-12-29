@@ -18,12 +18,12 @@ private const val MADE_FROM_LINE = "made-from"
  *   block's effort is the effort given, else exit 1; `<id>` is in the set, else exit 2;
  * - (c) the section `<plan>#plan` reads `ratified` by §5's [answer], else that one cause, exit 1, nothing more judged;
  * - (d) every cause gathered, none hiding another: for each entry `gated_by` of `<id>` names, each of its paths — there,
- *   and `ratified` as a whole file; a `taken-over` entry instead: its text's hash is its `at`, path for path, and no mark
+ *   and `ratified` as a whole file; a `taken-over` entry instead: its body's hash is its `at`, path for path, and no mark
  *   is asked; an entry with no path yet is a cause — and for each craft of `<id>`'s `by.crafts`, each resource the craft
  *   names [held] by the effort, by the grants file of the effort's folder (none there: nothing is held).
  *
  * Exit 0, the one way, at the end: no cause. Then one `made_from` line, `- {path: <path>, at: <hash>}`, for each path of
- * each gating entry in the order of `gated_by` and of `paths`, the hash the working text's. A cause is a line
+ * each gating entry in the order of `gated_by` and of `paths`, the hash that of the body in the working folder. A cause is a line
  * `<path>: gate: <text>` whose path is the gating path, the resource, or the plan.
  */
 fun gate(options: List<String>, files: FileSystem, environment: (String) -> String?, run: Runner): Ran = writing {
@@ -66,7 +66,7 @@ fun gate(options: List<String>, files: FileSystem, environment: (String) -> Stri
         unreadable(json, plan, "the plan cannot be read: ${failed.message}")
     }
     val front = try {
-        frontMatter(text.removePrefix("﻿")).front
+        frontMatter(text.removePrefix("\uFEFF")).front
     } catch (refused: Unreadable) {
         unreadable(json, plan, "its front matter cannot be read: ${refused.message}")
     }
@@ -129,7 +129,7 @@ fun gate(options: List<String>, files: FileSystem, environment: (String) -> Stri
             }
             if (gate.why == TAKEN_OVER) {
                 val taken = gate.at?.getOrNull(number)
-                if (taken != now) causes += cause(path, "entry ${gate.id} gates $id and is taken over at $taken, and its text now hashes to $now")
+                if (taken != now) causes += cause(path, "entry ${gate.id} gates $id and is taken over at $taken, and its body now hashes to $now")
             } else {
                 val reading = answer(plain, now, history, markers).answer
                 if (reading !is Answer.Ratified) causes += cause(path, "entry ${gate.id} gates $id and is ${spoken(reading)}")

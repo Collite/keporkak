@@ -72,14 +72,16 @@ private class Fence(val char: Char, val length: Int, val rest: String)
 
 /**
  * [line] as a fence, or null (S2.1, flag 8; CommonMark's fenced code block): after at most three blanks, three or more
- * backticks or tildes in a row.
+ * backticks or tildes in a row. A backtick fence whose info string holds a backtick is none (S3.2 flag 7): CommonMark
+ * reads that line as code spans; a tilde fence's may hold one.
  */
 private fun fence(line: String): Fence? {
     val indent = line.length - line.trimStart(' ').length
     if (indent > 3) return null
     val char = line.getOrNull(indent)?.takeIf { it == '`' || it == '~' } ?: return null
     val length = line.drop(indent).takeWhile { it == char }.length
-    return if (length < 3) null else Fence(char, length, line.drop(indent + length))
+    val rest = line.drop(indent + length)
+    return if (length < 3 || (char == '`' && '`' in rest)) null else Fence(char, length, rest)
 }
 
 /** Whether [line] closes the block [open] opened: the same character, at least as long, nothing after it but blanks. */

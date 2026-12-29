@@ -4,7 +4,8 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 
 /**
- * `cast-check [--cast DIR] [--json] [-v]` (kt/contracts.md §8): every file of the cast keeps its form, and the cast its
+ * `cast-check [--cast DIR] [--project DIR] [--json] [-v]` (kt/contracts.md §8; `--project` taken and nothing read from it,
+ * KT-a S3.2 flag 5): every file of the cast keeps its form, and the cast its
  * rules. The cast is `--cast`, else `$KP_CAST`, else none and exit 2 (flag 2). Findings and `ok` lines are printed;
  * what could not be read goes to the errors and exits 2 (flag 4). A breach of a form or a rule is 1, however bad.
  */
@@ -16,9 +17,10 @@ fun castCheck(options: List<String>, files: FileSystem, environment: (String) ->
     while (at < options.size) {
         when (val option = options[at]) {
             "--cast" -> cast = options.getOrNull(++at) ?: return refused("--cast names no folder")
+            "--project" -> options.getOrNull(++at) ?: return refused("--project names no folder")
             "--json" -> json = true
             "-v" -> verbose = true
-            else -> return refused("'$option' is no option; cast-check takes --cast DIR, --json and -v")
+            else -> return refused("'$option' is no option; cast-check takes --cast DIR, --project DIR, --json and -v")
         }
         at++
     }
