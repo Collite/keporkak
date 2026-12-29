@@ -46,6 +46,11 @@ ISSUE = re.compile(r"Collite/keporkak#\d+")
 # ---- reading code apart from strings and comments
 
 
+OPENS = {True: re.compile(r'"""|\'\'\'|"|\'|#'), False: re.compile(r'"""|"|\'|//|/\*')}
+CLOSES = {'"""': re.compile(r'"""'), "'''": re.compile(r"'''"), "*/": re.compile(r"\*/"),
+          '"': re.compile(r'(?:[^"\\]|\\.)*"'), "'": re.compile(r"(?:[^'\\]|\\.)*'")}
+
+
 def code_masks(lines, python):
     """For each line, the text with every character of a string or a comment blanked, so that a pattern found in it is
     code. A triple-quoted string (and a Kotlin raw string) and a Kotlin block comment run across lines."""
@@ -54,49 +59,28 @@ def code_masks(lines, python):
         out, i = [], 0
         while i < len(line):
             if state is not None:
-                end = line.find(state, i) if state in ('"""', "'''", "*/") else _end_of_quote(line, i, state)
-                if end < 0:
-                    out.append(" " * (len(line) - i))
-                    i = len(line)
-                    break
-                stop = end + len(state)
+                closing = CLOSES[state]
+                found = closing.search(line, i) if len(state) > 1 else closing.match(line, i)
+                stop = len(line) if found is None else found.end()
                 out.append(" " * (stop - i))
-                i, state = stop, None
+                i, state = stop, (state if found is None else None)
                 continue
-            rest = line[i:]
-            if rest.startswith("#" if python else "//"):
-                out.append(" " * len(rest))
+            opened = OPENS[python].search(line, i)
+            if opened is None:
+                out.append(line[i:])
                 break
-            if not python and rest.startswith("/*"):
-                state = "*/"
-                out.append("  ")
-                i += 2
-                continue
-            opened = next((quote for quote in ('"""', "'''", '"', "'") if rest.startswith(quote)
-                           and (python or quote not in ("'''",))), None)
-            if opened is not None:
-                state = opened
-                out.append(" " * len(opened))
-                i += len(opened)
-                continue
-            out.append(line[i])
-            i += 1
+            out.append(line[i:opened.start()])
+            token = opened.group(0)
+            if token in ("#", "//"):
+                out.append(" " * (len(line) - opened.start()))
+                break
+            state = "*/" if token == "/*" else token
+            out.append(" " * len(token))
+            i = opened.end()
         if state in ('"', "'"):
             state = None  # a one-line string does not run on: a stray quote ends with its line
         masked.append("".join(out))
     return masked
-
-
-def _end_of_quote(line, start, quote):
-    i = start
-    while i < len(line):
-        if line[i] == "\\":
-            i += 2
-            continue
-        if line[i] == quote:
-            return i
-        i += 1
-    return -1
 
 
 def spec_files(root):
@@ -164,11 +148,16 @@ def _cites_an_issue(lines, at):
     return False
 
 
-def taken_out(path, lines, python):
+# A line that holds none of these words is no case taken out: the forms are read only on the lines that do.
+ANY_FORM = {False: re.compile(r'enabled|\bx[a-zA-Z]+\s*[({]|@Ign|@Disabled|"!'), True: re.compile(r"skip|Skip")}
+
+
+def taken_out(lines, masks, python):
     """Each case of the file taken out with no issue cited: (line number, the form)."""
-    masks = code_masks(lines, python)
     found = []
     for at, (line, code) in enumerate(zip(lines, masks)):
+        if not ANY_FORM[python].search(line):
+            continue
         forms = [name for name, pattern in (PYTHON_OUT if python else KOTLIN_OUT) if pattern.search(code)]
         if not python and KOTLIN_BANG.match(line) and code.strip():
             forms.append("Kotest's !-prefixed case")
@@ -195,9 +184,8 @@ def in_a_bounded_poll(masks, at):
     return False
 
 
-def waits(path, lines, python):
+def waits(lines, masks):
     """Each real-time wait of the file outside a bounded poll: (line number, the line's text, stripped)."""
-    masks = code_masks(lines, python)
     return [(at + 1, lines[at].strip()) for at, code in enumerate(masks) if WAIT.search(code) and not in_a_bounded_poll(masks, at)]
 
 
@@ -235,9 +223,10 @@ def main(arguments):
     found_waits = []
     for path, python in spec_files(root):
         lines = (root / path).read_text(errors="replace").splitlines()
-        for number, form in taken_out(path, lines, python):
+        masks = code_masks(lines, python)
+        for number, form in taken_out(lines, masks, python):
             failures.append(f"{path}:{number}: a case taken out ({form}) and no Collite/keporkak#<n> at it names what puts it back")
-        found_waits += [(path, number, text) for number, text in waits(path, lines, python)]
+        found_waits += [(path, number, text) for number, text in waits(lines, masks)]
 
     list_path = root / LIST
     entries, wrong = allowed(list_path) if list_path.is_file() else ([], [f"{LIST}: not there"])
