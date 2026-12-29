@@ -61,9 +61,10 @@ private fun withoutTheLine(): Path {
 private fun written(walk: String, root: Path): List<String> = Hero(walk, root = root, amend = { it.orders().first().walk }).use { hero ->
     hero.rest()
     val steps = hero.player.played.map { played -> "step ${played.number}: ${played.outcome} ${hero.player.observed(played)}" }
-    // Each delivery, refusal and expiry by its event, its rule, its requirement, its class and whom it reports to, as written.
+    // Each delivery, refusal and expiry by its event, its rule, its requirement, its class and whom it reports to, as written,
+    // and the names of all its fields: a field the line adds (an `ask` on a refusal) is a record's bytes changed.
     val records = hero.log().lines.filterIsInstance<kp.model.Record>().filter { it.event in setOf("delivered", "refused", "expired") }
-        .map { line -> listOf("event", "rule", "requirement", "class", "report").joinToString(" ") { "${line.json[it]}" } }
+        .map { line -> listOf("event", "rule", "requirement", "class", "report").joinToString(" ") { "${line.json[it]}" } + " " + line.json.keys.sorted() }
     steps + records
 }
 
