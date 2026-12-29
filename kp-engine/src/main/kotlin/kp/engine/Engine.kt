@@ -224,7 +224,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private var kept: Pair<String, Requirement>? = null
 
     /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms. */
-    private fun hold(rule: String, requirement: Requirement) = Decision.create(
+    private fun keptBack(rule: String, requirement: Requirement) = Decision.create(
         Outcome.HOLD, rule = rule, requirement = render(requirement), failed = form(requirement),
         unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(),
     )
@@ -255,7 +255,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val upward = toTheManager(kind, message)
         if (!upward) evaluation.firstFailure(kind.require)?.let { return refuse(kind.name, kind.guard ?: render(it), it) }
         val fired = fireMachines(kind)
-        kept?.let { (rule, requirement) -> return hold(rule, requirement) }
+        kept?.let { (rule, requirement) -> return keptBack(rule, requirement) }
         if (!upward && fired.moves.isEmpty() && rules.lifecycle.machines.values.any { machine -> machine.transitions.any { it.kind == kind.name && it.on == Event.MESSAGE } }) {
             val (candidate, _) = fired.first ?: return refuse(kind.name, kind.fires ?: "fires: -")
             val failure = evaluation.firstFailure(candidate.require)
@@ -431,7 +431,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val kind = context.kind?.let(rules.kinds::get)
         val fired = fireMachines(kind)
         val expiry = if (context.event == Event.EXPIRY && kind != null) effects(kind.expiry.filter { it !is Effect.Transition && it !is Effect.Wait }, kind.name) else emptyList()
-        kept?.let { (rule, requirement) -> return hold(rule, requirement) }
+        kept?.let { (rule, requirement) -> return keptBack(rule, requirement) }
         val deadline = kind?.takeIf { context.event == Event.EXPIRY }?.let { waitAgain(it, fired.moves) }
         val effects = fired.effects + expiry
         val reported = expiry.filterIsInstance<Requested.Report>().firstOrNull()
@@ -521,7 +521,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             is Effect.Emit -> Requested.Emit(rule, effect.kind, (evaluation.value(effect.to) as? Datum.Text)?.value, filled(resolved(effect.args), context.stage))
             is Effect.Do -> Requested.Do(rule, effect.operation, resolved(effect.with))
             is Effect.Report -> Requested.Report(rule, effect.to, effect.messageClass)
-            // S5.4 T5: a declared hold is read and carried; the mailroom writes its `held` record from S5.6.
+            // S5.4 T5: the effect that declares one is read and carried; the mailroom writes its record from S5.6.
             is Effect.Transition, is Effect.Wait, is Effect.Hold -> null
         }
     }

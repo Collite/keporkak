@@ -187,7 +187,7 @@ class Seats(
     }
 
     /** One seat's session as the daemon holds it. */
-    private class Held(val binding: Binding, val session: String, val since: Instant = Instant.EPOCH) {
+    private class Held(val binding: Binding, val session: String) {
         @Volatile var busy = false
         @Volatile var gone = false
         @Volatile var ending = false
@@ -706,8 +706,8 @@ class Seats(
 
     /**
      * S5.4 T11 (D-483; contracts.md §4 "For S5.4", Amendment 129): whether [seat] is a scheduled seat whose [session] has spent its
-     * report — it has sent, since the session began, as many of a kind its job `closes` as that kind's `max_fires` allows in the
-     * window `session` (the Retro's one `retro-report`): no wake of it can end in a report. Such a session is given no wake and
+     * report — of a kind its job `closes`, counted in the window `session`, the engine leaves it none (the Retro's one
+     * `retro-report`): no wake of it can end in a report. Such a session is given no wake and
      * no job; it is ended once, as a session that dies — the log then holds the seat `gone`, its job done (`seat.job_done`),
      * POOL-24 retires it, and the wake still kept starts it fresh (POOL-23, SEAT-66). RET-1 and RET-3 shared one session, and
      * the Admin re-seated `retro-1` by hand.
@@ -716,17 +716,12 @@ class Seats(
         val office = office ?: return false
         val rules = rules() ?: return false
         val job = rules.pool.offices[officeName]?.scheduled?.seats.orEmpty().firstOrNull { it.seat == seat }?.job ?: return false
-        val state = office.state
-        // Since the session began: the log's start of it, else when this daemon opened it.
-        val since = state.sessions[seat]?.let(Instant::parse)?.let { maxOf(it, session.since) } ?: session.since
-        val spent = job.closes.any { name ->
-            val kind = rules.kinds[name]
-            val cap = kind?.maxFires?.takeIf { kind.window == kp.rules.Window.SESSION } ?: return@any false
-            state.delivered.values.count { it.from == seat && it.kind == name && !Instant.parse(it.at).isBefore(since) } >= cap
-        }
+        // What is left of each kind the job closes is the engine's to count (`whoami`'s `left`): the seats read only whether none is.
+        val spent = kp.engine.Engine(rules).allowed(office.state, seat, null, clock.now().toString())
+            .any { it.kind in job.closes && it.window == kp.rules.Window.SESSION.key && it.left == 0L }
         if (spent && session.spentEnded.compareAndSet(false, true)) work.execute {
             say("seats: $seat has sent its report in this session: it is given nothing more, and its session ends — a fresh one takes what waits")
-            blocking { driver.kill(SeatId(seat), KILL_GRACE) }
+            kill(seat)
         }
         return spent
     }
@@ -942,7 +937,7 @@ class Seats(
         }
         return when (started) {
             is Outcome.Ok -> {
-                held[seat] = Held(binding, started.value.sessionId, clock.now()).also { it.busy = busy }
+                held[seat] = Held(binding, started.value.sessionId).also { it.busy = busy }
                 quietSince[seat] = clock.now()
                 endedWithDaemon -= seat
                 panes.open(seat, roots.seats.resolve("_transcripts/$seat.log"))

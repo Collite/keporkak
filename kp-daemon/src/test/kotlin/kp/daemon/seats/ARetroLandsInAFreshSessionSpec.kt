@@ -8,7 +8,6 @@ import kp.engine.Datum
 import kp.mailroom.OperationRequest
 import kp.mailroom.OperationResult
 import kp.mailroom.Operations
-import kp.model.Fact
 import kp.model.Message
 import java.nio.file.Files
 import java.nio.file.Path
@@ -41,7 +40,8 @@ class ARetroLandsInAFreshSessionSpec : StringSpec({
                 office.until("retro-1's first report") { office.lines().filterIsInstance<Message>().any { it.kind == "retro-report" } }
                 office.until("retro-1's first turn over") { office.seats.now("retro-1")?.busy == false }
                 wake("RET-3", "phase-retro")
-                office.until("retro-1's spent session ended") { office.lines().filterIsInstance<Fact>().any { it.fact == "seat.process_gone" && it.subject == "retro-1" } }
+                // Its end is reported as any session's that ends — the log then holds the seat gone, which is `seat.job_done`.
+                office.until("retro-1's spent session ended") { office.office.state.machine("seat", "retro-1")?.state == "gone" }
 
                 office.prompts("retro-1").size shouldBe 1
                 office.lines().filterIsInstance<Message>().filter { it.kind == "retro-report" }.size shouldBe 1

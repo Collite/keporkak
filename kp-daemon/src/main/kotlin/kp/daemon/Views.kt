@@ -154,8 +154,8 @@ internal class Views(
         val cause = lines.message(job.cause)
         val closes = cause?.let { office.rules.ruleSet.kinds[it.kind]?.opens?.closes }
             ?: office.rules.ruleSet.pool.offices.values.flatMap { it.scheduled?.seats.orEmpty() }.firstOrNull { it.seat == job.seat }?.job?.closes.orEmpty()
-        // A job Bora's tell asked ends with the turn of the seat that read the tell (S5.3); any other with the seat's report.
-        val told = cause?.kind == TELL_KIND && cause.from.value == BORA
+        // A job Bora's own message asked — his tell — ends with the turn of the seat that read it (S5.3); any other with the seat's report.
+        val told = cause != null && cause.from.value == BORA && office.rules.ruleSet.kinds[cause.kind]?.opens == null
         val ends = if (told) "   it ends when a turn of $seat that read the tell ends: that closes the job and answers this ticket"
             else "   it ends when $seat sends ${closes.joinToString(" or ").ifEmpty { "its report" }}: that closes the job and answers this ticket"
         val under = if (open && ticket.answeredBy == null) listOf(ends) + (job.seat?.let(::hands).orEmpty()).map { "   $it" } else emptyList()
@@ -615,8 +615,6 @@ internal class Views(
         const val MATCH = "--match"
         /** How many messages the view `messages` shows: the newest (kb/contracts.md §4). */
         const val MESSAGES_SHOWN = 200
-        /** S5.4 T10: Bora's kind that asks a scheduled seat a job. */
-        private const val TELL_KIND = "tell"
         /** The words a row's `enter` and `prints` begin with (kb/contracts.md §4). */
         private const val VIEW = "view"
         private const val RUN = "run"
