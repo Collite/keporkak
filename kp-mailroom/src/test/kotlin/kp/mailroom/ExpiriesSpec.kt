@@ -63,7 +63,9 @@ class ExpiriesSpec : StringSpec({
         office.clock.advance(8.hours)
         office.mailroom.tick()
 
-        val nudge = office.readBack().sent("nudge").single()
+        // S5.4 T10: the reviewer's job that review-bind opened expires with it, and is told to its manager in a nudge of its own (by: mailroom).
+        office.readBack().sent("nudge").map { it.by } shouldBe listOf("expiry:review-bind", "mailroom")
+        val nudge = office.readBack().sent("nudge").single { it.by == "expiry:review-bind" }
         listOf(nudge.by, nudge.re?.value, nudge.thread.value, nudge.to.value, nudge.from.value) shouldBe listOf("expiry:review-bind", bind.id, bind.id, "teamlead", "mailroom")
         office.readBack().records<Delivered>().single { it.id == nudge.id.value }.woke shouldBe listOf("teamlead")
     }
