@@ -1,7 +1,7 @@
 """KP/P5/S5.1 T4, T6 — first things first (D-362, D-364; contracts.md §12 "For S5.1", Amendment 123).
 
 T4 — `just lint`: the seam is the checkout's own `lint` recipe, as written, on a justfile of its own whose other recipes are
-stubs that say they ran, and whose Python is a fake that says what it was asked to run: every part runs, each ends with its
+stubs that say they ran, and whose Python and Gradle are fakes that say what they were asked to run: every part runs, each ends with its
 seconds, and a red part ends it 1, named on its last line.
 
 T6 — a filter that names nothing is red, and a filter can name a case: the seam is `build-support/spec.py` and `tasks_for` of
@@ -54,13 +54,17 @@ class JustLint(unittest.TestCase):
 
     def lint(self, failing):
         """The recipe run on a justfile of its own: each part a stub that says it ran and fails when [failing] names it; the
-        specs' part a fake Python that says what it was asked and fails when [failing] names `specs`."""
+        specs' part a fake Python that says what it was asked and fails when [failing] names `specs`; Gradle a fake that notes what
+        it was asked and when, and fails when [failing] names `kp-rules`."""
         stubs = "".join(f"\n{part}:\n    @echo '{part} ran'{'; exit 3' if part in failing else ''}\n" for part in PARTS)
         (self.folder / "justfile").write_text("set positional-arguments\n\n_python-env:\n    @true\n\n" + recipe("lint") + stubs)
         python = self.folder / "build/python/bin/python"
         python.parent.mkdir(parents=True)
         python.write_text("#!/bin/sh\necho \"specs ran: $*\"\n" + ("exit 1\n" if "specs" in failing else ""))
         python.chmod(0o755)
+        gradle = self.folder / "gradlew"
+        gradle.write_text("#!/bin/sh\necho \"$* | $(ls build/lint/*.status 2>/dev/null | wc -l | tr -d ' ')\" >> gradle-ran\n" + ("exit 1\n" if "kp-rules" in failing else ""))
+        gradle.chmod(0o755)
         just = shutil.which("just")
         self.assertIsNotNone(just, "just is not on PATH")
         return subprocess.run([just, "--justfile", str(self.folder / "justfile"), "--working-directory", str(self.folder), "lint"],
@@ -87,8 +91,21 @@ class JustLint(unittest.TestCase):
         self.assertRegex(said.stdout, r"(?m)^== lint specs failed after [0-9]+ s$")
         self.assertRegex(said.stdout.strip().splitlines()[-1], r"^== just lint failed: changelog specs — [0-9]+ s$")
 
+    def test_kp_rules_is_built_once_and_before_any_part(self):
+        self.lint(failing=set())
+        self.assertEqual((self.folder / "gradle-ran").read_text(), "--console=plain -q :kp-rules:jar | 0\n")
+
+    def test_kp_rules_that_does_not_build_is_named_and_every_part_still_runs(self):
+        said = self.lint(failing={"kp-rules"})
+        self.assertEqual(said.returncode, 1, said.stdout + said.stderr)
+        self.assertRegex(said.stdout, r"(?m)^== lint kp-rules failed: ")
+        for part in PARTS + ("specs",):
+            self.assertRegex(said.stdout, rf"(?m)^== lint {part}: [0-9]+ s$")
+        self.assertRegex(said.stdout.strip().splitlines()[-1], r"^== just lint failed: kp-rules — [0-9]+ s$")
+
     def test_the_lint_builds_nothing_of_the_daemon(self):
-        self.assertNotIn("gradlew", recipe("lint"))
+        self.assertEqual([line.split(" > ")[0].strip() for line in recipe("lint").splitlines() if "gradlew" in line],
+                         ["if ! ./gradlew --console=plain -q :kp-rules:jar"])
         self.assertNotIn("kp-daemon", recipe("lint"))
 
 
