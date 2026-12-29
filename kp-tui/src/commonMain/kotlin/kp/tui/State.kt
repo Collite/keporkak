@@ -39,8 +39,8 @@ data class Office(
 /** Which row of the screens a row is, the same from frame to frame: its office, its view and the office's own key. */
 data class RowId(val office: Int, val view: String, val key: String)
 
-/** Where the cursor is: on the row [id], which was last at [place] among those it can rest on. */
-data class Cursor(val id: RowId? = null, val place: Int = 0)
+/** Where the cursor is: on the row [id], which was last at [place] among those it can rest on; [moved] when a key has brought it there. */
+data class Cursor(val id: RowId? = null, val place: Int = 0, val moved: Boolean = false)
 
 /** One screen of the stack, with its own cursor and, after `/`, the text its rows are narrowed by. */
 data class Place(val on: On, val cursor: Cursor = Cursor(), val narrow: String? = null)
@@ -54,7 +54,9 @@ sealed interface On {
     data class Kind(val name: String, val office: Int?) : On
 
     /** What the office was asked once: [words] is the command. [lines] is null while it is waited for. [from] is the row it was opened on. */
-    data class Asked(val office: Int, val words: List<String>, val lines: List<String>? = null, val view: View? = null, val from: RowId? = null) : On
+    data class Asked(val office: Int, val words: List<String>, val lines: List<String>? = null, val view: View? = null, val from: RowId? = null) : On {
+        val waits: Boolean get() = lines == null && view == null
+    }
 
     /** The keys. */
     data object Keys : On

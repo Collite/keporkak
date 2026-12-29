@@ -8,38 +8,38 @@ data class Drawn(val lines: List<String>, val cursor: Int?)
  * time its last head was made, as this machine's clock shows it ([times]). No line is wider than [size] and none is wrapped.
  */
 fun screen(state: State, size: Size, cut: Cut, times: List<String?>): Drawn {
-    val top = top(state, size.width, cut, times).map { cut(it, size.width) }
-    val foot = listOf(cut(state.said.orEmpty(), size.width), cut(foot(state), size.width))
+    // The one way a text of an office, or of anybody, comes to the screen: escaped, then cut.
+    fun shown(text: String): String = cut(escaped(text), size.width)
+    val top = top(state, times) { shown(it) == escaped(it) }.map(::shown)
+    val foot = listOf(state.said.orEmpty(), foot(state)).map(::shown)
     val room = (size.height - top.size - 1 - foot.size).coerceAtLeast(0)
-    val body = state.body(state.here)
-    val at = cursorLine(state, body)
-    // The window follows the cursor, which stands in its middle but at the two ends of the list.
-    val from = if (at == null) 0 else (at - room / 2).coerceIn(0, (body.size - room).coerceAtLeast(0))
-    val shown = body.drop(from).take(room).mapIndexed { index, line -> cut(marked(line, from + index == at), size.width) }
-    val lines = top + "" + shown + List(room - shown.size) { "" } + foot
-    return Drawn(lines.take(size.height), at?.let { it - from + top.size + 1 }?.takeIf { room > 0 })
+    val body = state.body(state.here, times)
+    val stops = stopLines(state.here.on, body)
+    val at = stops.getOrNull(state.here.cursor.place)?.let { stop -> body.indexOfFirst { it === stop } }
+    // A page of text is shown from its place on; elsewhere the cursor stands in the window's middle, but at the two ends of the list.
+    val from = if (at == null) 0 else (if (stops.all { it.id == null }) at else at - room / 2).coerceIn(0, (body.size - room).coerceAtLeast(0))
+    val window = body.drop(from).take(room).mapIndexed { index, line -> shown(marked(line, from + index == at)) }
+    val lines = top + "" + window + List(room - window.size) { "" } + foot
+    return Drawn(lines.take(size.height), at?.takeIf { body[it].id != null && room > 0 }?.let { it - from + top.size + 1 })
 }
 
-private fun marked(line: Line, here: Boolean): String = if (line.row == null) line.text else (if (here) CURSOR else BESIDE) + line.text
-
-/** The line of the body the cursor is on: null when there is no row for it. */
-private fun cursorLine(state: State, body: List<Line>): Int? {
-    val stops = body.indices.filter { body[it].id != null }
-    return stops.getOrNull(state.here.cursor.place)
-}
+private fun marked(line: Line, here: Boolean): String = if (line.row == null && line.id == null) line.text else (if (here) CURSOR else BESIDE) + line.text
 
 /** The keys that do something here and on this row, in the drawings' order. */
 private fun foot(state: State): String {
     state.typing?.let { return it.sign + it.text }
-    val row = stopLines(state.body(state.here)).getOrNull(state.here.cursor.place)?.row
+    val line = state.row
+    val row = line?.row
     return listOfNotNull(
-        "<enter> open".takeIf { row?.enter != null },
+        "<enter> open".takeIf { row.leads() != null || line?.opens != null },
         "<d> what kp prints".takeIf { row?.prints != null },
         "<l> transcript".takeIf { row?.transcript != null },
-        *row?.hands.orEmpty().map { "<${it.key}> ${it.name}" }.toTypedArray(),
+        *state.hands.map { "<${it.key}> ${it.name}" }.toTypedArray(),
         "<:> kind",
-        "</> narrow".takeIf { row != null },
-        "<esc> back".takeIf { state.stack.size > 1 },
-        "<?> keys",
+        "</> narrow".takeIf { state.narrows },
+        "<0> all offices".takeIf { state.numbers && state.scope != null },
+        "<1> to <${minOf(state.offices.size, 9)}> one office".takeIf { state.numbers },
+        (if (state.here.narrow != null) "<esc> all rows" else "<esc> back").takeIf { state.here.narrow != null || state.stack.size > 1 },
+        "<?> keys".takeIf { state.here.on != On.Keys },
     ).joinToString("   ")
 }
