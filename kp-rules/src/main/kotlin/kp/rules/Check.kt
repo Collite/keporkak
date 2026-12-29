@@ -318,6 +318,9 @@ internal class RulesCheck(
     private fun senderRoles() {
         for (kind in kinds.values) for (role in kind.from) {
             if (role !in engagement.roles && role != "mailroom") problem(Owner(KINDS, null), "kind '${kind.name}' from unknown role '$role'")
+            // S5.4 T3: a sender with no manager is a problem of the rule set at load, not a fault at run time.
+            else if (kind.to == Destination.Manager && engagement.managerOf(role) == null)
+                problem(Owner(KINDS, kind.name), "to: {manager: from}, and its sender '$role' has no manager: no asks_first, no reports_to")
         }
         engagement.graduation.never.filterNot { it in kinds }.forEach { problem(Owner(ENGAGEMENT, null), "graduation.never names unknown kind '$it'") }
     }

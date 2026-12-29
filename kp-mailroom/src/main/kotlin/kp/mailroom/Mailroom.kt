@@ -43,6 +43,7 @@ import kp.model.Voided
 import kp.model.plain
 import kp.model.utc
 import kp.rules.Destination
+import kp.rules.managerOf
 import kp.rules.MessageClass
 import kp.rules.PARTIES
 import kp.rules.duration
@@ -1205,6 +1206,7 @@ class Mailroom private constructor(
                 is Destination.Parties -> JsonPrimitive(destination.names.first())
                 is Destination.Reply -> re?.from?.value?.let(::JsonPrimitive)
                 Destination.AnySeat -> args?.get(SEAT)
+                Destination.Manager -> rules.engagement.managerOf(author.from)?.let(::JsonPrimitive)
             }
         }) ?: MAILROOM
         val subject = string(SUBJECT) ?: re?.subject?.let { "re: $it".take(SUBJECT_LIMIT) } ?: kind

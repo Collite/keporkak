@@ -4,6 +4,7 @@ import kp.model.utc
 import kp.rules.ArgSpec
 import kp.rules.ArgType
 import kp.rules.Destination
+import kp.rules.managerOf
 import kp.rules.PARTIES
 import kp.rules.Effect
 import kp.rules.Event
@@ -325,6 +326,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         is Destination.Parties -> to.names.any { roleOwns(it, message.to) }
         is Destination.Reply -> (evaluation.value(Value.Reply(to.field)) as? Datum.Text)?.value == message.to
         Destination.AnySeat -> message.to !in PARTIES && rules.engagement.roles.keys.any { roleOwns(it, message.to) }
+        // S5.4 T3: the sender's manager — its role's asks_first, else its reports_to.
+        Destination.Manager -> rules.engagement.managerOf(message.from)?.let { roleOwns(it, message.to) } == true
     }
 
     private fun cap(name: String) = (rules.engagement.caps[name] as? Literal.Number)?.value
@@ -548,6 +551,7 @@ internal fun describe(to: Destination): String = when (to) {
     is Destination.Parties -> to.names.joinToString(" | ")
     is Destination.Reply -> "{re: ${to.field.key}}"
     Destination.AnySeat -> "a seat"
+    Destination.Manager -> "{manager: from}"
 }
 
 /**

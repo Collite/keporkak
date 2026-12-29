@@ -64,6 +64,8 @@ sealed interface Destination {
     data class Reply(val field: ReplyField) : Destination
     /** `to: a seat` — any seat, named by the message's args. */
     data object AnySeat : Destination
+    /** S5.4 T3 (D-350): `to: {manager: from}` — the sender's manager, [managerOf]; no kind on master is so addressed. */
+    data object Manager : Destination
 }
 
 enum class ArgType(val key: String) { STRING("string"), ARRAY("array"), OBJECT("object"), BOOLEAN("boolean"), INTEGER("integer"), NUMBER("number") }

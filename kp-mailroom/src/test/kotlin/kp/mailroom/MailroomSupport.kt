@@ -92,6 +92,19 @@ class Texts : RuleTexts {
         files[file] = text.substring(0, at) + block.removeRange(quiet.range) + text.substring(end)
     }
 
+    /**
+     * KP S5.4: every role's place on the line — `reports_to`, `asks_first`, `outside`, `beside` — taken out of the engagement and
+     * [line]'s put in, each role's fields as the file writes them (`reports_to: teamlead`).
+     */
+    fun line(line: Map<String, List<String>>) {
+        val file = "rules/engagement.yaml"
+        val off = Regex("^    (reports_to|asks_first|outside|beside): ")
+        files[file] = line.entries.fold(files.getValue(file).lines().filterNot { off.containsMatchIn(it) }.joinToString("\n")) { text, (role, fields) ->
+            check("\n  $role:\n" in text) { "the engagement has no role $role" }
+            text.replaceFirst("\n  $role:\n", "\n  $role:\n" + fields.joinToString("") { "    $it\n" })
+        }
+    }
+
     /** The file [from] under the name [to], its text unchanged. */
     fun rename(from: String, to: String) {
         files[to] = files.remove(from) ?: error("$from is not a file of the rule set")

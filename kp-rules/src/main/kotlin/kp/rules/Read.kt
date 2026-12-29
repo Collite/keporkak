@@ -401,7 +401,9 @@ private fun destination(doc: Doc, name: String, node: Node?): Destination? = whe
     node == null -> null.also { doc.problem(name, "missing to") }
     node is Node.Mapping -> {
         val reply = (node.entries["re"] as? Node.Scalar)?.text?.let { field -> ReplyField.entries.firstOrNull { it.key == field } }
-        if (node.entries.size == 1 && reply != null) Destination.Reply(reply) else null.also { doc.problem(name, "to must be roles, {re: from} or 'a seat'") }
+        val manager = node.entries.size == 1 && (node.entries["manager"] as? Node.Scalar)?.text == "from"
+        if (node.entries.size == 1 && reply != null) Destination.Reply(reply) else if (manager) Destination.Manager
+        else null.also { doc.problem(name, "to must be roles, {re: from}, {manager: from} or 'a seat'") }
     }
     (node as? Node.Scalar)?.text == "a seat" -> Destination.AnySeat
     else -> doc.text(node, name, "to")?.let { text -> Destination.Parties(text.split("|").map { it.trim() }) }

@@ -10,6 +10,7 @@ import kp.rules.ArgSpec
 import kp.rules.ArgType
 import kp.rules.Comparison
 import kp.rules.Destination
+import kp.rules.managerOf
 import kp.rules.Event
 import kp.rules.Kind
 import kp.rules.Literal
@@ -476,6 +477,7 @@ private class Sweeper(private val root: Path) {
                 is Destination.Reply -> replyingTo(world, defaultEarlier(kind))
                 Destination.AnySeat -> world.copy(args = world.args + ("seat" to Datum.Text("coder-1")))
                 is Destination.Parties -> world.copy(to = (kind.to as Destination.Parties).names.first())
+                Destination.Manager -> world.copy(to = rules.engagement.managerOf(world.sender))
             }
             else -> null
         }

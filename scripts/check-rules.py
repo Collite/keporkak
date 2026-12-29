@@ -319,6 +319,11 @@ for name, requirements in BLOCKS.items():
     for named in sorted({block for requirement in requirements or [] for block in named_blocks(requirement)}):
         fail(f"{name}: names the block '{named}' — a block never names a block")
 
+def manager_of(role):
+    """S5.4 T3: a role's manager, as `to: {manager: from}` reads it — its asks_first, else its reports_to; None off the line."""
+    place = E.get("roles", {}).get(role) or {}
+    return place.get("asks_first") or place.get("reports_to")
+
 def check_destination(to, owner):
     if isinstance(to, str) and to not in roles | PARTIES:
         fail(f"{owner}: unknown destination '{to}'")
@@ -1316,7 +1321,10 @@ class Walk:
             reply=self.messages.get(reply_id,{}) if isinstance(reply_id,str) else (reply_id or {})
             self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":args,"signed":step.get("signed"),"stage":self.stage,"re":reply,"reply_id":reply_id,"trigger":{"args":args,"from":who,"stage":self.stage}}
             destination=kind["to"]
-            self.ctx["to"]=step.get("to",reply.get("from") if isinstance(destination,dict) else destination.split("|")[0].strip())
+            # S5.4 T3: `to: {manager: from}` is the sender's manager — its role's asks_first, else its reports_to.
+            if isinstance(destination,dict) and destination.get("manager")=="from":default=manager_of(role)
+            else:default=reply.get("from") if isinstance(destination,dict) else destination.split("|")[0].strip()
+            self.ctx["to"]=step.get("to",default)
             self.ctx["class"]=self.classification(kind)
             request_id=step.get("id",str(self.index))
             if str(self.ctx["by"]).startswith("robot:"):
