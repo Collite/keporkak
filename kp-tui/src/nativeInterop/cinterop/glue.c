@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/prctl.h>
@@ -58,4 +59,11 @@ static void kp_not_dumpable(void) {
 #ifdef __linux__
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
 #endif
+}
+
+/* The seconds local time is ahead of UTC at an instant, by the machine's time zone or TZ; 0 when it has none for it. */
+static int kp_offset(long long at) {
+    time_t instant = (time_t) at;
+    struct tm local;
+    return localtime_r(&instant, &local) ? (int) local.tm_gmtoff : 0;
 }

@@ -22,12 +22,17 @@ data class Entry(val out: String = "", val err: String = "", val exit: Int? = nu
 
 /**
  * `kp-tui` given its [arguments] (`kb/contracts.md` §8), without touching the machine. [terminal] is asked only when the
- * form needs one: do the input and the output both stand on a terminal?
+ * form needs one: do the input and the output both stand on a terminal? [input], the lines of the standard input to its end, and
+ * [offset], the seconds this machine's clock is ahead of UTC at an instant, only for `--print … -`.
  */
-fun entry(arguments: List<String>, target: String, terminal: () -> Boolean): Entry = when {
+fun entry(
+    arguments: List<String>, target: String, input: () -> List<String> = { emptyList() }, offset: (Long) -> Int = { 0 }, terminal: () -> Boolean,
+): Entry = when {
     arguments == listOf("--version") -> Entry(out = "$PROGRAM $VERSION $target\n", exit = 0)
+    arguments.size > 2 && arguments.first() == "--print" && arguments.last() == ON_INPUT && arguments.drop(1).dropLast(1).all { it.isName() } ->
+        print(arguments.drop(1).dropLast(1), input(), offset)
     arguments.firstOrNull() == "--print" && arguments.getOrNull(1).isName() ->
-        Entry(err = "$PROGRAM: --print is not built yet\n", exit = NOT_A_FORM)
+        Entry(err = "$PROGRAM: --print of an office is not built yet; with - as the last word it reads the frames of kp feed on its input\n", exit = NOT_A_FORM)
     !arguments.all { it.isName() } -> Entry(err = FORMS, exit = NOT_A_FORM)
     !terminal() -> Entry(err = "$PROGRAM: no terminal here: its input and its output must both be one\n", exit = NOT_A_FORM)
     else -> Entry(out = "$PROGRAM $VERSION: no screen is built yet; Enter or Ctrl-C leaves\n")

@@ -27,8 +27,8 @@ class TheEntrySpec : FunSpec({
         on("--version", "dsk") shouldBe Entry(err = FORMS, exit = 2)
     }
 
-    test("--print says that it is not built yet and exits 2, on a terminal or not") {
-        val notYet = Entry(err = "kp-tui: --print is not built yet\n", exit = 2)
+    test("--print of an office says that it is not built yet and exits 2, on a terminal or not") {
+        val notYet = Entry(err = "kp-tui: --print of an office is not built yet; with - as the last word it reads the frames of kp feed on its input\n", exit = 2)
         for (said in listOf(off("--print", "inbox"), on("--print", "inbox"), on("--print", "item", "#4127", "dsk"))) said shouldBe notYet
     }
 
