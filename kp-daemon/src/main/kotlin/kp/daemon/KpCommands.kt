@@ -352,6 +352,20 @@ class KpCommands(
             known(named) -> named
             else -> return NOT_FOUND.also { out.line("kp: no message $named — kp inbox --all lists the tickets") }
         }
+        // S5.4 T10 (D-483): a ticket raised by a job's expiry is no message: it is answered when the job closes, and said so.
+        if (!known(item)) {
+            val job = office.state.jobs[item]
+            if (job != null) {
+                val seat = job.seat ?: "its seat"
+                out.line("kp: #$number is the expiry of job $item of $seat, and no message: nothing is sent. It is answered when the job closes — when $seat sends its report.")
+                out.line("   sudo kp tell $seat <text> asks the seat; sudo kp break $seat stops it")
+                return REFUSED
+            }
+            if (number != null && office.state.tickets[number]?.raisedBy == EXPIRED_EVENT) {
+                out.line("kp: #$number is the expiry of $item, a job that is closed: nothing is sent, and nothing is left to answer — kp inbox --all lists the tickets")
+                return REFUSED
+            }
+        }
         return submit(out, peer, compose(Item(item, stageOf(item))))
     }
 
@@ -406,6 +420,8 @@ class KpCommands(
     private fun usage(out: Out, text: String): Int = ControlSocket.USAGE.also { out.line("kp: $text") }
 
     private companion object {
+        /** S5.4 T10: the record that raises a ticket for a job's expiry. */
+        private const val EXPIRED_EVENT = "expired"
         const val OK = 0
         const val REFUSED = 1
         const val NOT_FOUND = 1

@@ -44,6 +44,7 @@ import kp.model.plain
 import kp.model.utc
 import kp.rules.Destination
 import kp.rules.managerOf
+import kp.rules.roleOf
 import kp.rules.MessageClass
 import kp.rules.PARTIES
 import kp.rules.duration
@@ -767,13 +768,44 @@ class Mailroom private constructor(
     }
 
     /**
-     * A job's promised time passed with the job open (S5.3 T8; triage m-dsk-025015): one `expired` naming the job, with a class-C
-     * ticket — Bora's inbox item — and no deadline after it. The job stays open: asked again at the next start, or closed by its report.
+     * A job's promised time passed with the job open (S5.3 T8; triage m-dsk-025015): one `expired` naming the job, and no deadline
+     * after it. The job stays open: asked again at the next start, or closed by its report — which answers the ticket (S5.4 T10).
+     * S5.4 T10 (D-483; first look, choice 3): it is told to the seat's manager, its role's `reports_to`. Where that is the Admin,
+     * or the role reports to no one, the record is his inbox item as before — `report: bora`, a class-C ticket. Otherwise the
+     * record raises no ticket, and the mailroom tells the manager in a `nudge` that names the job, its seat and since when.
      */
     private fun expireJob(id: String) {
         val now = now()
-        write(line(now, EVENT to text("expired"), ID to text(id), REPORT to text(BORA), CLASS to text(MessageClass.C.name), TICKET to JsonPrimitive(writer.last + 1),
-            DEADLINE to null, keepNull = setOf(DEADLINE)))
+        val job = folded.jobs[id]
+        val manager = job?.seat?.let(::managerOfSeat)?.takeIf { it != BORA }
+        if (manager == null) {
+            write(line(now, EVENT to text("expired"), ID to text(id), REPORT to text(BORA), CLASS to text(MessageClass.C.name), TICKET to JsonPrimitive(writer.last + 1),
+                DEADLINE to null, keepNull = setOf(DEADLINE)))
+            return
+        }
+        write(line(now, EVENT to text("expired"), ID to text(id), DEADLINE to null, keepNull = setOf(DEADLINE)))
+        val seat = checkNotNull(job.seat)
+        val closes = closes(job).joinToString(" or ").ifEmpty { "its report" }
+        val input = buildJsonObject {
+            put(KIND, JsonPrimitive(NUDGE))
+            put(TO, JsonPrimitive(manager))
+            messages[job.cause]?.let { put(RE, JsonPrimitive(it.id.value)) }
+            put(SUBJECT, JsonPrimitive("job $id of $seat: its promised time passed".take(SUBJECT_LIMIT)))
+            put(BODY, JsonPrimitive("The job $id asked of $seat on ${job.since} is open past its promised time${job.deadline?.let { " ($it)" }.orEmpty()}. " +
+                "It ends when $seat sends $closes."))
+            put(ARGS, buildJsonObject {
+                put(RULE, JsonPrimitive(id))
+                put(FAILED_GUARD, JsonPrimitive("the job's promised time passed with the job open"))
+                put(SEAT, JsonPrimitive(seat))
+            })
+        }
+        carrying += { arrive(Author(MAILROOM, MAILROOM, false), input) }
+    }
+
+    /** S5.4 T10: the manager of [seat] — its role's `reports_to`, the role the pool's scheduled seat names, else the one its name holds. */
+    private fun managerOfSeat(seat: String): String? {
+        val role = scheduled().firstOrNull { it.seat == seat }?.role ?: rules.engagement.roleOf(seat)
+        return role?.let { rules.engagement.roles[it]?.reportsTo }
     }
 
     // ---- the robots (contracts.md §8)
