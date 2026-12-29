@@ -40,9 +40,11 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val amendment121 = listOf("office.swap_owed")
         // S5.17 T5 (Bora's yes, m-dsk-031140): a coder's `STUCK:` lines, which TL-2 hears.
         val s517 = listOf("list.found_stuck")
+        // S5.4 T13 (D-483): what the daemon's watch reports, asked through the world as well.
+        val s54 = listOf("plan.unproposed_for")
         val office = Office(tempdir())
 
-        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + s517).sorted()
+        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + s517 + s54).sorted()
         // git.pin_files_touched is read since S4.5 (Amendment 118), from GitHub: none waits.
         ProjectFacts.NOT_READ_YET.keys.sorted() shouldBe emptyList()
         specNames() shouldContainAll amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + s517 + ProjectFacts.NOT_READ_YET.keys
@@ -122,7 +124,7 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val answers = ProjectFacts.ANSWERED.keys.sorted().map { fact -> office.facts().observe(fact, mapOf("stage" to "KP/P3/S3.1", "phase" to "KP/P3", "effort" to "KP", "office" to "panda", "id" to "T1")) }
 
         listOf(office.project, office.keporkak, office.toy).map { it.state() } shouldBe before
-        answers.size shouldBe 36 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three, Amendment 118's two, Amendment 121's one and S5.17's one
+        answers.size shouldBe 37 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three, Amendment 118's two, Amendment 121's one, S5.17's one and S5.4's one
     }
 
     "with no `git` on the path, a fact read through git is unknown and says so; nothing is thrown" {

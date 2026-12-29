@@ -38,6 +38,8 @@ class ProjectWorld private constructor(
         override fun lastDelivered(stage: String, kinds: Set<String>): String? = folded().lastDelivered(stage, kinds)
         override fun worktree(stage: String): MadeWorktree? = folded().worktree(stage)
         override fun lastDeliveredId(stage: String, kind: String): String? = folded().lastDeliveredId(stage, kind)
+        override fun counted(): List<kp.model.Envelope> = folded().counted()
+        override fun now(): java.time.Instant = folded().now()
         override fun sections(message: String): kp.facts.RecordedSections? = folded().sections(message)
         override fun ended(stage: String, operation: String): List<kp.facts.Ended> = folded().ended(stage, operation)
     }
