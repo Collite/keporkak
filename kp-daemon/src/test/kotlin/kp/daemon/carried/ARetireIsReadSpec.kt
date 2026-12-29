@@ -159,6 +159,37 @@ class ARetireIsReadSpec : StringSpec({
         }
     }
 
+    // S5.17 T10, review-087 B1 — [engagement.yaml read_with_a_retire · Seats.readRetires · seat.retire caused by Bora's remove · Office.read]
+    "a retire carried out records read with it the seat's unread remove and break — kinds read_with_a_retire names (the kill: AKillIsReadWithTheRetireSpec) — and leaves its tell unread".config(timeout = 15.minutes) {
+        val noReseat = object : Seated.Hold {
+            @Volatile var armed = false
+            override fun operation(request: OperationRequest): String? =
+                if (armed && request.operation == "seat.reseat" && request.with.fields["seat"] == kp.engine.Datum.Text("principal-1")) "the spec's: principal-1 is not re-seated" else null
+        }
+        val office = FixtureOffice(standing = true)
+        val markers = office.folder.resolve("markers").createDirectories()
+        Serviced(office, mapOf("teamlead-1" to FakeScripts.teamlead(office, markers, proposes = false)), hold = noReseat).use { s ->
+            s.start()
+            s.standingReady()
+            s.stop()
+            noReseat.armed = true
+            s.start()
+            s.until("principal-1's re-seat failed") { s.lines().filterIsInstance<Op>().any { it.op == "seat.reseat" && it.phase == "failed" && it.reason?.contains("principal-1 is not re-seated") == true } }
+            // With no session, what reaches the seat stays unread: Bora's tell and break.
+            s.kp("tell", "principal-1", "a word for later", root = true).code shouldBe 0
+            s.kp("break", "principal-1", root = true).code shouldBe 0
+            val mail = listOf("tell", "break").associateWith { kind -> s.messages().last { it.kind == kind && it.to.value == "principal-1" }.id.value }
+            s.fold().unread("principal-1").filter { it in mail.values } shouldBe mail.values.toList()
+
+            s.kp("remove", "principal-1", root = true).code shouldBe 0
+            val remove = s.messages().last { it.kind == "remove" && it.to.value == "principal-1" }.id.value
+            s.until("the retire of principal-1 ended") { s.lines().filterIsInstance<Op>().any { it.op == "seat.retire" && it.cause == remove && it.phase == "ok" } }
+            // One `read` record, the retire's: the remove that was carried out and the break — and not the tell.
+            s.lines().filterIsInstance<Read>().single { it.seat == "principal-1" && remove in it.ids }.ids.sorted() shouldBe listOf(remove, mail.getValue("break")).sorted()
+            s.fold().unread("principal-1") shouldBe listOf(mail.getValue("tell"))
+        }
+    }
+
     // T3 [Seats.start after the fold · a scheduled seat the log holds retired · its unread retires recorded read, once · the journal]
     "the retires already on a log: two scheduled seats retired with their retires unread, a start reads both and says so, and a second start writes nothing".config(timeout = 15.minutes) {
         // The daemon before this stage: a retire carried out, read by no one. Here its operation fails before it begins, which
