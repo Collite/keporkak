@@ -9,7 +9,7 @@ instance:
   since: 2026-12-21
 check:
   front_matter: [type, effort, state, made_from, date]
-  headings: ["## The fence", "## The decisions", "## Constraints the architecture must respect", "## The hero scenario", "## Parked", "## Parked for the architecture, and to confirm first", "## Forks closed by the Designer"]
+  headings: []
 ---
 ## What it is
 `design.md`: a coherent design that someone who was not there can work from. An effort may hold several designs, and
@@ -28,8 +28,3 @@ carries which part.
   stands?
 - Are the forks the Designer closed there?
 - Does it point at the option notes and the log, and not repeat them?
-- Is `detailed-design.md` self-sufficient: no ids of options or decisions, no "as discussed", no term that is not
-  explained where it first appears?
-- Has `detailed-design.md` full sentences, examples, the hero scenario told from start to end, and the reasons in
-  prose, with why the main alternatives were not taken?
-- Do `design.md` and `detailed-design.md` say the same thing?

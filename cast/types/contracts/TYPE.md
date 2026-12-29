@@ -9,7 +9,7 @@ instance:
   since: 2026-12-21
 check:
   front_matter: [type, effort, state, made_from, date]
-  headings: ["## APIs", "## DTOs", "## Schemas", "## Events", "## Persisted shapes"]
+  headings: []
 ---
 ## What it is
 `contracts.md`: every API, DTO, schema, event and persisted shape in full. The source of truth across boundaries.

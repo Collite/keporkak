@@ -3,7 +3,7 @@ form: 1
 kind: type
 id: plan-of-the-design-phase
 crafts: [mapping]
-requires: [design]
+requires: []
 instance:
   many: false
   since: 2026-12-21

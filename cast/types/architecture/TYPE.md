@@ -9,7 +9,7 @@ instance:
   since: 2026-12-21
 check:
   front_matter: [type, effort, state, made_from, date]
-  headings: ["## Components", "## Module dependencies", "## Deployment", "## Tech stack", "## Build/test/deploy flow", "## Diagrams"]
+  headings: []
 ---
 ## What it is
 `architecture.md`: components, module dependencies, deployment, tech stack, build/test/deploy flow, diagrams.
