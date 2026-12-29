@@ -138,7 +138,8 @@ class TheRulesAndTheWordsSpec : StringSpec({
             // in its worktree — made here by hand, where the approval's worktree.create would have made it.
             s.office.worktrees.resolve("toy-p0-s0.2").createDirectories()
             s.asTheTeamLead("""{"kind": "session-request", "stage": "$CARRIED", "subject": "a coder", "args": {"action": "add", "role": "coder", "level": "senior S", "seat": "coder-1"}}""")
-            s.until("coder-1 ready") { s.fold().machine("seat", "coder-1")?.state == "ready" }
+            // The stage approved, the fake TeamLead may assign the coder at once — ready, or busy already.
+            s.until("coder-1 ready") { s.fold().machine("seat", "coder-1")?.state in setOf("ready", "busy") }
             s.asTheTeamLead("""{"kind": "session-request", "stage": "$CARRIED", "subject": "a reviewer", "args": {"action": "add", "role": "reviewer", "level": "senior S", "seat": "reviewer-1"}}""")
             s.until("reviewer-1 ready") { s.fold().machine("seat", "reviewer-1")?.state == "ready" }
 

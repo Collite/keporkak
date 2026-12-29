@@ -34,6 +34,20 @@ class TheOfficeDoesNotStandStillSpec : StringSpec({
         answers.first().result().toString() shouldContain "\"slots\":"
     }
 
+    // T7 (P5 retro items 5, 8): a seat's ruling-request without what happened, the work or the lines to type is refused back
+    // naming the part it lacks — each part alone, the other two carried; with all three it is delivered.
+    "T7: a seat's ruling-request that lacks happened, work or type — each alone — is refused naming it; with the three it is delivered" {
+        val parts = mapOf("happened" to "\"S3.1 passed, then master moved twice\"", "work" to "\"fine: it passed twice\"", "type" to "[\"kp rule <ticket> merge-by-hand\"]")
+        fun request(without: String?) = parts.filterKeys { it != without }.entries.joinToString(", ") { (k, v) -> "\"$k\": $v" }
+            .let { """{"kind": "ruling-request", "stage": "$STAGE", "subject": "a question", "args": {$it, "default": "wait", "citation": "T-116"}}""" }
+        parts.keys.forEach { part ->
+            val office = Office(seed = "passed")
+            office.send("teamlead", request(without = part)) should refusedBy("ruling-request", "args: '$part' is required")
+        }
+        val office = Office(seed = "passed")
+        office.send("teamlead", request(without = null)).status shouldBe Status.DELIVERED
+    }
+
     "T9: a refusal for any other cause is counted as before, and says nothing of slots" {
         // A seat asked for a stage only proposed (part A): the seat's own fault, counted.
         val office = Office(seed = "proposed")
