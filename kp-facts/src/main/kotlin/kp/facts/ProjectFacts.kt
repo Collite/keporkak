@@ -62,6 +62,15 @@ interface WhatTheLogKnows {
      * Amendment 104): the stage being the one its request named (`with.stage`), else its cause's. None by default.
      */
     fun ended(stage: String, operation: String): List<Ended> = emptyList()
+
+    /**
+     * S5.4 T13 (D-483): the log's lines as they count, in their order — what `plan.unproposed_for` reads, as the daemon's watch
+     * reads it — so that an ask through the world answers it too.
+     */
+    fun counted(): List<kp.model.Envelope>
+
+    /** S5.4 T13: the office's clock, now — the time `plan.unproposed_for` counts to. */
+    fun now(): java.time.Instant
 }
 
 /** An operation's end as the log records it (S4.26): [ok] or not, what an `ok` gave back, its `seq`, and the record as evidence cites it. */
@@ -169,6 +178,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("plan.wave_of", listOf("stage"), readsTheLog = true),
             Fact("plan.chart_fresh", listOf("phase"), readsTheLog = true),
             Fact("plan.proposable", listOf("effort"), readsTheLog = true),
+            // S5.4 T13 (D-483): what the daemon's watch reports, answered through the world as well.
+            Fact("plan.unproposed_for", listOf("effort"), readsTheLog = true),
             Fact("list.fence_complete", listOf("stage")),
             Fact("list.stop_conditions", listOf("stage")),
             Fact("list.tasks_open", listOf("stage")),
@@ -220,6 +231,7 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "plan.wave_of" to Reading::waveOf,
             "plan.chart_fresh" to Reading::chartFresh,
             "plan.proposable" to Reading::proposable,
+            "plan.unproposed_for" to Reading::unproposed,
             "list.fence_complete" to Reading::fenceComplete,
             "list.stop_conditions" to Reading::stopConditions,
             "list.tasks_open" to Reading::tasksOpen,

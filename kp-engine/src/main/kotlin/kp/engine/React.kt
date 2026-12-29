@@ -26,6 +26,12 @@ data class RobotWake(val rule: String, val role: String, val mode: String)
 data class RobotHold(val by: String, val until: String, val ticket: Boolean, val messageClass: MessageClass?)
 
 /**
+ * S5.4 T5 (architecture.md §10.2): a robot's rule kept back — its `if` holds and a requirement of its `wait:` fails: HOLD, the
+ * rule and that requirement as a refusal names one. Nothing of the rule is done; the mailroom writes no `held` for it before S5.6.
+ */
+data class RobotWait(val rule: String, val requirement: String, val failed: Datum)
+
+/**
  * What the robots do with one trigger: the rules that fired, in order, their sends and wakes; for an arrival, whether a
  * robot keeps the message; for a [Trigger.Release], the held messages to deliver now, in order.
  */
@@ -37,6 +43,8 @@ class Reaction internal constructor(
     val released: List<String>,
     /** Every fact the robots read, by [FactRef]'s written form. */
     val observed: Map<String, Datum>,
+    /** S5.4 T5: the rules kept back by their `wait:`, in order; none on master. */
+    val waits: List<RobotWait> = emptyList(),
 ) {
     val isEmpty: Boolean get() = fired.isEmpty() && held == null && released.isEmpty()
 
@@ -70,6 +78,7 @@ internal class Reacting(
         val fired = ArrayList<String>()
         val sends = ArrayList<RobotSend>()
         val wakes = ArrayList<RobotWake>()
+        val waits = ArrayList<RobotWait>()
         rules.robots.values.forEach { robot ->
             val evaluation = evaluation(robot)
             if (!evaluation.active(robot)) return@forEach
@@ -77,6 +86,12 @@ internal class Reacting(
                 val failure = evaluation.firstFailure(rule.condition)
                 observed.putAll(evaluation.observed)
                 if (failure != null) return@forEach
+                // S5.4 T5: all of its `if` holds; a failing `wait` keeps it back — HOLD, nothing of it done.
+                evaluation.firstFailure(rule.wait)?.let { kept ->
+                    observed.putAll(evaluation.observed)
+                    waits += RobotWait(rule.id, render(kept), form(kept))
+                    return@forEach
+                }
                 fired += rule.id
                 rule.then.forEach { action ->
                     when (action) {
@@ -89,7 +104,7 @@ internal class Reacting(
             }
         }
         val held = (trigger as? Trigger.Arrival)?.let { keeps(sends) }
-        return Reaction(fired, sends, wakes, held, emptyList(), observed.toMap())
+        return Reaction(fired, sends, wakes, held, emptyList(), observed.toMap(), waits)
     }
 
     /**

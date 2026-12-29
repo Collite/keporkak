@@ -96,6 +96,12 @@ class KnownLog(
     override fun lastDelivered(stage: String, kinds: Set<String>): String? = delivered.lastOrNull { it.first == stage && it.second in kinds }?.third
     override fun worktree(stage: String): MadeWorktree? = made[stage]
 
+    /** S5.4 T13: the log's lines as they count, and the clock — what `plan.unproposed_for` reads. */
+    val lines: MutableList<kp.model.Envelope> = mutableListOf()
+    var clock: java.time.Instant = java.time.Instant.parse("2026-12-28T07:00:00Z")
+    override fun counted(): List<kp.model.Envelope> = lines
+    override fun now(): java.time.Instant = clock
+
     /** Each stage's `worktree.create` that ended `ok`, as the log would hold it (Amendment 40). */
     val made: MutableMap<String, MadeWorktree> = mutableMapOf()
 

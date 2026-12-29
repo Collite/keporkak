@@ -4,6 +4,7 @@ import kp.model.Envelope
 import kp.model.Message
 import kp.model.parseLine
 import kp.rules.Destination
+import kp.rules.managerOf
 import java.io.File
 
 /** One step of a walk as either side saw it: refused or not, the transitions it fired, and every stage's state. */
@@ -173,6 +174,7 @@ private class WalkThrough(private val walk: Datum.Fields) {
             is Destination.Parties -> destination.names.first()
             is Destination.Reply -> replyTo!!.from.value
             Destination.AnySeat -> args.fields()["seat"].text() ?: who
+            Destination.Manager -> master.engagement.managerOf(who) ?: "mailroom"
         }
         val by = step["by"].text() ?: if (who == "bora") "bora-cli" else "seat:$who"
         val optional = listOfNotNull(replyTo?.let { """"re":"${it.id.value}"""" }, step["body"]?.let { """"body":${it.json()}""" },
@@ -182,6 +184,8 @@ private class WalkThrough(private val walk: Datum.Fields) {
         messages[id] = message
         val trigger = Trigger.Arrival(message)
         val decision = engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger), ::observe))
+        // S5.4 T5: a hold's `held` record is S5.6's; the harness plays none before, as the walker plays none.
+        check(decision.outcome != Outcome.HOLD) { "walk ${definition["name"].text()} step $index: ${decision.rule} keeps it back (${decision.requirement}) — no hold is played before S5.6" }
         if (decision.outcome == Outcome.REFUSE) write(refusedRecord(decision, id))
         else {
             write(deliveredRecord(decision, id, to))

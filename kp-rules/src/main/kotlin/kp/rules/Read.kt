@@ -216,28 +216,32 @@ internal class Forms(private val doc: Doc, private val id: String?) {
         }
     }
 
-    /** A transition's effect: `emit`, `do` or `count`, each with an optional `if:`. */
-    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count"), "unknown effect")
+    /** A transition's effect: `emit`, `do`, `count` or (S5.4 T5) `hold`, each with an optional `if:` and `wait:`. */
+    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count", "hold"), "unknown effect")
 
     /** A kind's expiry effect: `emit`, `report`, `transition`, `do` or `wait`. */
     fun expiry(node: Node): Effect? = effectOf(node, setOf("emit", "report", "transition", "do", "wait"), "invalid expiry effect")
 
     private fun effectOf(node: Node, allowed: Set<String>, refusal: String): Effect? {
         val mapping = node as? Node.Mapping
-        val kinds = mapping?.entries?.keys?.filter { it in setOf("emit", "do", "count", "report", "transition", "wait") }.orEmpty()
+        // S5.4 T5: on a transition's effect `wait:` stands beside `if:`; on an expiry `{wait: again}` is an effect of its own.
+        val forms = setOf("emit", "do", "count", "report", "transition", "hold") + (if (WAIT_AGAIN in allowed) setOf(WAIT_AGAIN) else emptySet())
+        val kinds = mapping?.entries?.keys?.filter { it in forms }.orEmpty()
         if (mapping == null || kinds.size != 1 || kinds.single() !in allowed) return null.also { problem(refusal) }
         val fields = Fields(mapping, doc, id)
         val condition = fields["if"]?.let(::single)
+        val wait = if (WAIT_AGAIN in allowed) emptyList() else fields["wait"]?.let(::requirements).orEmpty()
+        if (kinds.single() == "hold") return hold(fields, condition, wait).also { fields.close() }
         val name = doc.text(fields[kinds.single()], id, kinds.single()) ?: return null
         val effect = when (kinds.single()) {
             "emit" -> {
                 val to = fields["to"]?.let { value(it) }
                 val args = arguments(fields["args"])
                 if (!fields.has("to")) problem("an emit names its destination")
-                to?.let { Effect.Emit(name, it, args, condition) }
+                to?.let { Effect.Emit(name, it, args, condition, wait) }
             }
-            "do" -> Effect.Do(name, arguments(fields["with"]), condition)
-            "count" -> Effect.Count(name, condition)
+            "do" -> Effect.Do(name, arguments(fields["with"]), condition, wait)
+            "count" -> Effect.Count(name, condition, wait)
             "report" -> MessageClass.entries.firstOrNull { it.name == (fields["class"] as? Node.Scalar)?.text }
                 ?.let { Effect.Report(name, it, condition) }.also { if (it == null) problem("a report names its class: A, B or C") }
             "wait" -> if (name == "again") Effect.Wait(condition) else null.also { problem("wait must be again") }
@@ -245,6 +249,18 @@ internal class Forms(private val doc: Doc, private val id: String?) {
         }
         fields.close()
         return effect
+    }
+
+    /**
+     * S5.4 T5: `{hold: <subject>, release: <role | reports_to>, until: <requirement>}` — the subject a value, whose the release is
+     * a role (checked against the engagement at load) or `reports_to`, and the one requirement that ends it.
+     */
+    private fun hold(fields: Fields, condition: Requirement?, wait: List<Requirement>): Effect? {
+        val subject = fields["hold"]?.let { value(it) }
+        val release = fields["release"]?.let { doc.text(it, id, "release") }.also { if (!fields.has("release")) problem("a hold names whose the release is: release") }
+        val until = fields["until"]?.let(::single).also { if (!fields.has("until")) problem("a hold names the requirement that ends it: until") }
+        if (subject == null || release == null || until == null) return null
+        return Effect.Hold(subject, release, until, condition, wait)
     }
 
     /** An effect's `with:` or `args:`, or a send's `args:`: named values. */
@@ -368,6 +384,9 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val maxFires = fields["max_fires"]?.let { if ((it as? Node.Scalar)?.literal == Literal.Null) null else doc.whole(it, name, "max_fires") }
     // S5.17 T6: a robot's sends of the kind have a cap of their own, apart from the seats' (P5 retro item 14).
     val maxFiresByRobots = fields["max_fires_by_robots"]?.let { doc.whole(it, name, "max_fires_by_robots") }
+    // S5.4 T12: the replies to some kinds have a cap of their own, apart from the others'.
+    val inReplyTo = doc.mapping(fields["max_fires_in_reply_to"], name, "max_fires_in_reply_to")?.entries
+        ?.mapNotNull { (replied, cap) -> doc.whole(cap, name, "max_fires_in_reply_to.$replied")?.let { replied to it } }?.toMap() ?: emptyMap()
     val window = Window.entries.firstOrNull { it.key == (fields["window"] as? Node.Scalar)?.text }
     if (window == null) doc.problem(name, "invalid window")
     val deadline = doc.duration(fields["deadline"], name, "deadline")
@@ -377,7 +396,7 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo)
 }
 
 /**
@@ -401,7 +420,9 @@ private fun destination(doc: Doc, name: String, node: Node?): Destination? = whe
     node == null -> null.also { doc.problem(name, "missing to") }
     node is Node.Mapping -> {
         val reply = (node.entries["re"] as? Node.Scalar)?.text?.let { field -> ReplyField.entries.firstOrNull { it.key == field } }
-        if (node.entries.size == 1 && reply != null) Destination.Reply(reply) else null.also { doc.problem(name, "to must be roles, {re: from} or 'a seat'") }
+        val manager = node.entries.size == 1 && (node.entries["manager"] as? Node.Scalar)?.text == "from"
+        if (node.entries.size == 1 && reply != null) Destination.Reply(reply) else if (manager) Destination.Manager
+        else null.also { doc.problem(name, "to must be roles, {re: from}, {manager: from} or 'a seat'") }
     }
     (node as? Node.Scalar)?.text == "a seat" -> Destination.AnySeat
     else -> doc.text(node, name, "to")?.let { text -> Destination.Parties(text.split("|").map { it.trim() }) }
@@ -448,8 +469,13 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
     val roles = doc.mapping(fields["roles"], null, "roles")?.entries?.map { (role, definition) ->
         val prose = doc.mapping(definition, role, "a role")?.let { doc.fields(it, role) }
         Role(prose?.get("host")?.let { doc.text(it, role, "host") }, prose?.get("may")?.let { doc.text(it, role, "may") },
-            prose?.get("never")?.let { doc.text(it, role, "never") }).also { prose?.close() }.let { role to it }
+            prose?.get("never")?.let { doc.text(it, role, "never") },
+            reportsTo = prose?.get(REPORTS_TO)?.let { doc.text(it, role, REPORTS_TO) },
+            asksFirst = prose?.get("asks_first")?.let { doc.text(it, role, "asks_first") },
+            outside = prose?.get("outside")?.let { doc.text(it, role, "outside") },
+            beside = prose?.get("beside")?.let { doc.bool(it, role, "beside") } ?: false).also { prose?.close() }.let { role to it }
     }?.toMap() ?: emptyMap()
+    line(doc, roles)
     val classes = doc.textMap(fields["classes"], null, "classes")?.mapNotNull { (key, prose) ->
         MessageClass.entries.firstOrNull { it.name == key }?.let { it to prose }.also { if (it == null) doc.problem(null, "unknown class '$key'") }
     }?.toMap() ?: emptyMap()
@@ -506,9 +532,44 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
             else if (value !in values) doc.problem(null, "permissions.$key must be ${values.joinToString(" or ")}")
         }
     }
+    // S5.4 T2 (D-351, D-350): the budgets, and whom a refusal names.
+    val budgets = doc.mapping(fields["budgets"], null, "budgets")?.entries?.mapNotNull { (cap, node) ->
+        if (cap !in caps) doc.problem(null, "budgets: '$cap' is no cap")
+        doc.textMap(node, null, "budgets.$cap")?.let { read ->
+            read.keys.filterNot { it in BUDGET_FIELDS }.forEach { doc.problem(null, "budgets.$cap: unknown field '$it'") }
+            read["tops_up"]?.takeIf { it != REPORTS_TO && it !in roles }?.let { doc.problem(null, "budgets.$cap: tops_up names unknown role '$it'") }
+            read["allotment"]?.takeIf { it !in caps }?.let { doc.problem(null, "budgets.$cap: allotment '$it' is no cap") }
+            cap to Budget(read["owner"], read["tops_up"], read["allotment"], read["with"])
+        }
+    }?.toMap() ?: emptyMap()
+    val refusals = fields["refusals"]?.let { node ->
+        val read = doc.textMap(node, null, "refusals") ?: return@let null
+        if (read != mapOf("ask" to REPORTS_TO)) null.also { doc.problem(null, "refusals: only ask: $REPORTS_TO") } else Refusals(REPORTS_TO)
+    }
     fields.close()
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
-        stopGate, permissions, flatten(mapping), notCounted, withARetire)
+        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals)
+}
+
+/** An expiry's effect that starts the wait again; on a transition's effect, the field beside `if:` that keeps it back (S5.4 T5). */
+private const val WAIT_AGAIN = "wait"
+
+/** S5.4: the word for "the spender's manager", "the sender's manager" — a role's own field, and what a budget or a refusal may name. */
+internal const val REPORTS_TO = "reports_to"
+
+/** S5.4 T2: a budget's fields. */
+private val BUDGET_FIELDS = setOf("owner", "tops_up", "allotment", "with")
+
+/** S5.4 T1 (D-350): each `reports_to` and `asks_first` names a role of the engagement, and `reports_to` goes round in no circle. */
+private fun line(doc: Doc, roles: Map<String, Role>) {
+    roles.forEach { (name, role) ->
+        role.reportsTo?.takeIf { it !in roles }?.let { doc.problem(name, "$REPORTS_TO names unknown role '$it'") }
+        role.asksFirst?.takeIf { it !in roles }?.let { doc.problem(name, "asks_first names unknown role '$it'") }
+        val path = mutableListOf(name)
+        var next = role.reportsTo
+        while (next != null && next in roles && next !in path) next = roles.getValue(next).reportsTo.also { path += next!! }
+        if (next == name) doc.problem(name, "$REPORTS_TO goes round in a circle: ${(path + name).joinToString(" → ")}")
+    }
 }
 
 /** `engagement.yaml:permissions`: each key and the values it may take (contracts.md §4.3, §10; D-18 (4)). */

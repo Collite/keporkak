@@ -119,6 +119,8 @@ internal class Views(
     private fun itemRow(number: Long, ticket: Ticket, lines: Index, open: Boolean): Row {
         val message = lines.message(ticket.item)
         val raised = lines.seq[number]
+        // S5.4 T10: the expiry of a job is no message: it says what it is, and what may be typed.
+        if (message == null && raised is Expired) lines.job(ticket.item)?.let { return jobRow(number, ticket, it, raised, lines, open) }
         val itemClass = when (raised) {
             is Delivered -> raised.deliveryClass
             is Expired -> raised.deliveryClass ?: "-"
@@ -138,6 +140,26 @@ internal class Views(
         val seats = if (open && stage != null) seats(number, stage, wakes = rulingAnswers(message)).map { "   $it" } else emptyList()
         return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"),
             under = listOfNotNull(three, default) + form + answers + seats + "   $SHOW $number")
+    }
+
+    /**
+     * S5.4 T10 (D-483): a ticket raised by a job's expiry, as `kp inbox` prints it — the job, its seat, since when it is open and
+     * that its promised time passed; under an open one, what ends it — the seat's report, which answers the ticket — and what Bora
+     * may type: his hand on the seat. No `kp rule` answers it: it is no message.
+     */
+    private fun jobRow(number: Long, ticket: Ticket, job: kp.model.Job, raised: Expired, lines: Index, open: Boolean): Row {
+        val seat = job.seat ?: "no seat"
+        val head = listOf(time(raised.at.value), "#$number", raised.deliveryClass ?: "-", "job ${job.job} of $seat", "open since ${time(job.at.value)}").joinToString(" · ") +
+            " — its promised time passed" + (ticket.answeredBy?.let { " — answered by $it, which closed the job" } ?: "")
+        val cause = lines.message(job.cause)
+        val closes = cause?.let { office.rules.ruleSet.kinds[it.kind]?.opens?.closes }
+            ?: office.rules.ruleSet.pool.offices.values.flatMap { it.scheduled?.seats.orEmpty() }.firstOrNull { it.seat == job.seat }?.job?.closes.orEmpty()
+        // A job Bora's own message asked — his tell — ends with the turn of the seat that read it (S5.3); any other with the seat's report.
+        val told = cause != null && cause.from.value == BORA && office.rules.ruleSet.kinds[cause.kind]?.opens == null
+        val ends = if (told) "   it ends when a turn of $seat that read the tell ends: that closes the job and answers this ticket"
+            else "   it ends when $seat sends ${closes.joinToString(" or ").ifEmpty { "its report" }}: that closes the job and answers this ticket"
+        val under = if (open && ticket.answeredBy == null) listOf(ends) + (job.seat?.let(::hands).orEmpty()).map { "   $it" } else emptyList()
+        return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"), under = under)
     }
 
     /**
@@ -571,6 +593,9 @@ internal class Views(
     class Index(lines: List<LogLine>) {
         val seq: Map<Long, Envelope> = lines.associate { it.entry.seq.toLong() to it.entry }
         private val messages: Map<String, Message> = lines.mapNotNull { it.entry as? Message }.associateBy { it.id.value }
+        /** S5.4 T10: each job by its id — the first `job` record that names it: its seat, its cause, since when. */
+        private val jobs: Map<String, kp.model.Job> = lines.mapNotNull { it.entry as? kp.model.Job }.groupBy { it.job }.mapValues { it.value.first() }
+        fun job(id: String): kp.model.Job? = jobs[id]
         /** The tickets whose `notify.bora` was requested: its cause is `#<ticket>`. */
         private val notified: Set<String> = lines.mapNotNull { it.entry as? Op }.filter { it.op == NOTIFY_BORA && it.phase == REQUESTED }.map { it.cause }.toSet()
         fun message(id: String): Message? = messages[id]

@@ -49,7 +49,8 @@ internal fun malformed(input: JsonObject): Offer.Malformed? {
 
 /**
  * The result a sender is given (contracts.md §5): `{status, id, transition?, rule?, requirement?, failed?,
- * refusals_today?, slots?}` — a refusal is a result, not an error. `slots` (S5.17 T9): a refusal for no slot says what holds them.
+ * refusals_today?, slots?, ask?}` — a refusal is a result, not an error. `slots` (S5.17 T9): a refusal for no slot says what holds them;
+ * `ask` (S5.4 T4): whom the refused sender asks.
  */
 fun Answer.result(): JsonObject = buildJsonObject {
     put(STATUS, JsonPrimitive(status.name.lowercase()))
@@ -60,6 +61,8 @@ fun Answer.result(): JsonObject = buildJsonObject {
     failed?.let { put(FAILED, it.element()) }
     refusalsToday?.let { put(REFUSALS_TODAY, JsonPrimitive(it)) }
     slots?.let { put(SLOTS, JsonPrimitive(it)) }
+    // S5.4 T4: whom the refused sender asks, under `refusals: {ask: reports_to}`.
+    ask?.let { put("ask", JsonPrimitive(it)) }
 }
 
 /** The message's forms (contracts.md §2.1). */

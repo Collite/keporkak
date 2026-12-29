@@ -37,7 +37,7 @@ internal class RobotsCheck(
                 if (!ids.add(rule.id)) report.add(path, rule.id, "duplicate robot rule id")
                 if (rule.forPersona) continue
                 trigger(owner, rule.on!!)
-                resolve(owner, robot, Names().apply { rule.condition.forEach(::requirement); rule.then.forEach(::action) })
+                resolve(owner, robot, Names().apply { rule.condition.forEach(::requirement); rule.wait.forEach(::requirement); rule.then.forEach(::action) })
                 for (action in rule.then) when (action) {
                     is Action.Send -> send(owner, robot.role, may, action)
                     is Action.Wake -> if (action.mode !in personaModes[robot.role].orEmpty()) report.add(path, rule.id, "unknown own persona mode '${action.mode}'")

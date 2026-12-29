@@ -43,6 +43,8 @@ import kp.model.Voided
 import kp.model.plain
 import kp.model.utc
 import kp.rules.Destination
+import kp.rules.managerOf
+import kp.rules.roleOf
 import kp.rules.MessageClass
 import kp.rules.PARTIES
 import kp.rules.duration
@@ -82,6 +84,8 @@ data class Answer(
     val refusalsToday: Long? = null,
     /** S5.17 T9: a refusal for no slot — what holds the slots now, and what frees one; null for any other. */
     val slots: String? = null,
+    /** S5.4 T4 (D-350): whom the refused sender asks — its manager, when `engagement.yaml:refusals` says `ask: reports_to`; else null. */
+    val ask: String? = null,
 )
 
 /** A reload's outcome: the new set is in force from the next message, or nothing changed and these are the problems. */
@@ -493,9 +497,20 @@ class Mailroom private constructor(
             first(JsonObject(message.json - "seq"))
             return keep(message, held, refusal, reaction, now)
         }
+        if (decision.outcome == Outcome.HOLD) return keptBack(message, decision)
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         first(JsonObject(message.json - "seq" + listOfNotNull(deadline?.let { DEADLINE to JsonPrimitive(it) })))
         return settle(message, decision, now, arrival = reaction)
+    }
+
+    /**
+     * S5.4 T5: a message whose rule keeps it back — HOLD: every `require` held and a `wait:` failed (architecture.md §10.2). No
+     * rule on master has a `wait:`, so only a spec's rule set meets it. Its `held` record and its release are S5.6's: until then
+     * nothing of it is written, the journal says why, and the sender is answered `held` with the rule and the requirement.
+     */
+    private fun keptBack(message: Message, decision: Decision): Answer {
+        journal("${message.kind} from ${message.from.value} is kept back by ${decision.rule}: ${decision.requirement} — nothing of it is written before S5.6")
+        return Answer(Status.HELD, message.id.value, rule = decision.rule, requirement = decision.requirement, failed = decision.failed)
     }
 
     /**
@@ -573,6 +588,8 @@ class Mailroom private constructor(
      */
     private fun settle(message: Message, decision: Decision, now: String, arrival: Reaction? = null): Answer {
         val id = message.id.value
+        // S5.4 T5: a message let go by a robot and kept back by its rule stays as it is — the robot's `held` stands (S5.6 writes more).
+        if (decision.outcome == Outcome.HOLD) return keptBack(message, decision)
         if (decision.outcome == Outcome.REFUSE) {
             // `refusals.today` is a seat's (contracts.md §4.4): Bora's, a robot's and the mailroom's refusals are not reported. S5.17 T9: nor
             // is one for no fault of the seat — its failed requirement reads a fact of `refusals_not_counted` (no slot open): the count
@@ -581,11 +598,14 @@ class Mailroom private constructor(
             val before = folded.refusalsOn(message.from.value, utc(now).toLocalDate().toString())
             val refusals = if (message.by.startsWith(SEAT_BY)) (if (counted) before + 1 else before) else null
             val slots = if (counted) null else slots(message, decision)
+            // S5.4 T4 (D-350): a refusal names whom to ask — the sender's manager — only while the rules say `refusals: {ask: reports_to}`.
+            val ask = rules.engagement.refusals?.let { rules.engagement.managerOf(message.from.value) }
             write(line(now, EVENT to text("refused"), ID to text(id), RULE to text(decision.rule), REQUIREMENT to text(decision.requirement),
-                FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots)))
+                FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots),
+                ASK to text(ask)))
             // The one fact a robot triggers on that only the log changes (POOL-4): a seat's refusals today.
             refusals?.takeIf { counted }?.let { fact(FactRef(REFUSALS_TODAY_FACT, mapOf(SEAT to Datum.Text(message.from.value))), Datum.of(it), message.stage?.value, "refused $id") }
-            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots)
+            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots, ask = ask)
         }
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
@@ -679,6 +699,8 @@ class Mailroom private constructor(
             put(ARGS, buildJsonObject {
                 put(RULE, JsonPrimitive(refusal.rule))
                 put(FAILED_GUARD, JsonPrimitive(refusal.requirement))
+                // S5.4 T4: whom to ask, where the refusal names one and the nudge's row declares the arg.
+                refusal.ask?.takeIf { ASK in rules.kinds[NUDGE]?.args.orEmpty() }?.let { put(ASK, JsonPrimitive(it)) }
             })
         }
         carrying += { arrive(Author(MAILROOM, MAILROOM, false), input) }
@@ -746,13 +768,44 @@ class Mailroom private constructor(
     }
 
     /**
-     * A job's promised time passed with the job open (S5.3 T8; triage m-dsk-025015): one `expired` naming the job, with a class-C
-     * ticket — Bora's inbox item — and no deadline after it. The job stays open: asked again at the next start, or closed by its report.
+     * A job's promised time passed with the job open (S5.3 T8; triage m-dsk-025015): one `expired` naming the job, and no deadline
+     * after it. The job stays open: asked again at the next start, or closed by its report — which answers the ticket (S5.4 T10).
+     * S5.4 T10 (D-483; first look, choice 3): it is told to the seat's manager, its role's `reports_to`. Where that is the Admin,
+     * or the role reports to no one, the record is his inbox item as before — `report: bora`, a class-C ticket. Otherwise the
+     * record raises no ticket, and the mailroom tells the manager in a `nudge` that names the job, its seat and since when.
      */
     private fun expireJob(id: String) {
         val now = now()
-        write(line(now, EVENT to text("expired"), ID to text(id), REPORT to text(BORA), CLASS to text(MessageClass.C.name), TICKET to JsonPrimitive(writer.last + 1),
-            DEADLINE to null, keepNull = setOf(DEADLINE)))
+        val job = folded.jobs[id]
+        val manager = job?.seat?.let(::managerOfSeat)?.takeIf { it != BORA }
+        if (manager == null) {
+            write(line(now, EVENT to text("expired"), ID to text(id), REPORT to text(BORA), CLASS to text(MessageClass.C.name), TICKET to JsonPrimitive(writer.last + 1),
+                DEADLINE to null, keepNull = setOf(DEADLINE)))
+            return
+        }
+        write(line(now, EVENT to text("expired"), ID to text(id), DEADLINE to null, keepNull = setOf(DEADLINE)))
+        val seat = checkNotNull(job.seat)
+        val closes = closes(job).joinToString(" or ").ifEmpty { "its report" }
+        val input = buildJsonObject {
+            put(KIND, JsonPrimitive(NUDGE))
+            put(TO, JsonPrimitive(manager))
+            messages[job.cause]?.let { put(RE, JsonPrimitive(it.id.value)) }
+            put(SUBJECT, JsonPrimitive("job $id of $seat: its promised time passed".take(SUBJECT_LIMIT)))
+            put(BODY, JsonPrimitive("The job $id asked of $seat on ${job.since} is open past its promised time${job.deadline?.let { " ($it)" }.orEmpty()}. " +
+                "It ends when $seat sends $closes."))
+            put(ARGS, buildJsonObject {
+                put(RULE, JsonPrimitive(id))
+                put(FAILED_GUARD, JsonPrimitive("the job's promised time passed with the job open"))
+                put(SEAT, JsonPrimitive(seat))
+            })
+        }
+        carrying += { arrive(Author(MAILROOM, MAILROOM, false), input) }
+    }
+
+    /** S5.4 T10: the manager of [seat] — its role's `reports_to`, the role the pool's scheduled seat names, else the one its name holds. */
+    private fun managerOfSeat(seat: String): String? {
+        val role = scheduled().firstOrNull { it.seat == seat }?.role ?: rules.engagement.roleOf(seat)
+        return role?.let { rules.engagement.roles[it]?.reportsTo }
     }
 
     // ---- the robots (contracts.md §8)
@@ -1205,6 +1258,7 @@ class Mailroom private constructor(
                 is Destination.Parties -> JsonPrimitive(destination.names.first())
                 is Destination.Reply -> re?.from?.value?.let(::JsonPrimitive)
                 Destination.AnySeat -> args?.get(SEAT)
+                Destination.Manager -> rules.engagement.managerOf(author.from)?.let(::JsonPrimitive)
             }
         }) ?: MAILROOM
         val subject = string(SUBJECT) ?: re?.subject?.let { "re: $it".take(SUBJECT_LIMIT) } ?: kind
@@ -1485,6 +1539,7 @@ private const val SEAT_MACHINE = "seat"
 private const val STAGE_MACHINE = "stage"
 private const val RETIRED = "retired"
 private const val SLOTS = "slots"
+private const val ASK = "ask"
 private const val SUBJECT = "subject"
 private const val BODY = "body"
 private const val POINTERS = "pointers"

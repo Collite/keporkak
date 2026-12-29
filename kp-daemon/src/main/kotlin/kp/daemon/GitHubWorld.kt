@@ -199,6 +199,11 @@ class OfficeLog : WhatTheLogKnows {
 
     override fun lastDeliveredId(stage: String, kind: String): String? = folded().state.lastDeliveredId(stage, kind)
 
+    // S5.4 T13: what `plan.unproposed_for` reads — the lines as they count, and the office's clock.
+    override fun counted(): List<kp.model.Envelope> = folded().counted()
+
+    override fun now(): java.time.Instant = folded().clock.now()
+
     override fun sections(message: String): RecordedSections? = sectionsOf(folded().counted(), message)
 
     override fun ended(stage: String, operation: String): List<kp.facts.Ended> = endsOf(folded().counted(), stage, operation)

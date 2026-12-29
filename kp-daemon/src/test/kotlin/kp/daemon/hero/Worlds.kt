@@ -32,6 +32,7 @@ import kp.model.StageId
 import kp.model.Transition
 import kp.model.parseLine
 import kp.rules.Destination
+import kp.rules.managerOf
 import kp.rules.RuleSet
 import java.nio.file.Files
 import java.nio.file.Path
@@ -139,6 +140,7 @@ data class World(
             // S4.30: a seat kind whose `seat` the sweep empties to break `{arg: seat}` names no addressee — `mailroom`, as the
             // mailroom writes a seat kind with no seat (contracts.md §3).
             Destination.AnySeat -> (args["seat"] as? Datum.Text)?.value?.takeIf { it.isNotEmpty() }
+            Destination.Manager -> rules.engagement.managerOf(sender)
             null -> null
         } ?: "mailroom"
         val json = buildJsonObject {

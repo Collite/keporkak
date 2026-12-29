@@ -1,5 +1,5 @@
 # KP S5.2 T5 — the five disagreements of spike 2 (design/41 §5): what check-rules.py let through and the daemon's loader
-# refused. Each scenario is an edit of master's own rule files, checked whole on a copy where the loader is asked first: the
+# refused. Since S5.4 the loader reads each of the five forms; what it refuses of them — a bad one — check-rules.py refuses too. Each scenario is an edit of master's own rule files, checked whole on a copy where the loader is asked first: the
 # same verdict from both. The expected failures are the loader's, in its words.
 name: one validator — what the loader refuses, check-rules.py refuses
 scenarios:
@@ -7,18 +7,18 @@ scenarios:
     given:
       edit:
         - file: rules/engagement.yaml
-          replace: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n"
-          with: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n    reports_to: teamlead\n"
+          replace: "  coder:\n    reports_to: teamlead\n"
+          with: "  coder:\n    reports_to: nobody\n"
     expect:
-      failures: ["rules/engagement.yaml: coder: unknown field 'reports_to'"]
+      failures: ["rules/engagement.yaml: coder: reports_to names unknown role 'nobody'"]
   - name: a role's outside
     given:
       edit:
         - file: rules/engagement.yaml
-          replace: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n"
-          with: "  coder:\n    host: CLI seat (Claude Code | Codex | OpenCode)\n    outside: merge · pick a reviewer\n"
+          replace: "  coder:\n    reports_to: teamlead\n"
+          with: "  coder:\n    reports_to: teamlead\n    outside: [merge, pick a reviewer]\n"
     expect:
-      failures: ["rules/engagement.yaml: coder: unknown field 'outside'"]
+      failures: ["rules/engagement.yaml: coder: outside must be text"]
   - name: a role's beside
     given:
       edit:
@@ -26,23 +26,23 @@ scenarios:
           replace: "  principal:\n    host: CLI seat, frontier model; loop on a cheaper subagent\n"
           with: "  principal:\n    host: CLI seat, frontier model; loop on a cheaper subagent\n    beside: teamlead\n"
     expect:
-      failures: ["rules/engagement.yaml: principal: unknown field 'beside'"]
+      failures: ["rules/engagement.yaml: principal: beside must be true or false"]
   - name: the blocks budgets and refusals
     given:
       edit:
         - file: rules/engagement.yaml
           replace: "profile: supervised"
-          with: "budgets:\n  review_requests_per_stage: {tops_up: teamlead}\nrefusals: {ask: reports_to}\nprofile: supervised"
+          with: "budgets:\n  review_requests_per_stage: {tops_up: nobody}\nrefusals: {ask: teamlead}\nprofile: supervised"
     expect:
-      failures: ["rules/engagement.yaml: unknown field 'budgets'", "rules/engagement.yaml: unknown field 'refusals'"]
-  - name: "a kind addressed to {manager: from}"
+      failures: ["rules/engagement.yaml: budgets.review_requests_per_stage: tops_up names unknown role 'nobody'", "rules/engagement.yaml: refusals: only ask: reports_to"]
+  - name: "a kind addressed to {manager: …} that is not the sender"
     given:
       edit:
         - file: rules/message-kinds.yaml
           replace: "  stop:\n    from: coder\n    to: principal\n"
-          with: "  stop:\n    from: coder\n    to: {manager: from}\n"
+          with: "  stop:\n    from: coder\n    to: {manager: you}\n"
     expect:
       # The kind is not read, so the transitions it fires name an unknown kind: the loader says so, and so does the check.
-      failures: ["rules/message-kinds.yaml: stop: to must be roles, {re: from} or 'a seat'", "rules/stage-lifecycle.yaml: T-09: unknown kind 'stop'",
+      failures: ["rules/message-kinds.yaml: stop: to must be roles, {re: from}, {manager: from} or 'a seat'", "rules/stage-lifecycle.yaml: T-09: unknown kind 'stop'",
                  "rules/stage-lifecycle.yaml: T-10: unknown kind 'stop'", "rules/stage-lifecycle.yaml: T-11: unknown kind 'stop'",
                  "rules/stage-lifecycle.yaml: T-12: unknown kind 'stop'"]

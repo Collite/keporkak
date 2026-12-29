@@ -53,9 +53,11 @@ private fun robotRule(doc: Doc, node: Node): RobotRule? {
     val forms = Forms(doc, id)
     val trigger = trigger(doc, id, fields["on"]!!)
     val condition = forms.requirements(fields["if"])
+    // S5.4 T5: `wait:` beside `if:`.
+    val wait = fields["wait"]?.let(forms::requirements).orEmpty()
     val then = (doc.sequence(fields["then"], id, "then") ?: emptyList()).mapNotNull { action(doc, id, forms, it) }
     fields.close()
-    return trigger?.let { RobotRule(id, whenText, note, false, it, condition, then) }
+    return trigger?.let { RobotRule(id, whenText, note, false, it, condition, then, wait) }
 }
 
 private fun trigger(doc: Doc, id: String, node: Node): RobotTrigger? {

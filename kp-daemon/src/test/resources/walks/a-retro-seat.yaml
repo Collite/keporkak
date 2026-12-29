@@ -1,0 +1,16 @@
+# S5.4 T11's Retro seat: `retro-1` — S2.1's fake agent — seated beside an exited stage, the world's facts tabled. The spec's pool
+# names it a scheduled seat of panda whose job its `retro-report` closes. Its steps are the spec's: two robots' wakes, one after
+# the other, as RET-1 and RET-3 asked them of one exit.
+name: a-retro-seat
+stage: S2.4
+initial: exited
+seats:
+  retro-1: retro
+facts:
+  budget.slot_open: true
+  seat.name:
+    retro: retro-1
+    teamlead: teamlead
+    principal: principal
+    pool: pool
+steps: []

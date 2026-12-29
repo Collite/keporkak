@@ -53,3 +53,9 @@
   seats push the stage branch only; master moves only through the daemon. `AGENTS, D-27 n`
 - **EX-15 Working artefacts** — logs, reports, probes, byte comparisons — live in the worktree's `build/` or under
   `~/Dev/_scratch/<repo>/<stage>/` and are deleted at merge. None enters any repo. `R6.3`
+- **EX-17 How a coder checks.** No whole check (`just check`) on a seat. After an edit, the specs it touched (`just spec
+  <module>:<Spec>`), and `just gate` before a push others will read; a push that touches a rule file or a walk also runs
+  `python3 scripts/check-rules.py`, `just try-edit` and `just hero` once. A part that failed is run again alone, never the
+  whole; a spec red by chance is run alone ten times in a loop, and a flaky case is disabled with a comment naming #182 and
+  a Found line. The last proof is CI on the pull request's head; master's whole check after the merge is not the coder's
+  to wait for. `D-482`

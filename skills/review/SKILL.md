@@ -35,7 +35,8 @@ against the DONE line — no code review beyond the fixture spec.
    it violates · the regression test that is missing.
 6. Verdict: `PASS` · `PASS — follow-ups filed` · `FIX FIRST`. Post it as a GitHub PR review on the head; write
    `review-NNN.md` next to the stage list from [references/review.md](references/review.md) (≤ ~200 lines; NNN = the
-   next free number in the project repo at the moment of writing); send the verdict message with the links.
+   number of the empty `review-<n>.md` the office made beside the stage list when you were bound — never a number of your
+   own); send the verdict message with the links.
 
 ## Re-review
 Per open blocker only: closed or open. A new finding is allowed only if the fix introduced it — mark it

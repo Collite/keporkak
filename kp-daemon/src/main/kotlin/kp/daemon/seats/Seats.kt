@@ -198,6 +198,8 @@ class Seats(
         val broken = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
         /** S5.3 T6: whether this session has been sent a prompt — a scheduled seat's first is its oldest open job. */
         val prompted = java.util.concurrent.atomic.AtomicBoolean(false)
+        /** S5.4 T11: whether this session, having spent its report, has been ended — once. */
+        val spentEnded = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 
     /**
@@ -541,8 +543,10 @@ class Seats(
     private fun scheduledWake(seat: String, wake: Kept, done: (OperationResult) -> Unit) {
         // Read before the lock of what is kept: the log's state takes the mailroom's, which a judgement holds while it asks what is kept.
         val ready = ready(seat)
+        // S5.4 T11: a session that has spent its report is given no wake: the wake is kept, and the session ends ([spent]).
+        val spent = held[seat]?.takeUnless { it.gone || it.ending }?.let { spent(seat, it) } == true
         val prompt = synchronized(kept) {
-            val session = held[seat]?.takeUnless { it.gone || it.ending }
+            val session = held[seat]?.takeUnless { it.gone || it.ending || spent }
             (seat !in opening && session != null && ready && synchronized(session) { if (session.busy) false else true.also { session.busy = true } }).also { now ->
                 if (!now) kept.getOrPut(seat) { LinkedHashMap() }.let { rules -> rules[wake.rule]?.let { it.dones += done } ?: run { rules[wake.rule] = wake.also { it.dones += done } } }
             }
@@ -631,7 +635,7 @@ class Seats(
      */
     private fun jobWake(seat: String, session: Held): Boolean {
         val office = office ?: return false
-        if (session.prompted.get() || !kept[seat].isNullOrEmpty() || !ready(seat)) return false
+        if (session.prompted.get() || !kept[seat].isNullOrEmpty() || !ready(seat) || spent(seat, session)) return false
         val job = office.state.openJobs(seat).firstOrNull() ?: return false
         val text = asking(office, job) ?: return false
         if (!synchronized(session) { if (session.busy || session.gone || session.ending || session.prompted.get()) false else true.also { session.busy = true } }) return false
@@ -688,6 +692,8 @@ class Seats(
     private fun keptWake(seat: String, session: Held): Boolean {
         // A scheduled seat's is given at its first `ready` (Amendment 119): after its start, its `token.mint` moves it there.
         if (kept[seat].isNullOrEmpty() || (scheduledRole(seat) != null && !ready(seat))) return false
+        // S5.4 T11: never to a session that has spent its report — it stays kept, and the session ends.
+        if (spent(seat, session)) return false
         val wake = synchronized(kept) {
             val rules = kept[seat]?.takeIf { it.isNotEmpty() } ?: return false
             if (!synchronized(session) { if (session.busy || session.gone || session.ending) false else true.also { session.busy = true } }) return false
@@ -696,6 +702,28 @@ class Seats(
         }
         work.execute { wake.answer(prompted(seat, wake)) }
         return true
+    }
+
+    /**
+     * S5.4 T11 (D-483; contracts.md §4 "For S5.4", Amendment 129): whether [seat] is a scheduled seat whose [session] has spent its
+     * report — of a kind its job `closes`, counted in the window `session`, the engine leaves it none (the Retro's one
+     * `retro-report`): no wake of it can end in a report. Such a session is given no wake and
+     * no job; it is ended once, as a session that dies — the log then holds the seat `gone`, its job done (`seat.job_done`),
+     * POOL-24 retires it, and the wake still kept starts it fresh (POOL-23, SEAT-66). RET-1 and RET-3 shared one session, and
+     * the Admin re-seated `retro-1` by hand.
+     */
+    private fun spent(seat: String, session: Held): Boolean {
+        val office = office ?: return false
+        val rules = rules() ?: return false
+        val job = rules.pool.offices[officeName]?.scheduled?.seats.orEmpty().firstOrNull { it.seat == seat }?.job ?: return false
+        // What is left of each kind the job closes is the engine's to count (`whoami`'s `left`): the seats read only whether none is.
+        val spent = kp.engine.Engine(rules).allowed(office.state, seat, null, clock.now().toString())
+            .any { it.kind in job.closes && it.window == kp.rules.Window.SESSION.key && it.left == 0L }
+        if (spent && session.spentEnded.compareAndSet(false, true)) work.execute {
+            say("seats: $seat has sent its report in this session: it is given nothing more, and its session ends — a fresh one takes what waits")
+            kill(seat)
+        }
+        return spent
     }
 
     /** Every robot's wake kept for [seat] is `failed`, naming the seat (Amendment 71): it is retired, or its re-seat failed. */

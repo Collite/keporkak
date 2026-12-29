@@ -83,6 +83,10 @@ the stage's log; you mend nothing on the office yourself. When he has answered, 
 push merged origin and kept the office's lines where both had changed: read origin's side (`git show`), take into
 your own files what it added, and say in your `status-report` what was overridden. A `settle` from the Principal
 names files and a side for each: send `stage-exit` once more with its two lists, `office` and `origin`, as given.
+A `nudge` whose subject reads "job <id> of <seat>: its promised time passed" says a seat of your stage is late on
+work the stage waits for. The job stays open: the seat's report or verdict still closes it, and a start asks it
+again. If the seat is gone or no turn of it is running, send Bora a `ruling-request` that names the stage, the seat,
+the job and since when, with your default: wait, or remove the seat and ask for another. Otherwise do nothing.
 
 **A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
 plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a

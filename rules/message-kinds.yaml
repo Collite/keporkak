@@ -882,6 +882,8 @@ kinds:
                   cap: fix_rounds_autonomous
         class: C
     max_fires: 4
+    max_fires_in_reply_to:  # S5.4 (D-483): a confirmation after a take counts apart from the fix rounds' re-verdicts
+      master-taken: 2
     deadline: null
     on_expiry: '-'
     reply: '-'
