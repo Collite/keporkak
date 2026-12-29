@@ -568,9 +568,13 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
          * The mail that waits for a scheduled seat [seat] (contracts.md §9 "For S4.33", Amendment 120): each message to it unread
          * that is no quiet copy (§2.2, Amendment 61) and no `retire` — a retire is never mail that waits. Its id and kind, oldest
          * first. What `pool.scheduled_owed` reads, and what `kp status` shows waiting; `seat.job_done` reads the jobs alone (S5.3).
+         * S5.17 (#203): nor any kind the rules read with a retire (`engagement.yaml` `read_with_a_retire`) — a `remove`, `kill` or
+         * `break` that reaches a seat after its retire ends it as the retire did, and asks no work of it.
          */
-        fun waitingMail(rules: kp.rules.RuleSet, state: State, seat: String): List<Pair<String, String>> =
-            unreadMail(rules, state, seat).filter { (_, kind) -> kind != RETIRE }
+        fun waitingMail(rules: kp.rules.RuleSet, state: State, seat: String): List<Pair<String, String>> {
+            val ending = rules.engagement.readWithARetire.toSet() + RETIRE
+            return unreadMail(rules, state, seat).filter { (_, kind) -> kind !in ending }
+        }
 
         /** Each message to [seat] unread that is no quiet copy (§2.2, Amendment 61), oldest first: its id and kind. */
         fun unreadMail(rules: kp.rules.RuleSet, state: State, seat: String): List<Pair<String, String>> {

@@ -41,8 +41,9 @@ merge resolved conflicts and changed nothing else, post your GitHub review on th
 `reviewed: []`, `blockers: []`. Anything beyond a conflict's resolution is FIX FIRST, with its blocker.
 
 ## Your record
-Write `review-NNN.md` at the path your border leaves you — the effort's folder of the project checkout, where the office
-keeps it at the exit — and never in scratch: a record in scratch is lost.
+Your record is the `review-<n>.md` the office made, empty, beside the stage list when you were bound: write into it, and
+never into a number of your own, whatever the review skill says of the next free number. Never in scratch: a record in
+scratch is lost.
 
 ## Flags
 A classification doubt (blocker or follow-up) is a `classify-request` to Bora. A finding that would change a contract

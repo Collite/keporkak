@@ -12,7 +12,9 @@ import kp.facts.Observation
  * `budget.vs_daily_median` for each subscription. And, at a start and when the pool is read again, the office's standing
  * seats the log does not hold live — `pool.standing_missing` (Amendment 56; S4.0). Since S4.13 (Amendment 70) two more:
  * `plan.proposable` for each effort of the office's project, and `stage.quiet_for` for each stage in an active state, each
- * ten minutes it enters. A robot's rule `on: {fact: …}` waits for such a report. This is the
+ * ten minutes it enters. Since S5.17 (Bora's yes, m-dsk-031140) two more at the watch: `list.found_stuck` for each stage in
+ * an active state, when its lines change (`TL-2`), and `plan.unproposed_for` for each effort, each ten minutes it enters
+ * (`TL-3`, `TL-4`). A robot's rule `on: {fact: …}` waits for such a report. This is the
  * one place that holds what was last reported of each; a report is a `fact` record, written through
  * [Office.recorded], with the value and the evidence an ask would answer.
  *
@@ -199,6 +201,8 @@ class Reports(
         PROPOSABLE -> proposable()
         QUIET_FOR -> quiets(active)
         INSTALL_OWED -> owed()
+        FOUND_STUCK -> stuckLines(active)
+        UNPROPOSED -> unproposed()
         OWED -> scheduled(OWED, moment in ALWAYS_WHEN_TRUE.getValue(OWED)) { seat, role -> mapOf(SEAT to Datum.Text(seat), ROLE to Datum.Text(role)) }
         JOB_DONE -> scheduled(JOB_DONE, false) { seat, _ -> mapOf(SEAT to Datum.Text(seat)) }
         CLOCK_DUE -> office.rules.ruleSet.pool.offices[office.name]?.schedule.orEmpty().keys.mapNotNull { name ->
@@ -322,6 +326,32 @@ class Reports(
         Reading(FactRef(QUIET_FOR, mapOf(STAGE to Datum.Text(stage))), stage, value, kp.daemon.seats.StageQuiet.written(java.time.Duration.ZERO), ::sameTen)
     }
 
+    /**
+     * `list.found_stuck` of each stage of [stages] (S5.17 T5), as the project reads it now: reported when its lines change — a
+     * stage with none is not reported until it has one. One that is unknown is left out.
+     */
+    private fun stuckLines(stages: List<String>): List<Reading> {
+        if (project == null) return emptyList()
+        return stages.mapNotNull { stage ->
+            val (asked, read) = ask(FactRef(FOUND_STUCK, mapOf(STAGE to Datum.Text(stage))), stage) ?: return@mapNotNull null
+            (read as? Observation.Value)?.let { Reading(asked, stage, it, NO_LINES, ::equal) }
+        }
+    }
+
+    /**
+     * `plan.unproposed_for` of each effort of the office's project (S5.17 T8), read by `kp-facts` from the log's lines as they
+     * count, on the office's clock: reported when it enters another ten minutes, and when it is back at zero.
+     */
+    private fun unproposed(): List<Reading> {
+        val efforts = office.rules.ruleSet.pool.offices[office.name]?.project?.efforts?.keys.orEmpty()
+        if (efforts.isEmpty()) return emptyList()
+        val lines = office.counted()
+        val now = office.clock.now()
+        return efforts.map { effort ->
+            Reading(FactRef(UNPROPOSED, mapOf(EFFORT to Datum.Text(effort))), null, kp.facts.unproposedFor(effort, lines, now), kp.daemon.seats.StageQuiet.written(java.time.Duration.ZERO), ::sameTen)
+        }
+    }
+
     private fun slots(): List<Reading> = DIMENSIONS.mapNotNull { dimension -> read(FactRef(SLOTS_OVER, mapOf(DIMENSION to Datum.Text(dimension))), ::equal) }
 
     private fun consumptions(): List<Reading> = subscriptions().mapNotNull { subscription ->
@@ -361,6 +391,9 @@ class Reports(
         const val PROPOSABLE = "plan.proposable"
         const val INSTALL_OWED = "office.install_owed"
         const val QUIET_FOR = "stage.quiet_for"
+        /** S5.17 T5, T8: a coder's `STUCK:` lines, and a wake to propose that nothing followed. */
+        const val FOUND_STUCK = "list.found_stuck"
+        const val UNPROPOSED = "plan.unproposed_for"
         const val COST = "seat.cost"
         /** S4.6 (Amendment 119): the scheduled seats' two the daemon reports, and the office's clock. */
         const val OWED = "pool.scheduled_owed"
@@ -369,7 +402,7 @@ class Reports(
         const val NAME = "name"
         const val EFFORT = "effort"
         /** The facts reported for each stage in an active state: forgotten for a stage that is no longer one. */
-        val BY_STAGE = setOf(STRAY, QUIET_FOR)
+        val BY_STAGE = setOf(STRAY, QUIET_FOR, FOUND_STUCK)
 
         /**
          * When each fact is read (contracts.md §4.4, Amendments 45, 56, 70, 104, 106) — the one place that says it, in the order
@@ -393,6 +426,9 @@ class Reports(
             OWED to When(setOf(Moment.SEATED, Moment.WATCH, Moment.MOVE, Moment.RELOAD, Moment.KEPT)),
             JOB_DONE to When(setOf(Moment.WATCH, Moment.MOVE, Moment.CLOSED)),
             CLOCK_DUE to When(setOf(Moment.SEATED, Moment.WATCH)),
+            // S5.17: read at each watch — the list changes in the checkout, and the time since a wake passes on the clock.
+            FOUND_STUCK to When(setOf(Moment.WATCH)),
+            UNPROPOSED to When(setOf(Moment.WATCH)),
         )
         /** The facts reported, at these moments, whenever they read true (Amendment 119): `pool.scheduled_owed` while work waits. */
         val ALWAYS_WHEN_TRUE: Map<String, Set<Moment>> = mapOf(OWED to setOf(Moment.SEATED, Moment.WATCH))
@@ -410,6 +446,8 @@ class Reports(
         val DIMENSIONS = listOf("office", "subscription", "effort")
         /** What a stage's stray paths read as before any is reported for it: a stage that becomes active is reported while above it. */
         const val NO_PATH = 0
+        /** What a stage's `STUCK:` lines read as before any is reported for it: none. */
+        val NO_LINES = emptyList<String>()
 
         fun equal(now: Any?, before: Any?): Boolean = now == before
 

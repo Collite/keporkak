@@ -172,6 +172,16 @@ class TheScheduledFactsSpec : StringSpec({
         Asked(Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "retired", "SEAT-44").retire("retro-1")).owed("retro-1", "retro") shouldBe false
     }
 
+    // S5.17 T12 (#203's rest, Bora's yes m-dsk-031140): the kinds `engagement.yaml` reads with a retire ask no work of a retired seat.
+    "a remove, kill or break that reaches a scheduled seat after its retire is no work owed; a tell still is" {
+        val retired = Log().started("retro-1", "retro", "ok").moved("retro-1", "provisioned", "retired", "SEAT-44")
+        listOf("remove", "kill", "break").forEach { kind ->
+            Asked(retired.copy().mail("retro-1", kind)).owed("retro-1", "retro") shouldBe false
+            Asked(retired.copy().mail("retro-1", kind)).evidence("pool.scheduled_owed", "seat" to "retro-1", "role" to "retro") shouldContain "no work waits for it"
+        }
+        Asked(retired.copy().mail("retro-1", "tell")).owed("retro-1", "retro") shouldBe true
+    }
+
     "clock.due: false before the time, true at and after it by the office's own zone, false once the log holds today's report, true the next day" {
         fun due(now: String, zone: String = "Europe/Berlin", log: Log = Log()) = Asked(log, now = now, zone = ZoneId.of(zone)).ask("clock.due", "name" to "reaper-scan")
         due("2026-12-20T05:29:59Z") shouldBe false
@@ -232,6 +242,14 @@ private class Log(private val lines: MutableList<JsonObject> = ArrayList(), priv
         val id = "m-dsk-0${"%05d".format(lines.size + 1)}"
         lines += JsonObject(mapOf("v" to 1, "at" to at, "id" to id, "thread" to id, "from" to "pool", "to" to seat, "kind" to "retire", "subject" to "retire",
             "created" to at, "by" to "robot:POOL-24", "args" to mapOf("seat" to seat)).mapValues { (_, value) -> json(value) })
+        record("delivered", mapOf("id" to id, "to" to listOf(seat), "class" to "A"))
+    }
+
+    /** Bora's message of [kind] to [seat], delivered and unread (S5.17, #203). */
+    fun mail(seat: String, kind: String) = apply {
+        val id = "m-dsk-0${"%05d".format(lines.size + 1)}"
+        lines += JsonObject(mapOf("v" to 1, "at" to at, "id" to id, "thread" to id, "from" to "bora", "to" to seat, "kind" to kind, "subject" to kind,
+            "created" to at, "by" to "bora-cli", "args" to mapOf("seat" to seat, "text" to "stop")).mapValues { (_, value) -> json(value) })
         record("delivered", mapOf("id" to id, "to" to listOf(seat), "class" to "A"))
     }
 

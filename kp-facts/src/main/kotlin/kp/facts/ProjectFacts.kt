@@ -176,6 +176,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("list.task_exists", listOf("stage", "id")),
             Fact("list.done_item_exists", listOf("stage", "id")),
             Fact("list.found_untriaged", listOf("stage")),
+            // S5.17 T5 (Bora's yes, m-dsk-031140): a coder's `STUCK:` lines, which TL-2 hears.
+            Fact("list.found_stuck", listOf("stage")),
             Fact("list.lines", listOf("stage")),
             Fact("list.sections", listOf("stage")),
             Fact("list.sections_changed", listOf("stage", "since"), readsTheLog = true),
@@ -225,6 +227,7 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "list.task_exists" to Reading::taskExists,
             "list.done_item_exists" to Reading::doneItemExists,
             "list.found_untriaged" to Reading::foundUntriaged,
+            "list.found_stuck" to Reading::foundStuck,
             "list.lines" to Reading::listLines,
             "list.sections" to Reading::listSections,
             "list.sections_changed" to Reading::sectionsChanged,

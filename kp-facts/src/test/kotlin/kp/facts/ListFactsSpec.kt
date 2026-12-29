@@ -100,6 +100,16 @@ class ListFactsSpec : FreeSpec({
         list.found() shouldBe listOf(20)
     }
 
+    // S5.17 T12 (Bora's yes, m-dsk-031140): the fact registered, which the watch reports and TL-2 hears.
+    "`list.found_stuck` is the Found lines that begin `STUCK:`, each its text, cited where they stand; none — the Found section cited" {
+        val office = Office(tempdir())
+        val stuck = "STUCK: the push is refused; T3 is held unpushed"
+        office.project.write(LIST_PATH, LIST.replace("- a discovery\n-\n- another\n", "- a discovery\n- $stuck\n"))
+        office.observe("list.found_stuck", "stage" to "KP/P3/S3.1") shouldBe value(listOf(stuck), "tasks-p3-s3.1-facts.md#L22")
+        office.project.write(LIST_PATH, LIST)
+        office.observe("list.found_stuck", "stage" to "KP/P3/S3.1").value shouldBe emptyList<String>()
+    }
+
     "`list.lines` is the number of the list's lines" {
         val office = listed(Office(tempdir()))
 

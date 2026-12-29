@@ -88,7 +88,7 @@ names files and a side for each: send `stage-exit` once more with its two lists,
 plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
 command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then
 `default` and `citation`, the rule ids and facts, last. A request without the first three is refused back to you.
-Example: `{"happened": "S5.3 passed its review, then master moved and its pull request conflicts; I sent take-master twice already", "work": "fine: it passed twice, each time on a head with master in it", "type": ["kp rule <ticket> wait"], "after": "I send take-master once more when you answer", "not": "do not merge the pull request by hand", "default": "wait", "citation": "T-116"}`.
+Example: `{"happened": "S5.3 passed its review, then master moved a third time and its pull request conflicts; the office takes master in twice a stage, and both are spent", "work": "fine: it passed twice, each time on a head with master in it", "type": ["kp rule <ticket> merge-by-hand"], "after": "you merge master into the branch by hand, or the stage is re-cut; I send no third take-master", "not": "do not ask for a third take-master: the stage's cap refuses it", "default": "wait", "citation": "T-116"}`.
 
 ## ahead
 Look at the current wave and one wave ahead. A stage without a list is an `unplanned-stage-ahead` for Bora, early —

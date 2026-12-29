@@ -12,6 +12,32 @@ import io.kotest.matchers.types.shouldBeInstanceOf
  * it; each reads its value and evidence on a fixture and is unknown on each shape the amendment calls unknown.
  */
 class PlanFactsSpec : FreeSpec({
+    // S5.17 T8 (Bora's yes, m-dsk-031140): the morning of 28 December — two efforts woken to propose in one second, one proposed.
+    "`plan.unproposed_for` is the time since the first wake to propose of the effort that no proposal of it followed; 0m when none waits" {
+        val log = LogLines()
+            .wake("TL-1", "plan.proposable(effort=KT)", "2026-12-28T06:00:00Z")
+            .wake("TL-1", "plan.proposable(effort=KB)", "2026-12-28T06:00:00Z")
+            .proposal("KB/P2/S2.1", "2026-12-28T06:04:00Z")
+        val now = java.time.Instant.parse("2026-12-28T06:23:30Z")
+        unproposedFor("KT", log.lines, now).let { kt ->
+            kt.value shouldBe "23m"
+            kt.evidence shouldContain "the wake to propose KT of TL-1 at 2026-12-28T06:00:00Z"
+        }
+        unproposedFor("KB", log.lines, now).let { kb ->
+            kb.value shouldBe "0m"
+            kb.evidence shouldContain "its proposal m-dsk-000003 was delivered after the last"
+        }
+        unproposedFor("KP", log.lines, now).value shouldBe "0m"
+        // A wake again of TL-3's own counts from the first; a wake in another mode, or one asked of no report of the effort, none.
+        val again = log.copy().wake("TL-3", "plan.unproposed_for(effort=KT)", "2026-12-28T06:10:30Z").wake("TL-1", "plan.proposable(effort=KT)", "2026-12-28T06:11:00Z", mode = "watch")
+        unproposedFor("KT", again.lines, now).value shouldBe "23m"
+        unproposedFor("KP", LogLines().wake("TL-1", "m-dsk-000009", "2026-12-28T06:00:00Z").lines, now).value shouldBe "0m"
+        // The proposal of KT comes: none waits until the next wake.
+        val proposed = again.copy().proposal("KT/P1/S1.2", "2026-12-28T06:20:00Z")
+        unproposedFor("KT", proposed.lines, now).value shouldBe "0m"
+        unproposedFor("KT", proposed.copy().wake("TL-1", "plan.proposable(effort=KT)", "2026-12-28T06:21:00Z").lines, now).value shouldBe "2m"
+    }
+
     "`plan.wave_of` is past, current, next or later, in the effort's own plan; unknown for a stage with no row, a table with no `after` column, a cell that holds prose, a predecessor with no row" {
         val office = planned(Office(tempdir()))
         office.log.exited("KP/P1/S1.1", "2026-11-10T09:00:00Z")
@@ -155,4 +181,21 @@ private fun planned(office: Office): Office = office.apply {
     project.write("plan.md", PLAN).write("tasks-overview.md", "- [ ] **P1 · One**\n")
     project.write("toy/plan.md", "| stage | after | goal |\n|---|---|---|\n| **S0.1 Skeleton** | — | built |\n| **S0.2 Smoke** | S0.1 | smoke |\n")
     project.write("toy/tasks-overview.md", "- [ ] **P0**\n  - [x] S0.1 The skeleton\n")
+}
+
+/** S5.17 T8: a log's lines as they count, written in order — robots' wakes to propose and delivered proposals. */
+private class LogLines(private val json: MutableList<String> = ArrayList()) {
+    fun copy() = LogLines(ArrayList(json))
+
+    fun wake(rule: String, cause: String, at: String, mode: String = "propose") = apply {
+        json += """{"v": 1, "seq": ${json.size + 1}, "at": "$at", "event": "op", "op": "seat.wake", "phase": "requested", "cause": "$cause", "with": {"role": "teamlead", "mode": "$mode", "rule": "$rule"}}"""
+    }
+
+    fun proposal(stage: String, at: String) = apply {
+        val id = "m-dsk-${"%06d".format(json.size + 1)}"
+        json += """{"v": 1, "seq": ${json.size + 1}, "at": "$at", "id": "$id", "thread": "$id", "from": "teamlead-1", "to": "bora", "kind": "assignment-proposal", "stage": "$stage", "subject": "assignment-proposal", "created": "$at", "by": "seat:teamlead-1", "args": {}}"""
+        json += """{"v": 1, "seq": ${json.size + 1}, "at": "$at", "event": "delivered", "id": "$id", "to": ["bora"], "class": "B"}"""
+    }
+
+    val lines: List<kp.model.Envelope> get() = json.map { kp.model.parseLine(it) }
 }

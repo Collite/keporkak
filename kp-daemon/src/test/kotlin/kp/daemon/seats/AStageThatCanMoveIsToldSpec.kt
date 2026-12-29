@@ -8,6 +8,7 @@ import kp.daemon.Reports
 import kp.daemon.write
 import kp.daemon.refusedBy
 import io.kotest.matchers.should
+import io.kotest.matchers.string.shouldContain
 import kp.engine.Datum
 import kp.mailroom.FactSource
 import kp.model.Envelope
@@ -16,6 +17,7 @@ import kp.model.Message
 import kp.model.Op
 import java.time.Instant
 import kotlin.io.path.deleteExisting
+import kotlin.io.path.readText
 
 /**
  * KP/P4/S4.13 T1 — the two facts the daemon reports for the rules (contracts.md §2.2, §4.4, Amendment 70) and the robots that
@@ -62,6 +64,48 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
                 office.reported(PROPOSABLE) shouldBe listOf("effort=KP 0", "effort=KP 1")
                 office.wakes() shouldBe listOf("teamlead propose TL-1")
             }
+        }
+    }
+
+    // S5.17 T12 (Bora's yes, m-dsk-031140): the two facts of part B the watch now reports, and the TeamLead's robots that hear them.
+    "list.found_stuck: the night of S5.3 — a coder's STUCK: line is reported at the watch and TL-2 wakes the TeamLead in stuck, once" {
+        PoolOffice(FixtureLog(stages = mapOf(S31 to "building")), reporting = true).use { office ->
+            val reports = office.reports!!
+            reports.watched()
+            office.reportedLines(FOUND_STUCK) shouldBe emptyList()
+            write(office.project, "tasks-p3-s3.1-facts.md", office.project.resolve("tasks-p3-s3.1-facts.md").readText().replace("## Found while doing\n-\n", "## Found while doing\n- STUCK: the push is refused; T3 is held unpushed\n"))
+            reports.watched()
+            office.reportedLines(FOUND_STUCK) shouldBe listOf("stage=$S31 [STUCK: the push is refused; T3 is held unpushed]")
+            office.wakes() shouldBe listOf("teamlead stuck TL-2")
+            reports.watched()
+            office.wakes() shouldBe listOf("teamlead stuck TL-2")
+        }
+    }
+
+    "plan.unproposed_for: the morning of 28 December — a wake to propose that nothing followed is given again at 10, 20 and 30 minutes, then Bora is told once" {
+        val clock = SpecClock("2026-11-20T09:00:00Z")
+        PoolOffice(reporting = true, now = { clock.now }).use { office ->
+            val reports = office.reports!!
+            reports.started()
+            reports.seated()
+            office.wakes() shouldBe listOf("teamlead propose TL-1")
+            clock.now = Instant.parse("2026-11-20T09:05:00Z")
+            reports.watched()
+            office.reported(UNPROPOSED) shouldBe emptyList()
+            listOf("09:10", "09:20", "09:30").forEach { at ->
+                clock.now = Instant.parse("2026-11-20T$at:30Z")
+                reports.watched()
+            }
+            office.reported(UNPROPOSED) shouldBe listOf("effort=KP 10m", "effort=KP 20m", "effort=KP 30m")
+            office.wakes() shouldBe listOf("teamlead propose TL-1", "teamlead propose TL-3", "teamlead propose TL-3", "teamlead propose TL-3")
+            office.records().filterIsInstance<Fact>().last { it.fact == UNPROPOSED }.evidence!! shouldContain "the wake to propose KP of TL-1 at 2026-11-20T09:00:00Z"
+            office.statusReports() shouldBe emptyList()
+            clock.now = Instant.parse("2026-11-20T09:40:30Z")
+            reports.watched()
+            clock.now = Instant.parse("2026-11-20T09:50:30Z")
+            reports.watched()
+            office.wakes().size shouldBe 4
+            office.statusReports() shouldBe listOf("robot:TL-4 → bora")
         }
     }
 
@@ -140,6 +184,8 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
         const val S31 = "KP/P3/S3.1"
         const val PROPOSABLE = "plan.proposable"
         const val QUIET_FOR = "stage.quiet_for"
+        const val FOUND_STUCK = "list.found_stuck"
+        const val UNPROPOSED = "plan.unproposed_for"
     }
 }
 
@@ -169,6 +215,15 @@ private fun PoolOffice.quiet(clock: SpecClock, heard: Instant, stage: String): S
 private fun PoolOffice.reported(name: String): List<String> = records().filterIsInstance<Fact>().filter { it.fact == name }.map { fact ->
     (fact.params.orEmpty().entries.joinToString(" ") { "${it.key}=${(it.value as? JsonPrimitive)?.contentOrNull}" } + " " + (fact.value as JsonPrimitive).content).trim()
 }
+
+/** Each report of [name] whose value is a list, on the log, in order: `<param>=<value>… [<item>, …]` (S5.17). */
+private fun PoolOffice.reportedLines(name: String): List<String> = records().filterIsInstance<Fact>().filter { it.fact == name }.map { fact ->
+    fact.params.orEmpty().entries.joinToString(" ") { "${it.key}=${(it.value as? JsonPrimitive)?.contentOrNull}" } + " " +
+        (fact.value as kotlinx.serialization.json.JsonArray).joinToString(", ", "[", "]") { (it as JsonPrimitive).content }
+}
+
+/** Each `status-report` on the log (S5.17): its sender and addressee. */
+private fun PoolOffice.statusReports(): List<String> = records().filterIsInstance<Message>().filter { it.kind == "status-report" }.map { "${it.by} → ${it.to.value}" }
 
 /** Each robot's wake requested on the log: `<role> <mode> <rule>`. */
 private fun PoolOffice.wakes(): List<String> = records().filterIsInstance<Op>().filter { it.op == "seat.wake" && it.phase == "requested" && it.with?.get("role") != null }
