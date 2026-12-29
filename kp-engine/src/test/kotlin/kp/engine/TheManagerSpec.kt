@@ -40,6 +40,24 @@ class TheManagerSpec : StringSpec({
         plain.judge(State(), report("teamlead-1", "principal"), now) should refusedBy("status-report", "to: {manager: from}")
     }
 
+    "T6 (D-458): a word to one's manager is refused for want of no right and of no count; its form is still checked" {
+        val guarded = Edit("rules/message-kinds.yaml", "    window: day\n    require: []\n    expiry: []\n  attack-plan:",
+            "    window: day\n    require:\n    - fact: ci.state\n      eq: green\n    expiry: []\n  attack-plan:")
+        val spent = folded(log(*(1..6).flatMap { sent("m-panda-%06d".format(50 + it), "status-report", from = "pool-1", args = args).toList() }.toTypedArray()))
+        // The log's six were delivered on 2026-11-14: the judgements are of that day.
+        val red = table("now" to "2026-11-14T10:00:00Z", "ci.state" to "red")
+        val upward = supervised(ruleSetOnTheLine(line, reports, guarded))
+        // Its six of the day spent, and its kind's requirement failing: to the manager it goes.
+        upward.judge(spent, report("pool-1", "teamlead"), red).outcome shouldBe Outcome.DELIVER
+        // Its form is still checked: an argument it lacks refuses it.
+        upward.judge(spent, Arrival(message("status-report", from = "pool-1", to = "teamlead", args = """{"doing_now": "this"}""")), red) should
+            refusedBy("status-report", "args: 'bora_now' is required")
+        // The same kind addressed to Bora, as on master: the count and the requirement refuse it.
+        val toBora = supervised(ruleSetOnTheLine(line, guarded))
+        toBora.judge(spent, report("pool-1", "bora"), table("now" to "2026-11-14T10:00:00Z", "ci.state" to "green")) should refusedBy("status-report", "max_fires: 6, window: day")
+        toBora.judge(State(), report("pool-1", "bora"), red) should refusedBy("status-report", "{fact: ci.state, eq: green}")
+    }
+
     "a sender with no manager is a problem of the rule set at load" {
         val files = filesOnMaster().toMutableMap()
         files["rules/engagement.yaml"] = withTheLine(files.getValue("rules/engagement.yaml"), line - "principal")

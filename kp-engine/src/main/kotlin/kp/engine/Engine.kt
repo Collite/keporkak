@@ -248,10 +248,13 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val message = context.message!!
         admission()?.let { return it }
         val kind = rules.kinds.getValue(message.kind)
-        evaluation.firstFailure(kind.require)?.let { return refuse(kind.name, kind.guard ?: render(it), it) }
+        // S5.4 T6 (D-458): a word to the sender's own manager is refused for want of no right — no requirement of its kind, no
+        // arrow's — and of no count; its form is checked as any other's (what holds for every kind, less the caps: [everyKind]).
+        val upward = toTheManager(kind, message)
+        if (!upward) evaluation.firstFailure(kind.require)?.let { return refuse(kind.name, kind.guard ?: render(it), it) }
         val fired = fireMachines(kind)
         kept?.let { (rule, requirement) -> return hold(rule, requirement) }
-        if (fired.moves.isEmpty() && rules.lifecycle.machines.values.any { machine -> machine.transitions.any { it.kind == kind.name && it.on == Event.MESSAGE } }) {
+        if (!upward && fired.moves.isEmpty() && rules.lifecycle.machines.values.any { machine -> machine.transitions.any { it.kind == kind.name && it.on == Event.MESSAGE } }) {
             val (candidate, _) = fired.first ?: return refuse(kind.name, kind.fires ?: "fires: -")
             val failure = evaluation.firstFailure(candidate.require)
             return refuse(candidate.id, (candidate.guard ?: failure?.let(::render).orEmpty()) + lacking(kind, fired), failure)
@@ -293,6 +296,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val bodyLines = cap(BODY_LINES)
         if (bodyLines != null && lines(message.body).toBigDecimal() > bodyLines) return "caps.$BODY_LINES: ${bodyLines.toPlainString()}" to null
         val hops = cap(HOPS)
+        // S5.4 T6 (D-458): no count refuses a word to the sender's own manager — not the thread's hops, not `max_fires`.
+        if (toTheManager(kind, message)) return null
         // A message the mailroom itself sends is no hop and is never refused by the cap (Amendment 102).
         if (hops != null && countsAsHop(message.from) && state.hops(message.thread).toBigDecimal() >= hops) return "caps.$HOPS: ${hops.toPlainString()}" to null
         // S5.17 T6: a robot's send of a kind that caps the robots' sends apart is counted among those, against that cap.
@@ -340,6 +345,9 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     }
 
     private fun cap(name: String) = (rules.engagement.caps[name] as? Literal.Number)?.value
+
+    /** S5.4 T6: [message] is of a kind addressed `{manager: from}` and goes to the sender's own manager. */
+    private fun toTheManager(kind: Kind, message: View): Boolean = kind.to == Destination.Manager && addressed(kind.to, message)
 
     /** A body's lines, as a reader counts them: a last line end opens no line. */
     private fun lines(body: String?): Int = body?.lines()?.let { if (it.last().isEmpty()) it.size.dec() else it.size } ?: 0
