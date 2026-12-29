@@ -1,10 +1,91 @@
 package kp.tui
 
+import kp.cli.Head
+import kp.cli.Hello
+import kp.cli.Row
+import kp.cli.View
+
+/** One office, and what it was last heard to say. */
+data class Office(
+    /** As it was named at the start; its feed gives the name that is shown. */
+    val word: String,
+    val hello: Hello? = null,
+    /** The last head; null while the office has not been heard. */
+    val head: Head? = null,
+    /** The views last heard, by name, each whole. */
+    val views: Map<String, View> = emptyMap(),
+    /** The feed this office speaks, when it is not the one read here: nothing more of it is read. */
+    val otherFeed: Int? = null,
+    /** It cannot be told that this is the office's latest; since when is the last head's time. */
+    val stale: Boolean = false,
+    /** Why the office cannot be reached, when it cannot. */
+    val unreached: String? = null,
+    /** This program may send the Admin's answers to it. */
+    val signedIn: Boolean = false,
+    /** The name an office of another feed gave. */
+    private val said: String? = null,
+) {
+    val name: String get() = said ?: hello?.office ?: word
+
+    internal fun hearing(told: Told): Office = when (told) {
+        // A new hello begins a new feed: every view comes again, and one the office no longer has is not kept.
+        is Told.Greeting -> copy(hello = told.hello, said = null, otherFeed = null, views = views.filterKeys { it in told.hello.kinds || it in told.hello.first })
+        is Told.OtherFeed -> Office(word, otherFeed = told.feed, said = told.office)
+        is Told.Position -> if (otherFeed != null) this else copy(head = told.head, unreached = null)
+        is Told.Shown -> if (otherFeed != null) this else copy(views = views + (told.view.name to told.view))
+    }
+}
+
+/** Which row of the screens a row is, the same from frame to frame: its office, its view and the office's own key. */
+data class RowId(val office: Int, val view: String, val key: String)
+
+/** Where the cursor is: on the row [id], which was last at [place] among those it can rest on. */
+data class Cursor(val id: RowId? = null, val place: Int = 0)
+
+/** One screen of the stack, with its own cursor and, after `/`, the text its rows are narrowed by. */
+data class Place(val on: On, val cursor: Cursor = Cursor(), val narrow: String? = null)
+
+/** What a screen is of. An office of null is all offices. */
+sealed interface On {
+    /** The first screen: of one office its bands, of all of them the overview. */
+    data class First(val office: Int?) : On
+
+    /** A kind's own screen. */
+    data class Kind(val name: String, val office: Int?) : On
+
+    /** What the office was asked once: [words] is the command. [lines] is null while it is waited for. [from] is the row it was opened on. */
+    data class Asked(val office: Int, val words: List<String>, val lines: List<String>? = null, val view: View? = null, val from: RowId? = null) : On
+
+    /** The keys. */
+    data object Keys : On
+}
+
+/** What is being typed after `:` or `/`. */
+data class Typing(val sign: Char, val text: String)
+
 /** What the program knows. */
-data class State(val size: Size)
+data class State(
+    /** In the order they were named. */
+    val offices: List<Office>,
+    val size: Size,
+    /** The screens Esc goes back through; the last is the one shown. */
+    val stack: List<Place>,
+    val typing: Typing? = null,
+    /** One line the program has to say; the next key takes it away. */
+    val said: String? = null,
+) {
+    val here: Place get() = stack.last()
+
+    /** The places of the offices in the order of their names: the overview's. */
+    val byName: List<Int> get() = offices.indices.sortedBy { offices[it].name }
+
+    /** The offices a screen of [office] is about: that one, or all. */
+    fun of(office: Int?): List<Int> = if (office != null) listOf(office) else byName
+
+    /** The row [id] as its office's view now has it. */
+    fun row(id: RowId): Row? = offices.getOrNull(id.office)?.views?.get(id.view)?.rows?.firstOrNull { it.key == id.key }
+}
 
 /** The program's state at its start: the offices as they were named, in that order. */
-fun started(offices: List<String>, size: Size): State = State(size)
-
-/** The next state after [event], and what is to be done. */
-fun update(state: State, event: Event): Next = Next(state)
+fun started(offices: List<String>, size: Size): State =
+    State(offices.map { Office(it) }, size, listOf(Place(On.First(if (offices.size == 1) 0 else null))))
