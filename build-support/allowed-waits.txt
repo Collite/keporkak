@@ -1,0 +1,80 @@
+# The real-time waits a spec or test may keep (KP/P6/S6.4 T5; D-303, D-487), read by build-support/check_specs.py in
+# `just lint`. A wait for a state is a bounded poll: a loop that looks again until the state holds and fails past a deadline
+# it reads from the clock (`System.nanoTime()`, `System.currentTimeMillis()`, `Instant.now()`, `time.monotonic()`,
+# `time.time()`) — the specs' own helpers `until` (Carried.kt, Serviced.kt, SeatsSupport.kt, FourthWaveSupport.kt and their
+# kin in a spec), `awaitSaid` and `settled` are of that form, and a sleep inside one needs no line here. A wait outside a
+# bounded poll fails the lint unless it is a line of this list.
+# One line a wait: `<file> | <the wait's line, as the file has it, trimmed>`; a line that appears twice in a file is listed
+# twice. A line is under the section of its reason, and a section is one of:
+#   [quiet]    the case then asserts that nothing more happened — an absence, which no poll sees come: the wait is how long
+#              it looks (D-303 forbids a fixed wait for "it has happened", not for "nothing happened")
+#   [fixture]  the wait is a fixture's own behaviour — a fake that answers late, drips, never answers, holds a result or
+#              paces its loop: nobody waits on it for a state
+#   [clock]    the system's own real-time limit is what is under test
+#   [poll]     a poll bounded otherwise than the lint reads: inside a bounded helper's condition
+#   [Collite/keporkak#<n>]  a wait for a state, kept until that issue mends it
+# The lint fails on a line under no reason or under a reason that is not one of these, on a line that names no wait of the
+# tree, and on a wait of the tree with no line; its last line counts the lines for good apart from those with an issue.
+
+[quiet]
+kp-daemon/src/test/kotlin/kp/daemon/ASwapBeforeTheStartSpec.kt | Thread.sleep(QUIET_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/ASwapBeforeTheStartSpec.kt | Thread.sleep(QUIET_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/ASwapBeforeTheStartSpec.kt | Thread.sleep(QUIET_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/Carried.kt | Thread.sleep(seconds * 1000)
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeDoesItsOwnChoresSpec.kt | Thread.sleep(2_000)
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeDoesItsOwnChoresSpec.kt | Thread.sleep(1_000)
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeDoesItsOwnChoresSpec.kt | repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(3000) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeFollowsOriginSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeFollowsOriginSpec.kt | repeat(3) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeFollowsOriginSpec.kt | repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/ThePrincipalTriagesSpec.kt | Thread.sleep(QUIET_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ThePushWhenBoraIsAskedSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/ThePushWhenBoraIsAskedSpec.kt | repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/ThePushWhenBoraIsAskedSpec.kt | repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(SETTLE) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheStandingSeatsAreCompactedSpec.kt | Thread.sleep(SETTLE_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheStandingSeatsAreCompactedSpec.kt | Thread.sleep(SETTLE_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/carried/WhatStopsAStallSpec.kt | Thread.sleep(QUIET_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/seats/AfterTheReviewsSpec.kt | Thread.sleep(1_000)
+kp-daemon/src/test/kotlin/kp/daemon/seats/TheSeatsSpec.kt | Thread.sleep(2000)
+kp-daemon/src/test/kotlin/kp/daemon/seats/TheViewsSpec.kt | Thread.sleep(700)
+kp-driver/src/test/kotlin/kp/driver/SeatFactsSpec.kt | Thread.sleep(500)
+tests/test_kp_cli.py | time.sleep(0.5)
+tests/test_kp_tui_program.py | time.sleep(0.3)
+tests/test_s3_0_retro_checks.py | time.sleep(2)  # anything still writing into the copy would show now
+
+[fixture]
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/Carried.kt | if (armed && results(request)) held.incrementAndGet().also { Thread.sleep(resultFor.toMillis()) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/Serviced.kt | Thread.sleep(LOOK_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/seats/AFeedEndsSpec.kt | Thread.sleep(200)
+kp-driver/src/test/kotlin/kp/driver/home/Fixtures.kt | if (answer == null) runCatching { Thread.sleep(60_000) }
+tests/test_s4_3_kp_cred_and_just_as.py | time.sleep(3)
+tests/test_s6_1_the_credential_tool_hygiene.py | time.sleep(3)
+tests/test_s6_1_the_credential_tool_hygiene.py | time.sleep(0.4)
+
+[poll]
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeFollowsOriginSpec.kt | (now == lines).also { lines = now; if (!it) Thread.sleep(TheOfficeFollowsOriginSpec.SETTLE) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/ThePushWhenBoraIsAskedSpec.kt | (now == lines).also { lines = now; if (!it) Thread.sleep(ThePushWhenBoraIsAskedSpec.SETTLE) }
+
+# Waits for a state, each standing for "it has happened" (D-303): no issue names them yet — S6.4's Found line asks the
+# Principal for one, and the lint is red until its number is here.
+[Collite/keporkak#?]
+kp-daemon/src/test/kotlin/kp/daemon/AStageHoldsTheSwapSpec.kt | Thread.sleep(2_000)
+kp-daemon/src/test/kotlin/kp/daemon/DaemonSupport.kt | Thread.sleep(300)
+kp-daemon/src/test/kotlin/kp/daemon/TheServiceReportsSpec.kt | private fun lines(): List<Envelope> = runCatching { Log(project.resolve("mail")).lines }.getOrElse { Thread.sleep(50); Log(project.resolve("mail")).lines }
+kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheOfficeDoesItsOwnChoresSpec.kt | repeat(2) { s.clock.pass(Duration.ofMinutes(2)); Thread.sleep(3000) }
+kp-daemon/src/test/kotlin/kp/daemon/carried/ThePrincipalTriagesSpec.kt | Thread.sleep(SETTLED_MILLIS)
+kp-daemon/src/test/kotlin/kp/daemon/carried/TheRolesGetSeatsSpec.kt | Thread.sleep(2000) // what the reload reported is judged
+kp-daemon/src/test/kotlin/kp/daemon/seats/AFeedEndsSpec.kt | Thread.sleep(STALL.toMillis() * 3)
+kp-daemon/src/test/kotlin/kp/daemon/seats/ASeatBehindTheRealFenceSpec.kt | Thread.sleep(300)
+kp-daemon/src/test/kotlin/kp/daemon/seats/ASeatBehindTheRealFenceSpec.kt | while (office.agents.received("coder-1").none { (it["event"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "shell" }) Thread.sleep(100)
+kp-ops/src/test/kotlin/kp/ops/BehindTheFenceSpec.kt | Thread.sleep(300)

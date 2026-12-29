@@ -39,6 +39,10 @@ schema-check contracts="": _python-env
 # their sources, the rules, robots, pool and personas, each a declared input of every test task. A change to any of them
 # runs them again. `rules` and `specs` each start a Gradle that needs kp-rules built, and two of them building one module
 # at a time break each other, so it is built once before the parts start; the last line names it like a part when it fails.
+# The part `specs` runs first the lints of the specs (S6.4 T3, T5; D-487), which read the spec and test files and build
+# nothing — a case taken out names its issue; a real-time wait outside a bounded poll is a line of
+# build-support/allowed-waits.txt (build-support/check_specs.py says what each reads and what it does not see) — then the
+# three specs, whatever the lints said; it fails when either does.
 # Every part runs, whatever another does; each part's output follows, in this order, with its seconds, and the last line
 # names each part that failed — exit 1 when one did. A seat runs it before every push; `just check` runs it first.
 lint: _python-env
@@ -55,7 +59,8 @@ lint: _python-env
         (
             start=$(date +%s)
             if [ "$part" = specs ]; then
-                build/python/bin/python build-support/spec.py --cached 'kp-rules:DecidesNothingSpec' 'kp-engine:WalksCoveredSpec' 'kp-mailroom:EveryRobotRuleSpec'
+                build/python/bin/python build-support/check_specs.py; lints=$?
+                build/python/bin/python build-support/spec.py --cached 'kp-rules:DecidesNothingSpec' 'kp-engine:WalksCoveredSpec' 'kp-mailroom:EveryRobotRuleSpec' && [ "$lints" -eq 0 ]
             else
                 "{{just_executable()}}" --justfile "{{justfile()}}" "$part"
             fi > "build/lint/$part.out" 2>&1
