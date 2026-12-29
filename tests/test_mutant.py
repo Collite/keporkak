@@ -139,5 +139,29 @@ class JustMutantSeesAMultiplatformModule(unittest.TestCase):
         self.assertEqual(self.mutant.tasks_for("kp-cast:TheHistorySpec"), ([":kp-cast:jvmTest"], "TheHistorySpec"))
 
 
+def loaded_many():
+    sys.path.insert(0, str(ROOT / "build-support"))
+    spec = importlib.util.spec_from_file_location("many", ROOT / "build-support/many.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class JustManyCompilesTheTaskTheModuleHas(unittest.TestCase):
+    """S6.4 T7 (#308): `just many` on a multiplatform module's spec compiled `<module>:testClasses`, which that module does
+    not have, and exited 4. It compiles the classes of the task `mutant.tasks_for` gives — with no Gradle run here."""
+
+    def test_a_multiplatform_module_s_spec_compiles_jvmTestClasses(self):
+        many = loaded_many()
+        tasks, _ = many.tasks_for("kp-cast:TheHistorySpec")
+        self.assertEqual(many.classes_of(tasks[0]), ":kp-cast:jvmTestClasses")
+        self.assertEqual(many.Spec("kp-cast:TheHistorySpec").tasks, [":kp-cast:jvmTest"])
+
+    def test_a_jvm_module_s_spec_and_a_hero_compile_testClasses_as_before(self):
+        many = loaded_many()
+        self.assertEqual(many.classes_of(many.tasks_for("kp-engine:FoldDeterminismSpec")[0][0]), ":kp-engine:testClasses")
+        self.assertEqual(many.classes_of(":kp-daemon:hero"), ":kp-daemon:testClasses")
+
+
 if __name__ == "__main__":
     unittest.main()
