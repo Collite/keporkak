@@ -83,6 +83,8 @@ data class Answer(
     val refusalsToday: Long? = null,
     /** S5.17 T9: a refusal for no slot — what holds the slots now, and what frees one; null for any other. */
     val slots: String? = null,
+    /** S5.4 T4 (D-350): whom the refused sender asks — its manager, when `engagement.yaml:refusals` says `ask: reports_to`; else null. */
+    val ask: String? = null,
 )
 
 /** A reload's outcome: the new set is in force from the next message, or nothing changed and these are the problems. */
@@ -582,11 +584,14 @@ class Mailroom private constructor(
             val before = folded.refusalsOn(message.from.value, utc(now).toLocalDate().toString())
             val refusals = if (message.by.startsWith(SEAT_BY)) (if (counted) before + 1 else before) else null
             val slots = if (counted) null else slots(message, decision)
+            // S5.4 T4 (D-350): a refusal names whom to ask — the sender's manager — only while the rules say `refusals: {ask: reports_to}`.
+            val ask = rules.engagement.refusals?.let { rules.engagement.managerOf(message.from.value) }
             write(line(now, EVENT to text("refused"), ID to text(id), RULE to text(decision.rule), REQUIREMENT to text(decision.requirement),
-                FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots)))
+                FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots),
+                ASK to text(ask)))
             // The one fact a robot triggers on that only the log changes (POOL-4): a seat's refusals today.
             refusals?.takeIf { counted }?.let { fact(FactRef(REFUSALS_TODAY_FACT, mapOf(SEAT to Datum.Text(message.from.value))), Datum.of(it), message.stage?.value, "refused $id") }
-            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots)
+            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots, ask = ask)
         }
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
@@ -680,6 +685,8 @@ class Mailroom private constructor(
             put(ARGS, buildJsonObject {
                 put(RULE, JsonPrimitive(refusal.rule))
                 put(FAILED_GUARD, JsonPrimitive(refusal.requirement))
+                // S5.4 T4: whom to ask, where the refusal names one and the nudge's row declares the arg.
+                refusal.ask?.takeIf { ASK in rules.kinds[NUDGE]?.args.orEmpty() }?.let { put(ASK, JsonPrimitive(it)) }
             })
         }
         carrying += { arrive(Author(MAILROOM, MAILROOM, false), input) }
@@ -1487,6 +1494,7 @@ private const val SEAT_MACHINE = "seat"
 private const val STAGE_MACHINE = "stage"
 private const val RETIRED = "retired"
 private const val SLOTS = "slots"
+private const val ASK = "ask"
 private const val SUBJECT = "subject"
 private const val BODY = "body"
 private const val POINTERS = "pointers"
