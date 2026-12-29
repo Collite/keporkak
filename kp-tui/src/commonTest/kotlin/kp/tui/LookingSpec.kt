@@ -3,6 +3,7 @@ package kp.tui
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 
 private const val TOP = "office dsk · rules 278b46af6c93 · log at seq 48211 · as of 14:02:07        Bora: present · not signed in"
 
@@ -189,7 +190,12 @@ class LookingSpec : FunSpec({
         holds.types("/coder").drawn().lines.subList(2, 5) shouldBe listOf("holds · 1 · 1 of 2 matching", "> coder-9 waits ← grant asked of principal · solved by principal", "")
         // The cursor stays on the row it was on under the narrowing.
         holds.types("/coder").presses(Key.Esc).drawn() shouldBe holds.presses(Key.Down).drawn()
-        holds.types("/coder").presses(Key.Enter, Key.Esc).here.narrow shouldBe null
+        // After Enter the next Esc ends the narrowing and stays on the screen, also on the first one.
+        for (screen in listOf(holds to "/coder", first() to "/m-0")) withClue(screen.second) {
+            val (whole, text) = screen
+            whole.types(text).presses(Key.Enter).drawn().lines shouldNotBe whole.drawn().lines
+            whole.types(text).presses(Key.Enter, Key.Esc).drawn() shouldBe whole.presses(Key.Down).drawn()
+        }
         holds.types("/coder").presses(Key.Enter, Key.Esc, Key.Esc) shouldBe first()
     }
 

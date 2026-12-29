@@ -49,11 +49,15 @@ private fun State.bands(office: Int, narrow: String?): List<Line> =
 
 /** A view as a list: its title, then its rows, or its one line when there are none. */
 private fun State.list(office: Int, name: String, narrow: String?, whole: Boolean): List<Line> {
-    val view = offices[office].views[name] ?: return listOf(Line(name), Line(BESIDE + "not heard yet"))
+    val view = offices[office].views[name] ?: return listOf(Line(name), Line(BESIDE + offices[office].without(name)))
     val all = view.held(whole)
     val rows = all.narrowed(narrow)
     return listOf(Line(titled(view, all, rows, narrow))) + if (all.isEmpty()) listOf(Line(BESIDE + view.empty)) else rows.map { line(office, name, it) }
 }
+
+/** What stands for the view of [kind] while there is none: it is still to come, or the office's `hello` names no such kind. */
+private fun Office.without(kind: String?): String =
+    if (kind == null || hello == null || kind in hello.kinds || kind in hello.first) "not heard yet" else "no kind $kind"
 
 /**
  * The rows of a view on its own screen, [whole]; as a band of the first screen those above the office's first line between rows: under
@@ -89,7 +93,7 @@ private fun State.merged(narrow: String?, whole: Boolean, name: (Office) -> Stri
         val kind = name(office)
         val view = kind?.let(office.views::get)
         if (office.head == null || view == null) {
-            lines += Line(BESIDE + if (office.head == null) silent(office) else "${office.name} · not heard yet")
+            lines += Line(BESIDE + if (office.head == null) silent(office) else "${office.name} · ${office.without(kind)}")
             continue
         }
         val all = view.held(whole)

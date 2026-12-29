@@ -18,21 +18,60 @@ class StatesSpec : FunSpec({
         update(started(listOf("dsk"), Size(60, 5)).presses(Key.Typed(":"), Key.Typed("q")), Event.Pressed(Key.Enter)).effects shouldBe listOf(Effect.Leave(0))
     }
 
-    test("an office that cannot be reached is one line with the reason; one that was heard keeps its last screen, stale") {
-        started(listOf("dsk"), Size(80, 5)).with { copy(unreached = "ssh: no route to host") }.drawn().lines.first() shouldBe
-            "dsk cannot be reached: ssh: no route to host — it is tried again"
-        val stale = heard(FIRST_SCREEN).with { copy(unreached = "ssh: no route to host", stale = true) }
-        stale.drawn().lines shouldBe
-            listOf("office dsk · rules 278b46af6c93 · log at seq 48211 · stale — last heard 14:02:07        Bora: present · not signed in") + heard(FIRST_SCREEN).drawn().lines.drop(1)
+    test("an office that cannot be reached is one line with the reason") {
+        started(listOf("dsk"), Size(80, 5)).with { copy(unreached = "ssh: no route to host") } shows """
+            dsk cannot be reached: ssh: no route to host — it is tried again
+
+
+
+            <:> kind   <?> keys
+        """
+    }
+
+    test("one that was heard and cannot be reached now keeps its last screen, stale") {
+        heard(FIRST_SCREEN, Size(120, 13)).with { copy(unreached = "ssh: no route to host", stale = true) } shows """
+            office dsk · rules 278b46af6c93 · log at seq 48211 · stale — last heard 14:02:07        Bora: present · not signed in
+
+            inbox · 2
+            > #4127 · B · ruling-request · KP/P5/S5.9 · from principal
+              m-0512 · status-report · KP/P5/S5.9 · from teamlead-1
+
+            holds · 1
+              reviewer-5 stuck ← budget refusals spent · release: teamlead · 0:04
+
+            stages · 1
+              KP/P5/S5.9 · re_review · 0:12 · coder-9 idle, reviewer-5 ready · 5.84 USD · #100
+
+            <enter> open   <d> what kp prints   <R> rule   <:> kind   </> narrow   <?> keys
+        """
     }
 
     test("an office with an empty log shows the top, and for each kind its one line") {
         val rows = Regex(""""rows": \[.*]}}""")
-        val empty = heard(AS_DSK_FEEDS.map { it.replace(rows, "\"rows\": []}}") }, Size(140, 10))
-        empty.drawn().lines.subList(2, 7) shouldBe listOf("inbox · 1", "  nothing waits for Bora", "", "stages · 1", "  no stage is live")
+        val empty = heard(AS_DSK_FEEDS.map { it.replace(rows, "\"rows\": []}}").replace("inbox · 1", "inbox · 0").replace("stages · 1", "stages · 0") }, Size(140, 10))
+        empty shows """
+            office dsk · rules 278b46af6c93 · log at seq 51007 · as of 20:41:30        Bora: present · no hands: this office gives no sitting yet
+
+            inbox · 0
+              nothing waits for Bora
+
+            stages · 0
+              no stage is live
+
+
+            <:> kind   <?> keys
+        """
         for ((word, line) in listOf(":seats" to "  no seat is in use", ":messages" to "  the log holds no message", ":plan" to "  the office reads no plan")) {
             withClue(word) { empty.types(word).drawn().lines[3] shouldBe line }
         }
+    }
+
+    test("a view the office's new hello no longer names is not kept") {
+        val before = heard(FIRST_SCREEN)
+        val after = before.hears(0, AS_DSK_FEEDS.take(1))
+        before.offices[0].views.keys shouldBe setOf("inbox", "holds", "stages", "seats", "messages", "budgets", "plan")
+        after.offices[0].views.keys shouldBe setOf("inbox", "stages", "seats", "messages", "plan")
+        before.types(":holds").hears(0, AS_DSK_FEEDS.take(1)).drawn().lines.subList(2, 5) shouldBe listOf("holds", "  no kind holds", "")
     }
 
     test("a time is read by hand: over midnight, a leap day, a clock behind UTC, half an hour, another form as it came") {

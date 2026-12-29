@@ -120,13 +120,16 @@ private fun State.numbered(digit: String): State {
     }
 }
 
-/** How far a page is: what is left of the terminal's height beside the top, the foot and one line that stays in sight. */
-private val State.page: Int get() = (size.height - 6).coerceAtLeast(1)
+/** The lines there are for the body at the least: the terminal's height without the top, the empty line under it and the foot. */
+private val State.room: Int get() = size.height - topAtMost - 3
+
+/** How far a page is: one line of the last stays in sight. */
+private val State.page: Int get() = (room - 1).coerceAtLeast(1)
 
 private fun State.moved(by: Int): State {
     val stops = stops(here).ifEmpty { return this }
     // A page of text has no cursor: its place is the first line shown, and the last of them leaves the page full.
-    val last = if (stops.all { it == null }) (stops.size - (size.height - 5)).coerceIn(stops.indices) else stops.lastIndex
+    val last = if (stops.all { it == null }) (stops.size - room).coerceIn(stops.indices) else stops.lastIndex
     val place = (here.cursor.place + by).coerceIn(0, last)
     return top(here.copy(cursor = Cursor(stops[place], place, moved = true)))
 }

@@ -11,7 +11,7 @@ private const val APART = "        "
  * terminal's edge cuts.
  */
 internal fun top(state: State, times: List<String?>, fits: (String) -> Boolean): List<String> {
-    val at = state.scope ?: return listOf(all(state, times))
+    val at = state.scope ?: return all(state, times, fits)
     val office = state.offices[at]
     val head = office.head
     if (office.otherFeed != null || head == null) return listOf(silent(office))
@@ -27,16 +27,27 @@ internal fun silent(office: Office): String = when {
     else -> "${office.name} has not been heard yet"
 }
 
-internal fun asOf(office: Office, time: String?): String = (if (office.stale) "stale — last heard " else "as of ") + (time ?: office.head?.at.orEmpty())
+internal fun asOf(office: Office, time: String?): String = (if (office.stale) "stale — last heard " else "as of ") + office.heardAt(time)
+
+private fun Office.heardAt(time: String?): String = time ?: head?.at.orEmpty()
 
 /**
- * The top over all offices has no office's line. Its time is the oldest of those the offices were heard at: all that is shown is at
- * least that late. An office that is stale, or not heard, says so on its own row.
+ * The top over all offices has no office's line. Its `as of` is the oldest time of the offices that are not stale: what is shown of
+ * those is at least that late. Each stale office has a line of its own under it, which begins with `stale` and its name: its rows
+ * may be all that is in sight, and its own row in the overview can be scrolled away or cut.
  */
-private fun all(state: State, times: List<String?>): String {
-    val oldest = state.offices.indices.filter { state.offices[it].head != null && !state.offices[it].stale }.minByOrNull { state.offices[it].head!!.at }
-    return "all offices" + oldest?.let { " · " + asOf(state.offices[it], times.getOrNull(it)) }.orEmpty()
+private fun all(state: State, times: List<String?>, fits: (String) -> Boolean): List<String> {
+    val (stale, late) = state.byName.filter { state.offices[it].head != null }.partition { state.offices[it].stale }
+    val asOf = late.minByOrNull { state.offices[it].head!!.at }?.let { asOf(state.offices[it], times.getOrNull(it)) }
+    val whole = listOfNotNull(ALL, asOf).joinToString(" · ")
+    return (if (fits(whole)) listOf(whole) else listOfNotNull(ALL, asOf)) +
+        stale.map { "stale — ${state.offices[it].name}, last heard ${state.offices[it].heardAt(times.getOrNull(it))}" }
 }
+
+private const val ALL = "all offices"
+
+/** The most lines the top of the screen shown can take: how many it does take depends on the width. */
+internal val State.topAtMost: Int get() = if (scope != null) 2 else 2 + offices.count { it.stale && it.head != null }
 
 internal const val NOT_SIGNED_IN = "not signed in"
 

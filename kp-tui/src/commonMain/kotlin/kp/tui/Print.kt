@@ -10,7 +10,7 @@ internal const val ON_INPUT = "-"
  * `kp-tui --print <view> [<word>…] -`: the screen of that view after the frames of [input], without its foot and uncut, through the
  * same [update] and [screen] as on a terminal.
  */
-internal fun print(words: List<String>, input: List<String>, offset: (Long) -> Int): Entry {
+internal fun printed(words: List<String>, input: List<String>, offset: (Long) -> Int): Entry {
     val heard = input.fold(started(listOf(ON_INPUT), Size(Int.MAX_VALUE, 0))) { state, line -> update(state, Event.Heard(0, line)).state }
     val office = heard.offices.single()
     val name = words.joinToString(" ")

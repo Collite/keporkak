@@ -30,7 +30,7 @@ fun entry(
 ): Entry = when {
     arguments == listOf("--version") -> Entry(out = "$PROGRAM $VERSION $target\n", exit = 0)
     arguments.size > 2 && arguments.first() == "--print" && arguments.last() == ON_INPUT && arguments.drop(1).dropLast(1).all { it.isName() } ->
-        print(arguments.drop(1).dropLast(1), input(), offset)
+        printed(arguments.drop(1).dropLast(1), input(), offset)
     arguments.firstOrNull() == "--print" && arguments.getOrNull(1).isName() ->
         Entry(err = "$PROGRAM: --print of an office is not built yet; with - as the last word it reads the frames of kp feed on its input\n", exit = NOT_A_FORM)
     !arguments.all { it.isName() } -> Entry(err = FORMS, exit = NOT_A_FORM)
