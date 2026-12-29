@@ -32,7 +32,8 @@ class AfterTheFirstCarriedStageSpec : StringSpec({
             listOf(CARRIED to "coder-1", CARRIED to "reviewer-1", KP_STAGE to "coder-2", KP_STAGE to "reviewer-2").forEach { (stage, seat) ->
                 val role = seat.substringBefore('-')
                 s.asTheTeamLead("""{"kind": "session-request", "stage": "$stage", "subject": "a $role", "args": {"action": "add", "role": "$role", "level": "senior S", "seat": "$seat"}}""")
-                s.until("$seat ready") { s.fold().machine("seat", seat)?.state == "ready" }
+                // S5.17: the stage approved, the fake TeamLead may assign the coder at once — ready, or busy already.
+                s.until("$seat ready") { s.fold().machine("seat", seat)?.state in setOf("ready", "busy") }
             }
 
             listOf(
