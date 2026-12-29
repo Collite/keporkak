@@ -115,7 +115,28 @@ data class Opens(val closes: List<String>, val promised: Duration?)
 
 // rules/engagement.yaml (contracts.md §4.3)
 
-data class Role(val host: String?, val may: String?, val never: String?)
+data class Role(
+    val host: String?,
+    val may: String?,
+    val never: String?,
+    /** S5.4 T1 (D-350): the role this one reports to — its manager; null at the top of the line or off it. */
+    val reportsTo: String? = null,
+    /** S5.4 T1: the role this one asks before its [reportsTo] — the Principal beside the line, for the TeamLead. */
+    val asksFirst: String? = null,
+    /** S5.4 T1 (D-350): what lies outside the role's rights — not forbidden, its manager's (prose; `never:` while it is absent). */
+    val outside: String? = null,
+    /** S5.4 T1: beside the line — manages nobody, is asked. */
+    val beside: Boolean = false,
+)
+
+/** S5.4 T1: the role a sender — a role, or a seat `<role>-…` — holds, as the engine's `roleOwns` reads it; null for none. */
+fun Engagement.roleOf(sender: String): String? = roles.keys.firstOrNull { sender == it || sender.startsWith("$it-") }
+
+/**
+ * S5.4 T3: the sender's manager, whom `to: {manager: from}` addresses — its role's `asks_first`, else its `reports_to`; one
+ * level, none skipped. Null at the top of the line or off it.
+ */
+fun Engagement.managerOf(sender: String): String? = roleOf(sender)?.let(roles::get)?.let { it.asksFirst ?: it.reportsTo }
 
 data class Graduation(val rule: String?, val n: Int?, val never: List<String>)
 

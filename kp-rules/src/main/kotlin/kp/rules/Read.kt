@@ -448,8 +448,13 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
     val roles = doc.mapping(fields["roles"], null, "roles")?.entries?.map { (role, definition) ->
         val prose = doc.mapping(definition, role, "a role")?.let { doc.fields(it, role) }
         Role(prose?.get("host")?.let { doc.text(it, role, "host") }, prose?.get("may")?.let { doc.text(it, role, "may") },
-            prose?.get("never")?.let { doc.text(it, role, "never") }).also { prose?.close() }.let { role to it }
+            prose?.get("never")?.let { doc.text(it, role, "never") },
+            reportsTo = prose?.get(REPORTS_TO)?.let { doc.text(it, role, REPORTS_TO) },
+            asksFirst = prose?.get("asks_first")?.let { doc.text(it, role, "asks_first") },
+            outside = prose?.get("outside")?.let { doc.text(it, role, "outside") },
+            beside = prose?.get("beside")?.let { doc.bool(it, role, "beside") } ?: false).also { prose?.close() }.let { role to it }
     }?.toMap() ?: emptyMap()
+    line(doc, roles)
     val classes = doc.textMap(fields["classes"], null, "classes")?.mapNotNull { (key, prose) ->
         MessageClass.entries.firstOrNull { it.name == key }?.let { it to prose }.also { if (it == null) doc.problem(null, "unknown class '$key'") }
     }?.toMap() ?: emptyMap()
@@ -509,6 +514,21 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
     fields.close()
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
         stopGate, permissions, flatten(mapping), notCounted, withARetire)
+}
+
+/** S5.4: the word for "the spender's manager", "the sender's manager" — a role's own field, and what a budget or a refusal may name. */
+internal const val REPORTS_TO = "reports_to"
+
+/** S5.4 T1 (D-350): each `reports_to` and `asks_first` names a role of the engagement, and `reports_to` goes round in no circle. */
+private fun line(doc: Doc, roles: Map<String, Role>) {
+    roles.forEach { (name, role) ->
+        role.reportsTo?.takeIf { it !in roles }?.let { doc.problem(name, "$REPORTS_TO names unknown role '$it'") }
+        role.asksFirst?.takeIf { it !in roles }?.let { doc.problem(name, "asks_first names unknown role '$it'") }
+        val path = mutableListOf(name)
+        var next = role.reportsTo
+        while (next != null && next in roles && next !in path) next = roles.getValue(next).reportsTo.also { path += next!! }
+        if (next == name) doc.problem(name, "$REPORTS_TO goes round in a circle: ${(path + name).joinToString(" → ")}")
+    }
 }
 
 /** `engagement.yaml:permissions`: each key and the values it may take (contracts.md §4.3, §10; D-18 (4)). */
