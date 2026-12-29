@@ -3,7 +3,7 @@ form: 1
 kind: type
 id: plan
 crafts: [planning-the-build]
-requires: [architecture, contracts]
+requires: [design]
 instance:
   many: false
   since: 2026-12-21
