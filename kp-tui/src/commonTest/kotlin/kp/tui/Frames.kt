@@ -31,7 +31,7 @@ $SEVEN
 
 val MAC_OF_TWO: List<String> = """
 {"hello": {"feed": 1, "office": "mac", "beat": "5s", "kinds": ["inbox", "holds", "stages", "seats", "messages", "budgets", "plan"], "first": ["inbox", "holds", "stages"], "goes": {"inbox": "first", "stages": "first"}}}
-{"head": {"seq": 9120, "at": "2026-12-25T13:02:05Z", "line": "office mac · rules 278b46af6c93 · log at seq 9120", "presence": "Bora: absent", "counts": "0 tickets · 1 told · 0 holds · 1 stage · 4 seats", "sitting": {"gives": false, "reason": "fence.hides: the office has no fence"}}}
+{"head": {"seq": 9120, "at": "2026-12-25T13:02:07Z", "line": "office mac · rules 278b46af6c93 · log at seq 9120", "presence": "Bora: absent", "counts": "0 tickets · 1 told · 0 holds · 1 stage · 4 seats", "sitting": {"gives": false, "reason": "fence.hides: the office has no fence"}}}
 {"view": {"name": "inbox", "seq": 9120, "title": "inbox · 1", "empty": "nothing waits for Bora", "rows": [{"key": "m-0031", "line": "m-0031 · status-report · TOY/P1/S1.2 · from teamlead-1", "enter": ["view", "item", "m-0031"], "prints": ["show", "m-0031"]}]}}
 {"view": {"name": "holds", "seq": 9120, "title": "holds · 0", "empty": "no hold is open", "rows": []}}
 {"view": {"name": "stages", "seq": 9120, "title": "stages · 1", "empty": "no stage is in flight", "rows": [{"key": "TOY/P1/S1.2", "line": "TOY/P1/S1.2 · building · 0:31 · coder-2 busy · 1.12 USD", "enter": ["run", "status", "TOY/P1/S1.2"], "prints": ["status", "TOY/P1/S1.2"]}]}}
