@@ -16,7 +16,7 @@ import kotlin.system.exitProcess
  */
 fun main(arguments: Array<String>) {
     notDumpable()
-    val said = entry(arguments.toList(), NativeMachine.target) { Terminal().terminalInfo.interactive }
+    val said = entry(arguments.toList(), NativeMachine.target, ::linesOfInput, ::offsetAt) { Terminal().terminalInfo.interactive }
     // Before the line is printed: whoever has read it may send a signal at once.
     val signals = if (said.exit == null) wakeOnSignals() else -1
     NativeMachine.err(said.err.encodeToByteArray())
@@ -35,10 +35,18 @@ private fun waitToLeave(signals: Int): Int {
     }
 }
 
+/** The standard input's lines, to its end. */
+private fun linesOfInput(): List<String> {
+    val chunks = generateSequence { bytesOf(KEYBOARD).takeIf { it.isNotEmpty() } }.toList()
+    val all = ByteArray(chunks.sumOf { it.size })
+    chunks.fold(0) { at, chunk -> chunk.copyInto(all, at); at + chunk.size }
+    return all.decodeToString().lines()
+}
+
 /** What is there to read; empty at the end of the input, and when the terminal is gone. */
 @OptIn(ExperimentalForeignApi::class)
 private fun bytesOf(descriptor: Int): ByteArray {
-    val buffer = ByteArray(256)
+    val buffer = ByteArray(4096)
     val count = buffer.usePinned { read(descriptor, it.addressOf(0), buffer.size.convert()) }
     return buffer.copyOf(maxOf(0, count.toInt()))
 }
@@ -51,3 +59,6 @@ internal expect fun wakeOnSignals(): Int
 
 /** Waits until one of the [descriptors] has something to read or has ended: which. All false when a signal woke it. */
 internal expect fun awaitAny(descriptors: IntArray): BooleanArray
+
+/** The seconds this machine's clock is ahead of UTC at an instant, as its time zone has it. */
+internal expect fun offsetAt(epochSeconds: Long): Int
