@@ -71,5 +71,46 @@ class TheLineIsRendered(unittest.TestCase):
             self.assertIn("ok   teamlead", result.stdout)
 
 
+class OneJudgeOfTheNewForms(unittest.TestCase):
+    """T8 (architecture.md §10.10): for every form of T1 to T5, `check-rules.py` asks kp-rules' loader and keeps no copy of its
+    checks — a problem of one of them is reported once, in the loader's words, and nothing else fails. The seam: the checkout's
+    script run with `--root` on a copy of the rules, robots, pool and personas, one edit made."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        self.addCleanup(self.temp.cleanup)
+        self.copy = Path(self.temp.name)
+        for folder in ("rules", "robots", "pool", "agents"):
+            shutil.copytree(ROOT / folder, self.copy / folder)
+
+    def failures(self, name, old, new):
+        replaced(self.copy / name, old, new)
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/check-rules.py"), "--root", str(self.copy)], text=True, capture_output=True)
+        return [line.removeprefix("FAIL ") for line in result.stdout.splitlines() if line.startswith("FAIL ")]
+
+    def test_the_line(self):
+        self.assertEqual(self.failures("rules/engagement.yaml", "  daemon:\n", "  daemon:\n    reports_to: nobody\n    asks_first: nobody\n"),
+                         ["rules/engagement.yaml: daemon: reports_to names unknown role 'nobody'", "rules/engagement.yaml: daemon: asks_first names unknown role 'nobody'"])
+
+    def test_the_circle(self):
+        self.assertEqual(self.failures("rules/engagement.yaml", "  daemon:\n", "  daemon:\n    reports_to: daemon\n"),
+                         ["rules/engagement.yaml: daemon: reports_to goes round in a circle: daemon → daemon"])
+
+    def test_budgets_and_refusals(self):
+        self.assertEqual(self.failures("rules/engagement.yaml", "presence:  #", "budgets:\n  no_such_cap: {tops_up: nobody}\nrefusals:\n  ask: teamlead\npresence:  #"),
+                         ["rules/engagement.yaml: budgets: 'no_such_cap' is no cap", "rules/engagement.yaml: budgets.no_such_cap: tops_up names unknown role 'nobody'",
+                          "rules/engagement.yaml: refusals: only ask: reports_to"])
+
+    def test_the_address(self):
+        failures = self.failures("rules/message-kinds.yaml", "  attack-plan:\n    from: reaper\n    to: bora\n", "  attack-plan:\n    from: reaper\n    to: {manager: you}\n")
+        # The loader reads the kind no further, and says what then names it: the one problem of its form is said once.
+        self.assertEqual([line for line in failures if line.startswith("rules/")], ["rules/message-kinds.yaml: attack-plan: to must be roles, {re: from}, {manager: from} or 'a seat'"])
+
+    def test_the_hold(self):
+        t08 = "  id: T-08\n  'on': message\n  require:\n  - fact: git.branch_exists\n  effects: []\n"
+        self.assertEqual(self.failures("rules/stage-lifecycle.yaml", t08, t08.replace("  effects: []\n", "  effects:\n  - hold: {msg: from}\n    release: nobody\n    until: {fact: ci.state, eq: green}\n")),
+                         ["rules/stage-lifecycle.yaml: T-08: a hold's release names unknown role 'nobody'"])
+
+
 if __name__ == "__main__":
     unittest.main()
