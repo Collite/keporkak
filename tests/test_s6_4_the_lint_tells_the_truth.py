@@ -1,7 +1,10 @@
 """KP/P6/S6.4 — the lint tells the truth (D-470, D-482, D-487; #322, #310).
 
 T2 — `just lint` on a cold tree (#322): a new clone of the checkout's head in a temporary folder, nothing of it built, runs
-`just lint` green, and no line of its output is a second Gradle or Kotlin daemon fighting the first. What it reuses: the
+`just lint` green, kp-rules built by one Gradle run that has ended before any other Gradle run starts — the clone's
+`gradlew` wrapped to note when each run starts and ends — and no line of its output is a second Gradle or Kotlin daemon
+fighting the first. The race is one red in five cold runs (#322), so its lines alone would hold the mend by chance; the
+order of the runs holds it every time. What it reuses: the
 Gradle user home (the wrapper's distribution and the dependencies, never fetched again), and the checkout's Python
 environment, copied into the clone (its stamp says the requirements are installed, so pip is not run). What it does not:
 the build cache, switched off for the clone's builds (`org.gradle.caching=false`), so that kp-rules is compiled there as on
@@ -58,12 +61,35 @@ def cold_lint(clone):
     return ran.returncode, ran.stdout + ran.stderr
 
 
+GRADLE_SHIM = """#!/bin/sh
+here=$(cd "$(dirname "$0")" && pwd)
+echo "start $(date +%s%N) $$ $*" >> "$here/build/gradle-runs.log"
+"$here/gradlew.real" "$@"
+status=$?
+echo "end $(date +%s%N) $$" >> "$here/build/gradle-runs.log"
+exit $status
+"""
+
+
+def gradle_runs(clone):
+    """Each Gradle run of [clone], in the order they started: (start, end, its arguments), in nanoseconds."""
+    starts, ends = {}, {}
+    for line in (clone / "build/gradle-runs.log").read_text().splitlines():
+        word, at, pid, *rest = line.split(" ", 3) + [""]
+        (starts if word == "start" else ends)[pid] = (int(at), rest[0].strip()) if word == "start" else int(at)
+    return sorted((start, ends.get(pid), arguments) for pid, (start, arguments) in starts.items())
+
+
 def a_clone(into):
-    """A new clone of the checkout's head in [into], nothing built; the checkout's Python environment copied into it."""
+    """A new clone of the checkout's head in [into], nothing built; the checkout's Python environment copied into it, and its
+    `gradlew` wrapped to note each run's start and end in build/gradle-runs.log."""
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True, check=True).stdout.strip()
     subprocess.run(["git", "clone", "--quiet", "--shared", "--no-checkout", str(ROOT), str(into)], check=True)
     subprocess.run(["git", "checkout", "--quiet", "--detach", head], cwd=into, check=True)
     shutil.copytree(ROOT / "build/python", into / "build/python", symlinks=True)
+    (into / "gradlew").rename(into / "gradlew.real")
+    write(into / "gradlew", GRADLE_SHIM)
+    (into / "gradlew").chmod(0o755)
     return into
 
 
@@ -77,6 +103,11 @@ class TheLintOnAColdTree(unittest.TestCase):
             fights = [line for line in said.splitlines() if any(fight in line for fight in FIGHTS)]
             self.assertEqual(fights, [], said[-6000:])
             self.assertNotIn("FROM-CACHE", said, "the clone's build took results from the build cache: it was not cold")
+            runs = gradle_runs(clone)
+            first, others = runs[0], runs[1:]
+            self.assertIn(":kp-rules:jar", first[2], runs)
+            self.assertIsNotNone(first[1], runs)
+            self.assertEqual([run for run in others if run[0] < first[1]], [], "a Gradle run started before kp-rules was built")
             self.assertEqual(code, 0, said[-6000:])
             self.assertRegex(said.strip().splitlines()[-1], r"^== just lint: [0-9]+ s$")
 
