@@ -51,6 +51,25 @@ told() {
     class=told
 }
 
+# The fields of a hold's first line after its time (S5.6 T13), `h-<seq> · <what waits ← on what> · release: … · since …`: sets
+# ticket (its key), class (told: it waits on Bora), kind (what waits on what) and stage — `no stage`: it has no line of the three.
+held() {
+    rest=$1
+    ticket=${rest%% · *}; rest=${rest#* · }
+    kind=${rest%% · *}
+    stage="no stage"
+    class=told
+}
+
+# One dated line's fields, read as its form says: an item's, a hold's or a told message's.
+item() {
+    case $1 in
+        '#'*) fields "$1" ;;
+        'h-'*) held "$1" ;;
+        *) told "$1" ;;
+    esac
+}
+
 # The inbox as it stands: each class-B item and told message counted, every one noted as seen. Prints the count, then those seen.
 waiting() {
     count=0
@@ -59,7 +78,7 @@ waiting() {
         case $line in
             $dated)
                 item=${line#* · }
-                case $item in '#'*) fields "$item" ;; *) told "$item" ;; esac
+                item "$item"
                 seen="$seen$ticket "
                 case $class in B | "B, held by "* | told) count=$((count + 1)) ;; esac
                 ;;
@@ -80,7 +99,7 @@ follow() {
             $dated)
                 pending=no
                 item=${line#* · }
-                case $item in '#'*) fields "$item" ;; *) told "$item" ;; esac
+                item "$item"
                 case $seen in *" $ticket "*) continue ;; esac
                 seen="$seen$ticket "
                 case $class in B | "B, held by "* | told) ;; *) continue ;; esac

@@ -24,6 +24,8 @@ class TheViewHoldsSpec : StringSpec({
         }).use { office ->
             office.send("teamlead", proposal())
             office.kp("approve", "${office.ticket(office.id("assignment-proposal"))}", peer = ROOT)
+            // The performer answers on its own lane: its answer judged, the office settles.
+            office.office.settle() shouldBe true
             val held = office.office.lines().map { it.entry }.filterIsInstance<kp.model.Held>().single()
             val chain = "worktree.create for KP/P2/S2.1 ← the spec's race · release: bora · since ${office.time(held.at.value)}"
 

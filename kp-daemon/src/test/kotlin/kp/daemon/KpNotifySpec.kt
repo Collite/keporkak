@@ -37,7 +37,8 @@ class KpNotifySpec : StringSpec({
                 send("teamlead", "merge", "{}")
                 classify("a blocker?")
                 fakes.until("the class-B item raised") { fakes.notifications().size == 2 }
-                val held = inbox().filter { it.startsWith("#") }.drop(1)
+                // S5.6 T13: what the Deputy keeps for Bora — holds whose release is his — heads the inbox, oldest first.
+                val held = inbox().filter { it.startsWith("#") }.take(2)
                 held.map { it.substringAfter(" · ").substringBefore(" · $stage") } shouldBe listOf("held by robot:DEP-3 · merge", "B, held by robot:DEP-9 · classify-request")
                 fakes.notifications().last() shouldBe "${held.last().substringBefore(" · ")} classify-request|$stage|rolls: none"
                 inbox() shouldContain "   default: follow-up" // a line of the item kp-notify does not show

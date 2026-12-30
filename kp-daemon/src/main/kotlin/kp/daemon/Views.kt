@@ -56,9 +56,36 @@ internal class Views(
         val open = Engine(office.rules.ruleSet).tickets(state)
         val tickets = state.tickets.filter { (number, _) -> number in open }.toSortedMap()
         val told = told(state)
-        val lines = if (tickets.isEmpty() && told.isEmpty()) null else Index(lines())
-        val rows = tickets.map { (number, ticket) -> itemRow(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
+        // S5.6 T13: what waits on the Admin first — the holds whose release is his, oldest first; a hold that is a ticket's item is that
+        // ticket's row, once: the inbox counts items, not records.
+        val waits = state.holds.values.filter { (it.owner ?: BORA) == BORA }
+        val lines = if (tickets.isEmpty() && told.isEmpty() && waits.isEmpty()) null else Index(lines())
+        val ticketOf = waits.associateWith { hold -> ticketOf(hold, tickets, state) }
+        val top = waits.map { hold -> ticketOf[hold]?.let { number -> itemRow(number, tickets.getValue(number), lines!!, open = true) } ?: holdRow(hold, state) }
+        val shown = ticketOf.values.filterNotNull().toSet()
+        val rows = top + tickets.filterKeys { it !in shown }.map { (number, ticket) -> itemRow(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
         return ViewOf(INBOX, state.seq, "inbox · ${rows.size}", NOTHING_FOR_BORA, rows)
+    }
+
+    /**
+     * S5.6 T13: the open ticket a hold of the Admin's is one item with, if any — the ticket of the message it holds (a robot's, an ask
+     * for an act on its thread), or of the late job of the seat it holds; null when it has none.
+     */
+    private fun ticketOf(hold: kp.engine.OpenHold, tickets: Map<Long, Ticket>, state: State): Long? {
+        val jobs = state.openJobs(hold.id).map { it.id }.toSet()
+        return tickets.entries.firstOrNull { (_, ticket) -> ticket.item == hold.id || ticket.item in jobs }?.key
+    }
+
+    /**
+     * S5.6 T13: a hold of the Admin's that is no ticket's item, as `kp inbox` prints it — its time, key and chain — and under it the line to
+     * type: his hand on the seat whose wake is kept, else the hold's page.
+     */
+    private fun holdRow(hold: kp.engine.OpenHold, state: State): Row {
+        val key = KEY_PREFIX + hold.key
+        val head = listOf(time(hold.since), key, chain(hold, state)).joinToString(" · ")
+        val type = if (hold.source == KEPT_SOURCE && hold.by == MAILROOM) listOf("$SUDO reseat ${hold.id} [text]", "$SUDO tell ${hold.id} <text>")
+            else listOf("$SHOW_HOLD $key")
+        return Row(key, head, enter = listOf(VIEW, HOLD_PAGE, key), prints = listOf(VIEW, HOLD_PAGE, key), under = type.map { "   $it" })
     }
 
     /**
@@ -708,6 +735,10 @@ internal class Views(
         val HOLD_PAGE = HOLDS.removeSuffix("s")
         const val KEY_PREFIX = "h-"
         private const val NOTHING_HELD = "nothing waits"
+        private const val KEPT_SOURCE = "kept"
+        private const val MAILROOM = "mailroom"
+        /** S5.6 T13: the line that prints a hold's page — a read, as `kp show` is. */
+        private val SHOW_HOLD = "kp view $HOLD_PAGE"
         private const val WORK_IN_FLIGHT = "office.work_in_flight"
         private const val OPERATIONS_IN_FLIGHT = "office.operations_in_flight"
         private const val JOB_LATE = "job.late"

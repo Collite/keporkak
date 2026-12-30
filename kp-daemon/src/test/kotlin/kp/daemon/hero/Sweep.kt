@@ -804,6 +804,8 @@ private class Sweeper(private val root: Path) {
             MessageField.STAGE -> Datum.Text(CASE_STAGE)
             MessageField.BY -> Datum.Text(if (world.sender == World.BORA) "bora-cli" else "seat:${world.sender}")
             MessageField.TO -> world.to?.let(Datum::Text)
+            // S5.6 T11: a case's message is its own thread's first; what a declared wait reads of it is no requirement the sweep judges.
+            MessageField.THREAD -> null
         }
         is Value.Reply -> null
         is Value.Pool -> rules.pool.values[value.file].orEmpty().let { if (value.file == PoolFile.OFFICE) it.getOrNull(rules.pool.offices.keys.indexOf("panda")) else it.singleOrNull() }?.get(value.path)?.let(::literal)
