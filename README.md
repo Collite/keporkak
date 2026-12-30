@@ -15,7 +15,10 @@ just office-check   # on the office: what it has, and what Bora must still do (r
 
 Before a push, `just lint` (S5.1): the rule, changelog and schema checks and the three specs that are lints, with no build
 of the daemon, side by side; the three specs run again only when something they read has changed, else Gradle hands back
-their last run's results (S6.3). `just check` runs it first and ends at a red one. A pull request's check is `just gate`:
+their last run's results (S6.3). With the specs, two lints read the spec and test files (S6.4): a case taken out — Kotest's
+`enabled = false`, JUnit's `@Disabled`, Python's `skip` and their kin, not a case that runs when its environment is given —
+cites the `Collite/keporkak#<n>` that puts it back, and a real-time wait outside a bounded poll is a line of
+`build-support/allowed-waits.txt`, with its reason or its issue (`build-support/check_specs.py`). `just check` runs it first and ends at a red one. A pull request's check is `just gate`:
 the lint, the cast, the compile of every module, and every spec and Python test module but the slow ones, which
 `build-support/slow-specs.txt` names, each with its seconds, by the line its header gives; they run in `just check`, on
 master after the merge. A line of that list names one spec class — `<module>:<SpecClass>` when no other spec class of the

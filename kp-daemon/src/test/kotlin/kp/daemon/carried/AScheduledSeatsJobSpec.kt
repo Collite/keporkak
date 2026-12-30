@@ -139,7 +139,7 @@ class AScheduledSeatsJobSpec : StringSpec({
 
     // T6 [only the session's first prompt is the job: a later prompt, with a job open, is the text S5.1 sends (B2, review-083)]
     // Taken out on Bora's word (D-312): it failed by chance in CI run 52284529887 (expected 1, was 2), on code master's
-    // run 52282740923 passed; no issue names it yet — KT S3.1's Found line asks for one, and for what puts it back.
+    // run 52282740923 passed. Collite/keporkak#289 names it and what puts it back.
     "a later prompt of the session, with a job open, is S5.1's text alone: reaper-1's second tell, in the session the first one started, has no job header".config(enabled = false, timeout = 15.minutes) {
         reaper().use { s ->
             s.start()

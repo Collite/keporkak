@@ -9,6 +9,8 @@
 # (`kp-daemon:kp.daemon.SomeSpec`); a line that names no spec class or test module, or a simple name two spec classes of
 # its module share, fails the gate with the line. The heroes (kp-daemon's hero/) are `just hero`'s and are never in a
 # module's `test`. Lines marked S6.3 were measured on dsk on 2026-12-28 from the gate's own JUnit reports (S6.3 T4).
+# Lines marked S6.4 were measured on dsk on 2026-12-29, the module run alone with what it builds not up to date and the
+# build cache off, as on CI's empty cache (S6.4 T2, T6).
 #
 # The lint's own specs (`just lint` ran them a moment before)
 kp-rules:DecidesNothingSpec              lint
@@ -94,3 +96,5 @@ python:test_office_check                  13 s
 python:test_s4_26_keep_runs_key           12 s
 python:test_s4_3_kp_cred_and_just_as      11 s
 python:test_s4_2_gitops_key               11 s
+python:test_cast_install                  72 s · S6.4: it links the native program (#300); 9 s when the link is up to date
+python:test_s6_4_the_lint_tells_the_truth 246 s · S6.4: T2 runs `just lint` on a new clone, cold (#322)

@@ -82,6 +82,13 @@ class Spec:
         return f"tests/{self.python.split('.')[0]}.py" if self.python is not None else self.tasks[0].split(":")[1]
 
 
+def classes_of(task):
+    """The task that compiles the specs [task] runs (#308, KP S6.4 T7): `jvmTestClasses` beside a multiplatform module's
+    `jvmTest`; `testClasses` beside a JVM module's `test`, and beside kp-daemon's `hero`, whose specs are of that source set."""
+    module, _, name = task.rpartition(":")
+    return f"{module}:{'jvmTestClasses' if name == 'jvmTest' else 'testClasses'}"
+
+
 def started(command, copy, environment=None, output=None):
     return subprocess.Popen(command, cwd=copy, text=True, stdout=output or subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
                             env={**os.environ, **(environment or {})})
@@ -201,7 +208,7 @@ def main(arguments):
             subprocess.run(["git", "apply", str(patch)], cwd=copy, check=True)
         if spec.python is None:
             (copy / "build/narrowed.gradle").write_text(NARROWED % (", ".join(map(repr, includes("hero", spec.pattern))), ", ".join(map(repr, includes("test", spec.pattern)))))
-            compiled = subprocess.run(gradle(copy, spec.tasks[0].rsplit(":", 1)[0] + ":testClasses"),
+            compiled = subprocess.run(gradle(copy, classes_of(spec.tasks[0])),
                                       cwd=copy, text=True, capture_output=True)
             if compiled.returncode != 0:
                 say(compiled.stdout[-4000:])

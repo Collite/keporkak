@@ -2,10 +2,12 @@
 Gradle on a copy and are shown in the stage's evidence; these need no Gradle run."""
 import importlib.util
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 MUTANT = ROOT / "build-support/mutant.py"
@@ -137,6 +139,52 @@ class JustMutantSeesAMultiplatformModule(unittest.TestCase):
 
     def test_the_checkout_s_cast_spec_is_found(self):
         self.assertEqual(self.mutant.tasks_for("kp-cast:TheHistorySpec"), ([":kp-cast:jvmTest"], "TheHistorySpec"))
+
+
+def loaded_many():
+    sys.path.insert(0, str(ROOT / "build-support"))
+    spec = importlib.util.spec_from_file_location("many", ROOT / "build-support/many.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class JustManyCompilesTheTaskTheModuleHas(unittest.TestCase):
+    """S6.4 T7 (#308): `just many` on a multiplatform module's spec compiled `<module>:testClasses`, which that module does
+    not have, and exited 4. It compiles the classes of the task `mutant.tasks_for` gives — with no Gradle run here."""
+
+    def test_a_multiplatform_module_s_spec_compiles_jvmTestClasses(self):
+        many = loaded_many()
+        tasks, _ = many.tasks_for("kp-cast:TheHistorySpec")
+        self.assertEqual(many.classes_of(tasks[0]), ":kp-cast:jvmTestClasses")
+        self.assertEqual(many.Spec("kp-cast:TheHistorySpec").tasks, [":kp-cast:jvmTest"])
+
+    def test_just_many_on_a_multiplatform_spec_runs_the_compile_of_jvmTestClasses(self):
+        # many.main itself, its copies and its Gradle faked: the compile it runs is the one that is held (B2 of review-089).
+        many = loaded_many()
+        ran = []
+
+        def run(command, *arguments, **options):
+            ran.append(command)
+            return subprocess.CompletedProcess(command, 1 if command[0] == "./gradlew" else 0, "", "")
+
+        handlers = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
+        try:
+            with mock.patch.object(many, "copy_of_the_working_tree", lambda copy: (copy / "build").mkdir()), \
+                    mock.patch.object(many.subprocess, "run", run), mock.patch.object(many, "say", lambda text: None):
+                code = many.main(["kp-cast:TheHistorySpec", "1"])
+        finally:
+            for number, handler in handlers.items():
+                signal.signal(number, handler)
+        compiles = [command for command in ran if command[0] == "./gradlew"]
+        self.assertEqual(code, many.DOES_NOT_BUILD)
+        self.assertEqual(len(compiles), 1, ran)
+        self.assertEqual(compiles[0][-1], ":kp-cast:jvmTestClasses", compiles)
+
+    def test_a_jvm_module_s_spec_and_a_hero_compile_testClasses_as_before(self):
+        many = loaded_many()
+        self.assertEqual(many.classes_of(many.tasks_for("kp-engine:FoldDeterminismSpec")[0][0]), ":kp-engine:testClasses")
+        self.assertEqual(many.classes_of(":kp-daemon:hero"), ":kp-daemon:testClasses")
 
 
 if __name__ == "__main__":

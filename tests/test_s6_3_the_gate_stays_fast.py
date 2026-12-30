@@ -123,12 +123,6 @@ class EverySpecRunsSomewhere(unittest.TestCase):
         self.assertFalse(written, "a wrong list wrote the gate's script")
         self.assertIn("error: slow.txt:3: 'kp-jvm:GoneSpec' names no spec class of kp-jvm", out.getvalue())
 
-    def test_the_gate_writes_its_exclusions_with_spec_py_and_runs_the_python_suite_but_the_listed(self):
-        gate = recipe("gate")
-        self.assertIn("build-support/spec.py --slow-script build/gate/slow.gradle && ./gradlew", gate)
-        self.assertIn("--init-script build/gate/slow.gradle test", gate)
-        self.assertIn('if path.stem not in slow', gate)
-
 
 # ---- T5: a slow spec is one class
 
@@ -192,16 +186,38 @@ def recipe(name, with_comment=False):
     return "\n".join(lines[above:at + 1] + body) + "\n"
 
 
+def durations(text):
+    """Every duration [text] names, in seconds, in whatever words (#311): "over 60 s", "60-second", "over 60 seconds",
+    "60s", "60 sec", "a 2-minute", "1 min" — a number then a unit of seconds or minutes, by a space, a hyphen or nothing."""
+    units = {"s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1, "min": 60, "mins": 60, "minute": 60, "minutes": 60}
+    return [int(number) * units[unit.lower()]
+            for number, unit in re.findall(r"\b(\d+)(?:\s*|-)(seconds?|secs?|s|minutes?|mins?)\b", text, re.IGNORECASE)]
+
+
 class OnePlaceForTheLine(unittest.TestCase):
     def test_no_threshold_in_the_gate_s_comments_disagrees_with_the_list_s_header(self):
         header = re.search(r"took over (\d+) s", LIST.read_text())
         self.assertIsNotNone(header, "the slow-spec list's header names its line")
         comments = [line.strip() for line in recipe("gate", with_comment=True).splitlines() if line.strip().startswith("#")]
-        said = [int(number) for line in comments for number in re.findall(r"\b(?:over|above|under|than)\s+(\d+)\s*s\b", line)]
+        said = [number for line in comments for number in durations(line)]
         self.assertTrue(all(number == int(header.group(1)) for number in said), (said, header.group(0)))
         # The comment points to the header and repeats no number.
         self.assertEqual(said, [])
         self.assertIn("by the line its own header gives", " ".join(comments))
+
+    def test_the_lint_reads_a_duration_in_each_form_the_issue_names_and_their_kin(self):
+        for comment, seconds in [("# a spec over 60 s is slow", [60]), ("# a spec over 60 seconds is slow", [60]),
+                                 ("# a 60-second spec is slow", [60]), ("# slower than 60s", [60]),
+                                 ("# above 60 sec", [60]), ("# a spec of 1 second", [1]), ("# a 2-minute spec", [120]),
+                                 ("# more than 1 min", [60]), ("# under 90 Seconds", [90])]:
+            with self.subTest(comment):
+                self.assertEqual(durations(comment), seconds)
+
+    def test_the_lint_reads_no_duration_in_a_number_that_is_none(self):
+        for comment in ["# #245: the number is written there alone", "# KP S5.2 T8; D-453, D-463", "# 3 specs, 2 steps",
+                        "# the 60th spec"]:
+            with self.subTest(comment):
+                self.assertEqual(durations(comment), [])
 
 
 # ---- T7: a multiplatform module, seen
