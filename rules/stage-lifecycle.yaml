@@ -2236,7 +2236,10 @@ flag_thread:
     guard: 'a ruling asked: its outcomes are the Admin''s (S5.17) · nothing more'
     id: FLAG_THREAD-08
     'on': message
-    require: []
+    require:
+    - not:
+        arg: default
+        eq: done
     effects: []
   - from: asked
     to: expired

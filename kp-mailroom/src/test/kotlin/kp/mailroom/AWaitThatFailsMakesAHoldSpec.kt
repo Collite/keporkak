@@ -72,7 +72,7 @@ class AWaitThatFailsMakesAHoldSpec : StringSpec({
 
         kept should refusedBy("T-08", "{fact: ci.state, eq: green}")
         kept.refusalsToday shouldBe 0L
-        office.readBack().records<Refused>().single().refusalsToday?.toLong() shouldBe 0L
+        office.readBack().records<Refused>().single().also { it should refusedBy("T-08", "{fact: ci.state, eq: green}") }.refusalsToday?.toLong() shouldBe 0L
         office.readBack().records<Held>() shouldBe emptyList()
         office.stage() shouldBe "assigned"
     }

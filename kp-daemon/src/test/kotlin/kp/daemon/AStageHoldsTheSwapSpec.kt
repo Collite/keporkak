@@ -52,7 +52,11 @@ class AStageHoldsTheSwapSpec : StringSpec({
                 var first: OperationResult? = null
                 swap.perform(held.request) { first = it }
                 (first as OperationResult.Waiting).on shouldBe "$OTHER, paused"
+                // An absence: having answered waiting, the performer starts nothing of itself — no hour of polling is left in it. The
+                // mailroom tries it again; nothing else does.
+                Thread.sleep(2_000)
                 held.calls() shouldBe ""
+                held.ended shouldBe false
                 swap.reading(left.disk.office)
                 var again: OperationResult? = null
                 swap.perform(held.request) { again = it }
