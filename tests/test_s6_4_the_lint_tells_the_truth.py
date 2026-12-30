@@ -188,6 +188,22 @@ class ACaseTakenOutNamesItsIssue(Tree):
                 self.python("    # Collite/keporkak#7 puts it back", line, "    def test_it(self):", "        pass")
                 self.assertEqual(self.failures()[:2], (0, []))
 
+    def test_an_issue_cited_at_one_case_is_not_cited_at_the_next(self):
+        # The comment at the case is the comment lines right above it: an issue further up, past code, names another case
+        # (B3 of review-089).
+        self.kotlin("    // taken out: it fails by chance. Collite/keporkak#182 names it",
+                    '    "a case".config(enabled = false) { }',
+                    '    "a case that runs" { }',
+                    "    // taken out: it fails too",
+                    '    "another case".config(enabled = false) { }')
+        self.assertEqual(self.failures()[:2], (1, [f"{KT}TheSpec.kt:8: a case taken out (Kotest's enabled = false) and no "
+                                                   "Collite/keporkak#<n> at it names what puts it back"]))
+        (self.root / KT / "TheSpec.kt").unlink()
+        self.python("    # Collite/keporkak#7 puts it back", '    @unittest.skip("broken")', "    def test_it(self):", "        pass",
+                    "", '    @unittest.skip("broken too")', "    def test_that(self):", "        pass")
+        self.assertEqual(self.failures()[:2], (1, ["tests/test_fix.py:10: a case taken out (unittest's skip) and no "
+                                                   "Collite/keporkak#<n> at it names what puts it back"]))
+
     def test_a_skipTest_no_condition_opens_is_taken_out_and_one_under_an_if_is_not(self):
         self.python("    def test_it(self):", '        self.skipTest("broken")')
         self.assertEqual(self.failures()[1], ["tests/test_fix.py:6: a case taken out (a skipTest no condition opens) and no "
