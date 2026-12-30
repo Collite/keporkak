@@ -117,7 +117,7 @@ private class LogGenerator(seed: Int) {
 private fun State.times(): List<String> = listOfNotNull(at) +
     machines.values.flatMap { subjects -> subjects.values.map { it.since } } +
     deadlines.values.mapNotNull { it.deadline } + held.values.map { it.since } + tickets.values.map { it.at } + sessions.values + operations.map { it.since } +
-    jobs.values.flatMap { listOfNotNull(it.since, it.deadline) }
+    jobs.values.flatMap { listOfNotNull(it.since, it.deadline) } + holds.values.map { it.since } + solved.flatMap { listOf(it.hold.since, it.at) }
 
 /**
  * What "every time in the state is a time of the log" reads of the state — [times], and the refusals' days — and what
@@ -125,7 +125,7 @@ private fun State.times(): List<String> = listOfNotNull(at) +
  */
 val TIMES_IN_THE_STATE = Projection(
     "every time in the state (FoldDeterminismSpec)",
-    compares = setOf("at", "machines", "deadlines", "held", "tickets", "sessions", "operations", "refusals", "jobs"),
+    compares = setOf("at", "machines", "deadlines", "held", "tickets", "sessions", "operations", "refusals", "jobs", "holds", "solved"),
     leavesOut = mapOf(
         "seq" to "a line's number, not a time",
         "rules" to "the hash of the rule set in force, not a time",
@@ -164,6 +164,8 @@ val QUESTIONS_THE_LOGS_EXERCISE = Projection(
         "conformances" to "never filled: the generator's operations are not `office.conformance` — TheProbesOfAConformanceSpec asks it (S4.5)",
         "unjudged" to "not asked: an unfinished last judgement is generated, and not asked for — a Found line of S2.8",
         "opened" to "not asked: an unfinished last judgement is generated, and not asked for — a Found line of S2.8",
+        "holds" to "not asked: the generator writes a robot's held and no hold of a source, nor a released — TheFoldOfHoldsSpec asks it (S5.6)",
+        "solved" to "not asked: the generator writes no released — TheFoldOfHoldsSpec asks it (S5.6)",
     ),
 )
 

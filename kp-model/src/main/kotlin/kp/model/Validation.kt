@@ -69,7 +69,7 @@ private val recordShapes = mapOf(
     // A message a robot or a queue holds is the same record, written before these fields with none of them.
     "held" to shape("id by until", "id" to text, "by" to text, "until" to text, "ticket" to nullable(integer()), "deadline" to nullable(timestamp),
         "what" to text, "source" to choice("wait", "kept", "waiting", "effect"), "rule" to text, "requirement" to text, "failed" to objectValue,
-        "release" to text, "behind" to integer(1), "cause" to text, "observed" to objectValue),
+        "release" to text, "behind" to integer(1), "cause" to text, "observed" to objectValue, "trigger" to objectValue),
     // KP S5.6 T1: a hold ends — [hold] the seq of its `held` record, [by] what ended it (the cause of the judgement that made its
     // requirement true), [solved] who solved it; [reason], when what it waited for can no longer come true and it is closed with it.
     "released" to shape("hold by", "hold" to integer(1), "id" to text, "by" to text, "solved" to text, "reason" to text),

@@ -181,7 +181,7 @@ internal class Check(private val rules: InForceRules) {
                     else -> {
                         judged++
                         val recorded = recorded(record, lines.drop(lines.indexOfFirst { it.entry === record } + 1))
-                        val rejudged = rejudged(judge(judging, state, message, (record.json[OBSERVED] as? JsonObject)))
+                        val rejudged = rejudged(judge(judging, state, message, (record.json[OBSERVED] as? JsonObject)), message)
                         if (recorded != rejudged) {
                             differ++
                             finding("${line.file}:${line.number} ${message.id.value} ${message.kind}: recorded $recorded; re-judged $rejudged")
@@ -224,7 +224,9 @@ internal class Check(private val rules: InForceRules) {
         else -> "${(record as Record).event}"
     }
 
-    private fun rejudged(decision: Decision): String = when (decision.outcome) {
+    private fun rejudged(decision: Decision, message: Message): String = when (decision.outcome) {
+        // S5.6 T2: a seat's message its rule keeps back is refused, and nothing of it waits.
+        Outcome.HOLD if message.by.startsWith(SEAT) -> refusal(decision.rule, decision.requirement, decision.failed)
         Outcome.REFUSE -> refusal(decision.rule, decision.requirement, decision.failed)
         Outcome.DELIVER -> delivery(decision.rule, decision.moves.map(::move), decision.messageClass?.name, decision.waitsForBora, decision.deadline, decision.answers, decision.counted)
         // S5.4 T5, S5.6 T1: kept back by its rule's `wait:` — its `held` record names the rule and the requirement.
@@ -415,3 +417,5 @@ internal object FoldCheck {
 
 /** KP S5.6 T1: the `source` of a `held` record a judgement wrote when it came to HOLD (architecture.md §10.2, source 1). */
 private const val WAIT = "wait"
+/** The `by` of a seat's own message (contracts.md §2.1). */
+private const val SEAT = "seat:"

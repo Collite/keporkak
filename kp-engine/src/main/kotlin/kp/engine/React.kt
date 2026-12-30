@@ -29,7 +29,7 @@ data class RobotHold(val by: String, val until: String, val ticket: Boolean, val
  * S5.4 T5 (architecture.md §10.2): a robot's rule kept back — its `if` holds and a requirement of its `wait:` fails: HOLD, the
  * rule and that requirement as a refusal names one. Nothing of the rule is done; the mailroom writes no `held` for it before S5.6.
  */
-data class RobotWait(val rule: String, val requirement: String, val failed: Datum)
+data class RobotWait(val rule: String, val requirement: String, val failed: Datum, val role: String = "")
 
 /**
  * What the robots do with one trigger: the rules that fired, in order, their sends and wakes; for an arrival, whether a
@@ -89,7 +89,7 @@ internal class Reacting(
                 // S5.4 T5: all of its `if` holds; a failing `wait` keeps it back — HOLD, nothing of it done.
                 evaluation.firstFailure(rule.wait)?.let { kept ->
                     observed.putAll(evaluation.observed)
-                    waits += RobotWait(rule.id, render(kept), form(kept))
+                    waits += RobotWait(rule.id, render(kept), form(kept), robot.role)
                     return@forEach
                 }
                 fired += rule.id

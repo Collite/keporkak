@@ -222,11 +222,13 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private val machines = Machines(rules, state)
     /** S5.4 T5: the first effect kept back by its `wait:` — the transition that requested it and the requirement that failed. */
     private var kept: Pair<String, Requirement>? = null
+    /** S5.6 T2: that effect, resolved as it would have been requested — what the office keeps, and names in its `held` record. */
+    private var keptEffect: Requested? = null
 
-    /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms. */
+    /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms; S5.6 T2: and what it kept. */
     private fun keptBack(rule: String, requirement: Requirement) = Decision.create(
         Outcome.HOLD, rule = rule, requirement = render(requirement), failed = form(requirement),
-        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(),
+        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(), kept = keptEffect,
     )
 
     fun run(): Decision = if (context.event == Event.MESSAGE) arrival() else fire()
@@ -515,7 +517,18 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private fun effects(effects: List<Effect>, rule: String): List<Requested> = effects.mapNotNull { effect ->
         if (effect.condition?.let(evaluation::holds) == false) return@mapNotNull null
         // S5.4 T5: an effect whose `wait:` fails keeps its rule back — the first such is the judgement's HOLD.
-        evaluation.firstFailure(effect.wait)?.let { failed -> if (kept == null) kept = rule to failed; return@mapNotNull null }
+        evaluation.firstFailure(effect.wait)?.let { failed ->
+            if (kept == null) {
+                kept = rule to failed
+                keptEffect = effect.takeIf { it !is Effect.Count }?.let { requested(it, rule) }
+            }
+            return@mapNotNull null
+        }
+        requested(effect, rule)
+    }
+
+    /** One effect as it is requested, or null for one that requests nothing of the mailroom (a count moves its counter here). */
+    private fun requested(effect: Effect, rule: String): Requested? =
         when (effect) {
             is Effect.Count -> null.also { evaluation.count(effect.counter) }
             is Effect.Emit -> Requested.Emit(rule, effect.kind, (evaluation.value(effect.to) as? Datum.Text)?.value, filled(resolved(effect.args), context.stage))
@@ -524,7 +537,6 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             // S5.4 T5: the effect that declares one is read and carried; the mailroom writes its record from S5.6.
             is Effect.Transition, is Effect.Wait, is Effect.Hold -> null
         }
-    }
 
     private fun resolved(values: Map<String, Value>): Map<String, Datum> = values.mapValues { evaluation.value(it.value) ?: Datum.Null }
 

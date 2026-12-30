@@ -61,6 +61,8 @@ data class Hold(val by: String, val until: String, val since: String)
 data class OpenHold(
     val key: Long, val id: String, val by: String, val until: String, val what: String?, val source: String?, val rule: String?, val requirement: String?,
     val failed: Datum?, val release: String?, val behind: Long?, val cause: String?, val since: String,
+    /** KP S5.6 T2: what was judged when the rule kept it back, as its `held` record writes it; null for any other source. */
+    val trigger: Datum? = null,
 )
 
 /** KP S5.6 T1: a hold that ended — the hold as it stood, when, by what, who solved it, or why it was closed. */
@@ -267,7 +269,7 @@ private class Folding(state: State) {
                 // KP S5.6 T1: every `held` opens a hold, a robot's too — one record. A robot holding again what another let go replaces its hold.
                 s.holdOn(line.id)?.takeIf { line.source == null }?.let { s = s.copy(holds = s.holds - it.key) }
                 val hold = OpenHold(line.seq.longValueExact(), line.id, line.by, line.until, line.what, line.source, line.rule, line.requirement,
-                    line.plain()[FAILED_FORM]?.let(Datum::of), line.release, line.behind, line.cause, at)
+                    line.plain()[FAILED_FORM]?.let(Datum::of), line.release, line.behind, line.cause, at, line.plain()[TRIGGER]?.let(Datum::of))
                 s = s.copy(holds = s.holds + (hold.key to hold))
                 if (line.source != null) return@apply
                 s = s.copy(held = s.held + (line.id to Hold(line.by, line.until, at)))
@@ -415,6 +417,7 @@ private const val PROBES_FAILED = "failed"
 private const val SEAT = "seat"
 private const val WITH = "with"
 private const val FAILED_FORM = "failed"
+private const val TRIGGER = "trigger"
 
 /** A deadline a line carries: a time, or null — which, on a `held` record, suspends the wait. */
 private class Carried(val deadline: String?)

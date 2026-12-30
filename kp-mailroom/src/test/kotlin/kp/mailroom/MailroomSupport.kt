@@ -333,6 +333,8 @@ val WHERE_THE_LOG_ENDS = Projection(
         "pushes" to "not compared: how a stage's last push ended is read back from its record, which a restart keeps — the stage's machine is compared (S4.14)",
         "conformances" to "not compared: how a stage's last conformance ended is read back from its operation's record, which a restart keeps — the stage's machine is compared (S4.5)",
         "jobs" to "job ids, which a restart numbers differently: a job is named by the line that asked it — AJobIsARecordSpec reads the records (S5.3)",
+        "holds" to "a hold is keyed by its held record's seq, which a restart numbers differently — the S5.6 specs read the records",
+        "solved" to "holds keyed by their held record's seq, which a restart numbers differently — the S5.6 specs read the records",
     ),
 )
 

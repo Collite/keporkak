@@ -90,19 +90,16 @@ class TheLineInTheMailroomSpec : StringSpec({
         refused.ask shouldBe "teamlead"
     }
 
-    "T5: a message its rule keeps back — HOLD — is answered held with the rule and the requirement, and nothing of it is written before S5.6" {
+    "T5: a seat's message its rule keeps back — HOLD — is refused with the rule and the requirement, and nothing of it waits (S5.6 T2)" {
         val t08 = "  id: T-08\n  'on': message\n  require:\n  - fact: git.branch_exists\n  effects: []\n"
         val office = Office(seed = "assigned", rules = {
             edit("rules/stage-lifecycle.yaml", t08, t08.replace("  effects: []\n", "  effects:\n  - count: stops\n    wait:\n    - fact: ci.state\n      eq: green\n"))
         })
         office.facts.set(STAGE, "git.branch_exists", true)
         office.facts.set(STAGE, "ci.state", "red")
-        val lines = office.readBack().lines.size
         val kept = office.send("coder-1", """{"kind": "started", "stage": "$STAGE", "args": {"attest": []}}""")
-        listOf(kept.status, kept.rule) shouldBe listOf(Status.HELD, "T-08")
-        office.readBack().lines.size shouldBe lines
+        kept should refusedBy("T-08", "{fact: ci.state, eq: green}")
+        office.readBack().records<kp.model.Held>() shouldBe emptyList()
         office.stage() shouldBe "assigned"
-        office.journal.single { "kept back by T-08" in it }
-        office.submitted.remove(kept.id)
     }
 })

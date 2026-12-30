@@ -133,6 +133,8 @@ class Held internal constructor(value: JsonObject) : Record(value) {
     val behind get() = json.number("behind")?.longValueExact()
     /** What the office kept, when it is not [id] itself: the operation's or the trigger's cause, to be tried again at the release. */
     val cause get() = json.optionalString("cause")
+    /** KP S5.6 T2: what was judged when the rule kept it back — `{on: op-result | fact | expiry | message | …}` — judged again at the release. */
+    val trigger get() = json["trigger"]?.jsonObject
 }
 /**
  * KP S5.6 T1 (contracts.md §2.2 "For S5.6", Amendment 130): a hold ended. [hold] is the `seq` of its `held` record; [by] what made its
