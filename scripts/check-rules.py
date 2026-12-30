@@ -319,6 +319,20 @@ for name, requirements in BLOCKS.items():
     for named in sorted({block for requirement in requirements or [] for block in named_blocks(requirement)}):
         fail(f"{name}: names the block '{named}' — a block never names a block")
 
+def counted_as(kind_name, kind, by_robot, reply):
+    """What a message of [kind] is counted among for its cap, and that cap when it is one of its own: S5.17 T6's robots' sends
+    apart from the others'; S5.4 T12's replies to a kind `max_fires_in_reply_to` names, apart from the rest."""
+    apart = kind.get("max_fires_in_reply_to") or {}
+    replied = reply.get("kind") if isinstance(reply, dict) else None
+    if apart:
+        return ((kind_name, "re:" + replied), apart[replied]) if replied in apart else ((kind_name, "re:others"), None)
+    return (kind_name if "max_fires_by_robots" not in kind else (kind_name, "robots" if by_robot else "others")), None
+
+def manager_of(role):
+    """S5.4 T3: a role's manager, as `to: {manager: from}` reads it — its asks_first, else its reports_to; None off the line."""
+    place = E.get("roles", {}).get(role) or {}
+    return place.get("asks_first") or place.get("reports_to")
+
 def check_destination(to, owner):
     if isinstance(to, str) and to not in roles | PARTIES:
         fail(f"{owner}: unknown destination '{to}'")
@@ -474,7 +488,8 @@ for machine, transition in all_transitions:
     check_requirements(transition["require"], owner, thresholds=thresholds)
     check_references(transition.get("effects", []), owner, thresholds=thresholds)
     for effect in transition.get("effects", []):
-        if not isinstance(effect, dict) or not set(effect) & {"do", "emit", "count"}:
+        # S5.4 T5, T8: a `hold`, and `wait:` beside `if:`, are the loader's to judge — asked above; no copy of its checks here.
+        if not isinstance(effect, dict) or not set(effect) & {"do", "emit", "count", "hold"}:
             fail(f"{owner}: unknown effect")
         if "emit" in effect and effect["emit"] not in E["mailroom_declared_effects"]:
             fail(f"{owner}: undeclared mailroom emit '{effect['emit']}'")
@@ -1182,6 +1197,7 @@ class Walk:
     def effects(self, effects, request_id):
         for effect in effects:
             if "if" in effect and not self.holds(effect["if"]):continue
+            self.waited(effect.get("wait"),self.ctx.get("kind"))
             if "count" in effect:
                 name=effect["count"]
                 declaration=L.get("counters",{}).get(name,{}) if isinstance(L.get("counters"),dict) else {}
@@ -1196,6 +1212,11 @@ class Walk:
                 self.requested.append(f"{operation} ({self.ctx.get('kind')}{' '+seat if isinstance(seat,str) else ''})")
             elif "emit" in effect:
                 self.emissions.append({"kind":effect["emit"],"from":"mailroom","to":self.value(effect["to"]),"args":filled(self.value(effect.get("args",{})),self.stage)})
+    def waited(self,wait,owner):
+        """S5.4 T5: a `wait:` that fails keeps its rule back — the engine's HOLD, whose `held` record S5.6 writes. The walker
+        does not play a hold before then: a walk that meets one stops, saying so; a wait that holds changes nothing."""
+        failed=self.require(wait or [])
+        if failed is not None:raise WalkError(f"{owner}: a wait: keeps it back ({failed}) — the walker plays no hold before S5.6")
     def matches(self,transition,machine,event,kind):
         if transition.get("on","message")!=event:return False
         src=transition["from"];state=self.state(machine)
@@ -1234,6 +1255,7 @@ class Walk:
                 if trigger.get(event)!=name:continue
                 if event=="op" and trigger.get("eq")!=self.ctx.get("result"):continue
                 if self.require(rule["if"]) is not None:continue
+                self.waited(rule.get("wait"),rule["id"])
                 rules.append(rule["id"])
                 for action in rule["then"]:
                     if "send" in action:
@@ -1316,7 +1338,10 @@ class Walk:
             reply=self.messages.get(reply_id,{}) if isinstance(reply_id,str) else (reply_id or {})
             self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":args,"signed":step.get("signed"),"stage":self.stage,"re":reply,"reply_id":reply_id,"trigger":{"args":args,"from":who,"stage":self.stage}}
             destination=kind["to"]
-            self.ctx["to"]=step.get("to",reply.get("from") if isinstance(destination,dict) else destination.split("|")[0].strip())
+            # S5.4 T3: `to: {manager: from}` is the sender's manager — its role's asks_first, else its reports_to.
+            if isinstance(destination,dict) and destination.get("manager")=="from":default=manager_of(role)
+            else:default=reply.get("from") if isinstance(destination,dict) else destination.split("|")[0].strip()
+            self.ctx["to"]=step.get("to",default)
             self.ctx["class"]=self.classification(kind)
             request_id=step.get("id",str(self.index))
             if str(self.ctx["by"]).startswith("robot:"):
@@ -1339,9 +1364,9 @@ class Walk:
             window=kind.get("window","stage")
             # S5.17 T6: a robot's send of a kind with `max_fires_by_robots` is counted among the robots' sends, against that cap.
             by_robot="max_fires_by_robots" in kind and str(self.ctx["by"]).startswith("robot:")
-            counted=kind_name if "max_fires_by_robots" not in kind else (kind_name,"robots" if by_robot else "others")
+            counted,apart=counted_as(kind_name,kind,by_robot,reply)
             key=fires_key(counted,window,self.stage,who,step.get("session","default"),args.get("seat"))
-            maximum=kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
+            maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum:raise Refusal(kind_name,f"kind {kind_name} cap exhausted")
@@ -1380,9 +1405,9 @@ class Walk:
             self.ctx=copy.deepcopy(held);kind_name=held["kind"];kind=K[kind_name]
             window=kind.get("window","stage")
             by_robot="max_fires_by_robots" in kind and str(held.get("by","")).startswith("robot:")
-            counted=kind_name if "max_fires_by_robots" not in kind else (kind_name,"robots" if by_robot else "others")
+            counted,apart=counted_as(kind_name,kind,by_robot,held.get("re") or {})
             key=fires_key(counted,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"))
-            maximum=kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
+            maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if self.require(kind["require"]) is not None or (isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum):
                 self.ctx.update(status="refused",tick=self.index)

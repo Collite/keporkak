@@ -309,6 +309,8 @@ private class Folding(state: State) {
      */
     private fun job(line: Job, at: String) {
         val open = s.jobs[line.job]
+        // S5.4 T10 (D-483): the ticket an expiry of the job raised is answered when the job closes, by what closed it.
+        if (line.phase == CLOSED) answer(line.job, line.cause)
         s = when (line.phase) {
             CLOSED -> s.copy(jobs = s.jobs - line.job)
             ASKED_AGAIN -> s.copy(jobs = s.jobs + (line.job to (open?.copy(askedAgain = open.askedAgain.inc(), deadline = line.deadline?.value, notes = line.notes ?: open.notes)

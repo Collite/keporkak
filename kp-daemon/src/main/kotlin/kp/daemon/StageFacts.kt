@@ -90,6 +90,9 @@ object StageFacts {
         override fun worktree(stage: String): MadeWorktree? = worktreeOf(counted, stage)
         override fun lastDeliveredId(stage: String, kind: String): String? = state.lastDeliveredId(stage, kind)
         override fun sections(message: String): kp.facts.RecordedSections? = sectionsOf(counted, message)
+        // S5.4 T13: a reading by hand counts `plan.unproposed_for` to the machine's clock.
+        override fun counted(): List<kp.model.Envelope> = counted
+        override fun now(): java.time.Instant = java.time.Instant.now()
     }
 
     /** A value as `just facts` prints it: a text quoted, a set in brackets. */

@@ -61,7 +61,7 @@ private data class Shape(val required: Set<String>, val fields: Map<String, Chec
 private fun shape(required: String, vararg fields: Pair<String, Check>) = Shape(required.split(' ').toSet(), fields.toMap())
 private val recordShapes = mapOf(
     "delivered" to shape("id to class", "id" to text, "to" to array(text), "woke" to array(text), "class" to choice("A", "B", "C"), "rule" to text, "ticket" to nullable(integer()), "counted" to dictionary(integer()), "observed" to objectValue, "attested" to array(text), "answers" to text, "deadline" to nullable(timestamp)),
-    "refused" to shape("id rule requirement", "id" to text, "rule" to text, "requirement" to text, "failed" to objectValue, "observed" to objectValue, "refusals_today" to integer()),
+    "refused" to shape("id rule requirement", "id" to text, "rule" to text, "requirement" to text, "failed" to objectValue, "observed" to objectValue, "refusals_today" to integer(), "ask" to text),
     "held" to shape("id by until", "id" to text, "by" to text, "until" to text, "ticket" to nullable(integer()), "deadline" to nullable(timestamp)),
     "expired" to shape("id", "id" to text, "rule" to text, "report" to choice("bora"), "class" to choice("B", "C"), "ticket" to nullable(integer()), "deadline" to nullable(timestamp)),
     "transition" to shape("machine subject from to cause", "machine" to choice("stage", "found", "flag", "seat", "phase", "presence"), "subject" to text, "from" to text, "to" to text, "rule" to text, "cause" to text, "counted" to dictionary(integer())),

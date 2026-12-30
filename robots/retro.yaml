@@ -1,4 +1,5 @@
-# Retro robot — wakes its own fresh session only, after exit cleanup completed.
+# Retro robot — wakes its own fresh session only, after exit cleanup completed. S5.4 (D-483): a session sends one retro-report;
+# a wake owed after it is kept, never given to that session, which ends — POOL-24 retires the seat, POOL-23 starts it fresh.
 role: retro
 order: 4
 active_when:

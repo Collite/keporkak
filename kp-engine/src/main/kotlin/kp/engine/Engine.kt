@@ -4,6 +4,7 @@ import kp.model.utc
 import kp.rules.ArgSpec
 import kp.rules.ArgType
 import kp.rules.Destination
+import kp.rules.managerOf
 import kp.rules.PARTIES
 import kp.rules.Effect
 import kp.rules.Event
@@ -133,7 +134,9 @@ class Engine(private val rules: RuleSet) {
      */
     fun allowed(state: State, seat: String, stage: String?, now: String): List<Allowance> =
         rules.kinds.values.filter { kind -> kind.from.any { roleOwns(it, seat) } }.map { kind ->
-            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }) { now }).coerceAtLeast(0) }
+            // S5.4 T12: what is left of `max_fires` counts the messages not in reply to a kind capped apart.
+            val others: ((Delivery) -> Boolean)? = kind.maxFiresInReplyTo.takeIf { it.isNotEmpty() }?.let { apart -> { it.re?.let(state.delivered::get)?.kind !in apart } }
+            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }, others) { now }).coerceAtLeast(0) }
             Allowance(kind.name, describe(kind.to), kind.replies, kind.deadline?.let(::written), kind.window.key, left)
         }
 }
@@ -217,6 +220,14 @@ private val DECLARED = listOf("effect:", "expiry:")
 private class Judgement(private val rules: RuleSet, private val state: State, private val context: Context, facts: Facts) {
     private val evaluation = Evaluation(rules, state, context, facts)
     private val machines = Machines(rules, state)
+    /** S5.4 T5: the first effect kept back by its `wait:` — the transition that requested it and the requirement that failed. */
+    private var kept: Pair<String, Requirement>? = null
+
+    /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms. */
+    private fun keptBack(rule: String, requirement: Requirement) = Decision.create(
+        Outcome.HOLD, rule = rule, requirement = render(requirement), failed = form(requirement),
+        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(),
+    )
 
     fun run(): Decision = if (context.event == Event.MESSAGE) arrival() else fire()
 
@@ -239,9 +250,13 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val message = context.message!!
         admission()?.let { return it }
         val kind = rules.kinds.getValue(message.kind)
-        evaluation.firstFailure(kind.require)?.let { return refuse(kind.name, kind.guard ?: render(it), it) }
+        // S5.4 T6 (D-458): a word to the sender's own manager is refused for want of no right — no requirement of its kind, no
+        // arrow's — and of no count; its form is checked as any other's (what holds for every kind, less the caps: [everyKind]).
+        val upward = toTheManager(kind, message)
+        if (!upward) evaluation.firstFailure(kind.require)?.let { return refuse(kind.name, kind.guard ?: render(it), it) }
         val fired = fireMachines(kind)
-        if (fired.moves.isEmpty() && rules.lifecycle.machines.values.any { machine -> machine.transitions.any { it.kind == kind.name && it.on == Event.MESSAGE } }) {
+        kept?.let { (rule, requirement) -> return keptBack(rule, requirement) }
+        if (!upward && fired.moves.isEmpty() && rules.lifecycle.machines.values.any { machine -> machine.transitions.any { it.kind == kind.name && it.on == Event.MESSAGE } }) {
             val (candidate, _) = fired.first ?: return refuse(kind.name, kind.fires ?: "fires: -")
             val failure = evaluation.firstFailure(candidate.require)
             return refuse(candidate.id, (candidate.guard ?: failure?.let(::render).orEmpty()) + lacking(kind, fired), failure)
@@ -283,14 +298,29 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val bodyLines = cap(BODY_LINES)
         if (bodyLines != null && lines(message.body).toBigDecimal() > bodyLines) return "caps.$BODY_LINES: ${bodyLines.toPlainString()}" to null
         val hops = cap(HOPS)
+        // S5.4 T6 (D-458): no count refuses a word to the sender's own manager — not the thread's hops, not `max_fires`.
+        if (toTheManager(kind, message)) return null
         // A message the mailroom itself sends is no hop and is never refused by the cap (Amendment 102).
         if (hops != null && countsAsHop(message.from) && state.hops(message.thread).toBigDecimal() >= hops) return "caps.$HOPS: ${hops.toPlainString()}" to null
         // S5.17 T6: a robot's send of a kind that caps the robots' sends apart is counted among those, against that cap.
         val robots = kind.maxFiresByRobots
         val byRobot = robots?.let { message.by.startsWith(ROBOT_BY) }
-        val maximum = if (byRobot == true && robots != null) robots.toBigDecimal() else maximum(rules, kind)
-        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, ::now).toBigDecimal() >= maximum) {
+        // S5.4 T12: a message in reply to a kind the kind caps apart is counted among those replies, against that cap; any other
+        // among the others, against `max_fires`.
+        val apart = kind.maxFiresInReplyTo
+        val inReply = message.re?.let { state.delivered[it]?.kind }?.takeIf { it in apart }
+        val among: ((Delivery) -> Boolean)? = if (apart.isEmpty()) null else { delivery ->
+            val replied = delivery.re?.let { state.delivered[it]?.kind }
+            if (inReply != null) replied == inReply else replied !in apart
+        }
+        val maximum = when {
+            inReply != null -> apart.getValue(inReply).toBigDecimal()
+            byRobot == true && robots != null -> robots.toBigDecimal()
+            else -> maximum(rules, kind)
+        }
+        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, among, ::now).toBigDecimal() >= maximum) {
             val written = when {
+                inReply != null -> "max_fires_in_reply_to: {$inReply: ${apart.getValue(inReply)}}"
                 byRobot == true -> "max_fires_by_robots: ${kind.maxFiresByRobots}"
                 kind.maxFires != null -> "max_fires: ${kind.maxFires}"
                 else -> "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
@@ -325,9 +355,14 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         is Destination.Parties -> to.names.any { roleOwns(it, message.to) }
         is Destination.Reply -> (evaluation.value(Value.Reply(to.field)) as? Datum.Text)?.value == message.to
         Destination.AnySeat -> message.to !in PARTIES && rules.engagement.roles.keys.any { roleOwns(it, message.to) }
+        // S5.4 T3: the sender's manager — its role's asks_first, else its reports_to.
+        Destination.Manager -> rules.engagement.managerOf(message.from)?.let { roleOwns(it, message.to) } == true
     }
 
     private fun cap(name: String) = (rules.engagement.caps[name] as? Literal.Number)?.value
+
+    /** S5.4 T6: [message] is of a kind addressed `{manager: from}` and goes to the sender's own manager. */
+    private fun toTheManager(kind: Kind, message: View): Boolean = kind.to == Destination.Manager && addressed(kind.to, message)
 
     /** A body's lines, as a reader counts them: a last line end opens no line. */
     private fun lines(body: String?): Int = body?.lines()?.let { if (it.last().isEmpty()) it.size.dec() else it.size } ?: 0
@@ -396,6 +431,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val kind = context.kind?.let(rules.kinds::get)
         val fired = fireMachines(kind)
         val expiry = if (context.event == Event.EXPIRY && kind != null) effects(kind.expiry.filter { it !is Effect.Transition && it !is Effect.Wait }, kind.name) else emptyList()
+        kept?.let { (rule, requirement) -> return keptBack(rule, requirement) }
         val deadline = kind?.takeIf { context.event == Event.EXPIRY }?.let { waitAgain(it, fired.moves) }
         val effects = fired.effects + expiry
         val reported = expiry.filterIsInstance<Requested.Report>().firstOrNull()
@@ -478,12 +514,15 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     /** Effects in order, each `if` decided as it is reached; a count moves its counter for the effects after it. */
     private fun effects(effects: List<Effect>, rule: String): List<Requested> = effects.mapNotNull { effect ->
         if (effect.condition?.let(evaluation::holds) == false) return@mapNotNull null
+        // S5.4 T5: an effect whose `wait:` fails keeps its rule back — the first such is the judgement's HOLD.
+        evaluation.firstFailure(effect.wait)?.let { failed -> if (kept == null) kept = rule to failed; return@mapNotNull null }
         when (effect) {
             is Effect.Count -> null.also { evaluation.count(effect.counter) }
             is Effect.Emit -> Requested.Emit(rule, effect.kind, (evaluation.value(effect.to) as? Datum.Text)?.value, filled(resolved(effect.args), context.stage))
             is Effect.Do -> Requested.Do(rule, effect.operation, resolved(effect.with))
             is Effect.Report -> Requested.Report(rule, effect.to, effect.messageClass)
-            is Effect.Transition, is Effect.Wait -> null
+            // S5.4 T5: the effect that declares one is read and carried; the mailroom writes its record from S5.6.
+            is Effect.Transition, is Effect.Wait, is Effect.Hold -> null
         }
     }
 
@@ -514,8 +553,11 @@ internal fun maximum(rules: RuleSet, kind: Kind): java.math.BigDecimal? =
  * day count is its own; one that names no seat counts them all, as before. S5.17 T6: [robots] true counts only the robots' sends
  * of the kind, false only the others' — for a kind with `max_fires_by_robots`; null counts them all.
  */
-internal fun fires(state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, now: () -> String?): Int {
-    val earlier = state.delivered.values.filter { it.kind == kind.name && (robots == null || it.by.startsWith(ROBOT_BY) == robots) }
+internal fun fires(
+    state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, among: ((Delivery) -> Boolean)? = null, now: () -> String?,
+): Int {
+    // S5.4 T12: [among], when given, keeps only the deliveries counted with this one — the replies to one kind, or the others.
+    val earlier = state.delivered.values.filter { it.kind == kind.name && (robots == null || it.by.startsWith(ROBOT_BY) == robots) && (among == null || among(it)) }
     val bySender = earlier.filter { it.from == from }
     fun today(deliveries: List<Delivery>) = now()?.let { day(it) }?.let { today -> deliveries.count { day(it.at) == today } } ?: deliveries.size
     fun named(delivery: Delivery) = seat == null || (delivery.args.fields[SEAT_FIELD] as? Datum.Text)?.value == seat
@@ -548,6 +590,7 @@ internal fun describe(to: Destination): String = when (to) {
     is Destination.Parties -> to.names.joinToString(" | ")
     is Destination.Reply -> "{re: ${to.field.key}}"
     Destination.AnySeat -> "a seat"
+    Destination.Manager -> "{manager: from}"
 }
 
 /**

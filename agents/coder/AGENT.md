@@ -26,6 +26,11 @@ checks the list names. Where the list leaves a choice that stays inside your sta
 your pull request, take the conservative one and write a Found line that begins `choice:`. A choice that would put a
 decision into the daemon, touch `rules/`, `robots/` or `pool/`, or change what the contract promises is not yours: it is
 a stop. A Pre-flight line that does not hold is a stop too (SC-9) — never a Found line and a guess.
+- **How you check (D-482).** Never `just check` on your seat. After an edit: the specs you touched (`just spec
+  <module>:<Spec>`), and `just gate` before a push others will read; a push that touches a rule file or a walk also runs
+  `python3 scripts/check-rules.py`, `just try-edit` and `just hero` once. A part that failed is run again alone, never the
+  whole; a spec red by chance runs alone ten times in a loop, and a flaky case is disabled with a comment naming #182 and a
+  Found line. The last proof is CI on the pull request's head; master's whole check after the merge is not yours to wait for.
 - A discovery is one line under **Found while doing**. You never act on it in this stage.
 - Friction is one line under **Retro notes**: what you looked for and did not find, what a check did not catch, which
   tool call was expensive.

@@ -40,6 +40,34 @@ fun ruleSet(vararg edits: Edit): RuleSet {
 
 val master: RuleSet by lazy { ruleSet() }
 
+/**
+ * KP S5.4: [engagement] with every role's place on the line — `reports_to`, `asks_first`, `outside`, `beside` — taken out and
+ * [line]'s put in, each role's fields as the file writes them (`reports_to: teamlead`).
+ */
+fun withTheLine(engagement: String, line: Map<String, List<String>>): String {
+    val off = Regex("^    (reports_to|asks_first|outside|beside): ")
+    val stripped = engagement.lines().filterNot { off.containsMatchIn(it) }.joinToString("\n")
+    return line.entries.fold(stripped) { text, (role, fields) ->
+        check("\n  $role:\n" in text) { "the engagement has no role $role" }
+        text.replaceFirst("\n  $role:\n", "\n  $role:\n" + fields.joinToString("") { "    $it\n" })
+    }
+}
+
+/** Master's rule set with [line] as the line ([withTheLine]) and then [edits]. */
+fun ruleSetOnTheLine(line: Map<String, List<String>>, vararg edits: Edit): RuleSet {
+    val files = filesOnMaster().toMutableMap()
+    files["rules/engagement.yaml"] = withTheLine(files.getValue("rules/engagement.yaml"), line)
+    edits.forEach { (file, from, to) ->
+        val text = files.getValue(file)
+        check(from in text) { "'$from' is not in $file" }
+        files[file] = text.replaceFirst(from, to)
+    }
+    return when (val loaded = Rules.load(files)) {
+        is Loaded.Valid -> loaded.ruleSet
+        is Loaded.Invalid -> error(loaded.problems.joinToString("\n"))
+    }
+}
+
 /** The engine on [rules] — under the profile they name: on master v1's, `supervised`. */
 fun supervised(rules: RuleSet = master) = Engine(rules)
 

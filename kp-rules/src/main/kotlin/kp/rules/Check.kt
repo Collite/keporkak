@@ -99,6 +99,7 @@ internal class Names {
 
     fun effect(effect: Effect) {
         effect.condition?.let(::requirement)
+        effect.wait.forEach(::requirement)
         when (effect) {
             is Effect.Emit -> {
                 kinds += effect.kind; emits += effect.kind; text(effect.to)?.let { destinations += it }
@@ -106,6 +107,7 @@ internal class Names {
             }
             is Effect.Do -> { operations += effect.operation; effect.with.values.forEach(::value) }
             is Effect.Count -> counters += effect.counter
+            is Effect.Hold -> { value(effect.subject); requirement(effect.until) }
             is Effect.Report, is Effect.Transition, is Effect.Wait -> Unit
         }
     }
@@ -179,6 +181,9 @@ internal class RulesCheck(
                 if (state !in machine.states && state !in reservedStates) problem(owner, "unknown state '$state' in ${machine.name}")
             }
             transition.effects.filterIsInstance<Effect.Emit>().forEach { emitArgs(owner, it) }
+            // S5.4 T5: a hold's release is a role's, or the manager's of the role that waits.
+            transition.effects.filterIsInstance<Effect.Hold>().map { it.release }.filterNot { it == REPORTS_TO || it in engagement.roles }
+                .forEach { problem(owner, "a hold's release names unknown role '$it'") }
             val declared = kinds[transition.kind]?.args ?: continue
             names.args.distinct().filterNot { it in declared }.forEach { problem(owner, "undeclared argument '$it'") }
         }
@@ -318,8 +323,13 @@ internal class RulesCheck(
     private fun senderRoles() {
         for (kind in kinds.values) for (role in kind.from) {
             if (role !in engagement.roles && role != "mailroom") problem(Owner(KINDS, null), "kind '${kind.name}' from unknown role '$role'")
+            // S5.4 T3: a sender with no manager is a problem of the rule set at load, not a fault at run time.
+            else if (kind.to == Destination.Manager && engagement.managerOf(role) == null)
+                problem(Owner(KINDS, kind.name), "to: {manager: from}, and its sender '$role' has no manager: no asks_first, no reports_to")
         }
         engagement.graduation.never.filterNot { it in kinds }.forEach { problem(Owner(ENGAGEMENT, null), "graduation.never names unknown kind '$it'") }
+        // S5.4 T12: a cap counted apart names, for each, the kind its messages reply to.
+        for (kind in kinds.values) kind.maxFiresInReplyTo.keys.filterNot { it in kinds }.forEach { problem(Owner(KINDS, kind.name), "max_fires_in_reply_to names unknown kind '$it'") }
     }
 
     /** Every non-terminal state has an exit, every active state is reachable, and no cycle runs without a cap or a Bora gate. */
@@ -394,7 +404,7 @@ internal fun uses(lifecycle: Lifecycle, kinds: Map<String, Kind>, engagement: En
     val robotUses = robots.flatMap { (path, robot) ->
         listOf(Owner(path, null) to Names().apply { requirement(robot.activeWhen); robot.queue?.let { requirement(it.nextWhen) } }) +
             robot.rules.filterNot { it.forPersona }.map { rule ->
-                Owner(path, rule.id) to Names().apply { rule.condition.forEach(::requirement); rule.then.forEach(::action) }
+                Owner(path, rule.id) to Names().apply { rule.condition.forEach(::requirement); rule.wait.forEach(::requirement); rule.then.forEach(::action) }
             }
     }
     return transitions + kindUses + engagementUses + robotUses

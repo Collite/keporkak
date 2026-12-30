@@ -64,6 +64,8 @@ sealed interface Destination {
     data class Reply(val field: ReplyField) : Destination
     /** `to: a seat` — any seat, named by the message's args. */
     data object AnySeat : Destination
+    /** S5.4 T3 (D-350): `to: {manager: from}` — the sender's manager, [managerOf]; no kind on master is so addressed. */
+    data object Manager : Destination
 }
 
 enum class ArgType(val key: String) { STRING("string"), ARRAY("array"), OBJECT("object"), BOOLEAN("boolean"), INTEGER("integer"), NUMBER("number") }
@@ -105,6 +107,12 @@ data class Kind(
      * robots' sends alone; the others' are counted among their own against [maxFires]. Null: a robot's send shares [maxFires].
      */
     val maxFiresByRobots: Int? = null,
+    /**
+     * S5.4 T12 (D-483): `max_fires_in_reply_to` — by the kind a message of this one replies to (its `re`), the cap of those in its
+     * window, counted among them alone; the others are counted among themselves against [maxFires]. `re-verdict`'s confirmations
+     * after a `master-taken` are counted apart from its fix rounds' re-verdicts. Empty: every message shares [maxFires].
+     */
+    val maxFiresInReplyTo: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -115,7 +123,28 @@ data class Opens(val closes: List<String>, val promised: Duration?)
 
 // rules/engagement.yaml (contracts.md §4.3)
 
-data class Role(val host: String?, val may: String?, val never: String?)
+data class Role(
+    val host: String?,
+    val may: String?,
+    val never: String?,
+    /** S5.4 T1 (D-350): the role this one reports to — its manager; null at the top of the line or off it. */
+    val reportsTo: String? = null,
+    /** S5.4 T1: the role this one asks before its [reportsTo] — the Principal beside the line, for the TeamLead. */
+    val asksFirst: String? = null,
+    /** S5.4 T1 (D-350): what lies outside the role's rights — not forbidden, its manager's (prose; `never:` while it is absent). */
+    val outside: String? = null,
+    /** S5.4 T1: beside the line — manages nobody, is asked. */
+    val beside: Boolean = false,
+)
+
+/** S5.4 T1: the role a sender — a role, or a seat `<role>-…` — holds, as the engine's `roleOwns` reads it; null for none. */
+fun Engagement.roleOf(sender: String): String? = roles.keys.firstOrNull { sender == it || sender.startsWith("$it-") }
+
+/**
+ * S5.4 T3: the sender's manager, whom `to: {manager: from}` addresses — its role's `asks_first`, else its `reports_to`; one
+ * level, none skipped. Null at the top of the line or off it.
+ */
+fun Engagement.managerOf(sender: String): String? = roleOf(sender)?.let(roles::get)?.let { it.asksFirst ?: it.reportsTo }
 
 data class Graduation(val rule: String?, val n: Int?, val never: List<String>)
 
@@ -170,6 +199,10 @@ data class Engagement(
     val refusalsNotCounted: List<String> = emptyList(),
     /** S5.17 T10 (#203): `read_with_a_retire` — the kinds a seat's carried-out `retire` records read with it. */
     val readWithARetire: List<String> = listOf("retire"),
+    /** S5.4 T2 (D-351): `budgets` — each by the cap it is; read and checked, and nothing spends or tops up by it before S5.5. */
+    val budgets: Map<String, Budget> = emptyMap(),
+    /** S5.4 T2, T4 (D-350): `refusals` — `ask: reports_to` names whom a refused sender asks; null, a refusal names nobody. */
+    val refusals: Refusals? = null,
 ) {
     /**
      * The blocks of requirements a `{holds: …}` may name, by name — `second_key`. `stop_gate` is none (contracts.md §4.1,
@@ -178,6 +211,15 @@ data class Engagement(
     val blocks: Map<String, List<Requirement>>
         get() = listOfNotNull(secondKey?.let { "second_key" to it.require }).toMap()
 }
+
+/**
+ * S5.4 T2 (D-351): a budget of `engagement.yaml:budgets` — who spends it ([owner], prose), who tops it up ([topsUp]: a role, or
+ * `reports_to`, the spender's manager), from which allotment (a cap) and by which kind ([with]).
+ */
+data class Budget(val owner: String?, val topsUp: String?, val allotment: String?, val with: String?)
+
+/** S5.4 T2 (D-350): `engagement.yaml:refusals` — [ask] is `reports_to`: a refusal names the refused sender's manager. */
+data class Refusals(val ask: String)
 
 // rules/vocabulary.yaml (contracts.md §4.4)
 
@@ -215,6 +257,8 @@ data class RobotRule(
     val on: RobotTrigger?,
     val condition: List<Requirement>,
     val then: List<Action>,
+    /** S5.4 T5: `wait:` beside `if:` — while one fails and all of [condition] holds, the rule is kept back; no rule on master has one. */
+    val wait: List<Requirement> = emptyList(),
 )
 
 sealed interface Intercept {

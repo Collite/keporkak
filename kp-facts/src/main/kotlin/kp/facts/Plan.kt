@@ -247,6 +247,9 @@ fun unproposedFor(effort: String, lines: List<Envelope>, now: Instant): Observat
         "(seq ${wake.seq}, caused by ${wake.cause}); no proposal of $effort delivered since" + (proposed?.let { " — its last, $it, before it" } ?: ""))
 }
 
+/** S5.4 T13: `plan.unproposed_for(effort)` asked through the world — the log's lines and the clock as [WhatTheLogKnows] hands them. */
+internal fun Reading.unproposed(): Observation = unproposedFor(asked.text("effort"), log.counted(), log.now())
+
 /** The effort a report names, as its cause writes it — `plan.proposable(effort=KP)` — or none. */
 private fun effortOf(cause: String): String? = EFFORT_PARAM.find(cause)?.groupValues?.get(1)
 

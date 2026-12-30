@@ -2,8 +2,13 @@ package kp.engine
 
 import kp.rules.MessageClass
 
-/** What a judgement comes to. A message is delivered or refused; any other trigger fires something or nothing. */
-enum class Outcome { DELIVER, REFUSE, FIRE, NOTHING }
+/**
+ * What a judgement comes to. A message is delivered or refused; any other trigger fires something or nothing. S5.4 T5
+ * (architecture.md §10.2): HOLD — the rule applies, every one of its `require` holds, and a `wait:` of one of its effects fails:
+ * it is kept back, and the decision's `rule`, `requirement` and `failed` name that rule and that requirement. No rule on master
+ * has a `wait:`, so no judgement on master comes to HOLD.
+ */
+enum class Outcome { DELIVER, REFUSE, FIRE, NOTHING, HOLD }
 
 /**
  * One machine's move, as its `transition` record needs it (contracts.md §2.2): the machine by its record name, the

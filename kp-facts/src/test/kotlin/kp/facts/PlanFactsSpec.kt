@@ -38,6 +38,18 @@ class PlanFactsSpec : FreeSpec({
         unproposedFor("KT", proposed.copy().wake("TL-1", "plan.proposable(effort=KT)", "2026-12-28T06:21:00Z").lines, now).value shouldBe "2m"
     }
 
+    // S5.4 T13 (D-483): the same fact asked through the world — the log's lines and the clock as `WhatTheLogKnows` hands them.
+    "`plan.unproposed_for` asked through the world answers as the watch reads it, not \"kp-facts does not read\"" {
+        val office = Office(tempdir())
+        office.log.lines += LogLines().wake("TL-1", "plan.proposable(effort=KT)", "2026-12-28T06:00:00Z").lines
+        office.log.clock = java.time.Instant.parse("2026-12-28T06:23:30Z")
+        office.observe("plan.unproposed_for", "effort" to "KT").let { kt ->
+            kt.shouldBeInstanceOf<Observation.Value>().value shouldBe "23m"
+            kt.evidence shouldContain "the wake to propose KT of TL-1 at 2026-12-28T06:00:00Z"
+        }
+        office.observe("plan.unproposed_for", "effort" to "KB").shouldBeInstanceOf<Observation.Value>().value shouldBe "0m"
+    }
+
     "`plan.wave_of` is past, current, next or later, in the effort's own plan; unknown for a stage with no row, a table with no `after` column, a cell that holds prose, a predecessor with no row" {
         val office = planned(Office(tempdir()))
         office.log.exited("KP/P1/S1.1", "2026-11-10T09:00:00Z")

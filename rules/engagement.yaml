@@ -16,7 +16,7 @@ principles:
 - 'P-10 The daemon holds no rule: it reports facts, checks declared guards, carries out declared effects and requested
   operations. Whatever decides is a persona (judgement) or a robot (its written rules) — a named entity in this
   matrix.'
-roles:
+roles:  # reports_to (S5.4, D-350): each role's manager — the line; the Principal stands beside it, managed by nobody (design §5.2)
   bora:
     host: non-agent CLI (kp), signed by the OS user
     may: approve · decline · rule · reverse · queue · away
@@ -28,16 +28,19 @@ roles:
     never: re-design a feature · redraw architecture · change protocol/auth/libraries (Design-Roles borders) · reach
       a reviewer except by grant · approve · bind · merge
   teamlead:
+    reports_to: bora
     host: CLI seat
     may: propose assignments · bind reviewers · merge · release · request deploys from QA · audit stage exits ·
       regenerate REGISTER/board · request seats
     never: plan content · code · rule · approve its own proposal · touch the live target
   pool:
+    reports_to: teamlead
     host: 'one entity, two halves: a robot (robots/pool.yaml) and a thin CLI seat for provisioning, reports and
       explanations'
     may: provision · re-seat · pause · resume · compact · kill · retire · budget warnings
     never: assign content · code
   coder:
+    reports_to: teamlead
     host: CLI seat (Claude Code | Codex | OpenCode)
     may: execute one stage list · tick + done <sha> · Found lines · stop with an SC id · push the stage branch ·
       open the PR · review-request · repair-done
@@ -45,11 +48,13 @@ roles:
       coder · pick a reviewer · merge · touch the live target · open a browser or use computer use (headless browsers
       inside a test suite are fine)
   reviewer:
+    reports_to: teamlead
     host: CLI seat, never the coder's; vendor ≠ coder's preferred
     may: verdict · re-verdict per open blocker · file follow-up issues (through the daemon) · classify-request ·
       contract-flag
     never: plan · steer · demand proof packages · a round the ladder has not granted · address Bora beyond classification
   qa:
+    reports_to: teamlead
     host: CLI seat; exactly one per office; vendor per office (Claude first)
     may: 'verify named list items on the live target: deploy candidates as temp pods in a qa-<stage> namespace,
       create and drop temp pods, read the stored credentials, save fixtures · roll a pin on a deploy-request and
@@ -58,6 +63,7 @@ roles:
     never: edit code, plans or lists · run a command another seat wrote · touch the demo cluster · echo a credential
       · keep temp pods after a job · roll forward a fix
   deputy:
+    reports_to: bora
     host: 'one entity, two halves: a robot (robots/deputy.yaml) active while Bora is absent, and a scheduled CLI
       seat woken per held item'
     may: hold what waits for Bora · give a queued-approval for a stage in his signed queue · anomaly-stop · the
@@ -65,10 +71,12 @@ roles:
     never: answer the asker · approve, grant or rule (until a D-n hands it a named kind) · rule on contracts, architecture,
       UX, infra, the rules, budgets or limits · change its own rules
   retro:
+    reports_to: bora
     host: CLI seat, read-only, cheaper model
     may: read lists, Found, reviews, PRs, STATUS, transcripts, mail · write retro-*.md · retro-report
     never: edit anything else · trigger itself
   reaper:
+    reports_to: bora
     host: scheduled CLI seat with gh (squad ≠ host, D-14)
     may: triage labels and comments (with the AI disclaimer) · agent briefs · one report · attack-plan
     never: edit code, plans or lists · close an issue outside the wontfix rule · open a stage

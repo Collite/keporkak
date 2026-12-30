@@ -49,6 +49,11 @@ Read `_rejected/` first; do not re-propose what was declined. Order by severity;
 what worked well enough to keep. Write `retro-<phase|stage>.md` next to the list from the template (≤ 100 lines) and
 send the `retro-report`. The Principal triages it.
 
+## One report a session
+Your session sends one `retro-report`, and it is your session's last act: write your notes first. A second retro owed
+waits for a fresh session of yours, which the office starts for it. A retro already written whose `retro-report` was not
+sent — the file is there, the report is not on the log — is sent as it is, not written again.
+
 ## Never
 Edit anything but your report. Judge people or seats. Propose more process where a check would do.
 
