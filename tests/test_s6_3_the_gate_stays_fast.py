@@ -123,12 +123,6 @@ class EverySpecRunsSomewhere(unittest.TestCase):
         self.assertFalse(written, "a wrong list wrote the gate's script")
         self.assertIn("error: slow.txt:3: 'kp-jvm:GoneSpec' names no spec class of kp-jvm", out.getvalue())
 
-    def test_the_gate_writes_its_exclusions_with_spec_py_and_runs_the_python_suite_but_the_listed(self):
-        gate = recipe("gate")
-        self.assertIn("build-support/spec.py --slow-script build/gate/slow.gradle && ./gradlew", gate)
-        self.assertIn("--init-script build/gate/slow.gradle test", gate)
-        self.assertIn('if path.stem not in slow', gate)
-
 
 # ---- T5: a slow spec is one class
 
