@@ -1006,8 +1006,11 @@ class Mailroom private constructor(
         if (folded.holds.values.any { it.id == subject && it.by == waits.rule && it.source == EFFECT }) return
         val owner = if (waits.owner == REPORTS_TO) rules.engagement.releaseOf(subject) else waits.owner
         val what = folded.openJobs(subject).firstOrNull { it.late }?.let { job -> "the job ${job.id} of $subject, past its promised time" } ?: subject
+        // S5.6 T6: the chain — a seat whose wake the mailroom keeps cannot do its job: what waits on the seat stands behind that wake.
+        val behind = folded.holds.values.firstOrNull { it.id == subject && it.source == KEPT && it.by == MAILROOM }?.key
         write(line(now, EVENT to text("held"), ID to text(subject), BY to text(waits.rule), UNTIL to text(waits.until), WHAT to text(what), SOURCE to text(EFFECT),
-            RULE to text(waits.rule), REQUIREMENT to text(waits.until), FAILED to waits.form.element(), RELEASE to text(owner), CAUSE to text(cause)))
+            RULE to text(waits.rule), REQUIREMENT to text(waits.until), FAILED to waits.form.element(), RELEASE to text(owner), BEHIND to behind?.let(::JsonPrimitive),
+            CAUSE to text(cause)))
     }
 
     /** What a HOLD kept, in words: the operation and whom or what it is for; the message the rules would send; else what the rule does. */
@@ -1760,6 +1763,7 @@ private const val SOURCE = "source"
 private const val WAIT = "wait"
 private const val KEPT = "kept"
 private const val EFFECT = "effect"
+private const val BEHIND = "behind"
 private const val REPORTS_TO = "reports_to"
 private const val JOB_LATE = "job.late"
 private const val WAITING = "waiting"
