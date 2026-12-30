@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import kp.model.Held
 import kp.model.Released
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * KP/P5/S5.6 T7 — a release is a consequence (contracts.md §4 "For S5.6", Amendment 130; architecture.md §10.2): when a later judgement
@@ -47,6 +48,30 @@ class AReleaseIsAConsequenceSpec : StringSpec({
         office.readBack().records<kp.model.Delivered>().filter { it.id == approval.id }.size shouldBe 1
         office.stage() shouldBe "assigned"
         office.operations.requested.filter { it.operation == "worktree.create" }.size shouldBe 1
+    }
+
+    "Bora's message kept back whose stage has since ended can no longer come true: its hold is closed with the reason, and nothing is delivered" {
+        val office = Office(rules = { edit("rules/stage-lifecycle.yaml", "  - do: worktree.create\n    with:\n      stage:\n        msg: stage\n",
+            "  - do: worktree.create\n    with:\n      stage:\n        msg: stage\n$green") })
+        office.facts.set(STAGE, "ci.state", "red")
+        office.play("assignment-proposal")
+        val approval = office.bora("""{"kind": "approval", "stage": "$STAGE", "re": "${office.idOf("proposal")}", "subject": "yes"}""")
+        office.stop()
+        office.clock.advance(1.minutes)
+        // What a recut and its close would have left: the stage closed, after the hold.
+        kp.log.LogWriter.open(office.project, panda).use { log ->
+            val judgement = log.judgement()
+            judgement.add(json("""{"v":1,"at":"${office.clock.now}","event":"transition","machine":"stage","subject":"$STAGE","from":"proposed","to":"closed","cause":"seeded"}"""))
+            judgement.close(office.clock.now.toString())
+        }
+        office.start()
+
+        office.changed("ci.state", "green", stage = STAGE)
+
+        val released = office.readBack().records<Released>().single()
+        listOf(released.id, released.solved, released.reason) shouldBe listOf(approval.id, null, "$STAGE closed: what it waited for can no longer come true")
+        office.readBack().records<kp.model.Delivered>().none { it.id == approval.id } shouldBe true
+        office.submitted.remove(approval.id)
     }
 
     "a robot's rule kept back is carried when what it waits for holds: its wake asked once" {

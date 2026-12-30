@@ -940,6 +940,8 @@ class Mailroom private constructor(
             val trigger = standing.trigger?.let(::triggerFrom) ?: continue
             val now = now()
             val stage = (trigger as? Trigger.Arrival)?.message?.stage?.value ?: messages[standing.id]?.stage?.value ?: (trigger as? Trigger.Changed)?.stage
+            // S5.6 T7: a hold whose stage has ended since it was written can no longer come true: closed, with the reason, as a ticket is.
+            ended(stage, standing.since)?.let { reason -> released(standing, now, solved = null, reason = reason); continue }
             if (standing.by.startsWith(ROBOT)) {
                 val rule = standing.by.removePrefix(ROBOT)
                 val reaction = engine.kept(folded, trigger, rule, table(engine.keptNeeds(folded, trigger, rule), stage, now)) ?: continue
@@ -961,6 +963,13 @@ class Mailroom private constructor(
             }
             return
         }
+    }
+
+    /** S5.6 T7: why what waits on [stage] can no longer come true — the stage moved into a terminal state after [since]; null while it can. */
+    private fun ended(stage: String?, since: String): String? {
+        val machine = stage?.let { folded.machine(STAGE_MACHINE, it) } ?: return null
+        if (rules.lifecycle.machines.values.firstOrNull { it.name == STAGE_MACHINE }?.states?.get(machine.state)?.terminal != true || !instant(machine.since).isAfter(instant(since))) return null
+        return "$stage ${machine.state}: what it waited for can no longer come true"
     }
 
     /** S5.6 T7: an operation whose performer answered `waiting`, performed once more: its answer — a result, or waiting again — comes as any. */
