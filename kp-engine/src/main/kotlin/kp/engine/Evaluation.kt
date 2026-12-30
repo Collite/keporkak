@@ -95,6 +95,7 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
             MessageField.FROM -> Datum.Text(it.from)
             MessageField.TO -> Datum.Text(it.to)
             MessageField.STAGE -> it.stage?.let(Datum::Text)
+            MessageField.THREAD -> Datum.Text(it.thread)
         }
     }
 

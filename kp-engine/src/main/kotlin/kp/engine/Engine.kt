@@ -127,7 +127,8 @@ class Engine(private val rules: RuleSet) {
     private fun declared(rule: String): Requirement? = rules.lifecycle.machines.values.flatMap { it.transitions }.firstOrNull { it.id == rule }
         ?.effects?.filterIsInstance<Effect.Hold>()?.firstOrNull()?.until
 
-    private fun declaring(subject: Datum) = Context(Event.FACT, null, null, null, trigger = Datum.Fields(mapOf(SEAT_FIELD to subject)))
+    /** What `{trigger: …}` reads when a declared wait is read again: its subject, as `seat` (a late job's) and as `subject` (an ask's thread). */
+    private fun declaring(subject: Datum) = Context(Event.FACT, null, null, null, trigger = Datum.Fields(mapOf(SEAT_FIELD to subject, SUBJECT_FIELD to subject)))
 
     /** KP S5.6 T7: the facts [kept] reads — the `wait:` of the robot's rule [rule] heard on [trigger], and what its sends carry. */
     fun keptNeeds(state: State, trigger: Trigger, rule: String): List<Need> = RobotNeeds(rules, state, trigger).kept(rule)
@@ -227,6 +228,8 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
 
 /** What `{trigger: seat}` reads at a turn's end, and the argument a message about no stage names its seat by (Amendment 120). */
 private const val SEAT_FIELD = "seat"
+/** KP S5.6 T11: the subject of a declared wait, as `{trigger: subject}` reads it. */
+private const val SUBJECT_FIELD = "subject"
 
 /** A duration as the rules write one (contracts.md §4.4): whole hours, else whole minutes, else seconds. */
 private fun written(duration: Duration): String = when {

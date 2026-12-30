@@ -448,7 +448,8 @@ def check_requirement_form(requirement,owner):
     elif form=="always":
         if not isinstance(requirement[form],bool):fail(f"{owner}: always must be boolean")
     elif not isinstance(requirement[form],str):fail(f"{owner}: requirement name must be a string")
-    elif form=="msg" and requirement[form] not in ("by","from","to","stage"):fail(f"{owner}: unknown message field")
+    # S5.6 T11: `thread` too — the loader's MessageField, the engine's and the walker's.
+    elif form=="msg" and requirement[form] not in ("by","from","to","stage","thread"):fail(f"{owner}: unknown message field")
     elif form=="re" and requirement[form] not in ("kind","class","from","to"):fail(f"{owner}: unknown reply field")
     elif form=="signed" and requirement[form]!="bora":fail(f"{owner}: unknown signer")
     elif form=="op" and requirement.get("eq") not in ("ok","failed"):fail(f"{owner}: unknown operation result")

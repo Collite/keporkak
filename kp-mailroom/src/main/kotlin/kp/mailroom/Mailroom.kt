@@ -1015,7 +1015,11 @@ class Mailroom private constructor(
         val subject = (waits.subject as? Datum.Text)?.value ?: waits.subject.json()
         if (folded.holds.values.any { it.id == subject && it.by == waits.rule && it.source == EFFECT }) return
         val owner = if (waits.owner == REPORTS_TO) rules.engagement.releaseOf(subject) else waits.owner
-        val what = folded.openJobs(subject).firstOrNull { it.late }?.let { job -> "the job ${job.id} of $subject, past its promised time" } ?: subject
+        // S5.6 T11: an ask for an act names the act — the first line Bora is to type — and its sender.
+        val ask = messages[cause]?.takeIf { it.kind == RULING_REQUEST }
+        val act = ask?.args?.get(TYPE_ARG)?.let { (it as? kotlinx.serialization.json.JsonArray)?.firstOrNull() ?: it }?.jsonPrimitive?.contentOrNull
+        val what = folded.openJobs(subject).firstOrNull { it.late }?.let { job -> "the job ${job.id} of $subject, past its promised time" }
+            ?: ask?.let { "an act ${it.from.value} asks of the Admin" + (act?.let { line -> ": $line" }.orEmpty()) } ?: subject
         // S5.6 T6: the chain — a seat whose wake the mailroom keeps cannot do its job: what waits on the seat stands behind that wake.
         val behind = folded.holds.values.firstOrNull { it.id == subject && it.source == KEPT && it.by == MAILROOM }?.key
         write(line(now, EVENT to text("held"), ID to text(subject), BY to text(waits.rule), UNTIL to text(waits.until), WHAT to text(what), SOURCE to text(EFFECT),
@@ -1779,6 +1783,8 @@ private const val EFFECT = "effect"
 private const val BEHIND = "behind"
 private const val REPORTS_TO = "reports_to"
 private const val JOB_LATE = "job.late"
+private const val RULING_REQUEST = "ruling-request"
+private const val TYPE_ARG = "type"
 private const val WAITING = "waiting"
 /** S5.6 T7: who solved what the office's own doing let go — an operation's result, a fact reported, an expiry. */
 private const val OFFICE = "office"

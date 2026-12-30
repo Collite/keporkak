@@ -21,9 +21,11 @@ class TheHoldsFormsSpec : StringSpec({
         }
     }
 
-    "a rule set without them loads as today: no effect and no robot's rule waits" {
+    "the rules in force use the forms since S5.6 — waits on the swap, holds on a late job and an ask for an act — and no robot's rule waits" {
         val master = (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet
-        master.lifecycle.machines.values.flatMap { it.transitions }.flatMap { it.effects }.filter { it.wait.isNotEmpty() || it is Effect.Hold } shouldBe emptyList()
+        val transitions = master.lifecycle.machines.values.flatMap { it.transitions }
+        transitions.filter { transition -> transition.effects.any { it.wait.isNotEmpty() } }.map { it.id } shouldBe listOf("T-106", "T-110")
+        transitions.filter { transition -> transition.effects.any { it is Effect.Hold } }.map { it.id } shouldBe listOf("FLAG_THREAD-07", "SEAT-68")
         master.robots.values.flatMap { it.rules }.filter { it.wait.isNotEmpty() } shouldBe emptyList()
     }
 

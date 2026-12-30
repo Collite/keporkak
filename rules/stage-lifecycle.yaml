@@ -2212,6 +2212,32 @@ flag_thread:
     require:
     - signed: bora
     effects: []
+  - from: '*'
+    to: '*'
+    kind: ruling-request
+    guard: 'an ask for an act — its default done (S5.6) · a hold on its thread, whose release is the Admin''s; it ends when he answers (the thread ruled)'
+    id: FLAG_THREAD-07
+    'on': message
+    require:
+    - arg: default
+      eq: done
+    effects:
+    - hold:
+        msg: thread
+      release: bora
+      until:
+        fact: thread.state
+        thread:
+          trigger: subject
+        eq: ruled
+  - from: '*'
+    to: '*'
+    kind: ruling-request
+    guard: 'a ruling asked: its outcomes are the Admin''s (S5.17) · nothing more'
+    id: FLAG_THREAD-08
+    'on': message
+    require: []
+    effects: []
   - from: asked
     to: expired
     kind: ruling-request
