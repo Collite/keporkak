@@ -231,9 +231,12 @@ in `kp inbox` and in `kp show` — never one JSON line — and `kp show` gives i
 is yours opens, the office pushes the project, so the board on the Mac shows it; every commit the office makes carries
 `mail/_office/<office>-indicators.json`, the open holds by owner.
 
-**Going back after the swap (S5.6).** If the new daemon misbehaves, `kp swap-back` (Amendment 104) puts the daemon
-before it back; `kp holds` and `kp status` then read the log as that daemon reads it — the records `held` and `released`
-are passed over by it, one generation back (S5.2), and the lines `held:` and `waiting:` come back.
+**Going back after the swap (S5.6).** If the new daemon misbehaves, the daemon before it can be put back (`kp swap-back`,
+D-444, comes with S5.7). It reads this daemon's log — `just fold-check` with it passes over the record `released` and the
+new fields of `held`, one generation back (S5.2) — and `kp status` reads as it did before S5.6, with its lines `held:` and
+`waiting:` and no `kp holds`. It knows `held` but not `released`: its line `held:` lists each hold this daemon wrote, the
+solved ones too, until the id is delivered or refused again. It decides nothing on them — none is a robot's (`by: robot:…`)
+while no robot rule carries a `wait:`.
 
 **The views and the feed (S5.16, Amendment 127).** Six reads, unsigned: they write nothing and, under `sudo` too, are
 no sign that you are there. Since S5.16 an item's first line in `kp inbox` — a ticket or a message told to you — begins
