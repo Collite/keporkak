@@ -53,12 +53,13 @@ def recipe(name):
 # ---- T2: just lint on a cold tree
 
 def cold_lint(clone):
-    """`just lint` run in [clone], its build cache off: (exit, its output and each part's, as the recipe prints them)."""
+    """`just lint` run in [clone], its build cache off: (exit, its output and each part's, as the recipe prints them) — what
+    just echoes on stderr first, so that the recipe's own last line is the last."""
     environment = {**os.environ, "GRADLE_OPTS": (os.environ.get("GRADLE_OPTS", "") + " -Dorg.gradle.caching=false").strip()}
     just = shutil.which("just")
     ran = subprocess.run([just, "--justfile", str(clone / "justfile"), "--working-directory", str(clone), "lint"],
                          cwd=clone, env=environment, text=True, capture_output=True, timeout=1800)
-    return ran.returncode, ran.stdout + ran.stderr
+    return ran.returncode, ran.stderr + ran.stdout
 
 
 GRADLE_SHIM = """#!/bin/sh
