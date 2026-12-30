@@ -277,6 +277,11 @@ facts:
       row says `opens`; it is closed by the delivery of a kind its `closes` names, from that seat — a `tell`'s job, which
       names no report, by the end of the turn that read it
     source: L
+  job.late:
+    params: seat
+    returns: bool — a job of the seat is open past its promised time — an `expired` record named it and no `closed`
+      followed; asked again, the job promises anew; reported by the mailroom when the time runs out (S5.6)
+    source: L
   clock.due:
     params: name
     returns: bool — the office's `schedule` gives `name` a time of day, that time has passed today by the office's

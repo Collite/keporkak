@@ -812,6 +812,7 @@ class Mailroom private constructor(
         if (manager == null) {
             write(line(now, EVENT to text("expired"), ID to text(id), REPORT to text(BORA), CLASS to text(MessageClass.C.name), TICKET to JsonPrimitive(writer.last + 1),
                 DEADLINE to null, keepNull = setOf(DEADLINE)))
+            job?.seat?.let { seat -> late(seat, id) }
             return
         }
         write(line(now, EVENT to text("expired"), ID to text(id), DEADLINE to null, keepNull = setOf(DEADLINE)))
@@ -831,7 +832,15 @@ class Mailroom private constructor(
             })
         }
         carrying += { arrive(Author(MAILROOM, MAILROOM, false), input) }
+        late(seat, id)
     }
+
+    /**
+     * S5.6 T5: the job [id] of [seat] is late — the fact `job.late(seat)`, true, in the judgement of its expiry: the rule that hears it
+     * declares a hold on the seat (SEAT-68).
+     */
+    private fun late(seat: String, id: String) =
+        fact(FactRef(JOB_LATE, mapOf(SEAT to Datum.Text(seat))), Datum.Bool(true), messages[folded.jobs[id]?.cause]?.stage?.value, "the job $id's promised time ran out")
 
     /** S5.4 T10: the manager of [seat] — its role's `reports_to`, the role the pool's scheduled seat names, else the one its name holds. */
     private fun managerOfSeat(seat: String): String? {
@@ -920,6 +929,13 @@ class Mailroom private constructor(
      */
     private fun tryAgain() {
         val engine = Engine(rules)
+        // S5.6 T5: what a rule declared waits ends when its `until` holds — the job closed.
+        for (standing in folded.holds.values.filter { it.source == EFFECT }) {
+            val rule = standing.rule ?: continue
+            val subject = Datum.Text(standing.id)
+            val now = now()
+            if (engine.ended(folded, rule, subject, table(engine.endNeeds(folded, rule, subject), messages[standing.cause]?.stage?.value, now)) == true) released(standing, now)
+        }
         for (standing in folded.holds.values.filter { it.source == WAIT }) {
             val trigger = standing.trigger?.let(::triggerFrom) ?: continue
             val now = now()
@@ -980,12 +996,27 @@ class Mailroom private constructor(
         }
     }
 
+    /**
+     * S5.6 T5 (architecture.md §10.2, source 4): what a rule declares waits — one `held` record of the source `effect` on its subject,
+     * by the rule, until its requirement, whose the release is: the role it names, or the manager of the subject's role for
+     * `reports_to`, else the Admin. One that stands on the subject by the rule stands: nothing more is written.
+     */
+    private fun declared(waits: Requested.Waits, cause: String, now: String) {
+        val subject = (waits.subject as? Datum.Text)?.value ?: waits.subject.json()
+        if (folded.holds.values.any { it.id == subject && it.by == waits.rule && it.source == EFFECT }) return
+        val owner = if (waits.owner == REPORTS_TO) rules.engagement.releaseOf(subject) else waits.owner
+        val what = folded.openJobs(subject).firstOrNull { it.late }?.let { job -> "the job ${job.id} of $subject, past its promised time" } ?: subject
+        write(line(now, EVENT to text("held"), ID to text(subject), BY to text(waits.rule), UNTIL to text(waits.until), WHAT to text(what), SOURCE to text(EFFECT),
+            RULE to text(waits.rule), REQUIREMENT to text(waits.until), FAILED to waits.form.element(), RELEASE to text(owner), CAUSE to text(cause)))
+    }
+
     /** What a HOLD kept, in words: the operation and whom or what it is for; the message the rules would send; else what the rule does. */
     private fun what(kept: Requested?, rule: String): String = when (kept) {
         is Requested.Do -> kept.operation + listOfNotNull(
             (kept.with[STAGE] as? Datum.Text)?.value?.let { " for $it" }, (kept.with[SEAT] as? Datum.Text)?.value?.let { " of $it" }).joinToString("")
         is Requested.Emit -> "${kept.kind}${kept.to?.let { " to $it" }.orEmpty()}"
         is Requested.Report -> "a class ${kept.messageClass.name} item for ${kept.to}"
+        is Requested.Waits -> "what ${kept.rule} declares waits"
         null -> "what $rule does"
     }
 
@@ -1122,6 +1153,7 @@ class Mailroom private constructor(
             is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut))
             is Requested.Do -> request(effect.operation, cause, Datum.Fields(effect.with), now)
             is Requested.Report -> Unit
+            is Requested.Waits -> declared(effect, cause, now)
         }
     }
 
@@ -1727,6 +1759,9 @@ private const val WHAT = "what"
 private const val SOURCE = "source"
 private const val WAIT = "wait"
 private const val KEPT = "kept"
+private const val EFFECT = "effect"
+private const val REPORTS_TO = "reports_to"
+private const val JOB_LATE = "job.late"
 private const val WAITING = "waiting"
 /** S5.6 T7: who solved what the office's own doing let go — an operation's result, a fact reported, an expiry. */
 private const val OFFICE = "office"

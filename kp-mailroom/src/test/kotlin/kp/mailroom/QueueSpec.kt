@@ -59,7 +59,8 @@ class QueueSpec : StringSpec({
         office.mailroom.tick()
 
         val standing = office.send("coder-2", """{"kind": "qa-request", "stage": "KP/P3/S3.2", "args": $certify}""")
-        office.readBack().records<Held>().map { "${it.id} until ${it.until}" } shouldBe listOf("${standing.id} until live.namespace_absent(stage=KP/P3/S3.1)")
+        // S5.6 T5: QA's job, past its promised time while the namespace stands, is a hold of its own on the seat (SEAT-68) — not the queue's.
+        office.readBack().records<Held>().filter { it.by.startsWith("robot:") }.map { "${it.id} until ${it.until}" } shouldBe listOf("${standing.id} until live.namespace_absent(stage=KP/P3/S3.1)")
 
         val other = qa()
         other.facts.set("KP/P3/S3.1", "live.namespace_absent", true)
@@ -68,7 +69,7 @@ class QueueSpec : StringSpec({
         other.mailroom.tick()
 
         val second = other.send("coder-2", """{"kind": "qa-request", "stage": "KP/P3/S3.2", "args": $certify}""")
-        other.readBack().records<Held>() shouldBe emptyList()
+        other.readBack().records<Held>().filter { it.by.startsWith("robot:") } shouldBe emptyList()
         other.handed().last() shouldBe second.id
         other.readBack().story().filter { it.startsWith("qa-request") } shouldBe listOf("qa-request delivered", "qa-request delivered")
     }

@@ -109,6 +109,26 @@ class Engine(private val rules: RuleSet) {
      */
     fun react(state: State, trigger: Trigger, facts: Facts, queued: Facts? = null): Reaction = Reacting(rules, state, trigger, facts, queued).run()
 
+    /**
+     * KP S5.6 T7 (architecture.md §10.2): whether what the effect of [rule] declared waits, about [subject], waits no more — its
+     * `until` holds now, read with `{trigger: seat}` as the subject. Null when the rule declares none.
+     */
+    fun ended(state: State, rule: String, subject: Datum, facts: Facts): Boolean? {
+        val until = declared(rule) ?: return null
+        return Evaluation(rules, state, declaring(subject), facts).holds(until)
+    }
+
+    /** KP S5.6 T7: the facts [ended] reads. */
+    fun endNeeds(state: State, rule: String, subject: Datum): List<Need> {
+        val until = declared(rule) ?: return emptyList()
+        return (listOf(Need(NOW, emptyMap())) + Needs(rules, state, declaring(subject)).apply { requirement(until) }.needs).distinct()
+    }
+
+    private fun declared(rule: String): Requirement? = rules.lifecycle.machines.values.flatMap { it.transitions }.firstOrNull { it.id == rule }
+        ?.effects?.filterIsInstance<Effect.Hold>()?.firstOrNull()?.until
+
+    private fun declaring(subject: Datum) = Context(Event.FACT, null, null, null, trigger = Datum.Fields(mapOf(SEAT_FIELD to subject)))
+
     /** KP S5.6 T7: the facts [kept] reads — the `wait:` of the robot's rule [rule] heard on [trigger], and what its sends carry. */
     fun keptNeeds(state: State, trigger: Trigger, rule: String): List<Need> = RobotNeeds(rules, state, trigger).kept(rule)
 
@@ -544,8 +564,9 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             is Effect.Emit -> Requested.Emit(rule, effect.kind, (evaluation.value(effect.to) as? Datum.Text)?.value, filled(resolved(effect.args), context.stage))
             is Effect.Do -> Requested.Do(rule, effect.operation, resolved(effect.with))
             is Effect.Report -> Requested.Report(rule, effect.to, effect.messageClass)
-            // S5.4 T5: the effect that declares one is read and carried; the mailroom writes its record from S5.6.
-            is Effect.Transition, is Effect.Wait, is Effect.Hold -> null
+            // KP S5.6 T5: the effect that declares what waits — the mailroom writes its `held` record.
+            is Effect.Hold -> effect.let { (subject, owner, until) -> Requested.Waits(rule, evaluation.value(subject) ?: Datum.Null, owner, render(until), form(until)) }
+            is Effect.Transition, is Effect.Wait -> null
         }
 
     private fun resolved(values: Map<String, Value>): Map<String, Datum> = values.mapValues { evaluation.value(it.value) ?: Datum.Null }

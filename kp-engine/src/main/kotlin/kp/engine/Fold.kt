@@ -47,7 +47,11 @@ data class Conformance(val ok: Boolean, val probesFailed: Boolean)
  * asked ([since]), the time it promises — null once that time has passed, or when none was given — its seat's notes, and how
  * many times a start asked it again.
  */
-data class OpenJob(val id: String, val seat: String?, val cause: String, val since: String, val deadline: String?, val notes: String?, val askedAgain: Int = 0)
+data class OpenJob(
+    val id: String, val seat: String?, val cause: String, val since: String, val deadline: String?, val notes: String?, val askedAgain: Int = 0,
+    /** KP S5.6 T5: an `expired` record named it — its promised time ran out with it open; asked again, it promises anew. */
+    val late: Boolean = false,
+)
 
 /** A held message: which robot held it, what releases it, since when. */
 data class Hold(val by: String, val until: String, val since: String)
@@ -287,7 +291,7 @@ private class Folding(state: State) {
             is Expired -> {
                 raise(line.ticket, line.id, line.event, at)
                 // A job's promised time passed (S5.3 T8): the job stays open, its deadline the record's — null, it is over.
-                s.jobs[line.id]?.let { open -> s = s.copy(jobs = s.jobs + (line.id to open.copy(deadline = line.deadline?.value))) }
+                s.jobs[line.id]?.let { open -> s = s.copy(jobs = s.jobs + (line.id to open.copy(deadline = line.deadline?.value, late = true))) }
                 val next = line.deadline?.value
                 val open = s.deadlines[line.id]
                 if (next == null) letGo(line.id, at)
@@ -359,7 +363,7 @@ private class Folding(state: State) {
         if (line.phase == CLOSED) answer(line.job, line.cause)
         s = when (line.phase) {
             CLOSED -> s.copy(jobs = s.jobs - line.job)
-            ASKED_AGAIN -> s.copy(jobs = s.jobs + (line.job to (open?.copy(askedAgain = open.askedAgain.inc(), deadline = line.deadline?.value, notes = line.notes ?: open.notes)
+            ASKED_AGAIN -> s.copy(jobs = s.jobs + (line.job to (open?.copy(askedAgain = open.askedAgain.inc(), deadline = line.deadline?.value, notes = line.notes ?: open.notes, late = false)
                 ?: OpenJob(line.job, line.seat, line.cause, at, line.deadline?.value, line.notes, askedAgain = 0.inc()))))
             else -> s.copy(jobs = s.jobs + (line.job to OpenJob(line.job, line.seat, line.cause, at, line.deadline?.value, line.notes)))
         }

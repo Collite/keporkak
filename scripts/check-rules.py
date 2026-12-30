@@ -1254,6 +1254,8 @@ class Walk:
                 # `*previous` is the state before the present one: a move to the same state keeps it, as the engine does (D-81).
                 if machine=="stage" and dst=="paused" and src!=dst:self.current["previous"]=src
                 if dst=="*previous":dst=self.current["previous"]
+                # S5.6 T5: `to: '*'` stays where it is, as the engine reads it.
+                if dst=="*":dst=src
                 self.set_state(machine,dst)
                 self.effects(selected["effects"],request_id,selected["id"])
                 fired.append(selected["id"])

@@ -24,6 +24,11 @@ sealed interface Requested {
     data class Do(override val rule: String, val operation: String, val with: Map<String, Datum>) : Requested
     /** An item in Bora's inbox: the `expired` record that carries `report: bora`. */
     data class Report(override val rule: String, val to: String, val messageClass: MessageClass) : Requested
+    /**
+     * KP S5.6 T5 (architecture.md §10.2, source 4): what a rule declares waits — its [subject], whose it is to end ([owner]: a role,
+     * or `reports_to`, the manager of the subject's role) and the requirement that ends it ([until], rendered, and [form], its file form).
+     */
+    data class Waits(override val rule: String, val subject: Datum, val owner: String, val until: String, val form: Datum) : Requested
 }
 
 /**

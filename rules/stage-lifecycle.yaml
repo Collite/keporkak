@@ -2989,6 +2989,24 @@ seat:
           arg: seat
     id: SEAT-64
   - from: '*'
+    to: '*'
+    guard: 'a job of the seat is open past its promised time (S5.6) · the seat stays where it is; a hold on it, whose release is the seat''s manager''s — the Admin''s where the seat reports to him — ends when the job closes'
+    id: SEAT-68
+    'on': fact
+    require:
+    - fact: job.late
+      seat:
+        trigger: seat
+    effects:
+    - hold:
+        trigger: seat
+      release: reports_to
+      until:
+        not:
+          fact: job.late
+          seat:
+            trigger: seat
+  - from: '*'
     to: retired
     kind: remove
     'on': message

@@ -45,6 +45,8 @@ internal class Answers(private val evaluation: Evaluation) {
             // KP S5.6 T4 (contracts.md §7 "For S5.6", Amendment 130): what the swap's performer waited for before, now the swap's
             // `wait:` — an operation in flight but the swap itself, and but a robot's wake kept for a seat that is not live.
             "office.operations_in_flight" -> Datum.Bool(operationsInFlight())
+            // KP S5.6 T5: a job of the seat is open past its promised time — an `expired` record named it, and no `closed` since.
+            "job.late" -> param("seat")?.let { seat -> Datum.Bool(state.openJobs(seat).any { it.late }) }
             else -> null
         }
     }
