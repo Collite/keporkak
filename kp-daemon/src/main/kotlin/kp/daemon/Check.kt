@@ -174,9 +174,10 @@ internal class Check(private val rules: InForceRules) {
             } else if (message != null && !message.by.startsWith(HAND)) {
                 val judging = (under as? Stretch.AtCommit)?.engine ?: engine.also { inForce += message.id.value }
                 val record = lines.drop(index + 1).firstOrNull { (it.entry as? Record)?.let(::about) == message.id.value }?.entry
-                when (record) {
-                    null -> notJudged += "${line.file}:${line.number} ${message.id.value}: no record says what happened to it"
-                    is Held -> notJudged += "${line.file}:${line.number} ${message.id.value}: held by ${record.by} — a robot's hold is not re-judged"
+                when {
+                    record == null -> notJudged += "${line.file}:${line.number} ${message.id.value}: no record says what happened to it"
+                    // KP S5.6 T1: a message its rule kept back (a `wait:`, the engine's HOLD) is re-judged as any other; a robot's hold is not.
+                    record is Held && record.source != WAIT -> notJudged += "${line.file}:${line.number} ${message.id.value}: held by ${record.by} — a robot's hold is not re-judged"
                     else -> {
                         judged++
                         val recorded = recorded(record, lines.drop(lines.indexOfFirst { it.entry === record } + 1))
@@ -218,13 +219,15 @@ internal class Check(private val rules: InForceRules) {
                 .map { move(it.machine, it.subject, it.from, it.to, it.rule, it.counted.orEmpty().mapValues { (_, value) -> value.toLong() }) }
             delivery(record.rule, moves, record.deliveryClass, record.ticket != null, record.deadline?.value, record.answers, record.counted.orEmpty().mapValues { it.value.toLong() })
         }
+        // KP S5.6 T1: what a judgement that came to HOLD wrote — the rule and the requirement that keep the message back.
+        is Held -> "held ${record.rule}: ${record.requirement}"
         else -> "${(record as Record).event}"
     }
 
     private fun rejudged(decision: Decision): String = when (decision.outcome) {
         Outcome.REFUSE -> refusal(decision.rule, decision.requirement, decision.failed)
         Outcome.DELIVER -> delivery(decision.rule, decision.moves.map(::move), decision.messageClass?.name, decision.waitsForBora, decision.deadline, decision.answers, decision.counted)
-        // S5.4 T5: kept back by its rule's `wait:` — nothing of it is on the log before S5.6, and it is said as it is judged.
+        // S5.4 T5, S5.6 T1: kept back by its rule's `wait:` — its `held` record names the rule and the requirement.
         Outcome.HOLD -> "held ${decision.rule}: ${decision.requirement}"
         Outcome.FIRE, Outcome.NOTHING -> decision.outcome.name.lowercase()
     }
@@ -409,3 +412,6 @@ internal object FoldCheck {
 
     private const val HASH_SHOWN = 12
 }
+
+/** KP S5.6 T1: the `source` of a `held` record a judgement wrote when it came to HOLD (architecture.md §10.2, source 1). */
+private const val WAIT = "wait"
