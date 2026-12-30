@@ -515,7 +515,7 @@ class Mailroom private constructor(
      */
     private fun keptBack(message: Message, decision: Decision, now: String): Answer {
         val id = message.id.value
-        folded.holdOn(id)?.takeIf { it.source == null }?.let { robot ->
+        folded.holdOn(id)?.takeIf { it.robotsMessage }?.let { robot ->
             write(line(now, EVENT to text(RELEASED), HOLD to JsonPrimitive(robot.key), ID to text(id), BY to text(decision.rule), SOLVED to text(robot.by)))
         }
         if (message.by.startsWith(SEAT_BY)) {
@@ -592,8 +592,11 @@ class Mailroom private constructor(
     private fun writeHeld(id: String, held: RobotHold, now: String) {
         val raised = folded.tickets.entries.firstOrNull { it.value.item == id }?.key
         val ticket = if (held.ticket) raised ?: (writer.last + 1) else null
+        // S5.6 T3: what the mailroom keeps itself is a hold — the same record, of the source `kept`: what waits, whose the release is.
+        val message = messages[id]
         write(line(now, EVENT to text("held"), ID to text(id), BY to text(held.by), UNTIL to text(held.until), TICKET to ticket?.let(::JsonPrimitive),
-            DEADLINE to null, keepNull = setOf(DEADLINE)))
+            DEADLINE to null, WHAT to text(message?.let { "${it.kind} from ${it.from.value} to ${it.to.value}" }), SOURCE to text(KEPT),
+            RELEASE to text(rules.engagement.releaseOf(held.role.ifEmpty { null })), keepNull = setOf(DEADLINE)))
         if (raised == null && ticket != null && held.messageClass == MessageClass.B) notify(ticket, id, now)
     }
 
@@ -631,6 +634,8 @@ class Mailroom private constructor(
         val ended = decision.effects.filterIsInstance<Requested.Do>().filter { it.operation in ENDS_A_SEAT }.mapNotNull { (it.with[SEAT] as? Datum.Text)?.value }.toSet()
         val engine = Engine(rules)
         val woke = addressees.filter { it !in ended && !engine.quietCopy(message.kind, message.to.value, it) && awake(it) }
+        // S5.6 T3: a wake the mailroom keeps for a seat that is not live — it waits for the seat's start.
+        addressees.filter { it !in ended && it !in woke && !engine.quietCopy(message.kind, message.to.value, it) && notLive(it) }.forEach { seat -> keepWake(seat, "$seat's start", now) }
         val raised = folded.tickets.entries.firstOrNull { it.value.item == id }?.key
         val ticket = raised ?: (writer.last + 1).takeIf { decision.waitsForBora }
         write(line(now, EVENT to text("delivered"), ID to text(id), TO to texts(addressees), WOKE to woke.takeIf { it.isNotEmpty() }?.let(::texts),
@@ -855,6 +860,28 @@ class Mailroom private constructor(
             RELEASE to text(release), TRIGGER to trigger))
     }
 
+    /**
+     * S5.6 T3 (architecture.md §10.2, source 2): a wake the mailroom keeps for [seat], which is not live — one `held` record of the source
+     * `kept`, `by: mailroom`, until [until]; its release the manager of the seat's role. One hold a seat: a second wake kept joins it.
+     */
+    private fun keepWake(seat: String, until: String, now: String) {
+        if (folded.holds.values.any { it.id == seat && it.source == KEPT && it.by == MAILROOM }) return
+        write(line(now, EVENT to text("held"), ID to text(seat), BY to text(MAILROOM), UNTIL to text(until), WHAT to text("a wake of $seat"),
+            SOURCE to text(KEPT), RELEASE to text(rules.engagement.releaseOf(seat))))
+    }
+
+    /**
+     * Whether [seat] is a seat the log does not hold live: its machine in no live state (`ready`, `busy`, `idle`), and no start of
+     * it ended `ok` after its last move (contracts.md §2.2, §4.4). A party is none.
+     */
+    private fun notLive(seat: String): Boolean {
+        if (seat in PARTIES) return false
+        val machine = folded.machine(SEAT_MACHINE, seat) ?: return false
+        if (machine.state in LIVE_SEATS) return false
+        val started = folded.sessions[seat] ?: return true
+        return !instant(started).isAfter(instant(machine.since))
+    }
+
     /** What a HOLD kept, in words: the operation and whom or what it is for; the message the rules would send; else what the rule does. */
     private fun what(kept: Requested?, rule: String): String = when (kept) {
         is Requested.Do -> kept.operation + listOfNotNull(
@@ -948,7 +975,11 @@ class Mailroom private constructor(
         reaction.wakes.forEach { wake ->
             request(SEAT_WAKE, cause, Datum.Fields(mapOf(ROLE to Datum.Text(wake.role), MODE to Datum.Text(wake.mode), RULE to Datum.Text(wake.rule))), now)
             // A robot's wake of a scheduled seat's role asks that seat a job (S5.3 T4), in the judgement that requests the wake.
-            scheduled().firstOrNull { it.role == wake.role }?.let { seat -> ask(seat.seat, cause, promisedFrom(now, seat.job?.promised?.let(::duration)), seat.job?.notes, now) }
+            scheduled().firstOrNull { it.role == wake.role }?.let { seat ->
+                ask(seat.seat, cause, promisedFrom(now, seat.job?.promised?.let(::duration)), seat.job?.notes, now)
+                // S5.6 T3: the performer keeps the wake until the seat is started (S4.34): a hold the mailroom writes, in the same judgement.
+                if (notLive(seat.seat)) keepWake(seat.seat, "${seat.seat}'s start (${wake.rule}, ${wake.mode})", now)
+            }
         }
         reaction.sends.forEach { send ->
             val input = buildJsonObject {
@@ -1572,6 +1603,9 @@ private const val SOLVED = "solved"
 private const val WHAT = "what"
 private const val SOURCE = "source"
 private const val WAIT = "wait"
+private const val KEPT = "kept"
+/** The states of the seat machine in which a seat is live (contracts.md §4.4). */
+private val LIVE_SEATS = setOf("ready", "busy", "idle")
 private const val RELEASE = "release"
 private const val TRIGGER = "trigger"
 private const val ON = "on"

@@ -63,7 +63,14 @@ data class OpenHold(
     val failed: Datum?, val release: String?, val behind: Long?, val cause: String?, val since: String,
     /** KP S5.6 T2: what was judged when the rule kept it back, as its `held` record writes it; null for any other source. */
     val trigger: Datum? = null,
-)
+) {
+    /** KP S5.6 T3: a message a robot or a queue keeps — written so before S5.6, or of the source `kept` — not a rule's wait. */
+    val robotsMessage: Boolean get() = isRobotsMessage(by, source)
+}
+
+/** Whether a `held` record [by] whom, of [source], is a message a robot or a queue keeps (contracts.md §2.2, §8). */
+internal fun isRobotsMessage(by: String, source: String?): Boolean = by.startsWith(ROBOT_BY) && (source == null || source == KEPT)
+private const val KEPT = "kept"
 
 /** KP S5.6 T1: a hold that ended — the hold as it stood, when, by what, who solved it, or why it was closed. */
 data class SolvedHold(val hold: OpenHold, val at: String, val by: String, val solved: String?, val reason: String?)
@@ -267,11 +274,12 @@ private class Folding(state: State) {
             }
             is Held -> {
                 // KP S5.6 T1: every `held` opens a hold, a robot's too — one record. A robot holding again what another let go replaces its hold.
-                s.holdOn(line.id)?.takeIf { line.source == null }?.let { s = s.copy(holds = s.holds - it.key) }
+                val robots = isRobotsMessage(line.by, line.source)
+                s.holdOn(line.id)?.takeIf { robots && it.robotsMessage }?.let { s = s.copy(holds = s.holds - it.key) }
                 val hold = OpenHold(line.seq.longValueExact(), line.id, line.by, line.until, line.what, line.source, line.rule, line.requirement,
                     line.plain()[FAILED_FORM]?.let(Datum::of), line.release, line.behind, line.cause, at, line.plain()[TRIGGER]?.let(Datum::of))
                 s = s.copy(holds = s.holds + (hold.key to hold))
-                if (line.source != null) return@apply
+                if (!robots) return@apply
                 s = s.copy(held = s.held + (line.id to Hold(line.by, line.until, at)))
                 raise(line.ticket, line.id, line.event, at)
                 s.pending[line.id]?.let { wait(line.id, it, if (line.carriesDeadline) Carried(line.deadline?.value) else null) }
@@ -321,7 +329,11 @@ private class Folding(state: State) {
             }
             is Rules -> s = s.copy(rules = line.hash)
             is Job -> job(line, at)
-            is Released -> s.holds[line.hold]?.let { hold -> solve(hold, at, line.by, line.solved, line.reason) }
+            is Released -> s.holds[line.hold]?.let { hold ->
+                solve(hold, at, line.by, line.solved, line.reason)
+                // KP S5.6 T2: a robot's hold ended by a release — its message kept back by its rule instead — holds the message no more.
+                if (hold.robotsMessage) s = s.copy(held = s.held - hold.id)
+            }
             else -> Unit
         }
     }
@@ -358,7 +370,7 @@ private class Folding(state: State) {
      * unless a `released` record ended it first. A log written before S5.6 has no `released`: its holds end so.
      */
     private fun letGo(id: String, at: String) {
-        val hold = s.holds.values.firstOrNull { it.id == id && it.source == null } ?: return
+        val hold = s.holds.values.firstOrNull { it.id == id && it.robotsMessage } ?: return
         solve(hold, at, id, null, null)
     }
 

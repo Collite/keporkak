@@ -23,7 +23,7 @@ data class RobotWake(val rule: String, val role: String, val mode: String)
  * An arriving message a robot takes instead of its addressee (contracts.md §2.2 `held`, §8): [by] the rule, [until]
  * what releases it. One the Deputy holds waits for Bora — it gets a [ticket] — and one QA's queue holds waits for QA.
  */
-data class RobotHold(val by: String, val until: String, val ticket: Boolean, val messageClass: MessageClass?)
+data class RobotHold(val by: String, val until: String, val ticket: Boolean, val messageClass: MessageClass?, val role: String = "")
 
 /**
  * S5.4 T5 (architecture.md §10.2): a robot's rule kept back — its `if` holds and a requirement of its `wait:` fails: HOLD, the
@@ -148,7 +148,7 @@ internal class Reacting(
                 val job = handedOver(state, robot)
                 if (state.held.values.none { it.by == ROBOT + queue.id } && (job == null || free(robot, job))) return null
                 val about = job?.let(state.delivered::get)?.stage
-                return RobotHold(ROBOT + queue.id, releasedBy(queue.nextWhen) + (about?.let { "($STAGE=$it)" } ?: ""), ticket = false, classOf(rules, kind, evaluation))
+                return RobotHold(ROBOT + queue.id, releasedBy(queue.nextWhen) + (about?.let { "($STAGE=$it)" } ?: ""), ticket = false, classOf(rules, kind, evaluation), robot.role)
             }
             val messageClass = classOf(rules, kind, evaluation).also { observed.putAll(evaluation.observed) }
             val intercepted = robot.intercepts.any { intercept ->
@@ -159,7 +159,7 @@ internal class Reacting(
             }
             if (!intercepted) return@forEach
             val answer = sends.firstOrNull { it.role == robot.role && rules.kinds[it.kind]?.to is Destination.Reply } ?: return@forEach
-            return RobotHold(ROBOT + answer.rule, releasedBy(robot.activeWhen), ticket = true, messageClass)
+            return RobotHold(ROBOT + answer.rule, releasedBy(robot.activeWhen), ticket = true, messageClass, robot.role)
         }
         return null
     }

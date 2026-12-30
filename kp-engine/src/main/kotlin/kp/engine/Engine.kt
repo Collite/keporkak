@@ -210,7 +210,7 @@ private const val BODY_LINES = "body_lines"
 private const val HOPS = "hops_per_thread"
 private const val MAX_FIRES_DEFAULT = "max_fires_default"
 /** What a robot's send is `by`: `robot:<rule>` (contracts.md §8). */
-private const val ROBOT_BY = "robot:"
+internal const val ROBOT_BY = "robot:"
 
 private const val MAILROOM = "mailroom"
 

@@ -721,7 +721,8 @@ class ReadBack(project: Path) {
         }
         when (line) {
             is kp.model.Delivered -> told(line.id, "delivered")
-            is kp.model.Held -> told(line.id, "held by ${line.by}")
+            // S5.6 T3: a hold the mailroom keeps on a seat — a wake — is about no message.
+            is kp.model.Held -> if (messages.any { it.id.value == line.id }) told(line.id, "held by ${line.by}") else "${line.what} held by ${line.by}"
             is kp.model.Refused -> told(line.id, "refused")
             is Transition -> if (line.machine == "presence") "presence ${line.from}→${line.to}" else null
             else -> null
