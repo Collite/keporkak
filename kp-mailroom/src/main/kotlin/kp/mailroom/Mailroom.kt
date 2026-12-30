@@ -1146,6 +1146,9 @@ class Mailroom private constructor(
      */
     private fun letGo() = freed(null, null, now()).forEach { id -> carrying += { release(id) } }
 
+    /** S5.6 T2: a message a robot let go that its rule's `wait:` keeps back is the rule's now — no robot lets it go again. */
+    private fun keptByARule(id: String): Boolean = folded.holds.values.any { it.id == id && it.source == WAIT }
+
     /**
      * What the robots would let go now, in order — with [known], a fact just reported about [stage], read where the
      * robot asks about that stage.
@@ -1156,7 +1159,7 @@ class Mailroom private constructor(
         return engine.holders(folded).flatMap { asked ->
             val about = asked.job?.let(messages::get)?.stage?.value
             val facts = table(engine.hears(folded, asked), about, now, listOfNotNull(known?.takeIf { about == stage }).toMap())
-            engine.react(folded, asked, facts).released
+            engine.react(folded, asked, facts).released.filterNot(::keptByARule)
         }
     }
 

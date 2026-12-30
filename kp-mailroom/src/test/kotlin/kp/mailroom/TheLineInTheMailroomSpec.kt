@@ -17,7 +17,7 @@ class TheLineInTheMailroomSpec : StringSpec({
             "  status-report:\n    from: principal | teamlead | pool\n    to: {manager: from}\n")
     }
     fun report(to: String? = null) =
-        """{"kind": "status-report", ${to?.let { "\"to\": \"$it\", " }.orEmpty()}"subject": "where I stand", "args": {"doing_now": "this", "bora_now": "nothing", "after_approval": "that"}}"""
+        """{"kind": "status-report", ${to?.let { "\"to\": \"$it\", " }.orEmpty()}"subject": "where I stand", "args": {"doing_now": "this", "after_approval": "that"}}"""
 
     "T3: a message whose kind is addressed to the sender's manager, sent with no to, is written to that manager" {
         val office = Office(rules = toTheManager)
@@ -39,10 +39,10 @@ class TheLineInTheMailroomSpec : StringSpec({
     "T4: under refusals: {ask: reports_to}, a refusal names the sender's manager — on the refused record and in the sender's answer" {
         val office = Office(rules = asking)
         val refused = office.send("pool-1", badReport)
-        refused should refusedBy("status-report", "args: 'bora_now' is required")
+        refused should refusedBy("status-report", "args: 'after_approval' is required")
         refused.ask shouldBe "teamlead"
         refused.result()["ask"]?.toString() shouldBe "\"teamlead\""
-        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'bora_now' is required") }.json["ask"]?.toString() shouldBe "\"teamlead\""
+        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'after_approval' is required") }.json["ask"]?.toString() shouldBe "\"teamlead\""
         // A sender at the top of the line has no one to ask: the record and the answer name nobody.
         val bora = office.bora("""{"kind": "tell", "args": {}}""")
         bora should refusedBy("tell", "args: 'seat' is required")
@@ -54,7 +54,7 @@ class TheLineInTheMailroomSpec : StringSpec({
         val refused = office.send("pool-1", badReport)
         refused.ask shouldBe null
         refused.result().keys shouldBe setOf("status", "id", "rule", "requirement", "refusals_today")
-        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'bora_now' is required") }.json.keys shouldBe
+        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'after_approval' is required") }.json.keys shouldBe
             setOf("v", "seq", "at", "event", "id", "rule", "requirement", "observed", "refusals_today")
     }
 
@@ -86,7 +86,7 @@ class TheLineInTheMailroomSpec : StringSpec({
         nudge.args?.containsKey("ask") shouldBe false
         office.readBack().records<kp.model.Refused>().single { it.id == asked.last().id }.also { it should refusedBy("classify-request", "max_fires: 3, window: stage") }.json["ask"]?.toString() shouldBe "\"teamlead\""
         val refused = office.send("pool-1", badReport)
-        refused should refusedBy("status-report", "args: 'bora_now' is required")
+        refused should refusedBy("status-report", "args: 'after_approval' is required")
         refused.ask shouldBe "teamlead"
     }
 

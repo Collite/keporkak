@@ -80,8 +80,7 @@ rules:
   - send: status-report
     to: bora
     args:
-      doing_now: 'nothing: the plan holds stages that can be proposed, and three wakes to propose them, ten minutes apart, led to no proposal — kp plan names the lists'
-      bora_now: 'look at kp status for the TeamLead''s seat; kp tell teamlead-1 <text> asks it to propose them'
+      doing_now: 'nothing: the plan holds stages that can be proposed, and three wakes to propose them, ten minutes apart, led to no proposal — kp plan names the lists, kp status the TeamLead''s seat'
       after_approval: 'the TeamLead is woken again when the plan changes'
 thresholds:
   propose_again: 10m

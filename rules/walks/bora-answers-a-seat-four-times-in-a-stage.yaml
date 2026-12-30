@@ -13,7 +13,7 @@ steps:
 - id: said-1
   who: teamlead
   kind: status-report
-  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+  args: {doing_now: waiting, after_approval: go on}
 - id: answered-1
   who: bora
   kind: ruling
@@ -26,7 +26,7 @@ steps:
 - id: said-2
   who: teamlead
   kind: status-report
-  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+  args: {doing_now: waiting, after_approval: go on}
 - id: answered-2
   who: bora
   kind: ruling
@@ -39,7 +39,7 @@ steps:
 - id: said-3
   who: teamlead
   kind: status-report
-  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+  args: {doing_now: waiting, after_approval: go on}
 - id: answered-3
   who: bora
   kind: ruling
@@ -52,7 +52,7 @@ steps:
 - id: said-4
   who: teamlead
   kind: status-report
-  args: {doing_now: waiting, bora_now: say how, after_approval: go on}
+  args: {doing_now: waiting, after_approval: go on}
 - id: answered-4
   who: bora
   kind: ruling

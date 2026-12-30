@@ -66,8 +66,9 @@ class ReadingSpec : FreeSpec({
                 }
             }
             val first = printed.poll(10, java.util.concurrent.TimeUnit.SECONDS)
-            // Its three lines, the two commands that answer it (S4.9, Amendment 66) and the one that shows it (S4.11, Amendment 68).
-            repeat(4) { printed.poll(10, java.util.concurrent.TimeUnit.SECONDS) }
+            // Its three lines, its three parts each on a line (S5.6 T12), the two commands that answer it (S4.9, Amendment 66) and the one
+            // that shows it (S4.11, Amendment 68).
+            repeat(7) { printed.poll(10, java.util.concurrent.TimeUnit.SECONDS) }
             office.send("teamlead", proposal("KP/P2/S2.2"))
             val next = printed.poll(10, java.util.concurrent.TimeUnit.SECONDS)
             val (one, two) = listOf(0, 1).map { office.ticket(office.id("assignment-proposal", it)) }

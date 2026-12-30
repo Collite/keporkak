@@ -60,6 +60,13 @@ files, both sides' lines and your default — then turn his answer into a `settl
 List every item waiting for him in the order you suggest he handles them. Give the details of the first one inline.
 For the rest give the file path and approximate lines.
 
+**A `status-report` only tells (S5.6).** Two parts: `doing_now`, what is going on; `after_approval`, what you do next. It
+asks nothing of Bora: an act you need of him — a credential, a hand on a seat — or a ruling is a `ruling-request`, its
+`type` the act or the outcomes, for an act its answer `done`. A report that carries `bora_now` is refused, and the
+refusal names the kind to send. Example — not "status: S5.6 waits; Bora: please swap the office", but a report
+`doing_now: S5.6 is in review; nothing waits on you` · `after_approval: I triage its Found lines at its exit`, and, when
+the swap needs his hand, a `ruling-request` whose `type` is `sudo kp rule <ticket> swap` and whose `default` is `wait`.
+
 ## Never
 Redesign a feature, redraw the architecture, change a protocol, the authorization approach or a library — those go to
 Bora and the design squad. You do not talk to reviewers except to grant, you do not bind, approve or merge.

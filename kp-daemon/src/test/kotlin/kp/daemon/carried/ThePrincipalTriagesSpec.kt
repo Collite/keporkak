@@ -163,9 +163,9 @@ class ThePrincipalTriagesSpec : StringSpec({
             s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
             val follow = s.follow()
             s.until("kp inbox --follow's first look printed") { follow.printed() == "nothing waits for Bora\n" }
-            val first = s.asTheTeamLead("""{"kind": "status-report", "stage": "$CARRIED", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}""")
+            val first = s.asTheTeamLead("""{"kind": "status-report", "stage": "$CARRIED", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "after_approval": "stage-exit"}}""")
             s.until("the first printed by kp inbox --follow") { first in follow.printed() }
-            val second = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "bora_now": "nothing", "after_approval": "nothing"}}""")
+            val second = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "after_approval": "nothing"}}""")
             s.until("the second printed by kp inbox --follow") { second in follow.printed() }
 
             val before = s.lines().size
@@ -192,7 +192,7 @@ class ThePrincipalTriagesSpec : StringSpec({
         quietly().use { s ->
             s.start()
             s.until("the standing seats ready and idle") { STANDING.all { (seat, _) -> s.fold().machine("seat", seat)?.state == "ready" && s.idle(seat) } }
-            val told = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "bora_now": "nothing", "after_approval": "nothing"}}""")
+            val told = s.asTheTeamLead("""{"kind": "status-report", "subject": "the day", "args": {"doing_now": "nothing", "after_approval": "nothing"}}""")
             s.running!!.office.settle()
             // S4.16 T7: settle() waits for the operations being performed, not for one queued on its lane behind an operation whose
             // answer comes later; the told message's notify.bora could end after it (S4.11: 57 lines, then 59). The log is counted

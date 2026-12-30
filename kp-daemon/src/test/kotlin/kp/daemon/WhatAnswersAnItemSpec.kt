@@ -42,6 +42,9 @@ class WhatAnswersAnItemSpec : StringSpec({
             inbox shouldBe """
                 #$proposal · B · assignment-proposal · KP/P2/S2.1 · from teamlead
                    rolls: none · live: none · touches: unknown
+                   role: coder
+                   level: senior
+                   seat: coder-1
                    sudo kp approve $proposal
                    sudo kp decline $proposal [reason]
                    kp show $proposal
@@ -67,7 +70,8 @@ class WhatAnswersAnItemSpec : StringSpec({
                    kp show $ruling
                 $told · status-report · KP/P2/S2.1 · from teamlead
                    rolls: none · live: none · touches: unknown
-                   doing now: the STATUS entry · Bora now: say how · after approval: stage-exit
+                   going on: the STATUS entry
+                   next: stage-exit
                    sudo kp rule $told <outcome> [text]
                    sudo kp seen $told
                    kp show $told
@@ -142,6 +146,9 @@ class WhatAnswersAnItemSpec : StringSpec({
             undated(s.kp("inbox", "--all").text) shouldBe """
                 #$ticket · B · assignment-proposal · KP/P2/S2.1 · from teamlead — closed: its stage has ended
                    rolls: none · live: none · touches: unknown
+                   role: coder
+                   level: senior
+                   seat: coder-1
                    kp show $ticket
 
             """.trimIndent()
@@ -198,7 +205,7 @@ private const val RULING_ON_A_SEAT = """{"kind": "ruling-request", "stage": "KP/
 /** A ruling-request whose args name no seat. */
 private const val RULING = """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage owns it", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "cut the owning stage", "citation": "contracts.md §4.5"}}"""
 /** A status-report to Bora: told to him, no ticket. */
-private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""
+private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "after_approval": "stage-exit"}}"""
 /** The proposal's replies on master. */
 private const val REPLIES = "    replies:\n    - approval\n    - decline\n    - queued-approval\n"
 

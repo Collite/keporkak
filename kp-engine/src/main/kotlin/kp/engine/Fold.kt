@@ -344,11 +344,8 @@ private class Folding(state: State) {
             }
             is Rules -> s = s.copy(rules = line.hash)
             is Job -> job(line, at)
-            is Released -> s.holds[line.held]?.let { standing ->
-                solve(standing, at, line.by, line.solved, line.reason)
-                // KP S5.6 T2: a robot's `held` ended by a `released` — its message kept back by its rule instead — keeps the message no more.
-                if (standing.robotsMessage) s = s.copy(held = s.held - standing.id)
-            }
+            // KP S5.6 T7: what waits no more; a robot's message stays held until its delivery or its refusal, which settle its ticket.
+            is Released -> s.holds[line.held]?.let { standing -> solve(standing, at, line.by, line.solved, line.reason) }
             else -> Unit
         }
     }

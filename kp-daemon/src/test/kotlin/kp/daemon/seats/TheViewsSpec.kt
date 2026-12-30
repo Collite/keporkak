@@ -138,7 +138,7 @@ class TheViewsSpec : StringSpec({
 
     "T6: kp messages — the newest 200, newest last, one line each; --before gives those before a key; --match those whose seat, kind or stage holds the text" {
         Views().use { v ->
-            repeat(205) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "report $n", "bora_now": "nothing", "after_approval": "nothing"}""", null) }
+            repeat(205) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "report $n", "after_approval": "nothing"}""", null) }
             val all = v.office.messages("status-report")
             val text = v.kp("messages").lines
             text shouldHaveSize 201
@@ -223,7 +223,7 @@ class TheViewsSpec : StringSpec({
 
             // A run of changes: each view again whose content changed, none above the last head's seq.
             v.items()
-            repeat(5) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "$n", "bora_now": "nothing", "after_approval": "nothing"}""", null) }
+            repeat(5) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "$n", "after_approval": "nothing"}""", null) }
             v.until("the inbox with both items fed") { feed.frames.any { it.viewOrNull().text("title") == "inbox · 7" } }
             var last = 0L
             feed.frames.forEach { frame ->
@@ -278,7 +278,7 @@ private class Views(empty: Boolean = false, private val beat: Duration = Duratio
     /** A ticket — a ruling-request about [S1] — and a message told to Bora, about no stage. */
     fun items(): Pair<Long, String> {
         val asked = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "D-1"}""", S1)
-        val told = office.send("teamlead", "status-report", """{"doing_now": "the views", "bora_now": "nothing", "after_approval": "nothing"}""", null)
+        val told = office.send("teamlead", "status-report", """{"doing_now": "the views", "after_approval": "nothing"}""", null)
         return kp.daemon.ticketOf(office.lines(), asked.id) to told.id
     }
 

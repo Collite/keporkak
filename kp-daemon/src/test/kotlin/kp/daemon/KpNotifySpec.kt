@@ -51,7 +51,7 @@ class KpNotifySpec : StringSpec({
                 fakes.notifications().filter { "merge" in it } shouldBe emptyList()
 
                 // S5.16 T4: an inbox line begins with its time (`12-28 07:41 · `); a told message is still raised, once, as a class-B item is.
-                val told = (send("teamlead", "status-report", """{"doing_now": "the entry", "bora_now": "nothing", "after_approval": "nothing"}""") as kp.mailroom.Offer.Answered).answer.id
+                val told = (send("teamlead", "status-report", """{"doing_now": "the entry", "after_approval": "nothing"}""") as kp.mailroom.Offer.Answered).answer.id
                 fakes.until("the told message raised") { fakes.notifications().size == 4 }
                 inbox().any { it.startsWith("$told · status-report · $stage") } shouldBe true
                 DATED.containsMatchIn(hero.kp("inbox").text.lines().first { told in it }) shouldBe true

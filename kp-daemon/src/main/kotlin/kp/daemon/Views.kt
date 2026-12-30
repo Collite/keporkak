@@ -86,10 +86,9 @@ internal class Views(
         val stage = message.stage?.value
         val head = listOf(time(message.at.value), id, message.kind, stage ?: "no stage", "from ${message.from.value}").joinToString(" · ")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
-        val said = REPORT.map { (name, _) -> (message.args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content }
-            .takeIf { parts -> parts.all { it != null } }?.let { parts -> "   " + REPORT.zip(parts).joinToString(" · ") { (part, text) -> "${part.second}: $text" } }
+        // S5.6 T12: its parts, each on a line of its own under its heading — never one paragraph joined by dots.
         return Row(id, head, enter = listOf(VIEW, ITEM, id), prints = listOf(SHOW_WORD, id),
-            under = listOfNotNull(three, said) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id", "$SHOW $id").map { "   $it" })
+            under = listOfNotNull(three) + parts(message) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id", "$SHOW $id").map { "   $it" })
     }
 
     /** S5.16 T4: a time the log writes, as an inbox line and a message's line begin with it — `12-28 07:41` in the office's zone. */
@@ -134,12 +133,12 @@ internal class Views(
             .joinToString(" · ") + (if (raised is Expired) " — its deadline passed" else "") + (ticket.answeredBy?.let { " — answered by $it" } ?: "") +
             (if (ticket.answeredBy == null && Engine(office.rules.ruleSet).ended(office.state, stage)) " — closed: its stage has ended" else "")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
-        val form = message?.let(::form).orEmpty()
-        val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: ${printable(it)}" }.takeIf { form.isEmpty() }
+        // S5.6 T12: the request's form, or else every named part on a line of its own under its heading.
+        val parts = message?.let(::parts).orEmpty()
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
         val seats = if (open && stage != null) seats(number, stage, wakes = rulingAnswers(message)).map { "   $it" } else emptyList()
         return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"),
-            under = listOfNotNull(three, default) + form + answers + seats + "   $SHOW $number")
+            under = listOfNotNull(three) + parts + answers + seats + "   $SHOW $number")
     }
 
     /**
@@ -161,6 +160,34 @@ internal class Views(
         val under = if (open && ticket.answeredBy == null) listOf(ends) + (job.seat?.let(::hands).orEmpty()).map { "   $it" } else emptyList()
         return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"), under = under)
     }
+
+    /**
+     * S5.6 T12 (contracts.md §6 "For S5.6", Amendment 130; P5 retro item 17 (b)): a message's named parts as the Admin reads them — a
+     * request's form ([form]) when it carries one; else each argument on a line of its own under its heading, in the order its kind
+     * declares them, then any its kind no longer declares (a message from before): a report's are what is going on and what comes
+     * next; a list one item a line, a mapping one key a line. Never a JSON line, never a paragraph joined by dots.
+     */
+    private fun parts(message: Message): List<String> {
+        form(message).takeIf { it.isNotEmpty() }?.let { return it }
+        val args = message.args ?: return emptyList()
+        val declared = office.rules.ruleSet.kinds[message.kind]?.args?.keys.orEmpty()
+        val names = declared.filter { it in args } + args.keys.filterNot { it in declared }
+        val headings = REPORT.toMap()
+        return names.flatMap { name -> part(headings[name] ?: name.replace('_', ' '), args.getValue(name)) }
+    }
+
+    private fun part(heading: String, value: kotlinx.serialization.json.JsonElement): List<String> = when (value) {
+        is kotlinx.serialization.json.JsonArray -> listOf("   $heading:") + value.map { "      ${printable(scalar(it))}" }
+        is kotlinx.serialization.json.JsonObject -> listOf("   $heading:") + value.entries.map { (key, item) -> "      ${printable(key)}: ${printable(scalar(item))}" }
+        else -> listOf("   $heading: ${printable(scalar(value))}")
+    }
+
+    /** A value as text: a string as it is, anything else as written. */
+    private fun scalar(value: kotlinx.serialization.json.JsonElement): String =
+        (value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: value.toString()
+
+    /** S5.6 T12: a time the log writes, whole — `2026-12-30 14:02 CET` — in the office's zone, the Admin's. */
+    fun fullTime(at: String): String = runCatching { FULL.withZone(zone).format(java.time.Instant.parse(at)) }.getOrDefault(at)
 
     /**
      * S5.17 T7 (P5 retro items 5, 8): a request's form, as Bora reads it — in this order, each part a line of its own: what happened,
@@ -209,16 +236,18 @@ internal class Views(
         val number = named.removePrefix("#").toLongOrNull()
         val id = if (number != null) office.state.tickets[number]?.item ?: return null else named
         val message = Index(lines()).message(id) ?: return null
+        // S5.6 T12: the time in the office's zone, the Admin's.
         val head = listOfNotNull(message.id.value, message.kind, message.stage?.value ?: "no stage", "from ${message.from.value}",
-            "to ${(listOf(message.to.value) + message.cc.orEmpty().map { "cc ${it.value}" }).joinToString(", ")}", message.at.value,
+            "to ${(listOf(message.to.value) + message.cc.orEmpty().map { "cc ${it.value}" }).joinToString(", ")}", fullTime(message.at.value),
             message.re?.let { "re ${it.value}" }).joinToString(" · ") { printable(it) }
         val body = message.body?.split('\n')?.map { "   | ${printable(it)}" } ?: listOf("   (none)")
         val pointers = message.pointers?.takeIf { it.isNotEmpty() }?.map { "   - ${printable(it.value)}" } ?: listOf("   (none)")
-        val args = message.args?.takeIf { it.isNotEmpty() }?.let { listOf("   ${printable(it.toString(), json = true)}") } ?: listOf("   (none)")
         val seats = if (number != null) message.stage?.let { seats(number, it.value, wakes = rulingAnswers(message), texts = true) }.orEmpty() else emptyList()
-        // S5.17 T7: a request's form first, in its order, before what is printed of every message.
-        val form = form(message).takeIf { it.isNotEmpty() }?.let { listOf("the request:") + it }.orEmpty()
-        return listOf(head) + form + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args + seats
+        // S5.17 T7: a request's form first, in its order, before what is printed of every message. S5.6 T12: no other message's parts
+        // are one JSON line: each is a line of its own under its heading — a message from before this stage too, parts or none.
+        val form = form(message)
+        val parts = if (form.isNotEmpty()) listOf("the request:") + form else listOf("parts:") + parts(message).ifEmpty { listOf("   (none)") }
+        return listOf(head) + parts + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + seats
     }
 
     /**
@@ -701,9 +730,14 @@ internal class Views(
         private const val PLANNED = "planned"
         /** S5.16 T4: how an inbox line and a message's line give their time: month, day, hour and minute. */
         private val SHORT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm")
+        /** S5.6 T12: how `kp show` gives a message's time: date, hour, minute and zone. */
+        private val FULL: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm zzz")
         private val THREE = listOf("rolls", "live", "touches")
-        /** A report's three parts (the managers' three-part shape, `status-report`), as its args name them and as `kp inbox` says them. */
-        val REPORT = listOf("doing_now" to "doing now", "bora_now" to "Bora now", "after_approval" to "after approval")
+        /**
+         * A report's parts (`status-report`), as its args name them and as `kp inbox` and `kp show` head them. S5.6 T10 (Amendment 130): it
+         * only tells — what is going on, what the sender does next; `bora_now` is a part of a report written before, printed as it was.
+         */
+        val REPORT = listOf("doing_now" to "going on", "bora_now" to "Bora now (a report before S5.6)", "after_approval" to "next")
         const val DEFAULT = "default"
         /** S5.17 T7: the parts of a ruling-request's form, as its args name them (rules/message-kinds.yaml). */
         const val FORM_HAPPENED = "happened"

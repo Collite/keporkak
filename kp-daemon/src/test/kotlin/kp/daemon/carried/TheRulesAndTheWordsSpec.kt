@@ -203,7 +203,7 @@ class TheRulesAndTheWordsSpec : StringSpec({
             s.start()
             s.until("the TeamLead's seat ready") { s.fold().machine("seat", "teamlead-1")?.state == "ready" }
             val said = (1..4).map { n ->
-                s.asTheTeamLead("""{"kind": "status-report", "stage": "$CARRIED", "subject": "report $n", "args": {"doing_now": "waiting", "bora_now": "say how", "after_approval": "go on"}}""")
+                s.asTheTeamLead("""{"kind": "status-report", "stage": "$CARRIED", "subject": "report $n", "args": {"doing_now": "waiting", "after_approval": "go on"}}""")
                 s.messages().last { it.kind == "status-report" }.id.value.also { id -> s.kp("rule", id, "proceed", "write", "it", "yourself", root = true) }
             }
             val rulings = s.messages().filter { it.kind == "ruling" }

@@ -822,10 +822,9 @@ object FakeScripts {
                 if rule == "POOL-7" and said:
                     send("budget-warning", {"subscription": said.group(1), "threshold": said.group(2)}, "The subscription " + said.group(1) + " is at " + said.group(2) + " of its window.")
                 elif mode == "report":
-                    send("status-report", {"doing_now": "watching the seats: " + trigger, "bora_now": "nothing", "after_approval": "report again if it lasts"})
+                    send("status-report", {"doing_now": "watching the seats: " + trigger, "after_approval": "report again if it lasts"})
                 elif mode == "provision":
-                    send("status-report", {"doing_now": "holding the slots: " + trigger, "bora_now": "retire an idle seat, or raise the cap",
-                        "after_approval": "provision within the cap"})
+                    send("status-report", {"doing_now": "holding the slots: " + trigger, "after_approval": "provision within the cap"})
 
         def triage(mail):
             # The Principal's triage (agents/principal `## triage`, S4.10): the Found lines of the stage's list moved out of its
@@ -837,7 +836,7 @@ object FakeScripts {
             for path in (listed, closed):
                 refused = border(path)
                 if refused:
-                    send("status-report", {"doing_now": "the triage of " + mail["id"], "bora_now": "triage it: " + refused, "after_approval": "nothing"})
+                    send("status-report", {"doing_now": "the triage of " + mail["id"], "after_approval": "nothing"})
                     return
             text = listed.read_text().split("\n")
             start = next(at for at, line in enumerate(text) if line.startswith("## Found while doing"))
@@ -892,7 +891,7 @@ object FakeScripts {
             status = project / "toy/STATUS.md"
             refused = border(status)
             if refused:
-                send("status-report", {"doing_now": "the STATUS entry of " + stage, "bora_now": "write it: " + refused, "after_approval": "stage-exit"})
+                send("status-report", {"doing_now": "the STATUS entry of " + stage, "after_approval": "stage-exit"})
                 return
             entry = "- **" + datetime.datetime.now(datetime.timezone.utc).date().isoformat() + " — S0.2 exited.** Carried on the office by its roles' own seats (KP S4.0)."
             if entry not in status.read_text():
