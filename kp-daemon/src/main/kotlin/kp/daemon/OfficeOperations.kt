@@ -121,7 +121,7 @@ class OfficeOperations(
             GITOPS_REVERT -> reverted(request)
             REGISTER_REBUILD -> entry()?.let { entry -> synchronized(onProject) { Register(keporkak.resolve(REGISTER_SCRIPT), say = say).rebuild(project, entry.project.efforts.toList()) }.answer() }
                 ?: OperationResult.Failed(noOffice())
-            PROJECT_COMMIT_PUSH -> synchronized(onProject) { push().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
+            PROJECT_COMMIT_PUSH -> synchronized(onProject) { committing().commitPush(cause(request), files(request, OFFICE), files(request, ORIGIN)) }.answer()
             RUN_KEEP -> kept(request)
             OFFICE_BUILD -> launched(request)
             OFFICE_CONFORMANCE -> conformed(request)
@@ -159,6 +159,8 @@ class OfficeOperations(
         val office = reading ?: return
         if (entry()?.keepRuns != true) return
         val state = office.state
+        // S5.6 T9: an Admin's hold that opened or closed asks a push.
+        pushHolds(state)
         val asked = state.tickets.entries.filter { it.value.item !in held }.associate { it.value.item to it.key }
         if (asked.isEmpty()) return
         state.operations.firstOrNull { it.op in GIVES_WAY_TO }?.let { return }
@@ -170,7 +172,7 @@ class OfficeOperations(
                     held += asked.keys - origin.ids
                     if (origin.ids.isEmpty()) return
                     val tickets = asked.filterKeys { it in origin.ids }.values.joinToString(", ")
-                    when (val pushed = push.commitPush("Bora is asked, ticket $tickets")) {
+                    when (val pushed = push.also { indicateNow() }.commitPush("Bora is asked, ticket $tickets")) {
                         is Performed.Ok -> "the project is pushed: Bora is asked, ticket $tickets (${pushed.result[SHA] ?: "nothing new"})".also { held += origin.ids }
                         is Performed.Failed -> "$NOT_PUSHED for Bora's ticket $tickets: ${pushed.reason} — tried at the next watch"
                     }
@@ -178,6 +180,55 @@ class OfficeOperations(
             }
         }
         say(line)
+    }
+
+    /**
+     * S5.6 T9 (contracts.md §6 "For S5.6", Amendment 130; architecture.md §10.9): the holds whose release is the Admin's reach the Mac —
+     * one that stands at a watch and is not pushed yet asks a push of the project, as a ticket of his does, `h-<seq>`; so does its close,
+     * `h-<seq> closed`, once it was pushed open. One journal line a push; a push that fails is said and tried at the next watch. While an exit's own push or a
+     * keep is in flight it gives way, to the next watch. A start pushes once what it finds: what this daemon pushed is kept in memory.
+     */
+    private fun pushHolds(state: kp.engine.State) {
+        // One that stands at a watch, and the close of one pushed open: what opened and closed between two watches is not pushed.
+        val admins = state.holds.values.filter { (it.owner ?: ADMIN) == ADMIN }.map { "$HOLD_KEY${it.key}" } +
+            state.solved.filter { (it.standing.owner ?: ADMIN) == ADMIN && "$HOLD_KEY${it.standing.key}" in pushedHolds }.map { "$HOLD_KEY${it.standing.key} closed" }
+        val fresh = admins.filterNot { it in pushedHolds }
+        if (fresh.isEmpty()) return
+        state.operations.firstOrNull { it.op in GIVES_WAY_TO }?.let { return }
+        val line = synchronized(onProject) {
+            when (val pushed = committing().commitPush("the Admin's holds: ${fresh.joinToString(", ")}")) {
+                is Performed.Ok -> "the project is pushed: the Admin's holds ${fresh.joinToString(", ")} (${pushed.result[SHA] ?: "nothing new"})".also { pushedHolds += fresh }
+                is Performed.Failed -> "$NOT_PUSHED for the Admin's holds ${fresh.joinToString(", ")}: ${pushed.reason} — tried at the next watch"
+            }
+        }
+        say(line)
+    }
+
+    /** S5.6 T9: the project's push about to commit — the indicators' file written first, as the log stands: every commit the office makes carries it. */
+    private fun committing(): ProjectPush = push().also { indicateNow() }
+
+    private fun indicateNow() {
+        reading?.state?.let(::indicate)
+    }
+
+    /** S5.6 T9: the Admin's holds this daemon pushed, opened or closed. */
+    private val pushedHolds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * S5.6 T9 (architecture.md §10.9): the indicators' file, `mail/_office/<office>-indicators.json` — the open holds by whose the release
+     * is — written, when what it counts has changed, by each commit the office makes ([push]): never between them, so the checkout is
+     * left as clean as the commit left it.
+     */
+    private fun indicate(state: kp.engine.State) {
+        val counts = state.holds.values.groupingBy { it.owner ?: ADMIN }.eachCount().toSortedMap()
+        val text = kotlinx.serialization.json.buildJsonObject {
+            put("office", kotlinx.serialization.json.JsonPrimitive(office))
+            put("holds_open_by_owner", kotlinx.serialization.json.JsonObject(counts.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+            put("holds_open", kotlinx.serialization.json.JsonPrimitive(state.holds.size))
+        }.toString() + "\n"
+        val file = project.resolve(INDICATORS_FOLDER).resolve("$office$INDICATORS_SUFFIX")
+        if (runCatching { Files.readString(file) }.getOrNull() == text) return
+        runCatching { Files.createDirectories(file.parent); Files.writeString(file, text) }.onFailure { say("the indicators' file $file could not be written: ${it.message}") }
     }
 
     /** The messages that opened a ticket and that origin's log is known to hold: not looked for again. */
@@ -280,7 +331,7 @@ class OfficeOperations(
     fun pushRecorded() {
         val cause = recorded ?: return
         recorded = null
-        val pushed = if (entry() == null) Performed.Failed(noOffice()) else synchronized(onProject) { push().commitPush(cause) }
+        val pushed = if (entry() == null) Performed.Failed(noOffice()) else synchronized(onProject) { committing().commitPush(cause) }
         say(when (pushed) {
             is Performed.Ok -> "office.swap for $cause: its result is pushed with the project (${pushed.result[SHA] ?: "nothing new"})"
             is Performed.Failed -> "office.swap for $cause: its result is recorded, and the project's push failed — ${pushed.reason}"
@@ -396,7 +447,7 @@ class OfficeOperations(
             socket?.let { put("KP_SOCKET", it.toString()) }
         }
         val run = StageRun(stage, own.checkout, project, entry.seatPath.map(Seats::home), given)
-        return RunKeep(environment).perform(run) { synchronized(onProject) { push().commitPush(cause(request)) } }
+        return RunKeep(environment).perform(run) { synchronized(onProject) { committing().commitPush(cause(request)) } }
             .also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
@@ -658,6 +709,11 @@ class OfficeOperations(
         private const val GITOPS_ROLL = "gitops.roll"
         private const val GITOPS_REVERT = "gitops.revert"
         private const val RUN_KEEP = "run.keep"
+        /** S5.6 T9: the Admin, as the owner of a hold's release; a hold's key as `kp holds` prints it; the indicators' file. */
+        private const val ADMIN = "bora"
+        private const val HOLD_KEY = "h-"
+        private const val INDICATORS_FOLDER = "mail/_office"
+        private const val INDICATORS_SUFFIX = "-indicators.json"
         /** The pushes the watch's push when Bora is asked gives way to (S4.27): an exit's own, and a run's keep. */
         private val GIVES_WAY_TO = setOf(PROJECT_COMMIT_PUSH, RUN_KEEP)
         private const val NOT_PUSHED = "the project was not pushed"

@@ -18,7 +18,11 @@ import kp.model.plain
 import kp.model.utc
 
 /** A machine's subject's current state; [previous] is the state before it (what `*previous` names). */
-data class MachineState(val state: String, val previous: String?, val since: String, val cause: String, val rule: String?)
+data class MachineState(
+    val state: String, val previous: String?, val since: String, val cause: String, val rule: String?,
+    /** KP S5.6 T7: when the subject entered [state] — a move to the same state leaves it, where it moves [since]. */
+    val entered: String = since,
+)
 
 /**
  * A message that waits for an answer by its [deadline]: the last one any line about the message carries (contracts.md
@@ -237,7 +241,7 @@ private class Folding(state: State) {
             is Transition -> {
                 val before = s.machine(line.machine, line.subject)
                 val previous = if (line.from != line.to) line.from else before?.previous
-                val moved = MachineState(line.to, previous, at, line.cause, line.rule)
+                val moved = MachineState(line.to, previous, at, line.cause, line.rule, entered = if (line.from != line.to || before == null) at else before.entered)
                 s = s.copy(machines = s.machines + (line.machine to (s.machines[line.machine].orEmpty() + (line.subject to moved))))
                 count(line.subject, line.counted)
             }

@@ -968,7 +968,8 @@ class Mailroom private constructor(
     /** S5.6 T7: why what waits on [stage] can no longer come true — the stage moved into a terminal state after [since]; null while it can. */
     private fun ended(stage: String?, since: String): String? {
         val machine = stage?.let { folded.machine(STAGE_MACHINE, it) } ?: return null
-        if (rules.lifecycle.machines.values.firstOrNull { it.name == STAGE_MACHINE }?.states?.get(machine.state)?.terminal != true || !instant(machine.since).isAfter(instant(since))) return null
+        // When it entered that state: a move to the same state since (T-104 at an exit) ends nothing.
+        if (rules.lifecycle.machines.values.firstOrNull { it.name == STAGE_MACHINE }?.states?.get(machine.state)?.terminal != true || !instant(machine.entered).isAfter(instant(since))) return null
         return "$stage ${machine.state}: what it waited for can no longer come true"
     }
 

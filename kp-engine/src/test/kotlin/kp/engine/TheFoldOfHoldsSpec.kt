@@ -48,6 +48,11 @@ class TheFoldOfHoldsSpec : StringSpec({
 
         listOf(state.held, state.tickets) shouldBe listOf(emptyMap<String, Hold>(), emptyMap<Long, Ticket>())
     }
+    "T7: a move to the same state moves since, and leaves when the subject entered its state — what closes a hold reads the latter" {
+        val state = folded(log(move("stage", "KP/P5/S5.6", "merged", "exited"), move("stage", "KP/P5/S5.6", "exited", "exited")))
+
+        state.machine("stage", "KP/P5/S5.6")!!.let { listOf(it.state, it.since, it.entered) } shouldBe listOf("exited", "2026-11-14T09:01:00Z", "2026-11-14T09:00:00Z")
+    }
     "a released of a hold the fold does not hold changes nothing" {
         folded(log("""{"event":"released","hold":7,"by":"m-dsk-000009"}""")).let { listOf(it.holds, it.solved) } shouldBe listOf(emptyMap<Long, OpenHold>(), emptyList<SolvedHold>())
     }
