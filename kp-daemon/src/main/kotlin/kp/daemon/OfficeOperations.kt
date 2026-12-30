@@ -422,19 +422,25 @@ class OfficeOperations(
     /**
      * `office.swap`: to the launcher the stage's `office.build` that ended `ok` kept, of the commit its result names, read from
      * the log — or, for a stage that built none, the kept one ([buildFor], S4.34): the helper's request names the build's stage
-     * and the asking message. It waits, up to [swapWait], while another operation is in flight — a swap queued behind it apart — or a stage is
-     * in an active state or `paused` ([holding]); then it leaves the helper its request and starts `keporkak-swap.service`, and
-     * the daemon ends ([ending]): **no result is given** — the start after the swap records it. A failure is answered, and
-     * said in the journal.
+     * and the asking message. KP S5.6 T4: what it waits for is the rules' — the `wait:` of the effect that asks it — and it keeps
+     * only its own check for the race ([holding]): another operation in flight now, or a stage in an active state or `paused`,
+     * answers `waiting` with on what, at once — no hour of waiting. Else it leaves the helper its request and starts
+     * `keporkak-swap.service`, and the daemon ends ([ending]): **no result is given** — the start after the swap records it. A
+     * failure is answered, and said in the journal.
      */
     private fun swapped(request: OperationRequest, done: (OperationResult) -> Unit) {
         val stage = stageOf(request) ?: return done(OperationResult.Failed("${request.operation} names no stage"))
         val office = reading ?: return done(OperationResult.Failed("the daemon has not read its log yet"))
         val (built, to) = buildFor(office.counted(), stage)
             ?: return done(OperationResult.Failed("no office.build of $stage or of any stage ended ok: there is no launcher to swap to — nothing was swapped"))
+        holding(request)?.let { on ->
+            say("${request.operation} for ${request.cause} waits on $on")
+            return done(OperationResult.Waiting(on))
+        }
         if (built != stage) say("${request.operation} for ${request.cause}: $stage built no daemon of its own — the kept one, $built's of $to, is swapped to")
         val swap = Swap(built, request.cause, own.checkout, to, own.next.resolve(to), own.runs(), own.swap, swapWait)
-        when (val performed = OfficeSwap(environment).perform(swap) { holding(request) }) {
+        // The race is checked above: the performer of kp-ops waits for nothing more.
+        when (val performed = OfficeSwap(environment).perform(swap) { null }) {
             is Performed.Failed -> {
                 say("${request.operation} for ${request.cause} failed — ${performed.reason}")
                 done(OperationResult.Failed(performed.reason))

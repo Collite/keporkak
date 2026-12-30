@@ -392,6 +392,11 @@ facts:
     returns: bool — a stage of any effort is active or paused on this office; the stage whose exit is being judged
       is `exited` and is none
     source: L
+  office.operations_in_flight:
+    params: —
+    returns: bool — an operation is in flight on this office, but `office.swap` and a robot's wake of a role kept
+      for a seat of it that is not live (it cannot be given; the start after the swap finds it again); never unknown
+    source: L
   office.swap_owed:
     params: —
     returns: bool — a daemon built at a stage's exit (`office.build` ended `ok`) is kept, the office does not run

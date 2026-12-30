@@ -3,6 +3,7 @@ package kp.engine
 import kp.model.utc
 import kp.rules.FactCall
 import kp.rules.duration
+import kp.rules.roleOf
 
 /**
  * The facts whose source is exactly L (contracts.md §4.4): the engine answers them itself, from the folded state.
@@ -41,6 +42,9 @@ internal class Answers(private val evaluation: Evaluation) {
             // performer is held by (`OfficeOperations.holding`). At T-106 the stage whose exit is judged is `exited`, and none of it; a
             // `merged` stage is in an active state, and in flight (review-079 B1).
             "office.work_in_flight" -> Datum.Bool(workInFlight())
+            // KP S5.6 T4 (contracts.md §7 "For S5.6", Amendment 130): what the swap's performer waited for before, now the swap's
+            // `wait:` — an operation in flight but the swap itself, and but a robot's wake kept for a seat that is not live.
+            "office.operations_in_flight" -> Datum.Bool(operationsInFlight())
             else -> null
         }
     }
@@ -49,6 +53,19 @@ internal class Answers(private val evaluation: Evaluation) {
     private fun workInFlight(): Boolean {
         val holding = evaluation.rules.lifecycle.activeStates.toSet() + PAUSED
         return state.machines[STAGE_MACHINE].orEmpty().values.any { it.state in holding }
+    }
+
+    /**
+     * Whether an operation is in flight on this office (contracts.md §7, §4.4): any but `office.swap`, and but a robot's `seat.wake` of
+     * a role — one that names no seat — while the mailroom keeps a wake for a seat of that role (KP S5.6 T3): it cannot be given,
+     * and the start after the swap finds it again (S4.34, Amendment 121). Never unknown.
+     */
+    private fun operationsInFlight(): Boolean {
+        val kept = state.holds.values.filter { it.by == MAILROOM_PARTY && it.source == KEPT_SOURCE }.mapNotNull { evaluation.rules.engagement.roleOf(it.id) }.toSet()
+        return state.operations.any { flight ->
+            val role = (flight.with.fields[ROLE_FIELD] as? Datum.Text)?.value
+            flight.op != SWAP && !(flight.op == SEAT_WAKE_OP && SEAT_MACHINE !in flight.with.fields && role in kept)
+        }
     }
 
     private fun now(): String? = (evaluation.fact(FactCall(NOW, emptyMap())) as? Datum.Text)?.value
@@ -128,6 +145,11 @@ internal const val BORA = "bora"
 internal const val PRESENT = "present"
 private const val STAGES = "stages"
 private const val PAUSED = "paused"
+private const val SWAP = "office.swap"
+private const val SEAT_WAKE_OP = "seat.wake"
+private const val ROLE_FIELD = "role"
+private const val MAILROOM_PARTY = "mailroom"
+private const val KEPT_SOURCE = "kept"
 private const val BLOCKERS = "blockers"
 private const val ID = "id"
 private const val WAKE = "wake"

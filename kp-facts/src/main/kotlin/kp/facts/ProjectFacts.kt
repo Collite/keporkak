@@ -209,7 +209,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("office.keeps_runs", emptyList()),
             Fact("office.install_owed", emptyList(), readsTheLog = true),
             Fact("stage.builds_the_office", listOf("stage"), readsTheLog = true),
-            // S4.34 (Amendment 121): the swap a kept daemon is owed. `office.work_in_flight` is the engine's (its source is L alone).
+            // S4.34 (Amendment 121): the swap a kept daemon is owed. `office.work_in_flight` is the engine's (its source is L alone);
+            // so is S5.6's `office.operations_in_flight` (Amendment 130), the swap's other `wait:`.
             Fact("office.swap_owed", emptyList(), readsTheLog = true, judged = true),
             // S4.5 (Amendment 118): the list's head says whether its stage moves a pin, and whether that pin is the adapter's.
             Fact("list.moves_pin", listOf("stage")),

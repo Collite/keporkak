@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.minutes
  * KP/P4/S4.34 T5 — a wake that cannot be given holds no swap (contracts.md §7 "For S4.34", Amendment 121; D-342). The evening of
  * 21 December: `RET-1` woke the Retro's role for a stage-retro; its scheduled seat `retro-1` could not be started — the
  * `session-report` was refused on the day's count — so the wake stayed kept, an operation in flight, and `office.swap` waited an
- * hour on it and failed. A robot's `seat.wake` kept for a scheduled seat the log does not hold live is left out of what holds a
+ * hour on it and failed (since S5.6 T4 the performer answers `waiting` at once, and the swap's `wait:` is the rules'). A robot's `seat.wake` kept for a scheduled seat the log does not hold live is left out of what holds a
  * swap: the start after the swap finds it again (S4.6). A wake of a live seat holds as before; so does every other operation
  * (TheOfficeDoesItsOwnChoresSpec, held back by `run.keep`). The seam: the daemon's performers ([OfficeOperations]) on an office on
  * disk ([OfficeOnDisk]) whose operations never end, its log holding the swapped stage exited with its build kept. A robot's wake
@@ -43,10 +43,10 @@ class AWakeThatCannotBeGivenSpec : StringSpec({
         }
     }
 
-    "a wake of the scheduled seat once it is live holds the swap, as before: a swap under a turn just asked waits".config(timeout = 5.minutes) {
+    "a wake of the scheduled seat once it is live holds the swap, as before: a swap under a turn just asked waits (S5.6: answers waiting)".config(timeout = 5.minutes) {
         Waking(live = true).use { w ->
-            val failed = w.perform() as OperationResult.Failed
-            failed.reason shouldStartWith "held back past PT2S by seat.wake for "
+            val waiting = w.perform() as OperationResult.Waiting
+            waiting.on shouldStartWith "seat.wake for "
             w.calls() shouldBe ""
         }
     }
@@ -55,8 +55,8 @@ class AWakeThatCannotBeGivenSpec : StringSpec({
     // of — a standing seat's, the TeamLead's on dsk — holds the swap as before, though the pool names another role's seat scheduled.
     "a robot's wake of a role with no scheduled seat holds the swap, as before".config(timeout = 5.minutes) {
         Waking(live = false, scheduled = "retro").use { w ->
-            val failed = w.perform() as OperationResult.Failed
-            failed.reason shouldStartWith "held back past PT2S by seat.wake for "
+            val waiting = w.perform() as OperationResult.Waiting
+            waiting.on shouldStartWith "seat.wake for "
             w.calls() shouldBe ""
             w.ended shouldBe false
         }

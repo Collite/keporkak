@@ -25,6 +25,7 @@ class WalksCoveredSpec : StringSpec({
         // S4.5: three — a pin touched unannounced is not merged (T-35), the adapter's stage merged after its conformance
         // (T-113, T-114), a failing handshake blocks the pin (T-115).
         // S4.34: two — a build beside work in flight keeps its swap (T-106), another effort's exit asks the kept swap (T-45, T-108).
+        // S5.6's two swap walks expect `held`, which this list reads as a robot's: TheSwapWaitsInTheRulesSpec compares them.
         // S5.17: six — a seat is asked for only after the approval, a seat whose start failed is told to the TeamLead, and T4's four:
         // a passed stage takes master in and is merged, twice and then asks Bora, a merge of master that changed more, a retired reviewer.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",

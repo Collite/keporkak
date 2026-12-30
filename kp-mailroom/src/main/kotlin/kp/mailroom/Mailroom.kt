@@ -882,6 +882,18 @@ class Mailroom private constructor(
         return !instant(started).isAfter(instant(machine.since))
     }
 
+    /**
+     * S5.6 T4 (architecture.md §10.2, source 3): the performer of [request] answered that it waits [on] what — one `held` record of the
+     * source `waiting`, by the operation, on its cause; the request stays in flight. A hold that stands on it already stands.
+     */
+    private fun waiting(request: OperationRequest, on: String, now: String) {
+        if (folded.holds.values.any { it.source == WAITING && it.id == request.cause && it.by == request.operation }) return
+        val what = request.operation + ((request.with.fields[STAGE] as? Datum.Text)?.value?.let { " for $it" }.orEmpty())
+        val trigger = buildJsonObject { put(ON, JsonPrimitive(OP)); put(OP, JsonPrimitive(request.operation)); put(CAUSE, JsonPrimitive(request.cause)); put(WITH, request.with.element()) }
+        write(line(now, EVENT to text("held"), ID to text(request.cause), BY to text(request.operation), UNTIL to text(on), WHAT to text(what),
+            SOURCE to text(WAITING), RELEASE to text(rules.engagement.releaseOf(messages[request.cause]?.from?.value)), TRIGGER to trigger))
+    }
+
     /** What a HOLD kept, in words: the operation and whom or what it is for; the message the rules would send; else what the rule does. */
     private fun what(kept: Requested?, rule: String): String = when (kept) {
         is Requested.Do -> kept.operation + listOfNotNull(
@@ -1161,6 +1173,8 @@ class Mailroom private constructor(
      */
     private fun complete(request: OperationRequest, result: OperationResult, first: (JsonObject) -> Unit = { write(it) }) {
         val now = now()
+        // S5.6 T4: a performer that waits gives no result — the request stays in flight — and what waits is one `held` of the source `waiting`.
+        if (result is OperationResult.Waiting) return waiting(request, result.on, now)
         // A wake's result names its seat as its request does (contracts.md §4.4, Amendment 28): two wakes of one message end apart.
         val wakes = (request.with.fields[SEAT] as? Datum.Text)?.takeIf { request.operation == SEAT_WAKE }?.let { Datum.Fields(mapOf(SEAT to it)).element() }
         first(when (result) {
@@ -1604,6 +1618,7 @@ private const val WHAT = "what"
 private const val SOURCE = "source"
 private const val WAIT = "wait"
 private const val KEPT = "kept"
+private const val WAITING = "waiting"
 /** The states of the seat machine in which a seat is live (contracts.md §4.4). */
 private val LIVE_SEATS = setOf("ready", "busy", "idle")
 private const val RELEASE = "release"

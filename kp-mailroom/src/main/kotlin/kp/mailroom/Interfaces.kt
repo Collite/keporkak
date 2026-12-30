@@ -50,7 +50,19 @@ data class OperationRequest(val operation: String, val cause: String, val with: 
 sealed interface OperationResult {
     /** `ok`, with what the operation gives back (`ok(seat)`, `ok(sha)` — contracts.md §4.4). */
     data class Ok(val result: Datum.Fields = Datum.Fields(emptyMap())) : OperationResult
-    data class Failed(val reason: String) : OperationResult
+    /** `failed`, with its reason. Open for [Waiting] alone: a reader that knows only `ok` and `failed` reads a wait as no `ok`. */
+    open class Failed(val reason: String) : OperationResult {
+        override fun equals(other: Any?): Boolean = other is Failed && other.javaClass == javaClass && other.reason == reason
+        override fun hashCode(): Int = reason.hashCode()
+        override fun toString(): String = "Failed(reason=$reason)"
+    }
+    /**
+     * KP S5.6 T4 (architecture.md §10.2, source 3): the performer's own check for the race keeps it back — [on] what. No result: the
+     * request stays in flight, the mailroom writes a `held` of the source `waiting`, and tries the request again at its release.
+     */
+    class Waiting(val on: String) : Failed("waiting on $on") {
+        override fun toString(): String = "Waiting(on=$on)"
+    }
 }
 
 /**
