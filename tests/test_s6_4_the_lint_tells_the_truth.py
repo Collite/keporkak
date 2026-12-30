@@ -298,6 +298,57 @@ class ASpecDoesNotWaitOnTheClock(Tree):
             self.assertNotIn(f"import {word}", source)
 
 
+# ---- T3, T5: `just lint` fails on them — its part `specs`, as the recipe writes it (B1 of review-089)
+
+class TheLintsPartFailsOnTheLints(unittest.TestCase):
+    """The part `specs` of the `lint` recipe, run on a fixture tree as the recipe writes it: the real check_specs.py, and
+    spec.py faked — it notes that it ran and exits as it is told — so that no Gradle runs."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        part = re.search(r'if \[ "\$part" = specs \]; then\n(.*?)\n\s*else\n', recipe("lint"), re.DOTALL)
+        self.assertIsNotNone(part, "the lint has a part `specs`")
+        self.part = part.group(1)
+        write(self.root / check_specs.LIST, "# the list\n")
+        shutil.copy(ROOT / "build-support/check_specs.py", self.root / "build-support/check_specs.py")
+        write(python := self.root / "build/python/bin/python", f"#!/bin/sh\nexec {sys.executable} \"$@\"\n")
+        python.chmod(0o755)
+        self.specs(0)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def specs(self, code):
+        write(self.root / "build-support/spec.py", f"from pathlib import Path\nimport sys\nPath('spec-ran').write_text('')\nsys.exit({code})\n")
+
+    def run_part(self):
+        (self.root / "spec-ran").unlink(missing_ok=True)
+        ran = subprocess.run(["sh", "-c", self.part], cwd=self.root, text=True, capture_output=True)
+        self.assertTrue((self.root / "spec-ran").exists(), "the three specs did not run")
+        return ran.returncode, ran.stdout + ran.stderr
+
+    def test_a_clean_tree_is_green(self):
+        self.assertEqual(self.run_part(), (0, "specs: cases taken out — each names its issue\n"
+                                              "specs: 0 waits allowed — 0 for good (quiet 0, fixture 0, clock 0, poll 0), 0 with an issue to mend them\n"))
+
+    def test_a_case_taken_out_with_no_issue_fails_the_part_with_its_file_and_line(self):
+        write(self.root / KT / "TheSpec.kt", 'package kp.fix\n\nclass TheSpec : StringSpec({\n    xtest("a case") { }\n})\n')
+        code, said = self.run_part()
+        self.assertNotEqual(code, 0, said)
+        self.assertIn(f"{KT}TheSpec.kt:4: a case taken out (Kotest's x-prefixed case)", said)
+
+    def test_a_wait_not_in_the_list_fails_the_part_with_its_file_and_line(self):
+        write(self.root / "tests/test_fix.py", "import time\n\n\ndef test_it():\n    time.sleep(1)\n")
+        code, said = self.run_part()
+        self.assertNotEqual(code, 0, said)
+        self.assertIn(f"tests/test_fix.py:5: a real-time wait outside a bounded poll, not in {check_specs.LIST}", said)
+
+    def test_the_three_specs_failing_fail_the_part_on_a_clean_tree(self):
+        self.specs(1)
+        self.assertNotEqual(self.run_part()[0], 0)
+
+
 # ---- T8: the gate's step `specs` with a wrong slow list
 
 class TheGatesSpecsStepWithAWrongList(unittest.TestCase):
