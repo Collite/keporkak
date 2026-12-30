@@ -133,12 +133,6 @@ private const val SEEDED = "2026-11-20T08:00:00Z"
 
 /** KP's plan: one stage, and the chart under `## 3`. */
 private val PLAN = """
-    ## 1 · Phases
-
-    | phase | goal |
-    |---|---|
-    | **P3 Facts** | the facts |
-
     ## 2 · Stages
 
     | stage | after | goal |
@@ -150,6 +144,12 @@ private val PLAN = """
     flowchart LR
       S3.1[S3.1 Facts]
     ```
+
+    ## 1 · Phases (S5.6: last, so that no line the specs cite moves)
+
+    | phase | goal |
+    |---|---|
+    | **P3 Facts** | the facts |
 """.trimIndent() + "\n"
 
 /** A stage list of KP's P3, in the shape of the plan's lists: its first line names its branch and its repository. */

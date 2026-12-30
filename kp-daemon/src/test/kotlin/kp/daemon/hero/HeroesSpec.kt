@@ -307,13 +307,16 @@ class HeroesSpec : FreeSpec({
                 "PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
             "23 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
                 "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55), T-113#9,11 (T-35)",
-            "19 · it tells two candidates from the same state apart: breaking it fires the other: " +
+            // S5.6 T11: FLAG_THREAD-07 (an ask for an act, its default done) and -08 (any other ruling asked) tell a ruling-request apart.
+            "21 · it tells two candidates from the same state apart: breaking it fires the other: " +
                 "T-15#1 (T-98), T-96#1 (T-99), T-97#1 (T-100), T-98#1 (T-15), T-99#1 (T-96), T-100#1 (T-97), T-21#3 (T-24), T-24#3 (T-29), T-25#1 (T-26), T-26#1 (T-25), " +
-                "T-29#3 (T-34), T-34#3 (T-29), T-35#8 (T-38), T-35#10 (T-113), T-38#1 (T-35), T-70#1 (T-72), T-72#1 (T-70), T-113#8 (T-38), T-113#10 (T-35)",
+                "T-29#3 (T-34), T-34#3 (T-29), T-35#8 (T-38), T-35#10 (T-113), T-38#1 (T-35), T-70#1 (T-72), T-72#1 (T-70), T-113#8 (T-38), T-113#10 (T-35), " +
+                "FLAG_THREAD-07#1 (FLAG_THREAD-08), FLAG_THREAD-08#1 (FLAG_THREAD-07)",
             "5 · judged when a deadline passes, which no message carries: nothing is refused — an expiry that breaks it fires nothing: T-32#1, FLAG_THREAD-04#1-2, FLAG_THREAD-05#1-2",
             "4 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome)",
             "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
-            "2 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: PRESENCE-02#1, PRESENCE-03#1",
+            // S5.6 T5: SEAT-68, a late job's hold on its seat, is judged on the fact `job.late`.
+            "3 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: SEAT-68#1, PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
             // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
             "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +
