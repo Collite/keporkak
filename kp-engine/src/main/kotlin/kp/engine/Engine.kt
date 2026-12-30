@@ -109,6 +109,16 @@ class Engine(private val rules: RuleSet) {
      */
     fun react(state: State, trigger: Trigger, facts: Facts, queued: Facts? = null): Reaction = Reacting(rules, state, trigger, facts, queued).run()
 
+    /** KP S5.6 T7: the facts [kept] reads — the `wait:` of the robot's rule [rule] heard on [trigger], and what its sends carry. */
+    fun keptNeeds(state: State, trigger: Trigger, rule: String): List<Need> = RobotNeeds(rules, state, trigger).kept(rule)
+
+    /**
+     * KP S5.6 T7 (architecture.md §10.2): the robot's rule [rule], kept back by its `wait:` when it heard [trigger] — its `if` held
+     * then — tried once more: its `wait:` alone is read now, and when it holds the rule does what it would have done; null while it
+     * fails. A rule on a fact hears its trigger once: it is not heard again.
+     */
+    fun kept(state: State, trigger: Trigger, rule: String, facts: Facts): Reaction? = Reacting(rules, state, trigger, facts).kept(rule)
+
     /**
      * For an arrival a robot's queue would take, once it has handed over a job: the [Trigger.Release] about that job, whose
      * needs ([hears]) the caller collects about the job's stage and hands to [react] (S4.18 B1; Amendment 87). Null otherwise.
@@ -646,6 +656,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
 
     fun effect(effect: Effect) {
         effect.condition?.let(::requirement)
+        // KP S5.6 T2: what an effect's `wait:` reads is asked too — unknown, a wait would always fail.
+        effect.wait.forEach(::requirement)
         when (effect) {
             is Effect.Emit -> (effect.args.values + effect.to).forEach(::value)
             is Effect.Do -> effect.with.values.forEach(::value)

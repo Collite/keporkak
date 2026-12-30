@@ -39,8 +39,9 @@ class WhatTheMailroomKeepsSpec : StringSpec({
         // The seats hold no session of a seat that is gone: it is not idle.
         office.seats.busy += "coder-1"
 
-        office.bora("""{"kind": "tell", "to": "coder-1", "subject": "a word", "args": {"seat": "coder-1"}, "body": "read this"}""").status shouldBe Status.DELIVERED
-        office.bora("""{"kind": "tell", "to": "coder-1", "subject": "a second word", "args": {"seat": "coder-1"}, "body": "and this"}""").status shouldBe Status.DELIVERED
+        // Bora's break: a kind whose rules ask no wake of their own (a tell's does, and that wake is no kept one).
+        office.bora("""{"kind": "break", "to": "coder-1", "subject": "a word", "args": {"seat": "coder-1"}}""").status shouldBe Status.DELIVERED
+        office.bora("""{"kind": "break", "to": "coder-1", "subject": "a second word", "args": {"seat": "coder-1"}}""").status shouldBe Status.DELIVERED
 
         val held = office.readBack().records<Held>().single()
         listOf(held.id, held.by, held.source, held.what, held.until, held.owner) shouldBe

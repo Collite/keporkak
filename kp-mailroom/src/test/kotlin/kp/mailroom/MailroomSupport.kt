@@ -151,8 +151,12 @@ class FakeOperations : Operations {
     override fun ended(request: OperationRequest): OperationResult? = ends[request.operation]
     private val kept: MutableList<Pair<OperationRequest, (OperationResult) -> Unit>> = java.util.Collections.synchronizedList(ArrayList())
 
+    /** S5.6 T4: an operation named here answers `waiting` on what its value says, until the spec takes it out. */
+    val waiting: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+
     override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) {
         requested += request
+        waiting[request.operation]?.let { on -> return done(OperationResult.Waiting(on)) }
         if (holding) return
         if (keeping) return run { kept += request to done }
         done(failing[request.operation]?.let { OperationResult.Failed(it) } ?: OperationResult.Ok())

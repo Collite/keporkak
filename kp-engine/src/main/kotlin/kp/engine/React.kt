@@ -72,6 +72,25 @@ internal class Reacting(
 
     private fun Evaluation.active(robot: Robot): Boolean = holds(robot.activeWhen).also { observed.putAll(this.observed) }
 
+    /** KP S5.6 T7: [Engine.kept] — the robot's rule [id] done when its `wait:` holds now, its `if` read when it was kept; else null. */
+    fun kept(id: String): Reaction? {
+        context ?: return null
+        val robot = rules.robots.values.firstOrNull { robot -> robot.rules.any { it.id == id } } ?: return null
+        val rule = robot.rules.single { it.id == id }
+        val evaluation = evaluation(robot)
+        if (evaluation.firstFailure(rule.wait) != null) return null
+        val sends = ArrayList<RobotSend>()
+        val wakes = ArrayList<RobotWake>()
+        rule.then.forEach { action ->
+            when (action) {
+                is Action.Send -> sends += RobotSend(rule.id, robot.role, action.kind, (evaluation.value(action.to) as? Datum.Text)?.value,
+                    filled(action.args.mapValues { evaluation.value(it.value) ?: Datum.Null }, context.stage), context.message?.id, context.stage)
+                is Action.Wake -> wakes += RobotWake(rule.id, robot.role, action.mode)
+            }
+        }
+        return Reaction(listOf(rule.id), sends, wakes, null, emptyList(), evaluation.observed.toMap())
+    }
+
     fun run(): Reaction {
         context ?: return Reaction.NONE
         if (trigger is Trigger.Release) return freed(trigger)
@@ -219,6 +238,17 @@ internal fun hears(on: RobotTrigger, trigger: Trigger, context: Context?): Boole
  * Amendment 108) — [Reacting] reads no other; a report about no stage asks no fact for a rule that does not hear it.
  */
 internal class RobotNeeds(private val rules: RuleSet, private val state: State, private val trigger: Trigger) {
+    /** KP S5.6 T7: what the robot's rule [id] kept back reads when it is tried once more — its `wait:`, and what its sends carry. */
+    fun kept(id: String): List<Need> {
+        val context = Context.ofRobots(trigger, state) ?: return emptyList()
+        val robot = rules.robots.values.firstOrNull { robot -> robot.rules.any { it.id == id } } ?: return emptyList()
+        val rule = robot.rules.single { it.id == id }
+        val reading = Needs(rules, state, context, robot)
+        rule.wait.forEach(reading::requirement)
+        rule.then.filterIsInstance<Action.Send>().forEach { send -> (send.args.values + send.to).forEach(reading::value) }
+        return (listOf(Need(NOW, emptyMap())) + reading.needs).distinct()
+    }
+
     fun collect(): List<Need> {
         val context = Context.ofRobots(trigger, state) ?: return emptyList()
         val needs = LinkedHashSet<Need>()
@@ -231,6 +261,8 @@ internal class RobotNeeds(private val rules: RuleSet, private val state: State, 
                 is Trigger.Release -> robot.queue?.takeIf { trigger.job != null }?.let { reading.requirement(it.nextWhen) }
                 else -> robot.rules.filter { !it.forPersona && hears(it.on!!, trigger, context) }.forEach { rule ->
                     rule.condition.forEach(reading::requirement)
+                    // KP S5.6 T2: and what its `wait:` reads.
+                    rule.wait.forEach(reading::requirement)
                     rule.then.filterIsInstance<Action.Send>().forEach { send -> (send.args.values + send.to).forEach(reading::value) }
                 }
             }

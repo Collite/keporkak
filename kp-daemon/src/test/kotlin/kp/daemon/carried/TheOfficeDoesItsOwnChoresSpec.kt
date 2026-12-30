@@ -104,38 +104,30 @@ class TheOfficeDoesItsOwnChoresSpec : StringSpec({
         }
     }
 
-    // [T-106 · office.swap held past its wait · T-109 · one wake to propose · the TeamLead's ruling-request · kp rule swap · T-110 · the start records it · T-111]
-    "the swap is held back past its wait: T-109, the TeamLead asks Bora, his ruling swap asks it again (T-110), and the start after it records the swap (T-111)".config(timeout = 10.minutes) {
-        Chores(grabHolds = true, swapWait = Duration.ofSeconds(20)).use { c ->
+    // [T-104 run.keep in flight · office.build ok · T-106 held (S5.6) · the keep ends · the hold released · T-106's swap · the start records it · T-108]
+    "KP S5.6 T4: the swap waits while the keep is in flight — T-106 held, nothing swapped — and once the keep ends the hold is let go: the swap is made, and the start after it records it".config(timeout = 10.minutes) {
+        Chores(grabHolds = true).use { c ->
             val s = c.serviced
             s.start()
             c.ownedWhileMerged()
             c.exitNow()
-            s.until("the TeamLead's ruling-request about the swap") { s.messages().any { it.kind == "ruling-request" && it.arg("citation") == "T-109" } }
+            s.until("T-106 held while the keep is in flight", seconds = 300) { s.lines().any { it is kp.model.Held && it.rule == "T-106" } }
 
-            val held = c.ended("office.swap").single()
-            held.phase shouldBe "failed"
-            held.reason!! shouldContain "held back past PT20S by run.keep for"
+            val held = s.lines().filterIsInstance<kp.model.Held>().single { it.rule == "T-106" }
+            listOf(held.source, held.requirement, held.what) shouldBe listOf("wait", "{not: {fact: office.operations_in_flight}}", "office.swap for $CARRIED")
+            c.ops("office.swap").shouldBeEmpty()
             c.calls().shouldBeEmpty()
-            // S4.27 (Amendment 106): the swap failed while the daemon runs — the install no longer owed, the TeamLead woken
-            // once, and not while it was owed.
-            s.until("the TeamLead woken to propose after the held swap") { c.proposalWakes(after = held.seq.toLong()).isNotEmpty() }
-            c.owed() shouldBe false
-            withClue("the wakes to propose since the install was owed") { c.proposalWakes(after = c.owedSince()).map { it.seq.toLong() > held.seq.toLong() } shouldBe listOf(true) }
             c.tools.resolve(GRAB_GOES_ON).writeText("")
-            s.until("the run kept") { c.ended("run.keep").isNotEmpty() }
-            val request = s.messages().single { it.kind == "ruling-request" && it.arg("citation") == "T-109" }
-            val ticket = s.fold().tickets.entries.single { it.value.item == request.id.value }.key
-            s.kp("rule", ticket.toString(), "swap", "nothing", "is", "in", "flight", "now", root = true).text shouldContain "delivered"
             c.swapped()
+            val released = s.lines().filterIsInstance<kp.model.Released>().single { it.held == held.seq.toLong() }
+            released.by shouldBe c.ops("run.keep").single { it.phase == "requested" }.cause
             c.helper() shouldBe 0
             s.start()
-            s.until("the swap Bora ruled recorded at the start") { c.ended("office.swap").size == 2 }
+            s.until("the swap's result recorded at the start") { c.ended("office.swap").isNotEmpty() }
 
-            val ruling = s.messages().single { it.kind == "ruling" && it.arg("outcome") == "swap" }
-            val again = c.ended("office.swap").last()
-            (again.cause to again.phase) shouldBe (ruling.id.value to "ok")
-            s.lines().filterIsInstance<kp.model.Transition>().filter { it.cause == ruling.id.value && it.machine == "stage" }.map { it.rule } shouldBe listOf("T-110", "T-111")
+            val swap = c.ended("office.swap").single()
+            (swap.cause to swap.phase) shouldBe (held.id to "ok")
+            s.lines().filterIsInstance<kp.model.Transition>().filter { it.cause == swap.cause && it.machine == "stage" }.map { it.rule } shouldContain "T-108"
             c.own.runs() shouldBe c.merged()
         }
     }
