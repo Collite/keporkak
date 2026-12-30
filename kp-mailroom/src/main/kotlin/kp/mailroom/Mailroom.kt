@@ -45,7 +45,6 @@ import kp.model.utc
 import kp.rules.Destination
 import kp.rules.managerOf
 import kp.rules.roleOf
-import kp.rules.releaseOf
 import kp.rules.MessageClass
 import kp.rules.PARTIES
 import kp.rules.duration

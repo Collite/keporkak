@@ -70,8 +70,8 @@ class TheLogAndTheFoldSpec : StringSpec({
             at = "2026-11-14T16:00:00Z",
             rules = "5f0c6a2d9b1e4f8a7c3d2e1b0a9f8e7d6c5b4a3928170f6e5d4c3b2a19087f6e",
             machines = mapOf(
-                // building → ready_for_review at 15:00, then T-74's re-arm moved it to itself at 16:00
-                "stage" to mapOf("KP/P1/S1.1" to MachineState(state = "ready_for_review", previous = "building", since = "2026-11-14T16:00:00Z", cause = "m-panda-000105", rule = "T-74")),
+                // building → ready_for_review at 15:00, then T-74's re-arm moved it to itself at 16:00: entered at 15:00 (S5.6 T7)
+                "stage" to mapOf("KP/P1/S1.1" to MachineState(state = "ready_for_review", previous = "building", since = "2026-11-14T16:00:00Z", cause = "m-panda-000105", rule = "T-74", entered = "2026-11-14T15:00:00Z")),
                 "seat" to mapOf("coder-1" to MachineState(state = "busy", previous = "ready", since = "2026-11-14T09:00:01Z", cause = "m-panda-000101", rule = null)),
                 "presence" to mapOf("bora" to MachineState(state = "present", previous = "absent", since = "2026-11-14T08:30:00Z", cause = "bora.present", rule = null)),
             ),

@@ -205,7 +205,35 @@ the office's checkout once it has merged. The daemon reads the rules of the chec
 --since 2h` adds what ended within that time — a whole number and `m`, `h` or `d` — and `kp status --full` shows every
 stage and seat on the log, as it did before. The two together, or another duration, give the usage line. A stage or a
 seat named exactly (`kp status KP/P4/S4.16`, `kp status coder-3`) is shown whether it has ended or not; an effort's
-name (`kp status KP`) follows the flags. Held items, waits, operations in flight, open tickets and budgets are as before.
+name (`kp status KP`) follows the flags. Operations in flight, open tickets and budgets are as before; since S5.6 the
+lines `held:` and `waiting:` are one band, `holds:`, below.
+
+**Holds: what waits on what (S5.6, Amendment 130).** Everything that waits is one record, a hold: what waits, on which
+rule and requirement, since when, whose the release is — the manager of the role that waits, else you — and the hold it
+stands behind. A hold comes from four places and no other: a rule's `wait:` that fails (the swap waits while an
+operation is in flight — T-106, T-110); what the mailroom keeps itself (a wake for a seat that is not live, a message
+the Deputy or QA's queue keeps); a performer that answers `waiting` (the swap's own check for the race); and a rule's
+effect `hold` (a job past its promised time — SEAT-68; an ask for an act — FLAG_THREAD-07). A release is a consequence:
+when what it waits for holds, the office tries once more what it kept and writes `released`, with who solved it.
+
+    kp holds                              # each hold, one chain a line, oldest first, then what was solved in the last day:
+                                          #   office.swap for KP/P5/S5.6 ← KP/P5/S5.7 building · release: bora · since 12-30 14:02
+    kp view hold h-4127                   # one hold's page: its chain, then each link on a line of its own
+    kp status                             # … `holds:`, the same chains, or `holds: none`
+
+`kp inbox` begins with **what waits on you**: the holds whose release is yours, oldest first, each with the line to
+type — a hold that is a ticket's item (an ask for an act, a message the Deputy keeps, a late job) is that ticket, once;
+another is its chain, with your hand on a seat whose wake is kept (`sudo kp reseat <seat>`), else `kp view hold <key>`.
+The other tickets follow, then what was only told. A message's parts print on lines of their own under their headings,
+in `kp inbox` and in `kp show` — never one JSON line — and `kp show` gives its time in the office's zone. A
+`status-report` only tells: what is going on, what comes next; an act or a ruling a seat needs of you comes as a
+`ruling-request` (an act: its `type` the act, its answer `done` — `sudo kp rule <ticket> done`). When a hold whose release
+is yours opens, the office pushes the project, so the board on the Mac shows it; every commit the office makes carries
+`mail/_office/<office>-indicators.json`, the open holds by owner.
+
+**Going back after the swap (S5.6).** If the new daemon misbehaves, `kp swap-back` (Amendment 104) puts the daemon
+before it back; `kp holds` and `kp status` then read the log as that daemon reads it — the records `held` and `released`
+are passed over by it, one generation back (S5.2), and the lines `held:` and `waiting:` come back.
 
 **The views and the feed (S5.16, Amendment 127).** Six reads, unsigned: they write nothing and, under `sudo` too, are
 no sign that you are there. Since S5.16 an item's first line in `kp inbox` — a ticket or a message told to you — begins
@@ -220,7 +248,7 @@ with its message's date and time in the office's time zone (`12-28 07:41 · #412
     kp transcript coder-47 --tail 50      # the last 50 lines of the seat's transcript, escaped as kp show escapes them
     kp transcript coder-47 --follow       # its last 500 lines, then each whole line as it is written, until its input ends
     kp view inbox                         # one view as one line of JSON (a frame): inbox, stages, seats, messages, plan,
-                                          #   item <ticket or id>, message <id>
+                                          #   holds (S5.6), item <ticket or id>, message <id>, hold <key>
     kp feed                               # every view as frames: hello, then a head every 5 s and a view when it changes
 
 Each of `seats`, `messages` and `plan` prints its view's title, then each row's line, or the one line that says it has
@@ -598,11 +626,12 @@ stage.
 
 **What is told to you (S4.10).** `kp inbox` shows, under the tickets, every message sent to you that waits for no ticket
 — a `status-report`, a `budget-warning`, a `recut-notice` — with its id, kind, stage and sender, its list's three lines,
-and a report's three parts:
+and its parts, each on a line of its own (S5.6): a report's are what is going on and what comes next:
 
     m-dsk-000330 · status-report · TOY/P0/S0.2 · from teamlead-1
        rolls: none · live: none · touches: none
-       doing now: the STATUS entry · Bora now: write it · after approval: stage-exit
+       going on: the STATUS entry
+       next: stage-exit
        sudo kp rule m-dsk-000330 <outcome> [text]
        sudo kp seen m-dsk-000330
        kp show m-dsk-000330
@@ -630,22 +659,24 @@ stage, prints none; `kp inbox --all` shows those without them. `kp inbox` still 
        kp show 151
 
 **What an item says (S4.11).** `kp show <ticket | message id>` — the last line under each item of `kp inbox` — prints
-the message the log holds: its head (id, kind, stage, sender, addressee, time and the message it answers), then its
-subject, its body, its pointers and its args. Read it before you answer: a ticket's line says what kind of thing waits,
+the message the log holds: its head (id, kind, stage, sender, addressee, time in the office's zone and the message it
+answers), then its parts — a request's form, or each argument on a line of its own under its heading (S5.6) — its
+subject, its body and its pointers. Read it before you answer: a ticket's line says what kind of thing waits,
 the body says what it is about. It needs no `sudo` and writes nothing; run with `sudo` it counts as your act, as every
 signed command does — a read too (contracts.md §6, Presence) — like `sudo kp inbox`. A ticket or an id the log does
 not hold is said so, and `kp` ends with 1. What a seat wrote is text, never a line of `kp`'s own: each line of a body
 is printed under `   | `, and every control character — a carriage return, a terminal's escape, a bell, a line
 separator, a mark that turns a line's direction — is written `\uXXXX`, a `\` as `\\`.
 
-    m-dsk-000697 · status-report · KP/P4/S4.9 · from teamlead-1 · to bora · 2026-12-04T13:19:00Z
+    m-dsk-000697 · status-report · KP/P4/S4.9 · from teamlead-1 · to bora · 2026-12-04 14:19 CET
+    parts:
+       going on: …
+       next: …
     subject: the coder's stop
     body:
        | The border refuses project/./tasks-p4-s4.9-the-checks.md.
     pointers:
        - project:tasks-p4-s4.9-the-checks.md
-    args:
-       {"doing_now":"…","bora_now":"…","after_approval":"…"}
 
 **A stage's scratch is removed at its exit.** `worktree.remove`, in the exit's tail, deletes the stage's worktree and
 its scratch folder beside it (§7) — whatever a seat left there. Nothing to keep may be parked in the scratch: a file a

@@ -5,8 +5,6 @@ import io.kotest.matchers.shouldBe
 import kp.model.Held
 import kp.model.Record
 import kp.model.plain
-import kp.rules.ADMIN
-import kp.rules.releaseOf
 import kotlin.time.Duration.Companion.hours
 
 /**

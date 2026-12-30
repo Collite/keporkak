@@ -133,6 +133,12 @@ private const val SEEDED = "2026-11-20T08:00:00Z"
 
 /** KP's plan: one stage, and the chart under `## 3`. */
 private val PLAN = """
+    ## 1 · Phases
+
+    | phase | goal |
+    |---|---|
+    | **P3 Facts** | the facts |
+
     ## 2 · Stages
 
     | stage | after | goal |
