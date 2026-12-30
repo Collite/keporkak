@@ -129,6 +129,15 @@ class PlanFactsSpec : FreeSpec({
         office.observe("plan.last_stage_exited", "phase" to "KP/P9").missing shouldBe "plan.md has no row of phase P9"
     }
 
+    "`plan.open_ended` (S5.6 T14) reads the phase's own row of the plan — open-ended, or not — and a plan with no such row is unknown" {
+        val office = Office(tempdir())
+        office.project.write("plan.md", "| phase | goal |\n|---|---|\n| **P5 The office** | the hold |\n| **P6 The Reaper's stages** | repairs; a lane beside P5, open-ended |\n")
+
+        office.observe("plan.open_ended", "phase" to "KP/P6").value shouldBe true
+        office.observe("plan.open_ended", "phase" to "KP/P5").value shouldBe false
+        office.observe("plan.open_ended", "phase" to "KP/P9").missing shouldBe "plan.md has no row of phase P9"
+    }
+
     "`plan.stage_has_list` is true with one list file, false with none, and unknown with two — naming them" {
         val office = planned(Office(tempdir()))
         office.project.write("tasks-p1-s1.1-one.md", "# KP-keporkak-P1 · S1.1\n").write("tasks-p1-s1.10-ten.md", "# KP-keporkak-P1 · S1.10\n")
