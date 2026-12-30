@@ -264,6 +264,12 @@ private class Sweeper(private val root: Path) {
         val machine = rules.lifecycle.machines.values.first { transition in it.transitions }
         val world = placed(World("away", World.BORA), transition).let { if (machine.name == "presence" && transition.from != machine.states.keys.first()) it else it }
         if (requirement.fact.name == "bora.acted") return Sweep.Control(transition.id, world, World.Trigger.Acted)
+        // S5.6 T5: `job.late` is the engine's, read from the log — the world holds a late job of a seat, which the mailroom reports.
+        if (requirement.fact.name == "job.late") {
+            val seat = seatOf("retro")
+            val late = world.seeded(Seed.Move("seat", seat, "provisioned", "ready")).seeded(Seed.LateJob(seat))
+            return Sweep.Control(transition.id, late, World.Trigger.Changed(requirement.fact.name, Datum.Bool(true), mapOf("seat" to Datum.Text(seat))))
+        }
         val value = values(requirement.comparison?.operator, requirement.comparison?.value?.let { value(it, world) }, holds = true).firstOrNull() ?: return null
         return Sweep.Control(transition.id, world, World.Trigger.Changed(requirement.fact.name, value))
     }
