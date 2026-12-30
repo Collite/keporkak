@@ -53,14 +53,14 @@ data class OpenJob(val id: String, val seat: String?, val cause: String, val sin
 data class Hold(val by: String, val until: String, val since: String)
 
 /**
- * KP S5.6 T1 (contracts.md §2.2 "For S5.6", Amendment 130; architecture.md §10.2): a hold that stands — its key the `seq` of its `held`
- * record; what waits ([id], in words [what]); who or which rule keeps it ([by]) and [until] what; its [source] of the four; the [rule]
- * and the [requirement] that keep it, [failed] in its file form; whose the [release] is — null on a robot's hold written before S5.6;
- * the hold it stands [behind]; what the office kept, to be tried again ([cause]); since when.
+ * KP S5.6 T1 (contracts.md §2.2 "For S5.6", Amendment 130; architecture.md §10.2): what waits, as its `held` record says it — the key
+ * the `seq` of that record; what waits ([id], in words [what]); who or which rule keeps it ([by]) and [until] what; its [source] of the
+ * four; the [rule] and the [requirement] that keep it, [failed] in its file form; whose it is to end ([owner]) — null on a robot's
+ * `held` written before S5.6; the `held` it stands [behind]; what the office kept, to be tried again ([cause]); since when.
  */
 data class OpenHold(
     val key: Long, val id: String, val by: String, val until: String, val what: String?, val source: String?, val rule: String?, val requirement: String?,
-    val failed: Datum?, val release: String?, val behind: Long?, val cause: String?, val since: String,
+    val failed: Datum?, val owner: String?, val behind: Long?, val cause: String?, val since: String,
     /** KP S5.6 T2: what was judged when the rule kept it back, as its `held` record writes it; null for any other source. */
     val trigger: Datum? = null,
 ) {
@@ -72,8 +72,8 @@ data class OpenHold(
 internal fun isRobotsMessage(by: String, source: String?): Boolean = by.startsWith(ROBOT_BY) && (source == null || source == KEPT)
 private const val KEPT = "kept"
 
-/** KP S5.6 T1: a hold that ended — the hold as it stood, when, by what, who solved it, or why it was closed. */
-data class SolvedHold(val hold: OpenHold, val at: String, val by: String, val solved: String?, val reason: String?)
+/** KP S5.6 T1: what waited no more — as it stood, when it ended, by what, who solved it, or why it was closed. */
+data class SolvedHold(val standing: OpenHold, val at: String, val by: String, val solved: String?, val reason: String?)
 
 /**
  * An item that waits for Bora: the message it is about, the record that raised it, and Bora's answer once given — for a
@@ -163,8 +163,8 @@ data class State(
     /** KP S5.6 T1: the holds that ended, in the order they ended — what `:holds` shows of the last day. */
     val solved: List<SolvedHold> = emptyList(),
 ) {
-    /** KP S5.6 T1: the hold that stands on [id] — what waits — if one does. */
-    fun holdOn(id: String): OpenHold? = holds.values.firstOrNull { it.id == id }
+    /** KP S5.6 T1: what stands held on [id] — what waits — if anything does. */
+    fun standingOn(id: String): OpenHold? = holds.values.firstOrNull { it.id == id }
 
     /** [seat]'s open jobs, oldest first. */
     fun openJobs(seat: String): List<OpenJob> = jobs.values.filter { it.seat == seat }
@@ -273,12 +273,12 @@ private class Folding(state: State) {
                 s = s.copy(pending = s.pending - line.id, held = s.held - line.id, deadlines = s.deadlines - line.id)
             }
             is Held -> {
-                // KP S5.6 T1: every `held` opens a hold, a robot's too — one record. A robot holding again what another let go replaces its hold.
+                // KP S5.6 T1: every `held` stands in `holds`, a robot's too — one record. A robot keeping again what another let go replaces it.
                 val robots = isRobotsMessage(line.by, line.source)
-                s.holdOn(line.id)?.takeIf { robots && it.robotsMessage }?.let { s = s.copy(holds = s.holds - it.key) }
-                val hold = OpenHold(line.seq.longValueExact(), line.id, line.by, line.until, line.what, line.source, line.rule, line.requirement,
-                    line.plain()[FAILED_FORM]?.let(Datum::of), line.release, line.behind, line.cause, at, line.plain()[TRIGGER]?.let(Datum::of))
-                s = s.copy(holds = s.holds + (hold.key to hold))
+                s.standingOn(line.id)?.takeIf { robots && it.robotsMessage }?.let { s = s.copy(holds = s.holds - it.key) }
+                val standing = OpenHold(line.seq.longValueExact(), line.id, line.by, line.until, line.what, line.source, line.rule, line.requirement,
+                    line.plain()[FAILED_FORM]?.let(Datum::of), line.owner, line.behind, line.cause, at, line.plain()[TRIGGER]?.let(Datum::of))
+                s = s.copy(holds = s.holds + (standing.key to standing))
                 if (!robots) return@apply
                 s = s.copy(held = s.held + (line.id to Hold(line.by, line.until, at)))
                 raise(line.ticket, line.id, line.event, at)
@@ -329,10 +329,10 @@ private class Folding(state: State) {
             }
             is Rules -> s = s.copy(rules = line.hash)
             is Job -> job(line, at)
-            is Released -> s.holds[line.hold]?.let { hold ->
-                solve(hold, at, line.by, line.solved, line.reason)
-                // KP S5.6 T2: a robot's hold ended by a release — its message kept back by its rule instead — holds the message no more.
-                if (hold.robotsMessage) s = s.copy(held = s.held - hold.id)
+            is Released -> s.holds[line.held]?.let { standing ->
+                solve(standing, at, line.by, line.solved, line.reason)
+                // KP S5.6 T2: a robot's `held` ended by a `released` — its message kept back by its rule instead — keeps the message no more.
+                if (standing.robotsMessage) s = s.copy(held = s.held - standing.id)
             }
             else -> Unit
         }
@@ -366,16 +366,16 @@ private class Folding(state: State) {
     }
 
     /**
-     * KP S5.6 T1: a message a robot held is let go — delivered, refused, or its wait over: its hold, the robot's `held` record, ends here
+     * KP S5.6 T1: a message a robot held is let go — delivered, refused, or its wait over: what the robot's `held` record kept ends here
      * unless a `released` record ended it first. A log written before S5.6 has no `released`: its holds end so.
      */
     private fun letGo(id: String, at: String) {
-        val hold = s.holds.values.firstOrNull { it.id == id && it.robotsMessage } ?: return
-        solve(hold, at, id, null, null)
+        val standing = s.holds.values.firstOrNull { it.id == id && it.robotsMessage } ?: return
+        solve(standing, at, id, null, null)
     }
 
-    private fun solve(hold: OpenHold, at: String, by: String, solved: String?, reason: String?) {
-        s = s.copy(holds = s.holds - hold.key, solved = s.solved + SolvedHold(hold, at, by, solved, reason))
+    private fun solve(standing: OpenHold, at: String, by: String, solved: String?, reason: String?) {
+        s = s.copy(holds = s.holds - standing.key, solved = s.solved + SolvedHold(standing, at, by, solved, reason))
     }
 
     /** A robot's own seat woken in a mode: from here on, `log.count … since: {wake: <mode>}` counts. */

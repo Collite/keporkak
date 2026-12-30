@@ -15,7 +15,7 @@ class TheTwoRecordsSpec : StringSpec({
             """"what":"office.swap for KP/P5/S5.6","source":"wait","rule":"T-106","requirement":"not office.work_in_flight","failed":{"not":{"fact":"office.work_in_flight"}},""" +
             """"release":"teamlead","behind":12,"cause":"m-dsk-000031"}""") as Held
 
-        listOf(held.what, held.source, held.rule, held.requirement, held.release, held.behind, held.cause, held.at.value) shouldBe
+        listOf(held.what, held.source, held.rule, held.requirement, held.owner, held.behind, held.cause, held.at.value) shouldBe
             listOf("office.swap for KP/P5/S5.6", "wait", "T-106", "not office.work_in_flight", "teamlead", 12L, "m-dsk-000031", "2026-12-30T12:00:00Z")
         held.failed.toString() shouldBe """{"not":{"fact":"office.work_in_flight"}}"""
         held.unknownFields() shouldBe emptyList()
@@ -23,13 +23,13 @@ class TheTwoRecordsSpec : StringSpec({
     "a robot's held, as written before S5.6, is the same record: its new fields absent" {
         val held = parseLine("""{"v":1,"seq":3,"at":"2026-11-15T12:00:00Z","event":"held","id":"m-panda-000003","by":"robot:DEP-1","until":"presence","deadline":null}""") as Held
 
-        listOf(held.what, held.source, held.rule, held.release, held.behind) shouldBe listOf(null, null, null, null, null)
+        listOf(held.what, held.source, held.rule, held.owner, held.behind) shouldBe listOf(null, null, null, null, null)
     }
     "released names the hold, what released it and who solved it — or why it was closed" {
         val released = parseLine("""{"v":1,"seq":41,"at":"2026-12-30T12:10:00Z","event":"released","hold":40,"id":"m-dsk-000031","by":"m-dsk-000038","solved":"teamlead-1"}""") as Released
         val closed = parseLine("""{"v":1,"seq":42,"at":"2026-12-30T12:10:00Z","event":"released","hold":40,"by":"m-dsk-000039","reason":"KP/P5/S5.6 exited"}""") as Released
 
-        listOf(released.hold, released.id, released.by, released.solved, released.reason) shouldBe listOf(40L, "m-dsk-000031", "m-dsk-000038", "teamlead-1", null)
+        listOf(released.held, released.id, released.by, released.solved, released.reason) shouldBe listOf(40L, "m-dsk-000031", "m-dsk-000038", "teamlead-1", null)
         listOf(closed.solved, closed.reason) shouldBe listOf(null, "KP/P5/S5.6 exited")
         released.unknownFields() shouldBe emptyList()
     }

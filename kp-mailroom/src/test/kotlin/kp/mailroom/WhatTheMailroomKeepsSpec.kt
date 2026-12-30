@@ -19,7 +19,7 @@ class WhatTheMailroomKeepsSpec : StringSpec({
 
         asked.status shouldBe Status.HELD
         val held = office.readBack().records<Held>().single()
-        listOf(held.id, held.by, held.source, held.what, held.release) shouldBe listOf(asked.id, "robot:DEP-9", "kept", "classify-request from reviewer-1 to bora", "bora")
+        listOf(held.id, held.by, held.source, held.what, held.owner) shouldBe listOf(asked.id, "robot:DEP-9", "kept", "classify-request from reviewer-1 to bora", "bora")
         office.mailroom.state.held.keys shouldBe setOf(asked.id)
         office.mailroom.state.holds.values.single().robotsMessage shouldBe true
     }
@@ -31,7 +31,7 @@ class WhatTheMailroomKeepsSpec : StringSpec({
         office.command(signed = true)
 
         office.mailroom.state.holds shouldBe emptyMap()
-        office.mailroom.state.solved.map { it.hold.id } shouldBe listOf(asked.id)
+        office.mailroom.state.solved.map { it.standing.id } shouldBe listOf(asked.id)
     }
 
     "deliveries to a seat that is not live keep its wake: one held by the mailroom on the seat, its release the seat's manager" {
@@ -43,7 +43,7 @@ class WhatTheMailroomKeepsSpec : StringSpec({
         office.bora("""{"kind": "tell", "to": "coder-1", "subject": "a second word", "args": {"seat": "coder-1"}, "body": "and this"}""").status shouldBe Status.DELIVERED
 
         val held = office.readBack().records<Held>().single()
-        listOf(held.id, held.by, held.source, held.what, held.until, held.release) shouldBe
+        listOf(held.id, held.by, held.source, held.what, held.until, held.owner) shouldBe
             listOf("coder-1", "mailroom", "kept", "a wake of coder-1", "coder-1's start", "teamlead")
         office.seats.woken shouldBe emptyList()
     }

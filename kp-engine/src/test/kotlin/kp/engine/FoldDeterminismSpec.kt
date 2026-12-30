@@ -117,7 +117,7 @@ private class LogGenerator(seed: Int) {
 private fun State.times(): List<String> = listOfNotNull(at) +
     machines.values.flatMap { subjects -> subjects.values.map { it.since } } +
     deadlines.values.mapNotNull { it.deadline } + held.values.map { it.since } + tickets.values.map { it.at } + sessions.values + operations.map { it.since } +
-    jobs.values.flatMap { listOfNotNull(it.since, it.deadline) } + holds.values.map { it.since } + solved.flatMap { listOf(it.hold.since, it.at) }
+    jobs.values.flatMap { listOfNotNull(it.since, it.deadline) } + holds.values.map { it.since } + solved.flatMap { listOf(it.standing.since, it.at) }
 
 /**
  * What "every time in the state is a time of the log" reads of the state — [times], and the refusals' days — and what

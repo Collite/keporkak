@@ -27,7 +27,7 @@ class AWaitThatFailsMakesAHoldSpec : StringSpec({
 
         val exit = office.idOf("exit")
         val held = office.readBack().records<Held>().single()
-        listOf(held.id, held.by, held.source, held.rule, held.requirement, held.what, held.release) shouldBe
+        listOf(held.id, held.by, held.source, held.rule, held.requirement, held.what, held.owner) shouldBe
             listOf(exit, "T-45", "wait", "T-45", "{fact: ci.state, eq: green}", "nudge to teamlead", "bora")
         held.trigger?.toString() shouldBe """{"on":"op-result","op":"project.commit_push","ok":true,"cause":"$exit","with":{"office":null,"origin":null},"result":{}}"""
         office.readBack().sent("nudge") shouldBe emptyList()
@@ -43,7 +43,7 @@ class AWaitThatFailsMakesAHoldSpec : StringSpec({
         office.changed("plan.proposable", 2, params = mapOf("effort" to "KP"))
 
         val held = office.readBack().records<Held>().single()
-        listOf(held.by, held.source, held.rule, held.requirement, held.release) shouldBe listOf("robot:TL-1", "wait", "TL-1", "{fact: ci.state, eq: green}", "bora")
+        listOf(held.by, held.source, held.rule, held.requirement, held.owner) shouldBe listOf("robot:TL-1", "wait", "TL-1", "{fact: ci.state, eq: green}", "bora")
         office.operations.requested.filter { it.operation == "seat.wake" } shouldBe emptyList()
     }
 
@@ -57,7 +57,7 @@ class AWaitThatFailsMakesAHoldSpec : StringSpec({
 
         listOf(approval.status, approval.rule) shouldBe listOf(Status.HELD, "T-02")
         val held = office.readBack().records<Held>().single()
-        listOf(held.id, held.by, held.what, held.release) shouldBe listOf(approval.id, "T-02", "approval from bora", "bora")
+        listOf(held.id, held.by, held.what, held.owner) shouldBe listOf(approval.id, "T-02", "approval from bora", "bora")
         (approval.id in office.readBack().messages.map { it.id.value }) shouldBe true
         office.stage() shouldBe "proposed"
     }

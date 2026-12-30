@@ -16,11 +16,11 @@ class TheFoldOfHoldsSpec : StringSpec({
         val lines = log(swap, """{"event":"released","hold":1,"id":"m-dsk-000001","by":"m-dsk-000009","solved":"teamlead-1"}""")
         val open = folded(lines.take(1)).holds.getValue(1L)
 
-        listOf(open.id, open.what, open.source, open.rule, open.requirement, open.release, open.cause, open.since, open.behind) shouldBe
+        listOf(open.id, open.what, open.source, open.rule, open.requirement, open.owner, open.cause, open.since, open.behind) shouldBe
             listOf("m-dsk-000001", "office.swap for KP/P5/S5.6", "wait", "T-106", "not office.work_in_flight", "teamlead", "m-dsk-000001", "2026-11-14T09:00:00Z", null)
         open.failed shouldBe Datum.Fields(mapOf("not" to Datum.Fields(mapOf("fact" to Datum.Text("office.work_in_flight")))))
         folded(lines).holds shouldBe emptyMap()
-        folded(lines).solved.map { listOf(it.hold.key, it.at, it.by, it.solved, it.reason) } shouldBe listOf(listOf(1L, "2026-11-14T09:01:00Z", "m-dsk-000009", "teamlead-1", null))
+        folded(lines).solved.map { listOf(it.standing.key, it.at, it.by, it.solved, it.reason) } shouldBe listOf(listOf(1L, "2026-11-14T09:01:00Z", "m-dsk-000009", "teamlead-1", null))
     }
     "a hold behind another names it: the chain" {
         val behind = """{"event":"held","id":"coder-3","by":"mailroom","until":"seat.live(seat=coder-3)","what":"a wake of coder-3","source":"kept","release":"teamlead","behind":1}"""
@@ -37,11 +37,11 @@ class TheFoldOfHoldsSpec : StringSpec({
         val letGo = folded(log(message, held, delivered))
         val released = folded(log(message, held, """{"event":"released","hold":2,"by":"presence","solved":"bora"}""", delivered))
 
-        kept.holds.values.map { listOf(it.key, it.id, it.by, it.source, it.release) } shouldBe listOf(listOf(2L, "m-panda-000001", "robot:DEP-1", null, null))
+        kept.holds.values.map { listOf(it.key, it.id, it.by, it.source, it.owner) } shouldBe listOf(listOf(2L, "m-panda-000001", "robot:DEP-1", null, null))
         kept.held.keys shouldBe setOf("m-panda-000001")
         letGo.holds shouldBe emptyMap()
-        letGo.solved.map { listOf(it.hold.key, it.by, it.solved) } shouldBe listOf(listOf(2L, "m-panda-000001", null))
-        released.solved.map { listOf(it.hold.key, it.by, it.solved) } shouldBe listOf(listOf(2L, "presence", "bora"))
+        letGo.solved.map { listOf(it.standing.key, it.by, it.solved) } shouldBe listOf(listOf(2L, "m-panda-000001", null))
+        released.solved.map { listOf(it.standing.key, it.by, it.solved) } shouldBe listOf(listOf(2L, "presence", "bora"))
     }
     "a hold the office writes is no robot's held message: it raises no ticket and holds no message back" {
         val state = folded(log(swap))

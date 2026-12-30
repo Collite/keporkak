@@ -515,7 +515,7 @@ class Mailroom private constructor(
      */
     private fun keptBack(message: Message, decision: Decision, now: String): Answer {
         val id = message.id.value
-        folded.holdOn(id)?.takeIf { it.robotsMessage }?.let { robot ->
+        folded.standingOn(id)?.takeIf { it.robotsMessage }?.let { robot ->
             write(line(now, EVENT to text(RELEASED), HOLD to JsonPrimitive(robot.key), ID to text(id), BY to text(decision.rule), SOLVED to text(robot.by)))
         }
         if (message.by.startsWith(SEAT_BY)) {

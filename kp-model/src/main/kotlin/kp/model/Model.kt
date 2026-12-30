@@ -127,8 +127,8 @@ class Held internal constructor(value: JsonObject) : Record(value) {
     val requirement get() = json.optionalString("requirement")
     /** The requirement that keeps it, in its file form, as a refusal's `failed` (contracts.md §2.2). */
     val failed get() = json["failed"]?.jsonObject
-    /** Whose the release is: a role, or `bora`; absent on a hold written before S5.6. */
-    val release get() = json.optionalString("release")
+    /** Whose the release is — the field `release`: a role, or `bora`; absent on a hold written before S5.6. */
+    val owner get() = json.optionalString("release")
     /** The `seq` of the `held` record of the hold this one stands behind: the chain. */
     val behind get() = json.number("behind")?.longValueExact()
     /** What the office kept, when it is not [id] itself: the operation's or the trigger's cause, to be tried again at the release. */
@@ -143,7 +143,8 @@ class Held internal constructor(value: JsonObject) : Record(value) {
  */
 @Serializable(with = ReleasedSerializer::class)
 class Released internal constructor(value: JsonObject) : Record(value) {
-    val hold get() = json.number("hold")!!.longValueExact()
+    /** The field `hold`: the `seq` of the `held` record of the hold that ended. */
+    val held get() = json.number("hold")!!.longValueExact()
     /** What waited, as the `held` record names it: for a reader that does not hold that record (a log read from its middle). */
     val id get() = json.optionalString("id")
     val by get() = json.string("by")
