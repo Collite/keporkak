@@ -302,7 +302,20 @@ private class Sweeper(private val root: Path) {
             }
             return
         }
-        explain(owned, broken, decision).let { (reason, detail) -> except(owned, reason, detail) }
+        val explained = explain(owned, broken, decision)
+        // S5.6 T11: FLAG_THREAD-07's `default: done` and -08's `not` of it are complements — a world without the arg is refused as
+        // args, one with another value fires -08: where the first names another requirement, the second is the one that breaks it alone.
+        val other = if (explained.first == ANOTHER) delivered(owned, control) else null
+        (other?.let { explain(owned, it, it.judge(rules)) } ?: explained).let { (reason, detail) -> except(owned, reason, detail) }
+    }
+
+    /** A world that breaks only [owned] and is delivered, firing another transition of its machine; null when none is. */
+    private fun delivered(owned: Owned, control: World): World? {
+        val machine = owned.machine ?: return null
+        return make(owned.requirement, holds = false, control).firstOrNull { way ->
+            val decision = way.judge(rules)
+            decision.outcome == Outcome.DELIVER && decision.moves.any { move -> move.rule != owned.owner && machine.transitions.any { it.id == move.rule } }
+        }
     }
 
     /** Whether [decision] refuses naming [owned]: its owner the rule that refused, its file form the failure. */
@@ -331,8 +344,9 @@ private class Sweeper(private val root: Path) {
         if (decision.outcome == Outcome.REFUSE && owned.requirement is Requirement.Arg && owned.requirement.name == "seat" &&
             rules.kinds[owned.owner]?.to == Destination.AnySeat && decision.rule == owned.owner && decision.requirement == "to: a seat")
             return Sweep.NO_ADDRESSEE to owned.owner
-        return "refused, but naming another requirement" to "${decision.rule} ${decision.failed?.json() ?: decision.requirement}"
+        return ANOTHER to "${decision.rule} ${decision.failed?.json() ?: decision.requirement}"
     }
+
 
     // ---- the world a message is delivered in
 
@@ -920,6 +934,8 @@ private class Sweeper(private val root: Path) {
     }
 
     private companion object {
+        /** No reason of the closed list: a failure of the sweep (issue #37). */
+        const val ANOTHER = "refused, but naming another requirement"
         const val SEARCH = 40
         const val WAYS = 6
         val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer")

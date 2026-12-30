@@ -50,7 +50,8 @@ class KpCommands(
             VIEW -> view(args, out)
             FEED -> feed(args, out)
             SHOW -> if (args.size != 1) usage(out, "kp show <ticket | message id>")
-                else views.show(args.single())?.let { print(out, it) }
+                // S5.6 T15: a hold's page, as `kp inbox` names it under a hold of the Admin's.
+                else (views.holdPage(args.single()) ?: views.show(args.single()))?.let { print(out, it) }
                     ?: NOT_FOUND.also { out.line("kp: the log holds no message for ${printable(args.single())} — kp inbox --all lists the tickets") }
             "seen" -> seen(args, peer, out)
             "status" -> status(args, out)
@@ -505,6 +506,7 @@ class KpCommands(
             "                                   the newest 200 messages of the log, newest last",
             "kp plan                            each effort's phases and stages, with their state",
             "kp holds                           what waits on what, whose the release is, since when; what was solved in the last day",
+            "kp show h-<seq>                    one hold's page: its chain, then each link on a line of its own",
             "kp transcript <seat> [--tail <n>] [--follow]",
             "                                   the seat's transcript; --follow then each line as it is written",
             "kp view <name> [<word>…]           one view as a frame: inbox, stages, seats, messages, plan, holds, item <key>, message <id>, hold <key>",

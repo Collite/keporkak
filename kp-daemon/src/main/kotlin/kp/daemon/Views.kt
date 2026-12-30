@@ -425,7 +425,7 @@ internal class Views(
         return ViewOf(HOLDS, state.seq, "holds · ${standing.size}", NOTHING_HELD, standing + solved)
     }
 
-    /** S5.6 T8: one hold's page, `kp view hold h-<seq>`: its chain, then each link on a line of its own; null when none stands so. */
+    /** S5.6 T8: one hold's page, `kp show h-<seq>` (and `kp view hold h-<seq>` for the board): its chain, then each link on a line of its own; null when none stands so. */
     fun holdPage(key: String, state: State = office.state): List<String>? {
         val hold = key.removePrefix(KEY_PREFIX).toLongOrNull()?.let(state.holds::get) ?: return null
         return listOf(chain(hold, state), "what waits: ${what(hold)}", "on what: ${on(hold, state)}", "release: ${hold.owner ?: BORA}", "since: ${time(hold.since)}") +
@@ -463,6 +463,9 @@ internal class Views(
             OPERATIONS_IN_FLIGHT in failed && state.operations.any { it.op != SWAP } ->
                 state.operations.filter { it.op != SWAP }.joinToString(", ") { "${it.op} for ${it.cause}" }
             JOB_LATE in failed -> "the job's report"
+            // S5.6 T11: an ask for an act waits on its thread ruled — the Admin's answer, and the line he types where it has a ticket.
+            THREAD_STATE in failed -> "the Admin's answer" +
+                state.tickets.entries.firstOrNull { it.value.item == hold.id }?.let { " — $SUDO rule ${it.key} $DONE" }.orEmpty()
             else -> hold.until
         }
     }
@@ -738,10 +741,13 @@ internal class Views(
         private const val KEPT_SOURCE = "kept"
         private const val MAILROOM = "mailroom"
         /** S5.6 T13: the line that prints a hold's page — a read, as `kp show` is. */
-        private val SHOW_HOLD = "kp view $HOLD_PAGE"
+        // T15's rehearsal: `kp view` answers the board and the TUI with a frame, which the terminal prints nothing of — `kp show` prints the page.
+        private const val SHOW_HOLD = "kp show"
         private const val WORK_IN_FLIGHT = "office.work_in_flight"
         private const val OPERATIONS_IN_FLIGHT = "office.operations_in_flight"
         private const val JOB_LATE = "job.late"
+        private const val THREAD_STATE = "thread.state"
+        private const val DONE = "done"
         const val ITEM = "item"
         const val MESSAGE = "message"
         const val BEFORE = "--before"

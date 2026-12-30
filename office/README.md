@@ -218,12 +218,12 @@ when what it waits for holds, the office tries once more what it kept and writes
 
     kp holds                              # each hold, one chain a line, oldest first, then what was solved in the last day:
                                           #   office.swap for KP/P5/S5.6 ← KP/P5/S5.7 building · release: bora · since 12-30 14:02
-    kp view hold h-4127                   # one hold's page: its chain, then each link on a line of its own
+    kp show h-4127                        # one hold's page: its chain, then each link on a line of its own
     kp status                             # … `holds:`, the same chains, or `holds: none`
 
 `kp inbox` begins with **what waits on you**: the holds whose release is yours, oldest first, each with the line to
 type — a hold that is a ticket's item (an ask for an act, a message the Deputy keeps, a late job) is that ticket, once;
-another is its chain, with your hand on a seat whose wake is kept (`sudo kp reseat <seat>`), else `kp view hold <key>`.
+another is its chain, with your hand on a seat whose wake is kept (`sudo kp reseat <seat>`), else `kp show <key>`.
 The other tickets follow, then what was only told. A message's parts print on lines of their own under their headings,
 in `kp inbox` and in `kp show` — never one JSON line — and `kp show` gives its time in the office's zone. A
 `status-report` only tells: what is going on, what comes next; an act or a ruling a seat needs of you comes as a

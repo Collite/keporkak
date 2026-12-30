@@ -61,7 +61,8 @@ class HeroesSpec : FreeSpec({
             h1.through(17) shouldBe listOf(
                 "triage principal→coder-1, teamlead: delivered, class C, woke coder-1 · found S2.1#T3-follow-up found→triaged",
                 "pin-stage principal→teamlead, bora: delivered, class C",
-                "ruling-request principal→bora: delivered, class B, ticket #${h1.ticket(h1.id("ruling-request"))} · asks notify.bora",
+                // S5.6 T11: a ruling asked, its default not `done`, is FLAG_THREAD-08's — its thread stays where it is, and nothing more.
+                "ruling-request principal→bora: delivered, class B, ticket #${h1.ticket(h1.id("ruling-request"))} · the ruling-request's thread asked→asked · asks notify.bora",
                 "notify.bora ok",
                 "ruling bora→principal signed: delivered, class B · the ruling-request's thread asked→ruled",
             )

@@ -28,7 +28,7 @@ class WhatWaitsOnTheAdminSpec : StringSpec({
             val inbox = undated(office.kp("inbox").text).lines()
 
             inbox[0] shouldBe "h-${held.seq} · worktree.create for KP/P2/S2.1 ← the spec's race · release: bora · since ${inbox[0].substringAfter("since ")}"
-            inbox[1] shouldBe "   kp view hold h-${held.seq}"
+            inbox[1] shouldBe "   kp show h-${held.seq}"
             inbox[2] shouldStartWith "#${office.ticket(office.id("assignment-proposal", 1))} · B · assignment-proposal · KP/P2/S2.2"
         }
     }
@@ -47,6 +47,19 @@ class WhatWaitsOnTheAdminSpec : StringSpec({
             inbox.count { it.startsWith("#$ticket ") } shouldBe 1
             inbox.count { it.startsWith("h-") } shouldBe 0
             view.contains("\"title\":\"inbox · 2\"") shouldBe true
+        }
+    }
+
+    "an ask for an act waits on the Admin's answer, in words: its chain in kp holds ends on the line he types, not on the rule's form (T15's rehearsal)" {
+        TestOffice().use { office ->
+            office.send("teamlead", proposal())
+            val ask = office.send("teamlead", """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "an act", "args": {"happened": "a token ran out",
+                |"work": "fine", "type": ["the act the spec names"], "default": "done", "citation": "contracts.md §4"}}""".trimMargin()).id
+
+            val holds = office.kp("holds").text.lines()
+
+            holds[1].substringBefore(" · since ") shouldBe
+                "an act teamlead asks of the Admin: the act the spec names ← the Admin's answer — sudo kp rule ${office.ticket(ask)} done · release: bora"
         }
     }
 })

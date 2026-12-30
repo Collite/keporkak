@@ -25,8 +25,8 @@ class KpNotifyReadsTheHoldsSpec : StringSpec({
         executable("ssh", """
             #!/bin/sh
             case "${'$'}*" in
-                *--follow*) printf '%s\n%s\n' '$hold' '   kp view hold h-41'; printf '%s\n' '$next'; sleep 30 ;;
-                *) printf '%s\n%s\n' '$hold' '   kp view hold h-41' ;;
+                *--follow*) printf '%s\n%s\n' '$hold' '   kp show h-41'; printf '%s\n' '$next'; sleep 30 ;;
+                *) printf '%s\n%s\n' '$hold' '   kp show h-41' ;;
             esac
         """)
         executable("osascript", """

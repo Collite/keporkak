@@ -36,6 +36,8 @@ class TheViewHoldsSpec : StringSpec({
             val page = office.kp("view", "hold", "h-${held.seq}").text
             listOf(chain, "what waits: worktree.create for KP/P2/S2.1", "on what: the spec's race", "release: bora").forEach { page shouldContain it }
             office.kp("view", "hold", "h-1").code shouldBe 1
+            // T15's rehearsal: the page as the terminal prints it, the line `kp inbox` gives under the hold.
+            office.kp("show", "h-${held.seq}").text.lines().take(4) shouldBe listOf(chain, "what waits: worktree.create for KP/P2/S2.1", "on what: the spec's race", "release: bora")
 
             waiting = false
             office.kp("away", peer = ROOT)
