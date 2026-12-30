@@ -308,8 +308,11 @@ internal class Views(
             // S4.6 (Amendment 119): each scheduled seat, live with its job, or what waits for it and why it is not started.
             addAll(status.scheduled)
             status.leftOut?.let(::add)
-            add("held: " + status.held.joinToString("; ").ifEmpty { "none" })
-            add("waiting: " + status.waiting.joinToString("; ").ifEmpty { "none" })
+            // S5.6 T8: a band of chains in place of the lines "held" and "waiting": what waits ← on what · release: who · since when.
+            if (status.held.isEmpty()) add("holds: none") else {
+                add("holds:")
+                status.held.forEach { add("   $it") }
+            }
             add(IN_FLIGHT + status.inFlight.joinToString("; ").ifEmpty { "none" })
             add("open tickets: " + status.openTickets.joinToString(", ") { "#$it" }.ifEmpty { "none" })
             add("budgets: ${status.budgets}")
@@ -352,6 +355,66 @@ internal class Views(
     }
 
     /** S5.16 T2: the view `stages` — the stages that have not ended, each its line in `kp status`. */
+    /**
+     * S5.6 T8 (contracts.md §6 "For S5.6", Amendment 130): the view `holds`, the sixth kind of the table — each hold that stands, oldest
+     * first, one chain a row: what waits ← on what ← on what · release: who · since when, in the Admin's zone; Enter leads to the hold's
+     * page. Then what was solved in the last day before the log's last line, each with who solved it or why it was closed.
+     */
+    fun holdsView(state: State = office.state): ViewOf {
+        // The fold keeps them in the order their `held` records were written: oldest first.
+        val standing = state.holds.values.map { hold -> Row(KEY_PREFIX + hold.key, chain(hold, state), enter = listOf(VIEW, HOLD_PAGE, KEY_PREFIX + hold.key)) }
+        val solved = state.solvedWithinADay().map { done ->
+            Row(null, "solved: ${what(done.standing)} · " + (done.solved?.let { "by $it" } ?: done.reason ?: "let go") + " · ${time(done.at)}")
+        }
+        return ViewOf(HOLDS, state.seq, "holds · ${standing.size}", NOTHING_HELD, standing + solved)
+    }
+
+    /** S5.6 T8: one hold's page, `kp view hold h-<seq>`: its chain, then each link on a line of its own; null when none stands so. */
+    fun holdPage(key: String, state: State = office.state): List<String>? {
+        val hold = key.removePrefix(KEY_PREFIX).toLongOrNull()?.let(state.holds::get) ?: return null
+        return listOf(chain(hold, state), "what waits: ${what(hold)}", "on what: ${on(hold, state)}", "release: ${hold.owner ?: BORA}", "since: ${time(hold.since)}") +
+            listOfNotNull(hold.rule?.let { "by the rule: $it" }, hold.behind?.let { "behind: $KEY_PREFIX$it" })
+    }
+
+    /** S5.6 T8: the chain of [hold] — what waits ← on what ← what it stands behind, each link once — whose release it is, since when. */
+    fun chain(hold: kp.engine.OpenHold, state: State): String {
+        val links = arrayListOf(what(hold))
+        val seen = hashSetOf(hold.key)
+        var last = hold
+        // What it stands behind, while that stands: each link's what; then on what the last of them waits.
+        while (true) {
+            val behind = last.behind?.let(state.holds::get)?.takeIf { seen.add(it.key) } ?: break
+            links += what(behind)
+            last = behind
+        }
+        links += on(last, state)
+        return links.joinToString(" ← ") + " · release: ${hold.owner ?: BORA} · since ${time(hold.since)}"
+    }
+
+    /** What waits, in words: as the `held` record names it; a robot's message written before S5.6 by its id. */
+    private fun what(hold: kp.engine.OpenHold): String = hold.what ?: hold.id
+
+    /**
+     * On what it waits, in words: the stages or the operations in flight a swap's wait reads, as the fold has them now; a late job's
+     * report; else what the record says ends it.
+     */
+    private fun on(hold: kp.engine.OpenHold, state: State): String {
+        val failed = hold.failed?.json().orEmpty()
+        val active = office.rules.ruleSet.lifecycle.activeStates.toSet() + PAUSED
+        return when {
+            WORK_IN_FLIGHT in failed && state.machines[STAGE].orEmpty().any { it.value.state in active } ->
+                state.machines[STAGE].orEmpty().filterValues { it.state in active }.toSortedMap().entries.joinToString(", ") { "${it.key} ${it.value.state}" }
+            OPERATIONS_IN_FLIGHT in failed && state.operations.any { it.op != SWAP } ->
+                state.operations.filter { it.op != SWAP }.joinToString(", ") { "${it.op} for ${it.cause}" }
+            JOB_LATE in failed -> "the job's report"
+            else -> hold.until
+        }
+    }
+
+    /** The stage [hold] is about: its message's, or the stage of the message its trigger answers; none for a seat's. */
+    private fun stageOf(hold: kp.engine.OpenHold, state: State): String? =
+        (state.delivered[hold.id] ?: state.delivered[hold.cause.orEmpty()])?.stage ?: state.pending[hold.id]?.stage
+
     fun stagesView(state: State = office.state): ViewOf {
         val rows = checkNotNull(reading(null, Reach.Live, state)).stages.map(::stageRow)
         return ViewOf(STAGES, state.seq, "stages · ${rows.size}", "no stage is live", rows)
@@ -455,8 +518,9 @@ internal class Views(
             stages = shownStages.toSortedMap().map { (stage, machine) -> position(stage, machine, stageEnded.getValue(stage)) },
             seats = shownSeats.toSortedMap().map { (seat, machine) -> position(seat, machine, seat !in inUse) },
             leftOut = leftOut(stages.size - shownStages.size, seats.size - shownSeats.size),
-            held = state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.map { (id, hold) -> "$id by ${hold.by} until ${hold.until}" },
-            waiting = engine.waits(state).filterValues { inScope(it.stage) }.entries.map { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" },
+            // S5.6 T8: what waits, as chains — the board reads them where it read "held"; the message waits of before are no line of their own.
+            held = state.holds.values.filter { filter == null || it.id == filter || inScope(stageOf(it, state)) && stageOf(it, state) != null }.map { chain(it, state) },
+            waiting = emptyList(),
             inFlight = state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.map { "${it.op} for ${it.cause} since ${it.since}" },
             openTickets = engine.tickets(state).keys.sorted(),
             budgets = "${slots.total} slots · per subscription ${slots.perSubscription.entries.joinToString(", ") { "${it.key} ${it.value}" }}" +
@@ -609,6 +673,15 @@ internal class Views(
         const val SEATS = "seats"
         const val MESSAGES = "messages"
         const val PLAN = "plan"
+        /** S5.6 T8: the sixth kind, and the page of one hold (`kp view hold h-<seq>`, kb/contracts.md §2). */
+        const val HOLDS = "holds"
+        /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */
+        val HOLD_PAGE = HOLDS.removeSuffix("s")
+        const val KEY_PREFIX = "h-"
+        private const val NOTHING_HELD = "nothing waits"
+        private const val WORK_IN_FLIGHT = "office.work_in_flight"
+        private const val OPERATIONS_IN_FLIGHT = "office.operations_in_flight"
+        private const val JOB_LATE = "job.late"
         const val ITEM = "item"
         const val MESSAGE = "message"
         const val BEFORE = "--before"

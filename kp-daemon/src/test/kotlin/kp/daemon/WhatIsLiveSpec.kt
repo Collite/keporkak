@@ -146,7 +146,8 @@ private fun seedJobs(project: Path, jobs: List<Pair<String, String>>) {
 private fun TestOffice.jobLines(vararg args: String): List<String> {
     val lines = kp(*args).text.lines()
     val from = lines.indexOfLast { it.startsWith("stage ") || it.startsWith("seat ") || it.startsWith("   ") } + 1
-    return lines.subList(from, lines.indexOfFirst { it.startsWith("held: ") })
+    // S5.6 T8: the band of holds stands where the line "held:" stood.
+    return lines.subList(from, lines.indexOfFirst { it == "holds: none" || it == "holds:" })
         .filterNot { it.startsWith("scheduled seat ") || it.startsWith("left out as ended: ") }
 }
 

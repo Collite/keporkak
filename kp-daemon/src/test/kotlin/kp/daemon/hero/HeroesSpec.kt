@@ -96,7 +96,7 @@ class HeroesSpec : FreeSpec({
             )
             val status = h1.kp("status", h1.stage()).text.lines()
             status shouldContain "stage REHEARSAL/P2/S2.1: exited · proposals 1 · stops 1 · resumes 1 · seat_gone_events 1 · review_requests 1 · fix_rounds 1 · merge_attempts 1"
-            status shouldContain "waiting: none" // each reply of the walk answers what waited for it (`re`)
+            status shouldContain "holds: none" // S5.6 T8: nothing waits on anything at the walk's end; the message waits are no line of kp status
             h1.kp("inbox").text shouldBe "nothing waits for Bora\n"
         }
     }

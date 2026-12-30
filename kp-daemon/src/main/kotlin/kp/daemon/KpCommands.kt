@@ -36,13 +36,15 @@ class KpCommands(
     private val following = java.util.concurrent.Semaphore(FOLLOWERS)
 
     override fun run(request: Request, peer: Peer, out: Out): Int {
-        // S5.16 (Amendment 127): the six reads of the views are no signal of presence, under sudo too.
+        // S5.16 (Amendment 127): the reads of the views are no signal of presence, under sudo too — S5.6's `holds` among them.
         if (peer.root && request.cmd !in VIEWS) office.acted()
         val args = request.args
         return when (request.cmd) {
             "inbox" -> inbox(args, out)
             SEATS -> if (args.isNotEmpty()) usage(out, "kp seats") else print(out, table.view(Views.SEATS)!!.text())
             PLAN -> if (args.isNotEmpty()) usage(out, "kp plan") else print(out, table.view(Views.PLAN)!!.text())
+            // S5.6 T8: what waits, as chains, and what was solved in the last day.
+            HOLDS -> if (args.isNotEmpty()) usage(out, "kp holds") else print(out, table.view(Views.HOLDS)!!.text())
             MESSAGES -> messages(args, out)
             TRANSCRIPT -> transcript(args, out)
             VIEW -> view(args, out)
@@ -168,12 +170,16 @@ class KpCommands(
                 views.show(id)?.takeIf { !id.removePrefix("#").all(Char::isDigit) }?.let { ViewOf("$name $id", state.seq, "message $id", "the message is empty", lines = it) }
                     ?: return NOT_FOUND.also { out.line("kp: the log holds no message ${printable(id)}") }
             } ?: return usage(out, VIEW_FORM)
+            Views.HOLD_PAGE -> words.singleOrNull()?.let { key ->
+                views.holdPage(key, state)?.let { ViewOf("$name $key", state.seq, "hold $key", "nothing is printed of this hold", lines = it) }
+                    ?: return NOT_FOUND.also { out.line("kp: no hold ${printable(key)} stands — kp holds lists them") }
+            } ?: return usage(out, VIEW_FORM)
             Views.MESSAGES -> {
                 val (before, match) = messagesWords(words) ?: return usage(out, VIEW_FORM)
                 messagesView(before, match) ?: return NOT_FOUND.also { out.line("kp: the log holds no message ${printable(before!!)}") }
             }
             else -> if (words.isNotEmpty() && name in table.kinds) return usage(out, VIEW_FORM)
-                else table.view(name, state) ?: return NOT_FOUND.also { out.line("kp: no view ${printable(name)} — the views are ${table.kinds.joinToString(", ")}, item <key>, message <id>") }
+                else table.view(name, state) ?: return NOT_FOUND.also { out.line("kp: no view ${printable(name)} — the views are ${table.kinds.joinToString(", ")}, item <key>, message <id>, ${Views.HOLD_PAGE} <key>") }
         }
         out.frame(JsonObject(mapOf(Feed.VIEW to view.frame())))
         return OK
@@ -477,7 +483,8 @@ class KpCommands(
         const val TRANSCRIPT = "transcript"
         const val VIEW = "view"
         const val FEED = "feed"
-        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED)
+        const val HOLDS = "holds"
+        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS)
         const val TAIL = "--tail"
         /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
         const val FOLLOWERS = 8
@@ -486,7 +493,7 @@ class KpCommands(
         /** How often a followed transcript is looked at for lines written since. */
         const val TRANSCRIPT_POLL_MILLIS = 250L
         const val MESSAGES_FORM = "kp messages [--before <key>] [--match <text>]"
-        const val VIEW_FORM = "kp view <inbox | stages | seats | messages [--before <key>] [--match <text>] | plan | item <key> | message <id>>"
+        const val VIEW_FORM = "kp view <inbox | stages | seats | messages [--before <key>] [--match <text>] | plan | holds | item <key> | message <id> | hold <key>>"
         const val TRANSCRIPT_FORM = "kp transcript <seat> [--tail <n>] [--follow]"
         val HELP = listOf(
             "kp inbox [--all] [--follow]        what waits for Bora, by ticket, and the commands that answer it",
@@ -497,9 +504,10 @@ class KpCommands(
             "kp messages [--before <key>] [--match <text>]",
             "                                   the newest 200 messages of the log, newest last",
             "kp plan                            each effort's phases and stages, with their state",
+            "kp holds                           what waits on what, whose the release is, since when; what was solved in the last day",
             "kp transcript <seat> [--tail <n>] [--follow]",
             "                                   the seat's transcript; --follow then each line as it is written",
-            "kp view <name> [<word>…]           one view as a frame: inbox, stages, seats, messages, plan, item <key>, message <id>",
+            "kp view <name> [<word>…]           one view as a frame: inbox, stages, seats, messages, plan, holds, item <key>, message <id>, hold <key>",
             "kp feed [<view>…]                  the views as frames: hello, then heads and views as they change, until input ends",
             "kp check <log…>                    re-judges log files and prints every difference",
             "sudo kp approve <ticket>           approval on that item",

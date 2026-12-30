@@ -170,6 +170,13 @@ data class State(
     /** KP S5.6 T1: what stands held on [id] — what waits — if anything does. */
     fun standingOn(id: String): OpenHold? = holds.values.firstOrNull { it.id == id }
 
+    /** KP S5.6 T8: what waited no more within the day before the last line folded — what `:holds` shows of what was solved. */
+    fun solvedWithinADay(): List<SolvedHold> {
+        val last = at?.let(::utc) ?: return solved
+        val since = last.minus(java.time.temporal.ChronoUnit.DAYS.duration)
+        return solved.filter { !utc(it.at).isBefore(since) }
+    }
+
     /** [seat]'s open jobs, oldest first. */
     fun openJobs(seat: String): List<OpenJob> = jobs.values.filter { it.seat == seat }
 
