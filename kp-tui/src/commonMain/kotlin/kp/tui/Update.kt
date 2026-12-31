@@ -85,7 +85,8 @@ internal fun Row?.leads(): List<String>? = this?.enter?.takeIf { it.size > 1 && 
 
 /** A screen that waits for what the office is asked once. */
 private fun State.ask(office: Int, words: List<String>, effect: (Int, List<String>) -> Effect, from: RowId? = null): Next =
-    Next(to(On.Asked(office, words, from = from)), listOf(effect(office, words)))
+    if (!words.all(::sendable)) Next(copy(said = "nothing is asked: a word of this row holds a control character"))
+    else Next(to(On.Asked(office, words, from = from)), listOf(effect(office, words)))
 
 private fun State.follow(office: Int, seat: String): Next = ask(office, listOf(TRANSCRIPT, seat, "--follow"), Effect::Follow)
 

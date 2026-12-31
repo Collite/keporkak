@@ -27,7 +27,7 @@ class CommandSpec : FunSpec({
     }
 
     test("a word that the office's shell would read as something else is quoted for it") {
-        fun sent(word: String) = command("dsk", listOf("view", word), null).last()
+        fun sent(word: String) = command("dsk", listOf("view", word), null)!!.last()
         sent("KP/P5/S5.9") shouldBe "KP/P5/S5.9"
         sent("m-dsk-012543") shouldBe "m-dsk-012543"
         sent("#4127") shouldBe "'#4127'"
@@ -37,10 +37,18 @@ class CommandSpec : FunSpec({
         sent("\$(reboot)") shouldBe "'\$(reboot)'"
         sent("~") shouldBe "'~'"
         sent("čtyři") shouldBe "'čtyři'"
+        sent("=ls") shouldBe "'=ls'"
+        sent("a\\") shouldBe "'a\\'"
+    }
+
+    test("a word with a control character makes no command, on another machine or on this one") {
+        for (word in listOf("a\u0000b", "\n", "a\rb", "\u001b[2J", "\u007f", "\u009b")) for (office in listOf("dsk", ".")) withClue(escaped(word)) {
+            command(office, listOf("view", word), null) shouldBe null
+        }
     }
 
     test("the control path is one for each word, and with what ssh adds to it for a moment it is within macOS's limit") {
-        fun path(office: String, folder: String = mac) = command(office, listOf("feed"), folder).single { it.startsWith("ControlPath=") }.removePrefix("ControlPath=")
+        fun path(office: String, folder: String = mac) = command(office, listOf("feed"), folder)!!.single { it.startsWith("ControlPath=") }.removePrefix("ControlPath=")
         path("dsk") shouldNotBe path("hartland")
         path("dsk") shouldBe path("dsk")
         for (office in listOf("dsk", "x", "bora@a-very-long-name-of-a-machine.in-some-domain.example.com", "č".repeat(200))) withClue(office) {

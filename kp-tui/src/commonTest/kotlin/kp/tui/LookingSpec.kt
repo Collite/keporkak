@@ -70,6 +70,15 @@ class LookingSpec : FunSpec({
         }
     }
 
+    test("a row whose words hold a control character asks nothing, says so, and the program goes on") {
+        for (field in listOf(""""enter": ["view", "item", "a\u0000b"]""", """"enter": ["run", "status", "a\nb"]""", """"enter": ["transcript", "a\u0000b"]""")) withClue(field) {
+            val odd = first().hears(0, listOf("""{"view": {"name": "inbox", "seq": 1, "title": "", "empty": "", "rows": [{"key": "a", "line": "a", $field}]}}"""))
+            update(odd, Event.Pressed(Key.Enter)) shouldBe Next(odd.copy(said = "nothing is asked: a word of this row holds a control character"))
+        }
+        val odd = first().hears(0, listOf("""{"view": {"name": "inbox", "seq": 1, "title": "", "empty": "", "rows": [{"key": "a", "line": "a", "prints": ["show", "\u0000"], "transcript": "\u0007"}]}}"""))
+        for (key in listOf("d", "l")) update(odd, Event.Pressed(Key.Typed(key))) shouldBe Next(odd.copy(said = "nothing is asked: a word of this row holds a control character"))
+    }
+
     test("Esc goes back one screen, and at the first screen does nothing") {
         val deep = first().types(":holds").types(":seats").presses(Key.Typed("?"))
         deep.presses(Key.Esc) shouldBe first().types(":holds").types(":seats")
