@@ -568,9 +568,20 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
         val read = doc.textMap(node, null, "refusals") ?: return@let null
         if (read != mapOf("ask" to REPORTS_TO)) null.also { doc.problem(null, "refusals: only ask: $REPORTS_TO") } else Refusals(REPORTS_TO)
     }
+    // KP S5.5 T9: where a turn is booked — by budget, the kinds whose wake books to it; `wake`, a robot's; `default`, any other.
+    val turns = doc.mapping(fields["turns"], null, "turns")?.let { doc.fields(it, null) }?.let { read ->
+        val default = read["default"]?.let { doc.text(it, null, "turns.default") }
+        val wake = read["wake"]?.let { doc.text(it, null, "turns.wake") }
+        val kinds = doc.mapping(read["kinds"], null, "turns.kinds")?.entries?.flatMap { (budget, node) ->
+            (doc.texts(node, null, "turns.kinds.$budget") ?: emptyList()).map { it to budget }
+        }?.toMap() ?: emptyMap()
+        read.close()
+        (listOfNotNull(default, wake) + kinds.values).filterNot { it in budgets }.distinct().forEach { doc.problem(null, "turns: '$it' is no budget") }
+        if (default == null) null.also { doc.problem(null, "turns: a default budget, the stage's") } else Turns(default, wake, kinds)
+    }
     fields.close()
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
-        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals, light)
+        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals, light, turns)
 }
 
 /**

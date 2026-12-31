@@ -195,6 +195,19 @@ budgets:
     owner: reports_to
     allotment: 40
     window: day
+  turns:  # a stage's turns and their tokens, booked by the kind that woke each (turns:) — only counted, a ground to refuse nothing
+    per: stage
+    roles: [coder]
+    owner: reports_to
+    window: stage
+turns:  # S5.5 (D-417): where the turn a kind wakes is booked — by budget, the kinds whose delivery woke the seat; a budget of seats books
+  # only a seat of its roles. wake: a robot's wake of its own seat. default: any other turn — the stage's. Tokens are counted and shown.
+  default: turns
+  wake: management
+  kinds:
+    management: [assignment-proposal, approval, queued-approval, decline, started, stop, found-batch, review-request, grant-request,
+      contract-flag, deploy-done, deploy-failed, stage-exit, settle, parallelism, pin-stage, anomaly-stop, session-report,
+      retro-report, nudge, tell, ruling, budget-light, triage]
 budget_light:  # S5.5 (D-416): a budget's light goes on at the last quarter of what it may spend, at the latest when one unit is left
   quarter: 0.25
   last: 1

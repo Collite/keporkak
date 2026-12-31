@@ -207,6 +207,8 @@ data class Engagement(
     val refusals: Refusals? = null,
     /** KP S5.5 T5: `budget_light`; null when the file has none — no light is derived. */
     val budgetLight: BudgetLight? = null,
+    /** KP S5.5 T9: `turns` — where the turn a kind wakes is booked; null when the file has none — no turn is booked. */
+    val turns: Turns? = null,
 ) {
     /**
      * The blocks of requirements a `{holds: …}` may name, by name — `second_key`. `stop_gate` is none (contracts.md §4.1,
@@ -248,6 +250,13 @@ sealed interface Allotment {
     data class Cap(val cap: String) : Allotment
     data class MaxFires(val kind: String) : Allotment
 }
+
+/**
+ * KP S5.5 T9 (D-417): `engagement.yaml:turns` — the budget a turn is booked to, by the kind whose delivery woke the seat ([kinds]: kind →
+ * budget; a budget of seats books only a turn of a seat of its roles); [wake], a robot's wake of its own seat; [default], any other — the
+ * stage's. Tokens are counted and shown; no turn is refused by it.
+ */
+data class Turns(val default: String, val wake: String?, val kinds: Map<String, String>)
 
 /** KP S5.5 T5 (D-416): `engagement.yaml:budget_light` — a light is on at the last [quarter] of the ceiling, at the latest at [last] units left. */
 data class BudgetLight(val quarter: BigDecimal, val last: Int)

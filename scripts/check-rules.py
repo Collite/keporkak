@@ -799,6 +799,18 @@ def check_engagement_budgets():
         source = budget.get("from")
         if source is not None and source not in budgets: fail(f"{label}: from names unknown budget '{source}'")
         if source is not None and not budget.get("tops_up"): fail(f"{label}: from names the budget a top-up gives from, and nobody but the Admin tops it up")
+    # KP S5.5 T9: where a turn is booked — default, wake and each budget of kinds name a budget; each kind is a kind.
+    turns = E.get("turns")
+    if turns is not None:
+        if not isinstance(turns, dict) or "default" not in turns or set(turns) - {"default", "wake", "kinds"}:
+            fail("rules/engagement.yaml: turns: a default budget, the stage's")
+        else:
+            named = [turns["default"]] + ([turns["wake"]] if "wake" in turns else []) + list((turns.get("kinds") or {}).keys())
+            for name in dict.fromkeys(named):
+                if name not in budgets: fail(f"rules/engagement.yaml: turns: '{name}' is no budget")
+            for kinds in (turns.get("kinds") or {}).values():
+                for kind in kinds or []:
+                    if kind not in K: fail(f"rules/engagement.yaml: turns: unknown kind '{kind}'")
     light = E.get("budget_light")
     if light is not None:
         quarter, last = (light or {}).get("quarter"), (light or {}).get("last")

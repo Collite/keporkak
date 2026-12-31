@@ -146,6 +146,20 @@ class Engine(private val rules: RuleSet) {
     /** KP S5.5 T8: the company's local day of [at] in [zone] — an IANA name; UTC when null or no zone. */
     fun day(at: String, zone: String?): String = localDay(at, zoneOf(zone?.let(Datum::Text)))
 
+    /**
+     * KP S5.5 T9 (D-417): where the turn of [seat] that [kind] woke is booked — the budget `turns` names for the kind (null [kind]: a
+     * robot's wake of its own seat), when it holds the seat; else the default, the stage's — and the subject it is kept for. Null
+     * where none is named, or the default is a stage's and the turn is about none.
+     */
+    fun booked(kind: String?, seat: String, stage: String?): Pair<String, String>? {
+        val turns = rules.engagement.turns ?: return null
+        val budgets = rules.engagement.budgets
+        val named = (if (kind == null) turns.wake else turns.kinds[kind])?.let(budgets::get)
+            ?.takeIf { budget -> budget.per != kp.rules.BudgetScope.SEAT || budget.roles.any { roleOwns(it, seat) } }
+        val budget = named ?: budgets[turns.default] ?: return null
+        return subjectOf(budget, stage, seat)?.let { budget.name to it }
+    }
+
     /** KP S5.5 T1: whose [budget] for [subject] is. */
     fun owner(budget: String, subject: String): String? = rules.engagement.budgets[budget]?.let { ownerOf(rules, it, subject) }
 

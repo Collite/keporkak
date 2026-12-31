@@ -17,7 +17,7 @@ class BudgetsAndRefusalsSpec : StringSpec({
 
     "the first set is read: each budget with its owner, its allotment and window, who tops it up and from what" {
         val budgets = loaded().budgets
-        budgets.keys.toList() shouldBe listOf("fix_rounds", "grants", "status_reports", "stops", "stuck", "retro_wakes", "reaper_wakes", "management")
+        budgets.keys.toList() shouldBe listOf("fix_rounds", "grants", "status_reports", "stops", "stuck", "retro_wakes", "reaper_wakes", "management", "turns")
         budgets.getValue("fix_rounds") shouldBe Budget("fix_rounds", BudgetScope.STAGE, listOf("coder"), REPORTS_TO, Allotment.Cap("fix_rounds_autonomous"),
             Window.STAGE, topsUp = listOf("principal"), from = "grants")
         budgets.getValue("status_reports") shouldBe Budget("status_reports", BudgetScope.SEAT, listOf("principal", "teamlead", "pool"), REPORTS_TO,

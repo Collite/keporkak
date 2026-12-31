@@ -262,10 +262,33 @@ class Mailroom private constructor(
     @Synchronized
     fun recorded(fact: FactRef, value: Datum, stage: String? = null, evidence: String? = null) {
         unanswered("the fact ${fact.name} ${fact.params.values.joinToString(" ") { (it as? Datum.Text)?.value ?: it.json() }}".trimEnd()) {
-            judged { fact(fact, value, stage, evidence, always = true) }
+            judged {
+                fact(fact, value, stage, evidence, always = true)
+                booked(fact, value, stage)
+            }
         }
         drain()
     }
+
+    /**
+     * KP S5.5 T9 (D-417; architecture.md §10.3): a turn's end — the fact `seat.usage` of the window `turn` — is booked to the budget the
+     * kind that woke the seat names, by `turns`: one unit, the turn, and its tokens as the fact counts them; none counted, the turn only.
+     * The kind is the last wake this daemon requested for the seat — a restart forgets it, and the turn goes to the default. Tokens
+     * refuse nothing.
+     */
+    private fun booked(fact: FactRef, value: Datum, stage: String?) {
+        if (fact.name != SEAT_USAGE || (fact.params[WINDOW] as? Datum.Text)?.value != TURN) return
+        val seat = (fact.params[SEAT] as? Datum.Text)?.value ?: return
+        val role = rules.engagement.roleOf(seat)
+        val kind = wokeBy[seat] ?: role?.let { wokeBy[ROLE_OF + it] }
+        val engine = Engine(rules)
+        val (budget, subject) = engine.booked(kind?.takeUnless { it == ROBOTS_WAKE }, seat, stage) ?: return
+        val tokens = (value as? Datum.Number)?.value?.toLong()
+        budgets(engine.spent(folded, listOf(kp.engine.BudgetAsk(budget, subject, 1L, kind ?: ROBOTS_WAKE, tokens = tokens)), now(), zone.id), fact.toString(), now())
+    }
+
+    /** KP S5.5 T9: what woke each seat last — the kind of the message whose wake this daemon requested; a robot's wake, by role. */
+    private val wokeBy = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /**
      * A seat's inbox (contracts.md §5): its unread messages — or, with [unread] false, every message delivered to it —
@@ -1264,6 +1287,11 @@ class Mailroom private constructor(
 
     /** Writes the request, and performs it only once its judgement is on disk — closed by its `judged` line. */
     private fun request(operation: String, cause: String, with: Datum.Fields, now: String) {
+        // KP S5.5 T9: a wake names what its turn is booked to — the kind of its cause; a robot's own seat woken, by its role.
+        if (operation == SEAT_WAKE) {
+            (with.fields[SEAT] as? Datum.Text)?.value?.let { seat -> messages[cause]?.kind?.let { wokeBy[seat] = it } }
+            (with.fields[ROLE] as? Datum.Text)?.value?.takeIf { SEAT !in with.fields }?.let { role -> wokeBy[ROLE_OF + role] = ROBOTS_WAKE }
+        }
         write(line(now, EVENT to text("op"), OP to text(operation), PHASE to text(REQUESTED), CAUSE to text(cause),
             WITH to with.takeIf { it.fields.isNotEmpty() }?.element()))
         world += { perform(OperationRequest(operation, cause, with)) }
@@ -1965,3 +1993,9 @@ private const val TOKENS = "tokens"
 /** KP S5.5 T5: the fact of a light that went on, and the line it carries for its owner to type. */
 private const val BUDGET_LIT = "budget.lit"
 private const val LINE_TO_TYPE = "type"
+/** KP S5.5 T9: the fact of a turn's end, its window, and how a robot's wake of its own seat is named where a kind would be. */
+private const val SEAT_USAGE = "seat.usage"
+private const val WINDOW = "window"
+private const val TURN = "turn"
+private const val ROLE_OF = "role:"
+private const val ROBOTS_WAKE = "wake"
