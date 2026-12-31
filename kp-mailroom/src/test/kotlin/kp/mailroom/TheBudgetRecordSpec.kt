@@ -56,6 +56,49 @@ class TheBudgetRecordSpec : StringSpec({
         listOf(record.budget, record.subject, record.owner, record.ceiling, record.left, record.rule) shouldBe listOf("reaper_wakes", "office", "bora", 3L, 2L, "REAP-1")
     }
 
+    // KP S5.5 B1 (review-092; m-dsk-034520 point 1: "a spec shows each spent") — the walk harness plays no robot: each robot rule
+    // that spends is played on the mailroom with the robots on, as EveryRobotRuleSpec plays it, and its record read back.
+    "TL-2 spends its own: a STUCK: line's wake of the TeamLead is a unit of the stage's stuck, the coder's, the TeamLead's" {
+        val office = Office(walk = "H-2-prime", seed = "building", robots = true)
+
+        office.facts.set("list.found_stuck", listOf("STUCK: the push is refused; I hold nothing unpushed"))
+        office.changed("list.found_stuck", listOf("STUCK: the push is refused; I hold nothing unpushed"), stage = STAGE, params = mapOf("stage" to STAGE))
+
+        val record = office.readBack().records<BudgetRecord>().single { it.budget == "stuck" }
+        listOf(record.budget, record.subject, record.owner, record.ceiling, record.left, record.spent, record.rule) shouldBe
+            listOf("stuck", STAGE, "teamlead", 3L, 2L, 1L, "TL-2")
+    }
+
+    "RET-1 spends its own: a stage that exits after a fix round wakes the Retro, a unit of retro_wakes, the Admin's, the office's" {
+        val office = Office(walk = "H-2-prime", seed = "merged", counters = """{"fix_rounds": 1}""", robots = true)
+
+        office.facts.set("status.entry_present", true)
+        office.send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
+
+        retroWake(office) shouldBe listOf("retro_wakes", "office", "bora", 6L, 5L, 1L, "RET-1")
+    }
+
+    "RET-2 spends its own: the fifth clean exit since the last stage retro wakes the Retro, a unit of retro_wakes" {
+        val stages = (1..5).map { "KP/P4/S4.$it" }
+        val office = Office(walk = "H-2-prime", others = stages.associateWith { "merged" }, robots = true)
+
+        office.facts.set("status.entry_present", true)
+        stages.forEach { stage -> office.send("teamlead", """{"kind": "stage-exit", "stage": "$stage"}""") }
+
+        retroWake(office) shouldBe listOf("retro_wakes", "office", "bora", 6L, 5L, 1L, "RET-2")
+    }
+
+    "RET-3 spends its own: the last stage of a phase exits and the phase retro is woken, a unit of retro_wakes" {
+        val office = Office(walk = "H-2-prime", seed = "merged", robots = true)
+
+        office.facts.set("status.entry_present", true)
+        office.facts.set("plan.last_stage_exited", true)
+        office.facts.set("plan.open_ended", false)
+        office.send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
+
+        retroWake(office) shouldBe listOf("retro_wakes", "office", "bora", 6L, 5L, 1L, "RET-3")
+    }
+
     "what is left is what it was after a restart: the fold reads it from the records" {
         val office = Office()
         repeat(2) { office.send("teamlead", report) }
@@ -79,3 +122,7 @@ class TheBudgetRecordSpec : StringSpec({
         office.mailroom.state.budgets.getValue("status_reports" to "teamlead").left shouldBe 5L
     }
 })
+
+/** The one record of the Retro's wakes on [office]'s log, as its budget, subject, owner, ceiling, left, spent and rule. */
+private fun retroWake(office: Office): List<Any?> = office.readBack().records<BudgetRecord>().single { it.budget == "retro_wakes" }
+    .let { listOf(it.budget, it.subject, it.owner, it.ceiling, it.left, it.spent, it.rule) }
