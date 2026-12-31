@@ -134,6 +134,13 @@ internal class RulesCheck(
         senderRoles()
         statesAndCycles()
         declaredEffects()
+        budgets()
+    }
+
+    /** KP S5.5 T1: a budget said of a kind's `max_fires` names a kind that has one. */
+    private fun budgets() = engagement.budgets.values.forEach { budget ->
+        val kind = (budget.allotment as? Allotment.MaxFires)?.kind ?: return@forEach
+        if (kinds[kind]?.maxFires == null) problem(Owner(ENGAGEMENT, null), "budgets.${budget.name}: allotment {max_fires: $kind} names no kind with max_fires")
     }
 
     private fun problem(owner: Owner, message: String) = report.add(owner.file, owner.id, message)

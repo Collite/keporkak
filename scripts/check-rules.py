@@ -744,6 +744,51 @@ if "permissions" in E:
     if not fails:
         ok(f"engagement permissions: {', '.join(PERMISSIONS)}")
 
+# KP S5.5 T1 (D-407, D-415): the budgets — each by its name, as kp-rules reads them: per, roles, owner, allotment, window, tops_up,
+# from. A budget said of a cap or a kind's max_fires names one that exists; from names a budget. budget_light: quarter, last.
+BUDGET_FIELDS = {"per", "roles", "owner", "allotment", "window", "tops_up", "from"}
+def check_engagement_budgets():
+    budgets = E.get("budgets") or {}
+    if not isinstance(budgets, dict): fail("rules/engagement.yaml: budgets must be a mapping"); return
+    known = set(roles) | {"bora"}
+    for name, budget in budgets.items():
+        label = f"rules/engagement.yaml: budgets.{name}"
+        if not isinstance(budget, dict): fail(f"{label} must be a mapping"); continue
+        for key in budget:
+            if key not in BUDGET_FIELDS: fail(f"{label}: unknown field '{key}'")
+        per = budget.get("per")
+        if per not in ("stage", "seat", "office"): fail(f"{label}: per must be stage, seat or office")
+        spenders = budget.get("roles") or []
+        for role in spenders:
+            if role not in roles: fail(f"{label}: roles names unknown role '{role}'")
+        if per in ("stage", "seat") and not spenders: fail(f"{label}: a budget of a {per} names the roles that spend it")
+        owner = budget.get("owner")
+        if owner is None: fail(f"{label}: missing owner")
+        elif owner != "reports_to" and owner not in known: fail(f"{label}: owner names unknown role '{owner}'")
+        allotment = budget.get("allotment")
+        if allotment is not None:
+            if isinstance(allotment, dict) and len(allotment) == 1 and "cap" in allotment:
+                if allotment["cap"] not in E.get("caps", {}): fail(f"{label}: allotment {{cap: {allotment['cap']}}} is no cap")
+            elif isinstance(allotment, dict) and len(allotment) == 1 and "max_fires" in allotment:
+                if not isinstance(K.get(allotment["max_fires"], {}).get("max_fires"), int):
+                    fail(f"{label}: allotment {{max_fires: {allotment['max_fires']}}} names no kind with max_fires")
+            elif not (isinstance(allotment, int) and not isinstance(allotment, bool) and allotment > 0):
+                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}} or {{max_fires: …}}")
+        if budget.get("window") not in ("stage", "day"): fail(f"{label}: window must be stage or day")
+        for role in budget.get("tops_up") or []:
+            if role != "reports_to" and role not in roles: fail(f"{label}: tops_up names unknown role '{role}'")
+        source = budget.get("from")
+        if source is not None and source not in budgets: fail(f"{label}: from names unknown budget '{source}'")
+        if source is not None and not budget.get("tops_up"): fail(f"{label}: from names the budget a top-up gives from, and nobody but the Admin tops it up")
+    light = E.get("budget_light")
+    if light is not None:
+        quarter, last = (light or {}).get("quarter"), (light or {}).get("last")
+        if not (isinstance(quarter, (int, float)) and not isinstance(quarter, bool) and 0 < quarter < 1 and isinstance(last, int) and not isinstance(last, bool) and last >= 0) or set(light) != {"quarter", "last"}:
+            fail("rules/engagement.yaml: budget_light: quarter, a fraction between 0 and 1, and last, a whole number")
+    if budgets and not fails:
+        ok(f"{len(budgets)} budgets: {', '.join(budgets)}")
+check_engagement_budgets()
+
 # 1. transitions → kinds (each transition's kind and states are checked above, with its id)
 ok(f"{len(trans)} stage transitions checked against {len(K)} kinds")
 

@@ -199,10 +199,12 @@ data class Engagement(
     val refusalsNotCounted: List<String> = emptyList(),
     /** S5.17 T10 (#203): `read_with_a_retire` — the kinds a seat's carried-out `retire` records read with it. */
     val readWithARetire: List<String> = listOf("retire"),
-    /** S5.4 T2 (D-351): `budgets` — each by the cap it is; read and checked, and nothing spends or tops up by it before S5.5. */
+    /** KP S5.5 T1 (D-407): `budgets` — each by its name, in the file's order (S5.4 T2 read the block keyed by cap; nothing spent by it). */
     val budgets: Map<String, Budget> = emptyMap(),
     /** S5.4 T2, T4 (D-350): `refusals` — `ask: reports_to` names whom a refused sender asks; null, a refusal names nobody. */
     val refusals: Refusals? = null,
+    /** KP S5.5 T5: `budget_light`; null when the file has none — no light is derived. */
+    val budgetLight: BudgetLight? = null,
 ) {
     /**
      * The blocks of requirements a `{holds: …}` may name, by name — `second_key`. `stop_gate` is none (contracts.md §4.1,
@@ -213,10 +215,40 @@ data class Engagement(
 }
 
 /**
- * S5.4 T2 (D-351): a budget of `engagement.yaml:budgets` — who spends it ([owner], prose), who tops it up ([topsUp]: a role, or
- * `reports_to`, the spender's manager), from which allotment (a cap) and by which kind ([with]).
+ * KP S5.5 T1 (D-407, D-415; architecture.md §10.3; contracts.md §4 "For S5.5", Amendment 131): a budget of `engagement.yaml:budgets`
+ * — a cap with an owner. [name] its name; [per] what one is kept for — a stage, a seat, the office; [roles]: for a budget of a stage,
+ * the role that spends it (its first), for one of a seat the roles whose seats have one; [owner] a role, `bora`, or `reports_to` — the
+ * spender's manager, the Admin at the top of the line; [allotment] the start, null for one only counted (a turn's tokens); [window]
+ * when it starts again — the stage, or the company's day; [topsUp] who may add to it besides the Admin, each a role or `reports_to`;
+ * [from] the budget such a top-up gives from — the giver's own of it. The file holds the start only: what is spent and moved are
+ * `budget` records, and what is left is the fold's. No judgement changes its outcome by a budget in S5.5: the caps still rule.
  */
-data class Budget(val owner: String?, val topsUp: String?, val allotment: String?, val with: String?)
+data class Budget(
+    val name: String,
+    val per: BudgetScope,
+    val roles: List<String>,
+    val owner: String,
+    val allotment: Allotment?,
+    val window: Window,
+    val topsUp: List<String> = emptyList(),
+    val from: String? = null,
+)
+
+/** KP S5.5 T1: what one budget of a name is kept for — each stage, each seat of its roles, or the office. */
+enum class BudgetScope(val key: String) { STAGE("stage"), SEAT("seat"), OFFICE("office") }
+
+/**
+ * KP S5.5 T1: a budget's starting allotment as the file writes it — a whole number, the cap `{cap: <name>}` of the engagement, or a
+ * kind's `{max_fires: <kind>}`: a budget said of a cap starts where the cap does, so the two agree.
+ */
+sealed interface Allotment {
+    data class Units(val units: Int) : Allotment
+    data class Cap(val cap: String) : Allotment
+    data class MaxFires(val kind: String) : Allotment
+}
+
+/** KP S5.5 T5 (D-416): `engagement.yaml:budget_light` — a light is on at the last [quarter] of the ceiling, at the latest at [last] units left. */
+data class BudgetLight(val quarter: BigDecimal, val last: Int)
 
 /** S5.4 T2 (D-350): `engagement.yaml:refusals` — [ask] is `reports_to`: a refusal names the refused sender's manager. */
 data class Refusals(val ask: String)

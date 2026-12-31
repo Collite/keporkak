@@ -31,10 +31,13 @@ scenarios:
     given:
       edit:
         - file: rules/engagement.yaml
+          replace: "budgets:\n  fix_rounds:"
+          with: "budgets:\n  extra: {per: office, owner: bora, window: day, tops_up: [nobody]}\n  fix_rounds:"
+        - file: rules/engagement.yaml
           replace: "profile: supervised"
-          with: "budgets:\n  review_requests_per_stage: {tops_up: nobody}\nrefusals: {ask: teamlead}\nprofile: supervised"
+          with: "refusals: {ask: teamlead}\nprofile: supervised"
     expect:
-      failures: ["rules/engagement.yaml: budgets.review_requests_per_stage: tops_up names unknown role 'nobody'", "rules/engagement.yaml: refusals: only ask: reports_to"]
+      failures: ["rules/engagement.yaml: budgets.extra: tops_up names unknown role 'nobody'", "rules/engagement.yaml: refusals: only ask: reports_to"]
   - name: "a kind addressed to {manager: …} that is not the sender"
     given:
       edit:
@@ -45,4 +48,5 @@ scenarios:
       # The kind is not read, so the transitions it fires name an unknown kind: the loader says so, and so does the check.
       failures: ["rules/message-kinds.yaml: stop: to must be roles, {re: from}, {manager: from} or 'a seat'", "rules/stage-lifecycle.yaml: T-09: unknown kind 'stop'",
                  "rules/stage-lifecycle.yaml: T-10: unknown kind 'stop'", "rules/stage-lifecycle.yaml: T-11: unknown kind 'stop'",
-                 "rules/stage-lifecycle.yaml: T-12: unknown kind 'stop'"]
+                 "rules/stage-lifecycle.yaml: T-12: unknown kind 'stop'",
+                 "rules/engagement.yaml: budgets.stops: allotment {max_fires: stop} names no kind with max_fires"]
