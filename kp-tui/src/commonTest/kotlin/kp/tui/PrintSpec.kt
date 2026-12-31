@@ -39,7 +39,11 @@ class PrintSpec : FunSpec({
         printed("inbox", "-", frames = listOf("""{"hello": {"feed": 2, "office": "dsk"}}""")) shouldBe Entry(err = "kp-tui: dsk speaks feed 2; this kp-tui reads feed 1\n", exit = 1)
     }
 
-    test("no view, or a word that is an option, is a form that is none: exit 2") {
-        for (none in listOf(listOf("-"), listOf("--version", "-"), listOf("-", "-"), listOf("inbox", "-x", "-"))) printed(*none.toTypedArray()).exit shouldBe 2
+    test("no view, or a first word that is an option, is a form that is none: exit 2") {
+        for (none in listOf(listOf("-"), listOf("--version", "-"), listOf("-", "-"))) printed(*none.toTypedArray()).exit shouldBe 2
+    }
+
+    test("a later word may begin with -, as the office's own words do: a view the frames do not hold") {
+        printed("messages", "--before", "m-1", "-") shouldBe Entry(err = "kp-tui: the frames hold no view messages --before m-1\n", exit = 1)
     }
 })

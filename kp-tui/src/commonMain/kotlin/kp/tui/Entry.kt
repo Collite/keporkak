@@ -10,15 +10,18 @@ const val NOT_A_FORM = 2
 /** Exit 130: Ctrl-C. */
 const val INTERRUPTED = 130
 
-/** The three forms of `kb/contracts.md` §8. */
+/** The three forms of `kb/contracts.md` §8, as KB D-22 has them. */
 val FORMS: String = """
     usage: kp-tui [<office>…]
-           kp-tui --print <view> [<word>…] [<office>…]
+           kp-tui --print <view> [<word>…] [-- <office>…]
            kp-tui --version
 """.trimIndent() + "\n"
 
-/** What a start of the program prints on each stream, and its exit; no [exit]: it stays open on the terminal. */
-data class Entry(val out: String = "", val err: String = "", val exit: Int? = null)
+/**
+ * What a start of the program prints on each stream, and its exit. With no [exit] it goes on: with an office's view [print]ed, or on the
+ * terminal with these [offices].
+ */
+data class Entry(val out: String = "", val err: String = "", val exit: Int? = null, val offices: List<String> = emptyList(), val print: Printed? = null)
 
 /**
  * `kp-tui` given its [arguments] (`kb/contracts.md` §8), without touching the machine. [terminal] is asked only when the
@@ -29,29 +32,25 @@ fun entry(
     arguments: List<String>, target: String, input: () -> List<String> = { emptyList() }, offset: (Long) -> Int = { 0 }, terminal: () -> Boolean,
 ): Entry = when {
     arguments == listOf("--version") -> Entry(out = "$PROGRAM $VERSION $target\n", exit = 0)
-    arguments.size > 2 && arguments.first() == "--print" && arguments.last() == ON_INPUT && arguments.drop(1).dropLast(1).all { it.isName() } ->
-        printed(arguments.drop(1).dropLast(1), input(), offset)
-    arguments.firstOrNull() == "--print" && arguments.getOrNull(1).isName() ->
-        Entry(err = "$PROGRAM: --print of an office is not built yet; with - as the last word it reads the frames of kp feed on its input\n", exit = NOT_A_FORM)
+    arguments.firstOrNull() == "--print" -> asksFor(arguments.drop(1), input, offset)
     !arguments.all { it.isName() } -> Entry(err = FORMS, exit = NOT_A_FORM)
     !terminal() -> Entry(err = "$PROGRAM: no terminal here: its input and its output must both be one\n", exit = NOT_A_FORM)
-    else -> Entry(out = "$PROGRAM $VERSION: no screen is built yet; Enter or Ctrl-C leaves\n")
+    else -> Entry(offices = arguments.ifEmpty { listOf(HERE) })
 }
 
-/** An office or a view is named by a word; one that begins with `-` would be an option, and there is no other. */
-private fun String?.isName(): Boolean = !isNullOrEmpty() && !startsWith("-")
-
-/**
- * How the program leaves on what was typed, or null to wait on: Ctrl-C as a byte, from a terminal that sends no signal for
- * it, is [INTERRUPTED]; Enter, or the end of the input ([typed] is empty), is 0. The first of them counts.
- */
-fun leaves(typed: ByteArray): Int? {
-    if (typed.isEmpty()) return 0
-    return typed.asList().firstNotNullOfOrNull { byte ->
-        when (byte.toInt()) {
-            3 -> INTERRUPTED
-            '\n'.code, '\r'.code -> 0
-            else -> null
-        }
+/** The words before `--` are the view's, whatever they begin with; those after it name offices. With no `--` it is this machine's. */
+private fun asksFor(said: List<String>, input: () -> List<String>, offset: (Long) -> Int): Entry {
+    val at = said.indexOf("--")
+    val words = if (at < 0) said else said.take(at)
+    val offices = if (at < 0) emptyList() else said.drop(at + 1)
+    return when {
+        !words.firstOrNull().isName() || !offices.all { it.isName() } -> Entry(err = FORMS, exit = NOT_A_FORM)
+        words.last() == ON_INPUT -> if (at < 0) printed(words.dropLast(1), input(), offset) else Entry(err = FORMS, exit = NOT_A_FORM)
+        offices.size > 1 -> Entry(err = "$PROGRAM: --print of several offices is not built: name one after --\n", exit = NOT_A_FORM)
+        !words.all(::sendable) -> Entry(err = "$PROGRAM: nothing is asked: a word holds a control character\n", exit = NOT_A_FORM)
+        else -> Entry(print = Printed(words, offices.singleOrNull() ?: HERE))
     }
 }
+
+/** An office or a view is named by a word; one that begins with `-` would be an option, of this program's or of ssh's. */
+private fun String?.isName(): Boolean = !isNullOrEmpty() && !startsWith("-")

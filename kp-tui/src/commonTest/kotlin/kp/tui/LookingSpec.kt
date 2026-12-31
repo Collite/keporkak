@@ -94,6 +94,7 @@ class LookingSpec : FunSpec({
               : and a kind's word    goes to that kind
               :q, Ctrl-C             leaves
               arrows, j, k           move the cursor; page up and page down, by a page
+              End                    goes to the end; a transcript is followed again
               Enter                  goes into the row
               Esc                    goes back one screen; ends what / has narrowed
               d                      shows what kp prints of the row
@@ -101,7 +102,6 @@ class LookingSpec : FunSpec({
               /                      narrows the list by the text typed
               ?                      the keys
               A, D, R, S             the hands: approve, decline, rule, seen
-
 
 
             <:> kind   <esc> back

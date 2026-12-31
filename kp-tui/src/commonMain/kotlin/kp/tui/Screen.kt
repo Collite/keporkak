@@ -11,7 +11,7 @@ fun screen(state: State, size: Size, cut: Cut, times: List<String?>): Drawn {
     // The one way a text of an office, or of anybody, comes to the screen: escaped, then cut.
     fun shown(text: String): String = cut(escaped(text), size.width)
     val top = top(state, times) { shown(it) == escaped(it) }.map(::shown)
-    val foot = listOf(state.said.orEmpty(), foot(state)).map(::shown)
+    val foot = listOf(state.said ?: state.followed().orEmpty(), foot(state)).map(::shown)
     val room = (size.height - top.size - 1 - foot.size).coerceAtLeast(0)
     val body = state.body(state.here, times)
     val stops = stopLines(state.here.on, body)
@@ -27,6 +27,15 @@ fun screen(state: State, size: Size, cut: Cut, times: List<String?>): Drawn {
 
 private fun marked(line: Line, here: Boolean): String = if (line.row == null && line.id == null) line.text else (if (here && line.id != null) CURSOR else BESIDE) + line.text
 
+/** Of a transcript whose end is not kept in sight: why. */
+private fun State.followed(): String? = (here.on as? On.Asked)?.let {
+    when {
+        it.ended != null -> "it is no longer followed: kp ended with ${it.ended}"
+        it.runs && !it.follows -> "it is not followed: what is written now comes below"
+        else -> null
+    }
+}
+
 /** The keys that do something here and on this row, in the drawings' order. */
 private fun foot(state: State): String {
     state.typing?.let { return it.sign + it.text }
@@ -37,6 +46,7 @@ private fun foot(state: State): String {
         "<d> what kp prints".takeIf { row?.prints != null },
         "<l> transcript".takeIf { row?.transcript != null },
         *state.hands.map { "<${it.key}> ${it.name}" }.toTypedArray(),
+        "<end> follow".takeIf { (state.here.on as? On.Asked)?.let { it.runs && !it.follows } == true },
         "<:> kind",
         "</> narrow".takeIf { state.narrows },
         "<0> all offices".takeIf { state.numbers && state.scope != null },

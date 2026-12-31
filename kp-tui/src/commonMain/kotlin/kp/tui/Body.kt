@@ -30,7 +30,7 @@ internal val State.hands: List<Hand> get() =
     (((here.on as? On.Asked)?.from?.let(::row))?.hands.orEmpty() + row?.row?.hands.orEmpty()).distinct().filter { it.key.length == 1 && it.key[0] in 'A'..'Z' }
 
 /** Whether there are rows here for `/` to narrow. */
-internal val State.narrows: Boolean get() = !here.on.page && body(here.copy(narrow = null)).any { it.row != null && it.id != null }
+internal val State.narrows: Boolean get() = !here.on.page && body(here.copy(narrow = null, match = null)).any { it.row != null && it.id != null }
 
 /** Whether `0` and `1` to `9` do something here. */
 internal val State.numbers: Boolean get() = offices.size > 1 && !here.on.page
@@ -38,7 +38,11 @@ internal val State.numbers: Boolean get() = offices.size > 1 && !here.on.page
 /** The body of a screen, uncut: what is between the top and the foot. [times] are the offices' own, for the overview. */
 internal fun State.body(place: Place, times: List<String?> = emptyList()): List<Line> = when (val on = place.on) {
     is On.First -> if (on.office == null) overview(place.narrow, times) else bands(on.office, place.narrow)
-    is On.Kind -> if (on.office == null) merged(on.name, place.narrow, whole = true) else list(on.office, on.name, place.narrow, whole = true)
+    is On.Kind -> when {
+        on.office == null -> merged(on.name, place.narrow, whole = true)
+        on.name == MESSAGES -> messages(place, on.office) { view, narrow -> list(on.office, on.name, narrow, whole = true, given = view) }
+        else -> list(on.office, on.name, place.narrow, whole = true)
+    }
     is On.Asked -> asked(on)
     On.Keys -> keys()
 }
@@ -47,9 +51,9 @@ internal fun State.body(place: Place, times: List<String?> = emptyList()): List<
 private fun State.bands(office: Int, narrow: String?): List<Line> =
     offices[office].hello?.first.orEmpty().map { list(office, it, narrow, whole = false) }.reduceOrNull { all, band -> all + Line("") + band }.orEmpty()
 
-/** A view as a list: its title, then its rows, or its one line when there are none. */
-private fun State.list(office: Int, name: String, narrow: String?, whole: Boolean): List<Line> {
-    val view = offices[office].views[name] ?: return listOf(Line(name), Line(BESIDE + offices[office].without(name)))
+/** A view as a list: its title, then its rows, or its one line when there are none. It is the feed's, or the one [given]. */
+private fun State.list(office: Int, name: String, narrow: String?, whole: Boolean, given: View? = null): List<Line> {
+    val view = given ?: offices[office].views[name] ?: return listOf(Line(name), Line(BESIDE + offices[office].without(name)))
     val all = view.held(whole)
     val rows = all.narrowed(narrow)
     return listOf(Line(titled(view, all, rows, narrow))) + if (all.isEmpty()) listOf(Line(BESIDE + view.empty)) else rows.map { line(office, name, it) }
@@ -75,7 +79,7 @@ private fun titled(view: View, all: List<Row>, rows: List<Row>, narrow: String?)
     view.title + view.shown?.takeIf { it.size == 2 }?.let { (some, of) -> " · $some of $of" }.orEmpty() +
         if (narrow == null) "" else " · ${rows.count { it.key != null }} of ${all.count { it.key != null }} matching"
 
-private fun line(office: Int, view: String, row: Row, before: String = ""): Line = Line(before + row.line, row.key?.let { RowId(office, view, it) }, row)
+internal fun line(office: Int, view: String, row: Row, before: String = ""): Line = Line(before + row.line, row.key?.let { RowId(office, view, it) }, row)
 
 /**
  * All offices (design §4.7): their inboxes, office after office in the order of their names, then a row for each. The one kind this
@@ -137,12 +141,13 @@ private fun State.asked(on: On.Asked): List<Line> {
         if (typed.isEmpty()) emptyList() else listOf(Line("")) + typed.map { Line(TYPED + it) }
 }
 
-/** The keys of design §4.3. */
+/** The keys of design §4.3, and the one that follows a transcript again. */
 private fun State.keys(): List<Line> = ("""
     keys
       : and a kind's word    goes to that kind
       :q, Ctrl-C             leaves
       arrows, j, k           move the cursor; page up and page down, by a page
+      End                    goes to the end; a transcript is followed again
       Enter                  goes into the row
       Esc                    goes back one screen; ends what / has narrowed
       d                      shows what kp prints of the row

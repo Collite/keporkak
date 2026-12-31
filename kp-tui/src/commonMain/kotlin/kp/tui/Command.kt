@@ -1,7 +1,10 @@
 package kp.tui
 
+/** The word for this machine's own office. */
+internal const val HERE = "."
+
 /** Whether an office's word means this machine's own: none, or a dot. */
-internal fun here(office: String): Boolean = office.isEmpty() || office == "."
+internal fun here(office: String): Boolean = office.isEmpty() || office == HERE
 
 /**
  * The command that runs `kp` with these [words] on the [office] (`kb/contracts.md` §1): this machine's own, or through `ssh` on the

@@ -18,6 +18,7 @@ sealed interface Key {
     data object Right : Key
     data object PageUp : Key
     data object PageDown : Key
+    data object End : Key
     data object CtrlC : Key
 }
 
@@ -31,13 +32,19 @@ sealed interface Event {
     /** One line that an office's feed wrote. */
     data class Heard(val office: Int, val line: String) : Event
 
-    /**
-     * An office's feed ended with the exit [code]: every line it wrote has been [Heard] before. [last] is the last line it wrote on
-     * its error stream, or with none there the last it printed.
-     */
+    /** An office wrote a line longer than a megabyte. It has not been [Heard]. */
+    data class TooLong(val office: Int) : Event
+
+    /** An office's feed ended with the exit [code], and [last] is why, when somebody said it ([reason]). Every line it wrote has been [Heard] before. */
     data class Ended(val office: Int, val code: Int, val last: String? = null) : Event
 
-    /** What `kp` printed for the [words] that [Effect.Run], [Effect.Ask] or [Effect.Follow] asked, and its exit. */
+    /** One more line of the transcript that [Effect.Follow] follows with these [words]. */
+    data class Written(val office: Int, val words: List<String>, val line: String) : Event
+
+    /**
+     * What `kp` printed for the [words] that [Effect.Run] or [Effect.Ask] asked, and its exit. A transcript that is followed no longer
+     * brings what is left to say: its lines have been [Written].
+     */
     data class Brought(val office: Int, val words: List<String>, val lines: List<String>, val code: Int) : Event
 
     data class Sized(val size: Size) : Event
@@ -61,6 +68,9 @@ sealed interface Effect {
 
     /** Follow a seat's transcript; [words] is the whole command. */
     data class Follow(val office: Int, val words: List<String>) : Effect
+
+    /** Nobody waits any longer for what was asked with these words: the child is ended. */
+    data class End(val office: Int, val words: List<String>) : Effect
     data class Leave(val code: Int) : Effect
 }
 

@@ -32,7 +32,7 @@ data class Office(
     val name: String get() = said ?: hello?.office ?: if (here(word)) "this machine" else word
 
     /** The office's beat in milliseconds; before its `hello`, and for a beat this program cannot read, [BEAT]. */
-    private val beat: Long get() = hello?.beat?.removeSuffix("s")?.takeIf { it != hello.beat }?.toIntOrNull()?.takeIf { it > 0 }?.times(1000L) ?: BEAT
+    internal val beat: Long get() = hello?.beat?.removeSuffix("s")?.takeIf { it != hello.beat }?.toIntOrNull()?.takeIf { it > 0 }?.times(1000L) ?: BEAT
 
     /** Its feed ended at [now]: it is started again a beat later, as often as it ends. */
     internal fun ending(ended: Event.Ended, now: Long): Office = copy(stale = true, ended = ended, starts = now + beat)
@@ -62,8 +62,11 @@ data class RowId(val office: Int, val view: String, val key: String)
 /** Where the cursor is: on the row [id], which was last at [place] among those it can rest on; [moved] when a key has brought it there. */
 data class Cursor(val id: RowId? = null, val place: Int = 0, val moved: Boolean = false)
 
-/** One screen of the stack, with its own cursor and, after `/`, the text its rows are narrowed by. */
-data class Place(val on: On, val cursor: Cursor = Cursor(), val narrow: String? = null)
+/**
+ * One screen of the stack, with its own cursor and, after `/`, the text its rows are narrowed by. On an office's messages, what it was
+ * asked for besides: those that [match] the text, and [older] ones.
+ */
+data class Place(val on: On, val cursor: Cursor = Cursor(), val narrow: String? = null, val match: Match? = null, val older: Older? = null)
 
 /** What a screen is of. An office of null is all offices. */
 sealed interface On {
@@ -73,8 +76,14 @@ sealed interface On {
     /** A kind's own screen. */
     data class Kind(val name: String, val office: Int?) : On
 
-    /** What the office was asked once: [words] is the command. [lines] is null while it is waited for. [from] is the row it was opened on. */
-    data class Asked(val office: Int, val words: List<String>, val lines: List<String>? = null, val view: View? = null, val from: RowId? = null) : On {
+    /**
+     * What the office was asked once: [words] is the command. [lines] is null while it is waited for. [from] is the row it was opened on.
+     * Of a transcript, [runs] while more of it may come, [follows] while its end is kept in sight, and then the exit it [ended] with.
+     */
+    data class Asked(
+        val office: Int, val words: List<String>, val lines: List<String>? = null, val view: View? = null, val from: RowId? = null,
+        val runs: Boolean = false, val follows: Boolean = runs, val ended: Int? = null,
+    ) : On {
         val waits: Boolean get() = lines == null && view == null
     }
 
@@ -97,6 +106,8 @@ data class State(
     val said: String? = null,
     /** The time since the program's start, as the last tick gave it, in milliseconds. */
     val now: Long = 0,
+    /** How the terminal cuts a text: a key that turns a page must know how many lines the top takes there. */
+    val cut: Cut = plainCut,
 ) {
     val here: Place get() = stack.last()
 
@@ -111,5 +122,5 @@ data class State(
 }
 
 /** The program's state at its start: the offices as they were named, in that order. */
-fun started(offices: List<String>, size: Size): State =
-    State(offices.map { Office(it) }, size, listOf(Place(On.First(if (offices.size == 1) 0 else null))))
+fun started(offices: List<String>, size: Size, cut: Cut = plainCut): State =
+    State(offices.map { Office(it) }, size, listOf(Place(On.First(if (offices.size == 1) 0 else null))), cut = cut)
