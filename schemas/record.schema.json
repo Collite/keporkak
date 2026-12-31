@@ -5,7 +5,7 @@
   "required": ["v", "seq", "at", "event"],
   "properties": {
     "v": {"const": 1}, "seq": {"type": "integer", "minimum": 1}, "at": {"type": "string", "format": "date-time"},
-    "event": {"enum": ["delivered", "refused", "held", "expired", "transition", "fact", "op", "rules", "read", "judged", "voided", "job"]}
+    "event": {"enum": ["delivered", "refused", "held", "released", "expired", "transition", "fact", "op", "rules", "read", "judged", "voided", "job", "budget"]}
   },
   "oneOf": [
     {"properties": {"event": {"const": "delivered"},
@@ -19,12 +19,21 @@
     {"properties": {"event": {"const": "refused"},
        "id": {"type": "string"}, "rule": {"type": "string"}, "requirement": {"type": "string"},
        "failed": {"type": "object"},
-       "observed": {"type": "object"}, "refusals_today": {"type": "integer"}},
+       "observed": {"type": "object"}, "refusals_today": {"type": "integer"}, "ask": {"type": "string"},
+       "budget": {"type": "object", "properties": {"budget": {"type": "string"}, "subject": {"type": "string"}, "owner": {"type": "string"}},
+         "required": ["budget", "subject", "owner"]}},
      "required": ["id", "rule", "requirement"]},
     {"properties": {"event": {"const": "held"},
        "id": {"type": "string"}, "by": {"type": "string"}, "until": {"type": "string"},
-       "ticket": {"type": ["integer", "null"]}, "deadline": {"type": ["string", "null"], "format": "date-time"}},
+       "ticket": {"type": ["integer", "null"]}, "deadline": {"type": ["string", "null"], "format": "date-time"},
+       "what": {"type": "string"}, "source": {"enum": ["wait", "kept", "waiting", "effect"]}, "rule": {"type": "string"},
+       "requirement": {"type": "string"}, "failed": {"type": "object"}, "release": {"type": "string"},
+       "behind": {"type": "integer", "minimum": 1}, "cause": {"type": "string"}, "observed": {"type": "object"}, "trigger": {"type": "object"}},
      "required": ["id", "by", "until"]},
+    {"properties": {"event": {"const": "released"},
+       "hold": {"type": "integer", "minimum": 1}, "id": {"type": "string"}, "by": {"type": "string"},
+       "solved": {"type": "string"}, "reason": {"type": "string"}},
+     "required": ["hold", "by"]},
     {"properties": {"event": {"const": "expired"},
        "id": {"type": "string"}, "rule": {"type": "string"},
        "report": {"const": "bora"}, "class": {"enum": ["B", "C"]}, "ticket": {"type": ["integer", "null"]},
@@ -60,6 +69,13 @@
        "job": {"type": "string"}, "phase": {"enum": ["asked", "asked_again", "closed"]},
        "seat": {"type": "string"}, "role": {"type": "string"}, "cause": {"type": "string"},
        "deadline": {"type": ["string", "null"], "format": "date-time"}, "notes": {"type": ["string", "null"]}},
-     "required": ["job", "phase", "cause"]}
+     "required": ["job", "phase", "cause"]},
+    {"properties": {"event": {"const": "budget"},
+       "budget": {"type": "string"}, "subject": {"type": "string"}, "owner": {"type": "string"},
+       "ceiling": {"type": ["integer", "null"], "minimum": 0}, "left": {"type": ["integer", "null"]}, "light": {"type": "boolean"},
+       "day": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, "spent": {"type": "integer", "minimum": 0}, "moved": {"type": "integer"},
+       "with": {"type": "object", "properties": {"budget": {"type": "string"}, "subject": {"type": "string"}}, "required": ["budget", "subject"]},
+       "reset": {"type": "boolean"}, "tokens": {"type": "integer", "minimum": 0}, "rule": {"type": "string"}, "cause": {"type": "string"}},
+     "required": ["budget", "subject", "day", "cause"]}
   ]
 }
