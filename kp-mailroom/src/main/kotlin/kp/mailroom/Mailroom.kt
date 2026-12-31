@@ -1624,6 +1624,21 @@ class Mailroom private constructor(
             WITH to entry.with?.let { (budget, subject) -> buildJsonObject { put(BUDGET_FIELD, JsonPrimitive(budget)); put(SUBJECT, JsonPrimitive(subject)) } },
             RESET to JsonPrimitive(true).takeIf { entry.reset }, TOKENS to entry.tokens?.let(::JsonPrimitive), RULE to text(entry.rule), CAUSE to text(cause),
             keepNull = setOf(CEILING, LEFT)))
+        if (entry.lit) lit(entry, cause)
+    }
+
+    /**
+     * KP S5.5 T5 (D-416): a budget's light went on in this judgement — off before it, on after: the fact `budget.lit`, reported once, with
+     * whose the budget is, what is left of what it may spend and the line that adds to it. The rules answer it (POOL-25); a judgement
+     * after it, the light still on, reports nothing.
+     */
+    private fun lit(entry: Spent, cause: String) {
+        val line = "sudo kp budget ${entry.budget} +1" + (entry.subject.takeIf { it != kp.engine.OFFICE_SUBJECT }?.let { " $it" } ?: "")
+        val params = mapOf(BUDGET_FIELD to Datum.Text(entry.budget), SUBJECT to Datum.Text(entry.subject), OWNER to Datum.Text(entry.owner),
+            LEFT to Datum.Number(java.math.BigDecimal.valueOf(entry.left ?: 0L)), CEILING to Datum.Number(java.math.BigDecimal.valueOf(entry.ceiling ?: 0L)),
+            LINE_TO_TYPE to Datum.Text(line))
+        fact(FactRef(BUDGET_LIT, params), Datum.Bool(true), messages[cause]?.stage?.value,
+            "the light of ${entry.budget} for ${entry.subject} went on: ${entry.left} of ${entry.ceiling} left", always = true)
     }
 
     // ---- the log
@@ -1947,3 +1962,6 @@ private const val SPENT = "spent"
 private const val MOVED = "moved"
 private const val RESET = "reset"
 private const val TOKENS = "tokens"
+/** KP S5.5 T5: the fact of a light that went on, and the line it carries for its owner to type. */
+private const val BUDGET_LIT = "budget.lit"
+private const val LINE_TO_TYPE = "type"

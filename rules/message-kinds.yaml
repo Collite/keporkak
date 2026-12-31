@@ -2490,6 +2490,40 @@ kinds:
     - not:
         arg: bora_now
     expiry: []
+  budget-light:  # S5.5 (D-416): a budget's light went on — told once, to its owner, with the line that adds to it
+    from: pool
+    to: teamlead | principal | bora
+    fires: '-'
+    guard: 'a budget''s light went on: at the last quarter of what it may spend, at the latest when one unit is left — said
+      once, to the budget''s owner, in the name of the seat whose budget it is (S5.5)'
+    class:
+      default: A
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: none — the owner adds to the budget, or lets it run out; the caps still rule
+    replies: []
+    note: 'the Pool''s robot says it (POOL-25), its role''s may: budget warnings — a seat woken to tell would spend a turn'
+    args:
+      budget:
+        type: string
+        required: true
+      subject:
+        type: string
+        required: true
+      left:
+        type: integer
+        required: true
+      ceiling:
+        type: integer
+        required: true
+      type:
+        type: string
+        required: true
+    window: day
+    require: []
+    expiry: []
   attack-plan:
     from: reaper
     to: bora

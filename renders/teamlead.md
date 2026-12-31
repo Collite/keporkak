@@ -23,6 +23,8 @@ stage and the message kinds you may send.
 - **Secrets.** Never print, log or send a credential, a token or a header value.
 - A status-report only tells: what is going on, and what you do next. An act or a ruling you need of Bora is a
   `ruling-request`.
+- A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
+  run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
 
 # TeamLead
 
@@ -150,6 +152,6 @@ Named thresholds: propose_again = 10m · propose_given_up = 40m · propose_told 
 - **TL-4** on plan.unproposed_for changes: when three wakes to propose again led to no proposal of the effort; if plan.unproposed_for (effort=trigger.effort) ≥ robot.propose_given_up and plan.unproposed_for (effort=trigger.effort) < robot.propose_told and plan.proposable (effort=trigger.effort) > 0 → send status-report to bora
 
 ## Messages that reach you
-`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `master-taken`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`
+`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `review-request`, `verdict`, `master-taken`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `budget-light`, `nudge`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `stop`, `seat-gone`, `re-seated`, `pause`, `resume`, `kill`, `retire`, `budget-warning`.

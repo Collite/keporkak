@@ -286,6 +286,11 @@ facts:
     returns: bool — a job of the seat is open past its promised time — an `expired` record named it and no `closed`
       followed; asked again, the job promises anew; reported by the mailroom when the time runs out (S5.6)
     source: L
+  budget.lit:
+    params: budget, subject, owner, left, ceiling, type
+    returns: bool — the budget's light went on in a judgement — off before it, on after; reported by the mailroom once, with
+      the budget's owner, what is left of what it may spend, and the line that adds to it (S5.5, D-416)
+    source: L
   clock.zone:
     params: —
     returns: text — the company's time zone (an IANA name, Europe/Prague), the office machine's; the day a cap's window of a
