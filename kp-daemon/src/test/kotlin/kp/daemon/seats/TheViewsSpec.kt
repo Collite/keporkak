@@ -138,7 +138,7 @@ class TheViewsSpec : StringSpec({
 
     "T6: kp messages — the newest 200, newest last, one line each; --before gives those before a key; --match those whose seat, kind or stage holds the text" {
         Views().use { v ->
-            repeat(205) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "report $n", "bora_now": "nothing", "after_approval": "nothing"}""", null) }
+            repeat(205) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "report $n", "after_approval": "nothing"}""", null) }
             val all = v.office.messages("status-report")
             val text = v.kp("messages").lines
             text shouldHaveSize 201
@@ -190,7 +190,8 @@ class TheViewsSpec : StringSpec({
             }
             v.kp("view", "item", told).frames.single().view()["lines"]!!.jsonArray.size shouldBeGreaterThanOrEqual 5
             v.kp("view", "message", told).frames.single().view()["lines"]!!.jsonArray.first().jsonPrimitive.content shouldStartWith "$told · status-report"
-            v.kp("view", "holds").let { it.code to it.lines.single() } shouldBe (1 to "kp: no view holds — the views are inbox, stages, seats, messages, plan, item <key>, message <id>")
+            // S5.6 T8: `holds` is a view since; a view no office has is still refused so.
+            v.kp("view", "budgets").let { it.code to it.lines.single() } shouldBe (1 to "kp: no view budgets — the views are inbox, stages, seats, messages, plan, holds, item <key>, message <id>, hold <key>")
             v.kp("view", "item", "#999").let { it.code to it.frames.size } shouldBe (1 to 0)
             v.kp("view", "message", "m-panda-999999").code shouldBe 1
         }
@@ -203,9 +204,9 @@ class TheViewsSpec : StringSpec({
             v.until("Bora away") { v.office.office.state.presence("bora") == "absent" }
             val presence = v.presence()
             val feed = v.follow("feed", peer = Peer(Peer.ROOT))
-            v.until("hello, a head and the five views") { feed.frames.size >= 7 }
+            v.until("hello, a head and the six views") { feed.frames.size >= 8 }
             val hello = feed.frames.first()["hello"]!!.jsonObject
-            hello["kinds"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan")
+            hello["kinds"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan", "holds")
             hello["first"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("inbox", "stages")
             hello["goes"]!!.jsonObject shouldBe JsonObject(mapOf("inbox" to JsonPrimitive("first"), "stages" to JsonPrimitive("first")))
             hello["beat"]!!.jsonPrimitive.content shouldBe "0s"
@@ -214,7 +215,7 @@ class TheViewsSpec : StringSpec({
             head["line"]!!.jsonPrimitive.content shouldBe v.kp("status").lines[0]
             head["presence"]!!.jsonPrimitive.content shouldBe v.kp("status").lines[1]
             head["counts"]!!.jsonPrimitive.content shouldBe "0 tickets · 0 told · 2 stages · 2 seats"
-            feed.frames.drop(2).take(5).map { it["view"]!!.jsonObject["name"]!!.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan")
+            feed.frames.drop(2).take(6).map { it["view"]!!.jsonObject["name"]!!.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan", "holds")
 
             // Beats with no change: heads of one seq in a row. (The office is live — its seats' facts move it on their own — so
             // the quiet beats are found where they come, not assumed at a moment; a view the pace held back may follow its head.)
@@ -222,7 +223,7 @@ class TheViewsSpec : StringSpec({
 
             // A run of changes: each view again whose content changed, none above the last head's seq.
             v.items()
-            repeat(5) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "$n", "bora_now": "nothing", "after_approval": "nothing"}""", null) }
+            repeat(5) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "$n", "after_approval": "nothing"}""", null) }
             v.until("the inbox with both items fed") { feed.frames.any { it.viewOrNull().text("title") == "inbox · 7" } }
             var last = 0L
             feed.frames.forEach { frame ->
@@ -277,7 +278,7 @@ private class Views(empty: Boolean = false, private val beat: Duration = Duratio
     /** A ticket — a ruling-request about [S1] — and a message told to Bora, about no stage. */
     fun items(): Pair<Long, String> {
         val asked = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "D-1"}""", S1)
-        val told = office.send("teamlead", "status-report", """{"doing_now": "the views", "bora_now": "nothing", "after_approval": "nothing"}""", null)
+        val told = office.send("teamlead", "status-report", """{"doing_now": "the views", "after_approval": "nothing"}""", null)
         return kp.daemon.ticketOf(office.lines(), asked.id) to told.id
     }
 

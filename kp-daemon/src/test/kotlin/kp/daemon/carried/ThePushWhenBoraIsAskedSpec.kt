@@ -102,6 +102,29 @@ class ThePushWhenBoraIsAskedSpec : StringSpec({
         }
     }
 
+    // KP/P5/S5.6 T9 (contracts.md §6 "For S5.6", Amendment 130; architecture.md §10.9): the Admin's holds reach the Mac.
+    // [OfficeOperations.pushHolds · Bora away · the Deputy keeps a class-B ask · a hold whose release is his · the watch's push · the indicators' file]
+    "S5.6 T9: a hold whose release is the Admin's opens — the Deputy keeps an ask while he is away — and the watch pushes it; the indicators' file counts it".config(timeout = 10.minutes) {
+        asking(keepsRuns = true).use { s ->
+            s.start()
+            s.quiet()
+            s.kp("away", root = true)
+            s.until("Bora away") { s.fold().presence("bora") == "absent" }
+            val input = """{"kind": "ruling-request", "to": "bora", "stage": "$CARRIED", "subject": "a question for Bora", "body": "the spec asks", """ +
+                """"args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "contracts.md §7"}}"""
+            s.running!!.office.submit(Sender.Seat("teamlead-1"), Json.parseToJsonElement(input) as JsonObject)
+            s.until("the ask kept by the Deputy") { s.fold().holds.values.any { it.by.startsWith("robot:DEP") } }
+            val hold = s.fold().holds.values.single { it.by.startsWith("robot:DEP") }
+            hold.owner shouldBe "bora"
+
+            s.clock.pass(Duration.ofMinutes(2))
+            s.until("the journal's line of the Admin's holds pushed") { s.said.any { it.startsWith("the project is pushed: the Admin's holds h-${hold.key}") } }
+            s.until("origin's log holds the held record") { s.office.originHolds(hold.id) }
+            val indicators = git(s.office.projectRemote.dir, "show", "master:mail/_office/$FIXTURE_OFFICE-indicators.json")
+            (Json.parseToJsonElement(indicators) as JsonObject)["holds_open_by_owner"].toString() shouldBe """{"bora":1}"""
+        }
+    }
+
     // [OfficeOperations.pushAsked · an office without keep_runs: no push]
     // Taken out on Bora's word (D-312): it fails by chance in CI. Collite/keporkak#182 names it and what puts it back.
     "on an office without keep_runs, a ruling-request delivered is not pushed by the watch".config(enabled = false, timeout = 10.minutes) {

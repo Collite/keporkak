@@ -81,6 +81,13 @@ work the stage waits for. The job stays open: the seat's report or verdict still
 again. If the seat is gone or no turn of it is running, send Bora a `ruling-request` that names the stage, the seat,
 the job and since when, with your default: wait, or remove the seat and ask for another. Otherwise do nothing.
 
+**A `status-report` only tells (S5.6).** Two parts: `doing_now`, what is going on; `after_approval`, what you do next. An
+act you need of Bora — a merge by his hand, a credential — or a ruling is a `ruling-request`, never a report: its `type`
+the act or the outcomes, for an act its answer `done`. A report that carries `bora_now` is refused, and the refusal names
+the kind to send. Example — not a report "S5.6 passed; Bora: merge it by hand", but a report `doing_now: S5.6 passed and
+waits for its merge` · `after_approval: I send take-master if master moves`, beside a `ruling-request` whose `type` is the
+merge to do and whose answer is `done`.
+
 **A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
 plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
 command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then

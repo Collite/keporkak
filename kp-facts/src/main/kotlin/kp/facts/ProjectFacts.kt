@@ -209,11 +209,14 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("office.keeps_runs", emptyList()),
             Fact("office.install_owed", emptyList(), readsTheLog = true),
             Fact("stage.builds_the_office", listOf("stage"), readsTheLog = true),
-            // S4.34 (Amendment 121): the swap a kept daemon is owed. `office.work_in_flight` is the engine's (its source is L alone).
+            // S4.34 (Amendment 121): the swap a kept daemon is owed. `office.work_in_flight` is the engine's (its source is L alone);
+            // so is S5.6's `office.operations_in_flight` (Amendment 130), the swap's other `wait:`.
             Fact("office.swap_owed", emptyList(), readsTheLog = true, judged = true),
             // S4.5 (Amendment 118): the list's head says whether its stage moves a pin, and whether that pin is the adapter's.
             Fact("list.moves_pin", listOf("stage")),
             Fact("stage.moves_the_adapter", listOf("stage")),
+            // S5.6 T14 (Amendment 130, RET-3): the phase's row of the plan says open-ended — a lane, whose phase retro comes once.
+            Fact("plan.open_ended", listOf("phase")),
         ).associateBy { it.name }
 
         /**
@@ -227,6 +230,7 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "plan.predecessors_exited" to Reading::predecessorsExited,
             "plan.stage_has_list" to Reading::stageHasList,
             "plan.last_stage_exited" to Reading::lastStageExited,
+            "plan.open_ended" to Reading::openEnded,
             "plan.in_current_wave" to Reading::inCurrentWave,
             "plan.wave_of" to Reading::waveOf,
             "plan.chart_fresh" to Reading::chartFresh,
@@ -349,6 +353,21 @@ internal class Reading(val where: Checkouts, val log: WhatTheLogKnows, val git: 
 
     fun phase(): PhaseId = PhaseId.of(asked.text("phase"))
 
+    /**
+     * KP S5.6 T14: `plan.open_ended(phase)` — the phase's own row of its effort's plan, `| **P<n> …** | …`, says `open-ended`: a lane
+     * beside the others (P6, D-470), whose every exit is no last one. A plan with no such row leaves the fact unknown.
+     */
+    fun openEnded(): Observation {
+        val phase = phase()
+        val text = waves.plan(phase.effort).text
+        val at = text.lines.indexOfFirst { it.trimStart().startsWith("| **P${phase.n} ") }
+        if (at < 0) throw Missing("${text.path} has no row of phase P${phase.n}")
+        return Observation.Value(OPEN_ENDED in text.lines[at], text.cite(at))
+    }
+
     /** Where [stage]'s worktree was made, from the log's record of it (Amendment 40); with none, what is missing. */
     fun made(stage: StageId): MadeWorktree = log.worktree(stage.id) ?: throw Missing(noWorktreeRecord(stage.id))
 }
+
+/** S5.6 T14: what a phase's row of the plan says of a lane with no last stage. */
+private const val OPEN_ENDED = "open-ended"

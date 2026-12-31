@@ -54,7 +54,7 @@ class AFeedEndsSpec : StringSpec({
                 var n = 0
                 val busy = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
                 while (System.nanoTime() < busy) {
-                    repeat(20) { s.office.send("teamlead", "status-report", """{"doing_now": "${"a long line of what is done now ".repeat(4)}$n", "bora_now": "nothing", "after_approval": "nothing"}""", null); n++ }
+                    repeat(20) { s.office.send("teamlead", "status-report", """{"doing_now": "${"a long line of what is done now ".repeat(4)}$n", "after_approval": "nothing"}""", null); n++ }
                     val (lines, took) = s.timed { s.exchange("""{"v":1,"cmd":"status","args":[],"tty":false}""") }
                     lines.last() shouldBe """{"done":true,"code":0}"""
                     took shouldBeLessThan usual.second + 2_000L

@@ -1,0 +1,75 @@
+# S5.6 T4 (architecture.md §10.2, contracts.md §7 "For S5.6"): the swap's performer no longer waits an hour on work in flight;
+# the swap's own `wait:` does. A stage that builds the office exits and keeps its run: T-45 asks the keep and the build. The
+# build ends first, while the keep is in flight — T-106 is kept back, a hold, and nothing is swapped. The keep ends: T-104,
+# and the hold is let go — T-106 fires and asks the swap, which ends ok (T-108). Before S5.6 the swap was asked at once and
+# its performer waited on the keep.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-swap-waits-while-an-operation-is-in-flight
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: true
+  stage.builds_the_office: true
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
+- operation: office.build
+  request: exit
+  result: ok
+  facts:
+    office.operations_in_flight: true
+  expect:
+    state: exited
+    held: true
+    transitions: []
+- operation: run.keep
+  request: exit
+  result: ok
+  facts:
+    office.operations_in_flight: false
+  expect:
+    state: exited
+    held: false
+    transitions:
+    - T-104
+    - T-106
+- operation: office.swap
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-108

@@ -62,7 +62,17 @@ private fun shape(required: String, vararg fields: Pair<String, Check>) = Shape(
 private val recordShapes = mapOf(
     "delivered" to shape("id to class", "id" to text, "to" to array(text), "woke" to array(text), "class" to choice("A", "B", "C"), "rule" to text, "ticket" to nullable(integer()), "counted" to dictionary(integer()), "observed" to objectValue, "attested" to array(text), "answers" to text, "deadline" to nullable(timestamp)),
     "refused" to shape("id rule requirement", "id" to text, "rule" to text, "requirement" to text, "failed" to objectValue, "observed" to objectValue, "refusals_today" to integer(), "ask" to text),
-    "held" to shape("id by until", "id" to text, "by" to text, "until" to text, "ticket" to nullable(integer()), "deadline" to nullable(timestamp)),
+    // KP S5.6 T1 (contracts.md §2.2 "For S5.6", Amendment 130; architecture.md §10.2): a hold — what waits ([id], and in words [what]), kept
+    // [by] whom or by which rule, [until] what ends it; its [source] of the four of §10.2, the [rule] and the [requirement] that keep it
+    // (`failed` its file form), whose the [release] is, and the hold it stands [behind] (that `held` record's seq). Since when: its `at`.
+    // A judgement that came to HOLD writes the facts it read, `observed`, as a refusal does: the log's check re-judges it.
+    // A message a robot or a queue holds is the same record, written before these fields with none of them.
+    "held" to shape("id by until", "id" to text, "by" to text, "until" to text, "ticket" to nullable(integer()), "deadline" to nullable(timestamp),
+        "what" to text, "source" to choice("wait", "kept", "waiting", "effect"), "rule" to text, "requirement" to text, "failed" to objectValue,
+        "release" to text, "behind" to integer(1), "cause" to text, "observed" to objectValue, "trigger" to objectValue),
+    // KP S5.6 T1: a hold ends — [hold] the seq of its `held` record, [by] what ended it (the cause of the judgement that made its
+    // requirement true), [solved] who solved it; [reason], when what it waited for can no longer come true and it is closed with it.
+    "released" to shape("hold by", "hold" to integer(1), "id" to text, "by" to text, "solved" to text, "reason" to text),
     "expired" to shape("id", "id" to text, "rule" to text, "report" to choice("bora"), "class" to choice("B", "C"), "ticket" to nullable(integer()), "deadline" to nullable(timestamp)),
     "transition" to shape("machine subject from to cause", "machine" to choice("stage", "found", "flag", "seat", "phase", "presence"), "subject" to text, "from" to text, "to" to text, "rule" to text, "cause" to text, "counted" to dictionary(integer())),
     "fact" to shape("fact subject value", "fact" to text, "subject" to text, "value" to { true }, "evidence" to text, "params" to objectValue, "stage" to nullable(text), "cause" to text),

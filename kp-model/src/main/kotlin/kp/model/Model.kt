@@ -61,6 +61,7 @@ sealed class Record protected constructor(value: JsonObject) : Envelope {
             "delivered" -> Delivered(value)
             "refused" -> Refused(value)
             "held" -> Held(value)
+            "released" -> Released(value)
             "expired" -> Expired(value)
             "transition" -> Transition(value)
             "fact" -> Fact(value)
@@ -118,6 +119,37 @@ class Held internal constructor(value: JsonObject) : Record(value) {
     /** Null while held: holding a message suspends its deadline (Amendment 8). */
     val deadline get() = json.optionalString("deadline")?.let(::Timestamp)
     val carriesDeadline get() = "deadline" in json
+    /** KP S5.6 T1: what waits, in words — absent on a robot's hold written before S5.6, whose message [id] is what waits. */
+    val what get() = json.optionalString("what")
+    /** KP S5.6 T1: which of the four sources of architecture.md §10.2 — `wait`, `kept`, `waiting`, `effect`; absent: a robot's or a queue's (`kept`). */
+    val source get() = json.optionalString("source")
+    val rule get() = json.optionalString("rule")
+    val requirement get() = json.optionalString("requirement")
+    /** The requirement that keeps it, in its file form, as a refusal's `failed` (contracts.md §2.2). */
+    val failed get() = json["failed"]?.jsonObject
+    /** Whose the release is — the field `release`: a role, or `bora`; absent on a hold written before S5.6. */
+    val owner get() = json.optionalString("release")
+    /** The `seq` of the `held` record of the hold this one stands behind: the chain. */
+    val behind get() = json.number("behind")?.longValueExact()
+    /** What the office kept, when it is not [id] itself: the operation's or the trigger's cause, to be tried again at the release. */
+    val cause get() = json.optionalString("cause")
+    /** KP S5.6 T2: what was judged when the rule kept it back — `{on: op-result | fact | expiry | message | …}` — judged again at the release. */
+    val trigger get() = json["trigger"]?.jsonObject
+}
+/**
+ * KP S5.6 T1 (contracts.md §2.2 "For S5.6", Amendment 130): a hold ended. [hold] is the `seq` of its `held` record; [by] what made its
+ * requirement true — the cause of that judgement; [solved] who solved it; [reason] why it was closed when what it waited for can no
+ * longer come true.
+ */
+@Serializable(with = ReleasedSerializer::class)
+class Released internal constructor(value: JsonObject) : Record(value) {
+    /** The field `hold`: the `seq` of the `held` record of the hold that ended. */
+    val held get() = json.number("hold")!!.longValueExact()
+    /** What waited, as the `held` record names it: for a reader that does not hold that record (a log read from its middle). */
+    val id get() = json.optionalString("id")
+    val by get() = json.string("by")
+    val solved get() = json.optionalString("solved")
+    val reason get() = json.optionalString("reason")
 }
 @Serializable(with = ExpiredSerializer::class)
 class Expired internal constructor(value: JsonObject) : Record(value) {

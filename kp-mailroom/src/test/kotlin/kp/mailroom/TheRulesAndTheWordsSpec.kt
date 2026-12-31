@@ -146,7 +146,7 @@ private fun t32() = Office(seed = "re_review", counters = """{"fix_rounds": 3}""
 
 /** Bora's ruling `recut` on a TeamLead's status-report, the stage [seed] — with [counters]. */
 private fun ruledRecut(seed: String, counters: String = "{}") = Office(seed = seed, counters = counters).run {
-    val said = send("teamlead", """{"kind": "status-report", "stage": "$STAGE", "subject": "stuck", "args": {"doing_now": "waiting", "bora_now": "rule", "after_approval": "go on"}}""")
+    val said = send("teamlead", """{"kind": "status-report", "stage": "$STAGE", "subject": "stuck", "args": {"doing_now": "waiting", "after_approval": "go on"}}""")
     bora("""{"kind": "ruling", "re": "${said.id}", "args": {"outcome": "recut"}}""")
     recut()
 }

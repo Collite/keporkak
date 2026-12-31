@@ -264,6 +264,12 @@ private class Sweeper(private val root: Path) {
         val machine = rules.lifecycle.machines.values.first { transition in it.transitions }
         val world = placed(World("away", World.BORA), transition).let { if (machine.name == "presence" && transition.from != machine.states.keys.first()) it else it }
         if (requirement.fact.name == "bora.acted") return Sweep.Control(transition.id, world, World.Trigger.Acted)
+        // S5.6 T5: `job.late` is the engine's, read from the log — the world holds a late job of a seat, which the mailroom reports.
+        if (requirement.fact.name == "job.late") {
+            val seat = seatOf("retro")
+            val late = world.seeded(Seed.Move("seat", seat, "provisioned", "ready")).seeded(Seed.LateJob(seat))
+            return Sweep.Control(transition.id, late, World.Trigger.Changed(requirement.fact.name, Datum.Bool(true), mapOf("seat" to Datum.Text(seat))))
+        }
         val value = values(requirement.comparison?.operator, requirement.comparison?.value?.let { value(it, world) }, holds = true).firstOrNull() ?: return null
         return Sweep.Control(transition.id, world, World.Trigger.Changed(requirement.fact.name, value))
     }
@@ -302,7 +308,20 @@ private class Sweeper(private val root: Path) {
             }
             return
         }
-        explain(owned, broken, decision).let { (reason, detail) -> except(owned, reason, detail) }
+        val explained = explain(owned, broken, decision)
+        // S5.6 T11: FLAG_THREAD-07's `default: done` and -08's `not` of it are complements — a world without the arg is refused as
+        // args, one with another value fires -08: where the first names another requirement, the second is the one that breaks it alone.
+        val other = if (explained.first == ANOTHER) delivered(owned, control) else null
+        (other?.let { explain(owned, it, it.judge(rules)) } ?: explained).let { (reason, detail) -> except(owned, reason, detail) }
+    }
+
+    /** A world that breaks only [owned] and is delivered, firing another transition of its machine; null when none is. */
+    private fun delivered(owned: Owned, control: World): World? {
+        val machine = owned.machine ?: return null
+        return make(owned.requirement, holds = false, control).firstOrNull { way ->
+            val decision = way.judge(rules)
+            decision.outcome == Outcome.DELIVER && decision.moves.any { move -> move.rule != owned.owner && machine.transitions.any { it.id == move.rule } }
+        }
     }
 
     /** Whether [decision] refuses naming [owned]: its owner the rule that refused, its file form the failure. */
@@ -331,8 +350,9 @@ private class Sweeper(private val root: Path) {
         if (decision.outcome == Outcome.REFUSE && owned.requirement is Requirement.Arg && owned.requirement.name == "seat" &&
             rules.kinds[owned.owner]?.to == Destination.AnySeat && decision.rule == owned.owner && decision.requirement == "to: a seat")
             return Sweep.NO_ADDRESSEE to owned.owner
-        return "refused, but naming another requirement" to "${decision.rule} ${decision.failed?.json() ?: decision.requirement}"
+        return ANOTHER to "${decision.rule} ${decision.failed?.json() ?: decision.requirement}"
     }
+
 
     // ---- the world a message is delivered in
 
@@ -804,6 +824,8 @@ private class Sweeper(private val root: Path) {
             MessageField.STAGE -> Datum.Text(CASE_STAGE)
             MessageField.BY -> Datum.Text(if (world.sender == World.BORA) "bora-cli" else "seat:${world.sender}")
             MessageField.TO -> world.to?.let(Datum::Text)
+            // S5.6 T11: a case's message is its own thread's first; what a declared wait reads of it is no requirement the sweep judges.
+            MessageField.THREAD -> null
         }
         is Value.Reply -> null
         is Value.Pool -> rules.pool.values[value.file].orEmpty().let { if (value.file == PoolFile.OFFICE) it.getOrNull(rules.pool.offices.keys.indexOf("panda")) else it.singleOrNull() }?.get(value.path)?.let(::literal)
@@ -918,6 +940,8 @@ private class Sweeper(private val root: Path) {
     }
 
     private companion object {
+        /** No reason of the closed list: a failure of the sweep (issue #37). */
+        const val ANOTHER = "refused, but naming another requirement"
         const val SEARCH = 40
         const val WAYS = 6
         val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer")

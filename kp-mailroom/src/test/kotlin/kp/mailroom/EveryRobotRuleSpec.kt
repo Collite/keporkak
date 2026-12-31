@@ -285,6 +285,8 @@ class EveryRobotRuleSpec : StringSpec() {
             night(seed = "merged").apply {
                 facts.set("status.entry_present", true)
                 facts.set("plan.last_stage_exited", true)
+                // S5.6 T14: a phase whose row does not say open-ended.
+                facts.set("plan.open_ended", false)
                 send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
             }
         }

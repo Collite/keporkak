@@ -62,6 +62,9 @@ sealed interface Seed {
 
     /** A seat's refusals today, as its last refusal counted them. */
     data class Refusals(val seat: String, val count: Long) : Seed
+
+    /** S5.6 T5: a job of [seat] asked, and its promised time run out — an `expired` record names it, no `closed` follows. */
+    data class LateJob(val seat: String) : Seed
 }
 
 /**
@@ -117,6 +120,11 @@ data class World(
                     line("id" to t(id), "thread" to t(id), "from" to t(seed.seat), "to" to t("teamlead"), "kind" to t("started"), "stage" to t(CASE_STAGE),
                         "subject" to t("started"), "created" to t(EARLIER), "by" to t("seat:${seed.seat}"))
                     line("event" to t("refused"), "id" to t(id), "rule" to t("started"), "requirement" to t("sweep"), "refusals_today" to JsonPrimitive(seed.count))
+                }
+                is Seed.LateJob -> {
+                    val job = "j-$OFFICE-%06d".format(next())
+                    line("event" to t("job"), "job" to t(job), "phase" to t("asked"), "seat" to t(seed.seat), "cause" to t("sweep"), "deadline" to t(EARLIER))
+                    line("event" to t("expired"), "id" to t(job))
                 }
             }
         }
@@ -206,7 +214,7 @@ data class World(
                 val id = when (trigger) {
                     Trigger.Sent -> office.submit(if (sender == BORA) Sender.Bora(signed) else Sender.Seat(sender), input(ids)).let { (it as? kp.mailroom.Offer.Answered)?.answer?.id ?: error("the sweep's input is no message: $it") }
                     is Trigger.Expiry -> ids.getValue(trigger.key).also { office.tick() }
-                    is Trigger.Changed -> null.also { office.changed(kp.engine.FactRef(trigger.fact), trigger.value) }
+                    is Trigger.Changed -> null.also { office.changed(kp.engine.FactRef(trigger.fact, trigger.params), trigger.value) }
                     Trigger.Acted -> null.also { office.acted() }
                 }
                 // The operations it requested end at once, outside the lock: their results are judged before the outcome is read (Amendment 36).
@@ -225,7 +233,7 @@ data class World(
     sealed interface Trigger {
         data object Sent : Trigger
         data class Expiry(val key: String) : Trigger
-        data class Changed(val fact: String, val value: Datum) : Trigger
+        data class Changed(val fact: String, val value: Datum, val params: Map<String, Datum> = emptyMap()) : Trigger
         data object Acted : Trigger
     }
 

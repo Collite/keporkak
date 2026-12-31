@@ -50,6 +50,26 @@ class CheckSpec : FreeSpec({
         }
     }
 
+    "S5.6 T1: a held its rule's wait wrote is re-judged, and said as the rule and the requirement that kept the message back" {
+        TestOffice().use { office ->
+            office.send("teamlead", proposal())
+            val proposal = office.id("assignment-proposal")
+            val copy = copyOf(office.office.project.resolve("mail"))
+            val held = """"event":"held","id":"$proposal","by":"T-01","until":"plan.predecessors_exited","source":"wait","rule":"T-01","requirement":"plan.predecessors_exited","release":"teamlead","observed":"""
+            copy.toFile().walk().filter { it.isFile }.forEach { file ->
+                file.writeText(file.readLines().joinToString("\n", postfix = "\n") { line ->
+                    if (""""event":"delivered","id":"$proposal"""" !in line) line
+                    else line.substringBefore(""""event":""") + held + observed(line) + "}"
+                })
+            }
+
+            val check = office.kp("check", copy.toString())
+
+            check.text.lines().single { proposal in it } shouldContain "recorded held T-01: plan.predecessors_exited; re-judged delivered T-01"
+            check.text shouldNotContain "held by T-01"
+        }
+    }
+
     "over a log with a voided judgement, kp check skips the voided lines, says how many, and finds no difference for it" {
         // The proposal's judgement: its message (3), delivered (4), transition (5), notify.bora requested (6), judged (7).
         val project = killedAfter(cut = 5) { it.send("teamlead", proposal()) }
@@ -158,6 +178,10 @@ class CheckSpec : FreeSpec({
         }
     }
 })
+
+/** The `observed` object of a record's [line], as written. */
+private fun observed(line: String): String =
+    kotlinx.serialization.json.Json.parseToJsonElement(line).let { (it as kotlinx.serialization.json.JsonObject).getValue("observed").toString() }
 
 private fun handLog(name: String, lines: String): Path =
     Files.createTempDirectory(checkout.resolve("build").createDirectories(), "hand-").resolve(name).also { it.writeText(lines.trimIndent() + "\n") }

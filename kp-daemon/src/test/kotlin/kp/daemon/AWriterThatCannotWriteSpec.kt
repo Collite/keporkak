@@ -151,7 +151,7 @@ class AWriterThatCannotWriteSpec : StringSpec({
     }
 })
 
-private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""
+private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "after_approval": "stage-exit"}}"""
 
 /**
  * A daemon of the spec on a throwaway log: [Office.start] on [disk], [Daemon.start] around it — at once, or at [startDaemon]

@@ -245,6 +245,8 @@ class Restarts private constructor(val cuts: List<Cut>, private val seeds: Long)
                     "wakes" to "not compared: where a robot's own seat was last woken is not asked for — a Found line of S2.8",
                     "pushes" to "not compared: how a stage's last push ended is read back from its record, which a restart keeps — the stage's machine is compared (S4.14)",
                     "conformances" to "not compared: how a stage's last conformance ended is read back from its operation's record, which a restart keeps — the stage's machine and the nudges are compared (S4.5)",
+                    "holds" to "a hold is keyed by the line that held it, whose id a restart numbers differently; `held` is compared (S5.6)",
+                    "solved" to "the holds solved within a day, keyed as `holds` is and read back from their `released` records, which a restart keeps (S5.6)",
                     "jobs" to "job ids, which a restart numbers differently: a job is named by the line that asked it — AScheduledSeatsJobSpec asks a restart in a job (S5.3)",
                 ),
             )

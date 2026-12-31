@@ -42,7 +42,9 @@ class FoldMachinesSpec : StringSpec({
             move("stage", "KP/P1/S1.1", "building", "paused", cause = "m-panda-000009"),
             move("stage", "KP/P1/S1.1", "paused", "paused", cause = "m-panda-000010"),
         ))
-        state.machine("stage", "KP/P1/S1.1") shouldBe MachineState(state = "paused", previous = "building", since = "2026-11-14T09:02:00Z", cause = "m-panda-000010", rule = null)
+        // KP S5.6 T7: a move to the same state moves since, and leaves when it entered that state.
+        state.machine("stage", "KP/P1/S1.1") shouldBe
+            MachineState(state = "paused", previous = "building", since = "2026-11-14T09:02:00Z", cause = "m-panda-000010", rule = null, entered = "2026-11-14T09:01:00Z")
     }
     "a counter's value is the last one a record carries, whatever fired the transition" {
         val state = folded(log(

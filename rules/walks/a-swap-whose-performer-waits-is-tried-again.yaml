@@ -1,0 +1,68 @@
+# S5.6 T4 (architecture.md §10.2, source 3): the swap's performer keeps only its own check for the race. Asked by T-106 when
+# nothing was in flight, it finds something come in between and answers `waiting` — no result, a hold; the request stays in
+# flight. Tried again once nothing is, it starts the swap, and the start after it records ok (T-108): the hold is let go.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-swap-whose-performer-waits-is-tried-again
+stage: S9.9
+initial: merged
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: false
+  stage.builds_the_office: true
+steps:
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45
+- who: mailroom
+  kind: nudge
+  re: exit
+  args:
+    rule: T-45
+    failed_guard: "exited: ask the Pool Manager to remove the stage's seats"
+  expect:
+    state: exited
+- operation: office.build
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    transitions:
+    - T-106
+- operation: office.swap
+  request: exit
+  result: waiting
+  expect:
+    state: exited
+    held: true
+    result: waiting
+- operation: office.swap
+  request: exit
+  result: ok
+  expect:
+    state: exited
+    held: false
+    transitions:
+    - T-108

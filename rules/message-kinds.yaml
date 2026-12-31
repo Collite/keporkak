@@ -2456,7 +2456,7 @@ kinds:
     from: principal | teamlead | pool
     to: bora
     fires: '-'
-    guard: the three-part shape (AGENTS.md)
+    guard: 'a status report only tells — doing_now, what is going on; after_approval, what you do next. An act or a ruling you need of the Admin is a ruling-request: its type the act or the outcomes, for an act its answer done (S5.6)'
     class:
       default: A
       cases: []
@@ -2478,12 +2478,13 @@ kinds:
         required: true
       bora_now:
         type: string
-        required: true
       after_approval:
         type: string
         required: true
     window: day
-    require: []
+    require:
+    - not:
+        arg: bora_now
     expiry: []
   attack-plan:
     from: reaper

@@ -51,7 +51,9 @@ internal class Machines(private val rules: RuleSet, private val state: State) {
             STAGE_MACHINE -> listOfNotNull(stage)
             FOUND -> listOfNotNull(stage?.let { at -> arg(FOUND)?.let { "$at#$it" } })
             FLAG_MACHINE -> listOfNotNull(context.message?.thread)
-            SEAT_MACHINE -> arg(SEAT_MACHINE)?.let(::listOf) ?: stage?.let(::seatsOf).orEmpty()
+            // KP S5.6 T5: a fact that names a seat — `job.late(seat)` — moves that seat.
+            SEAT_MACHINE -> arg(SEAT_MACHINE)?.let(::listOf) ?: (context.trigger.fields[SEAT_MACHINE] as? Datum.Text)?.value?.let(::listOf)
+                ?: stage?.let(::seatsOf).orEmpty()
             PHASE_MACHINE -> listOfNotNull(stage?.let(::phaseOf))
             PRESENCE_MACHINE -> listOf(BORA)
             else -> emptyList()
@@ -80,7 +82,10 @@ internal class Machines(private val rules: RuleSet, private val state: State) {
 
     private fun from(from: String, current: String?): Boolean = from == current || from == ANY || (from == ACTIVE && current in rules.lifecycle.activeStates)
 
-    /** `*previous` is the state the subject was in before it entered its present one. */
-    fun destination(transition: Transition, machine: Machine, subject: String): String? =
-        if (transition.to == PREVIOUS) state.machine(recordName(machine.name), subject)?.previous else transition.to
+    /** `*previous` is the state the subject was in before it entered its present one. KP S5.6 T5: `*` is the one it is in — it stays. */
+    fun destination(transition: Transition, machine: Machine, subject: String): String? = when (transition.to) {
+        PREVIOUS -> state.machine(recordName(machine.name), subject)?.previous
+        ANY -> state(recordName(machine.name), subject)
+        else -> transition.to
+    }
 }

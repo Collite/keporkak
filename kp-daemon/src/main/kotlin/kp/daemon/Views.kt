@@ -56,9 +56,36 @@ internal class Views(
         val open = Engine(office.rules.ruleSet).tickets(state)
         val tickets = state.tickets.filter { (number, _) -> number in open }.toSortedMap()
         val told = told(state)
-        val lines = if (tickets.isEmpty() && told.isEmpty()) null else Index(lines())
-        val rows = tickets.map { (number, ticket) -> itemRow(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
+        // S5.6 T13: what waits on the Admin first — the holds whose release is his, oldest first; a hold that is a ticket's item is that
+        // ticket's row, once: the inbox counts items, not records.
+        val waits = state.holds.values.filter { (it.owner ?: BORA) == BORA }
+        val lines = if (tickets.isEmpty() && told.isEmpty() && waits.isEmpty()) null else Index(lines())
+        val ticketOf = waits.associateWith { hold -> ticketOf(hold, tickets, state) }
+        val top = waits.map { hold -> ticketOf[hold]?.let { number -> itemRow(number, tickets.getValue(number), lines!!, open = true) } ?: holdRow(hold, state) }
+        val shown = ticketOf.values.filterNotNull().toSet()
+        val rows = top + tickets.filterKeys { it !in shown }.map { (number, ticket) -> itemRow(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
         return ViewOf(INBOX, state.seq, "inbox · ${rows.size}", NOTHING_FOR_BORA, rows)
+    }
+
+    /**
+     * S5.6 T13: the open ticket a hold of the Admin's is one item with, if any — the ticket of the message it holds (a robot's, an ask
+     * for an act on its thread), or of the late job of the seat it holds; null when it has none.
+     */
+    private fun ticketOf(hold: kp.engine.OpenHold, tickets: Map<Long, Ticket>, state: State): Long? {
+        val jobs = state.openJobs(hold.id).map { it.id }.toSet()
+        return tickets.entries.firstOrNull { (_, ticket) -> ticket.item == hold.id || ticket.item in jobs }?.key
+    }
+
+    /**
+     * S5.6 T13: a hold of the Admin's that is no ticket's item, as `kp inbox` prints it — its time, key and chain — and under it the line to
+     * type: his hand on the seat whose wake is kept, else the hold's page.
+     */
+    private fun holdRow(hold: kp.engine.OpenHold, state: State): Row {
+        val key = KEY_PREFIX + hold.key
+        val head = listOf(time(hold.since), key, chain(hold, state)).joinToString(" · ")
+        val type = if (hold.source == KEPT_SOURCE && hold.by == MAILROOM) listOf("$SUDO reseat ${hold.id} [text]", "$SUDO tell ${hold.id} <text>")
+            else listOf("$SHOW_HOLD $key")
+        return Row(key, head, enter = listOf(VIEW, HOLD_PAGE, key), prints = listOf(VIEW, HOLD_PAGE, key), under = type.map { "   $it" })
     }
 
     /**
@@ -86,10 +113,9 @@ internal class Views(
         val stage = message.stage?.value
         val head = listOf(time(message.at.value), id, message.kind, stage ?: "no stage", "from ${message.from.value}").joinToString(" · ")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
-        val said = REPORT.map { (name, _) -> (message.args?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content }
-            .takeIf { parts -> parts.all { it != null } }?.let { parts -> "   " + REPORT.zip(parts).joinToString(" · ") { (part, text) -> "${part.second}: $text" } }
+        // S5.6 T12: its parts, each on a line of its own under its heading — never one paragraph joined by dots.
         return Row(id, head, enter = listOf(VIEW, ITEM, id), prints = listOf(SHOW_WORD, id),
-            under = listOfNotNull(three, said) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id", "$SHOW $id").map { "   $it" })
+            under = listOfNotNull(three) + parts(message) + listOf("$SUDO rule $id <outcome> [text]", "$SUDO seen $id", "$SHOW $id").map { "   $it" })
     }
 
     /** S5.16 T4: a time the log writes, as an inbox line and a message's line begin with it — `12-28 07:41` in the office's zone. */
@@ -134,12 +160,12 @@ internal class Views(
             .joinToString(" · ") + (if (raised is Expired) " — its deadline passed" else "") + (ticket.answeredBy?.let { " — answered by $it" } ?: "") +
             (if (ticket.answeredBy == null && Engine(office.rules.ruleSet).ended(office.state, stage)) " — closed: its stage has ended" else "")
         val three = stage?.let { at -> "   " + THREE.joinToString(" · ") { line -> "$line: ${header(line, at)}" } }
-        val form = message?.let(::form).orEmpty()
-        val default = (message?.args?.get(DEFAULT) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { "   default: ${printable(it)}" }.takeIf { form.isEmpty() }
+        // S5.6 T12: the request's form, or else every named part on a line of its own under its heading.
+        val parts = message?.let(::parts).orEmpty()
         val answers = if (open && ticket.answeredBy == null && message != null) answering(number, message).map { "   $it" } else emptyList()
         val seats = if (open && stage != null) seats(number, stage, wakes = rulingAnswers(message)).map { "   $it" } else emptyList()
         return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"),
-            under = listOfNotNull(three, default) + form + answers + seats + "   $SHOW $number")
+            under = listOfNotNull(three) + parts + answers + seats + "   $SHOW $number")
     }
 
     /**
@@ -161,6 +187,34 @@ internal class Views(
         val under = if (open && ticket.answeredBy == null) listOf(ends) + (job.seat?.let(::hands).orEmpty()).map { "   $it" } else emptyList()
         return Row("#$number", head, enter = listOf(VIEW, ITEM, "#$number"), prints = listOf(SHOW_WORD, "$number"), under = under)
     }
+
+    /**
+     * S5.6 T12 (contracts.md §6 "For S5.6", Amendment 130; P5 retro item 17 (b)): a message's named parts as the Admin reads them — a
+     * request's form ([form]) when it carries one; else each argument on a line of its own under its heading, in the order its kind
+     * declares them, then any its kind no longer declares (a message from before): a report's are what is going on and what comes
+     * next; a list one item a line, a mapping one key a line. Never a JSON line, never a paragraph joined by dots.
+     */
+    private fun parts(message: Message): List<String> {
+        form(message).takeIf { it.isNotEmpty() }?.let { return it }
+        val args = message.args ?: return emptyList()
+        val declared = office.rules.ruleSet.kinds[message.kind]?.args?.keys.orEmpty()
+        val names = declared.filter { it in args } + args.keys.filterNot { it in declared }
+        val headings = REPORT.toMap()
+        return names.flatMap { name -> part(headings[name] ?: name.replace('_', ' '), args.getValue(name)) }
+    }
+
+    private fun part(heading: String, value: kotlinx.serialization.json.JsonElement): List<String> = when (value) {
+        is kotlinx.serialization.json.JsonArray -> listOf("   $heading:") + value.map { "      ${printable(scalar(it))}" }
+        is kotlinx.serialization.json.JsonObject -> listOf("   $heading:") + value.entries.map { (key, item) -> "      ${printable(key)}: ${printable(scalar(item))}" }
+        else -> listOf("   $heading: ${printable(scalar(value))}")
+    }
+
+    /** A value as text: a string as it is, anything else as written. */
+    private fun scalar(value: kotlinx.serialization.json.JsonElement): String =
+        (value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: value.toString()
+
+    /** S5.6 T12: a time the log writes, whole — `2026-12-30 14:02 CET` — in the office's zone, the Admin's. */
+    fun fullTime(at: String): String = runCatching { FULL.withZone(zone).format(java.time.Instant.parse(at)) }.getOrDefault(at)
 
     /**
      * S5.17 T7 (P5 retro items 5, 8): a request's form, as Bora reads it — in this order, each part a line of its own: what happened,
@@ -209,16 +263,18 @@ internal class Views(
         val number = named.removePrefix("#").toLongOrNull()
         val id = if (number != null) office.state.tickets[number]?.item ?: return null else named
         val message = Index(lines()).message(id) ?: return null
+        // S5.6 T12: the time in the office's zone, the Admin's.
         val head = listOfNotNull(message.id.value, message.kind, message.stage?.value ?: "no stage", "from ${message.from.value}",
-            "to ${(listOf(message.to.value) + message.cc.orEmpty().map { "cc ${it.value}" }).joinToString(", ")}", message.at.value,
+            "to ${(listOf(message.to.value) + message.cc.orEmpty().map { "cc ${it.value}" }).joinToString(", ")}", fullTime(message.at.value),
             message.re?.let { "re ${it.value}" }).joinToString(" · ") { printable(it) }
         val body = message.body?.split('\n')?.map { "   | ${printable(it)}" } ?: listOf("   (none)")
         val pointers = message.pointers?.takeIf { it.isNotEmpty() }?.map { "   - ${printable(it.value)}" } ?: listOf("   (none)")
-        val args = message.args?.takeIf { it.isNotEmpty() }?.let { listOf("   ${printable(it.toString(), json = true)}") } ?: listOf("   (none)")
         val seats = if (number != null) message.stage?.let { seats(number, it.value, wakes = rulingAnswers(message), texts = true) }.orEmpty() else emptyList()
-        // S5.17 T7: a request's form first, in its order, before what is printed of every message.
-        val form = form(message).takeIf { it.isNotEmpty() }?.let { listOf("the request:") + it }.orEmpty()
-        return listOf(head) + form + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + listOf("args:") + args + seats
+        // S5.17 T7: a request's form first, in its order, before what is printed of every message. S5.6 T12: no other message's parts
+        // are one JSON line: each is a line of its own under its heading — a message from before this stage too, parts or none.
+        val form = form(message)
+        val parts = if (form.isNotEmpty()) listOf("the request:") + form else listOf("parts:") + parts(message).ifEmpty { listOf("   (none)") }
+        return listOf(head) + parts + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + seats
     }
 
     /**
@@ -308,8 +364,11 @@ internal class Views(
             // S4.6 (Amendment 119): each scheduled seat, live with its job, or what waits for it and why it is not started.
             addAll(status.scheduled)
             status.leftOut?.let(::add)
-            add("held: " + status.held.joinToString("; ").ifEmpty { "none" })
-            add("waiting: " + status.waiting.joinToString("; ").ifEmpty { "none" })
+            // S5.6 T8: a band of chains in place of the lines "held" and "waiting": what waits ← on what · release: who · since when.
+            if (status.held.isEmpty()) add("holds: none") else {
+                add("holds:")
+                status.held.forEach { add("   $it") }
+            }
             add(IN_FLIGHT + status.inFlight.joinToString("; ").ifEmpty { "none" })
             add("open tickets: " + status.openTickets.joinToString(", ") { "#$it" }.ifEmpty { "none" })
             add("budgets: ${status.budgets}")
@@ -352,6 +411,69 @@ internal class Views(
     }
 
     /** S5.16 T2: the view `stages` — the stages that have not ended, each its line in `kp status`. */
+    /**
+     * S5.6 T8 (contracts.md §6 "For S5.6", Amendment 130): the view `holds`, the sixth kind of the table — each hold that stands, oldest
+     * first, one chain a row: what waits ← on what ← on what · release: who · since when, in the Admin's zone; Enter leads to the hold's
+     * page. Then what was solved in the last day before the log's last line, each with who solved it or why it was closed.
+     */
+    fun holdsView(state: State = office.state): ViewOf {
+        // The fold keeps them in the order their `held` records were written: oldest first.
+        val standing = state.holds.values.map { hold -> Row(KEY_PREFIX + hold.key, chain(hold, state), enter = listOf(VIEW, HOLD_PAGE, KEY_PREFIX + hold.key)) }
+        val solved = state.solvedWithinADay().map { done ->
+            Row(null, "solved: ${what(done.standing)} · " + (done.solved?.let { "by $it" } ?: done.reason ?: "let go") + " · ${time(done.at)}")
+        }
+        return ViewOf(HOLDS, state.seq, "holds · ${standing.size}", NOTHING_HELD, standing + solved)
+    }
+
+    /** S5.6 T8: one hold's page, `kp show h-<seq>` (and `kp view hold h-<seq>` for the board): its chain, then each link on a line of its own; null when none stands so. */
+    fun holdPage(key: String, state: State = office.state): List<String>? {
+        val hold = key.removePrefix(KEY_PREFIX).toLongOrNull()?.let(state.holds::get) ?: return null
+        return listOf(chain(hold, state), "what waits: ${what(hold)}", "on what: ${on(hold, state)}", "release: ${hold.owner ?: BORA}", "since: ${time(hold.since)}") +
+            listOfNotNull(hold.rule?.let { "by the rule: $it" }, hold.behind?.let { "behind: $KEY_PREFIX$it" })
+    }
+
+    /** S5.6 T8: the chain of [hold] — what waits ← on what ← what it stands behind, each link once — whose release it is, since when. */
+    fun chain(hold: kp.engine.OpenHold, state: State): String {
+        val links = arrayListOf(what(hold))
+        val seen = hashSetOf(hold.key)
+        var last = hold
+        // What it stands behind, while that stands: each link's what; then on what the last of them waits.
+        while (true) {
+            val behind = last.behind?.let(state.holds::get)?.takeIf { seen.add(it.key) } ?: break
+            links += what(behind)
+            last = behind
+        }
+        links += on(last, state)
+        return links.joinToString(" ← ") + " · release: ${hold.owner ?: BORA} · since ${time(hold.since)}"
+    }
+
+    /** What waits, in words: as the `held` record names it; a robot's message written before S5.6 by its id. */
+    private fun what(hold: kp.engine.OpenHold): String = hold.what ?: hold.id
+
+    /**
+     * On what it waits, in words: the stages or the operations in flight a swap's wait reads, as the fold has them now; a late job's
+     * report; else what the record says ends it.
+     */
+    private fun on(hold: kp.engine.OpenHold, state: State): String {
+        val failed = hold.failed?.json().orEmpty()
+        val active = office.rules.ruleSet.lifecycle.activeStates.toSet() + PAUSED
+        return when {
+            WORK_IN_FLIGHT in failed && state.machines[STAGE].orEmpty().any { it.value.state in active } ->
+                state.machines[STAGE].orEmpty().filterValues { it.state in active }.toSortedMap().entries.joinToString(", ") { "${it.key} ${it.value.state}" }
+            OPERATIONS_IN_FLIGHT in failed && state.operations.any { it.op != SWAP } ->
+                state.operations.filter { it.op != SWAP }.joinToString(", ") { "${it.op} for ${it.cause}" }
+            JOB_LATE in failed -> "the job's report"
+            // S5.6 T11: an ask for an act waits on its thread ruled — the Admin's answer, and the line he types where it has a ticket.
+            THREAD_STATE in failed -> "the Admin's answer" +
+                state.tickets.entries.firstOrNull { it.value.item == hold.id }?.let { " — $SUDO rule ${it.key} $DONE" }.orEmpty()
+            else -> hold.until
+        }
+    }
+
+    /** The stage [hold] is about: its message's, or the stage of the message its trigger answers; none for a seat's. */
+    private fun stageOf(hold: kp.engine.OpenHold, state: State): String? =
+        (state.delivered[hold.id] ?: state.delivered[hold.cause.orEmpty()])?.stage ?: state.pending[hold.id]?.stage
+
     fun stagesView(state: State = office.state): ViewOf {
         val rows = checkNotNull(reading(null, Reach.Live, state)).stages.map(::stageRow)
         return ViewOf(STAGES, state.seq, "stages · ${rows.size}", "no stage is live", rows)
@@ -455,8 +577,9 @@ internal class Views(
             stages = shownStages.toSortedMap().map { (stage, machine) -> position(stage, machine, stageEnded.getValue(stage)) },
             seats = shownSeats.toSortedMap().map { (seat, machine) -> position(seat, machine, seat !in inUse) },
             leftOut = leftOut(stages.size - shownStages.size, seats.size - shownSeats.size),
-            held = state.held.filterKeys { inScope(state.pending[it]?.stage) }.entries.map { (id, hold) -> "$id by ${hold.by} until ${hold.until}" },
-            waiting = engine.waits(state).filterValues { inScope(it.stage) }.entries.map { (id, wait) -> "$id ${wait.kind} → ${wait.to}, deadline ${wait.deadline ?: "suspended"}" },
+            // S5.6 T8: what waits, as chains — the board reads them where it read "held"; the message waits of before are no line of their own.
+            held = state.holds.values.filter { filter == null || it.id == filter || inScope(stageOf(it, state)) && stageOf(it, state) != null }.map { chain(it, state) },
+            waiting = emptyList(),
             inFlight = state.operations.filter { inScope(state.delivered[it.cause]?.stage) }.map { "${it.op} for ${it.cause} since ${it.since}" },
             openTickets = engine.tickets(state).keys.sorted(),
             budgets = "${slots.total} slots · per subscription ${slots.perSubscription.entries.joinToString(", ") { "${it.key} ${it.value}" }}" +
@@ -609,6 +732,22 @@ internal class Views(
         const val SEATS = "seats"
         const val MESSAGES = "messages"
         const val PLAN = "plan"
+        /** S5.6 T8: the sixth kind, and the page of one hold (`kp view hold h-<seq>`, kb/contracts.md §2). */
+        const val HOLDS = "holds"
+        /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */
+        val HOLD_PAGE = HOLDS.removeSuffix("s")
+        const val KEY_PREFIX = "h-"
+        private const val NOTHING_HELD = "nothing waits"
+        private const val KEPT_SOURCE = "kept"
+        private const val MAILROOM = "mailroom"
+        /** S5.6 T13: the line that prints a hold's page — a read, as `kp show` is. */
+        // T15's rehearsal: `kp view` answers the board and the TUI with a frame, which the terminal prints nothing of — `kp show` prints the page.
+        private const val SHOW_HOLD = "kp show"
+        private const val WORK_IN_FLIGHT = "office.work_in_flight"
+        private const val OPERATIONS_IN_FLIGHT = "office.operations_in_flight"
+        private const val JOB_LATE = "job.late"
+        private const val THREAD_STATE = "thread.state"
+        private const val DONE = "done"
         const val ITEM = "item"
         const val MESSAGE = "message"
         const val BEFORE = "--before"
@@ -628,9 +767,14 @@ internal class Views(
         private const val PLANNED = "planned"
         /** S5.16 T4: how an inbox line and a message's line give their time: month, day, hour and minute. */
         private val SHORT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm")
+        /** S5.6 T12: how `kp show` gives a message's time: date, hour, minute and zone. */
+        private val FULL: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm zzz")
         private val THREE = listOf("rolls", "live", "touches")
-        /** A report's three parts (the managers' three-part shape, `status-report`), as its args name them and as `kp inbox` says them. */
-        val REPORT = listOf("doing_now" to "doing now", "bora_now" to "Bora now", "after_approval" to "after approval")
+        /**
+         * A report's parts (`status-report`), as its args name them and as `kp inbox` and `kp show` head them. S5.6 T10 (Amendment 130): it
+         * only tells — what is going on, what the sender does next; `bora_now` is a part of a report written before, printed as it was.
+         */
+        val REPORT = listOf("doing_now" to "going on", "bora_now" to "Bora now (a report before S5.6)", "after_approval" to "next")
         const val DEFAULT = "default"
         /** S5.17 T7: the parts of a ruling-request's form, as its args name them (rules/message-kinds.yaml). */
         const val FORM_HAPPENED = "happened"

@@ -37,7 +37,8 @@ class KpNotifySpec : StringSpec({
                 send("teamlead", "merge", "{}")
                 classify("a blocker?")
                 fakes.until("the class-B item raised") { fakes.notifications().size == 2 }
-                val held = inbox().filter { it.startsWith("#") }.drop(1)
+                // S5.6 T13: what the Deputy keeps for Bora — holds whose release is his — heads the inbox, oldest first.
+                val held = inbox().filter { it.startsWith("#") }.take(2)
                 held.map { it.substringAfter(" · ").substringBefore(" · $stage") } shouldBe listOf("held by robot:DEP-3 · merge", "B, held by robot:DEP-9 · classify-request")
                 fakes.notifications().last() shouldBe "${held.last().substringBefore(" · ")} classify-request|$stage|rolls: none"
                 inbox() shouldContain "   default: follow-up" // a line of the item kp-notify does not show
@@ -51,7 +52,7 @@ class KpNotifySpec : StringSpec({
                 fakes.notifications().filter { "merge" in it } shouldBe emptyList()
 
                 // S5.16 T4: an inbox line begins with its time (`12-28 07:41 · `); a told message is still raised, once, as a class-B item is.
-                val told = (send("teamlead", "status-report", """{"doing_now": "the entry", "bora_now": "nothing", "after_approval": "nothing"}""") as kp.mailroom.Offer.Answered).answer.id
+                val told = (send("teamlead", "status-report", """{"doing_now": "the entry", "after_approval": "nothing"}""") as kp.mailroom.Offer.Answered).answer.id
                 fakes.until("the told message raised") { fakes.notifications().size == 4 }
                 inbox().any { it.startsWith("$told · status-report · $stage") } shouldBe true
                 DATED.containsMatchIn(hero.kp("inbox").text.lines().first { told in it }) shouldBe true

@@ -47,8 +47,8 @@ rules:
   then:
   - wake: stage-retro
 - id: RET-3
-  when: the last stage of a phase exits
-  note: start a phase-retro (always; the phase cannot exit without its retro-report)
+  when: the last stage of a phase exits — not on a phase whose plan row says open-ended, a lane every exit of which is no last one (S5.6)
+  note: start a phase-retro (always; the phase cannot exit without its retro-report). On an open-ended phase a stage's exit asks the stage retro only; the phase retro comes once, when the Admin closes the lane — its row no longer says open-ended, and its last exit, or his word to the Retro's seat, asks it
   'on':
     op: project.commit_push
     eq: ok
@@ -56,6 +56,8 @@ rules:
   - fact: stage.state
     eq: exited
   - fact: plan.last_stage_exited
+  - not:
+      fact: plan.open_ended
   then:
   - wake: phase-retro
 thresholds:

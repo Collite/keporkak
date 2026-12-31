@@ -34,7 +34,7 @@ class TheFramesSpec : StringSpec({
         ServiceOffice(mapOf("KP/P3/S3.1" to "building"), seats = listOf(SeatAt("coder-1", "coder", "KP/P3/S3.1", "junior", "idle"))).use { office ->
             val commands = KpCommands(office.office, office.world.view, zone = ZoneOffset.UTC, beat = Duration.ofMillis(200), pace = Duration.ofMillis(50))
             val asked = office.send("teamlead", "ruling-request", """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "wait", "citation": "D-1"}""", "KP/P3/S3.1")
-            val told = office.send("teamlead", "status-report", """{"doing_now": "a", "bora_now": "b", "after_approval": "c"}""", null)
+            val told = office.send("teamlead", "status-report", """{"doing_now": "a", "after_approval": "c"}""", null)
             val ticket = kp.daemon.ticketOf(office.lines(), asked.id)
             val frames = CopyOnWriteArrayList<JsonObject>()
             val out = object : Out {

@@ -23,13 +23,13 @@ data class RobotWake(val rule: String, val role: String, val mode: String)
  * An arriving message a robot takes instead of its addressee (contracts.md §2.2 `held`, §8): [by] the rule, [until]
  * what releases it. One the Deputy holds waits for Bora — it gets a [ticket] — and one QA's queue holds waits for QA.
  */
-data class RobotHold(val by: String, val until: String, val ticket: Boolean, val messageClass: MessageClass?)
+data class RobotHold(val by: String, val until: String, val ticket: Boolean, val messageClass: MessageClass?, val role: String = "")
 
 /**
  * S5.4 T5 (architecture.md §10.2): a robot's rule kept back — its `if` holds and a requirement of its `wait:` fails: HOLD, the
  * rule and that requirement as a refusal names one. Nothing of the rule is done; the mailroom writes no `held` for it before S5.6.
  */
-data class RobotWait(val rule: String, val requirement: String, val failed: Datum)
+data class RobotWait(val rule: String, val requirement: String, val failed: Datum, val role: String = "")
 
 /**
  * What the robots do with one trigger: the rules that fired, in order, their sends and wakes; for an arrival, whether a
@@ -72,6 +72,25 @@ internal class Reacting(
 
     private fun Evaluation.active(robot: Robot): Boolean = holds(robot.activeWhen).also { observed.putAll(this.observed) }
 
+    /** KP S5.6 T7: [Engine.kept] — the robot's rule [id] done when its `wait:` holds now, its `if` read when it was kept; else null. */
+    fun kept(id: String): Reaction? {
+        context ?: return null
+        val robot = rules.robots.values.firstOrNull { robot -> robot.rules.any { it.id == id } } ?: return null
+        val rule = robot.rules.single { it.id == id }
+        val evaluation = evaluation(robot)
+        if (evaluation.firstFailure(rule.wait) != null) return null
+        val sends = ArrayList<RobotSend>()
+        val wakes = ArrayList<RobotWake>()
+        rule.then.forEach { action ->
+            when (action) {
+                is Action.Send -> sends += RobotSend(rule.id, robot.role, action.kind, (evaluation.value(action.to) as? Datum.Text)?.value,
+                    filled(action.args.mapValues { evaluation.value(it.value) ?: Datum.Null }, context.stage), context.message?.id, context.stage)
+                is Action.Wake -> wakes += RobotWake(rule.id, robot.role, action.mode)
+            }
+        }
+        return Reaction(listOf(rule.id), sends, wakes, null, emptyList(), evaluation.observed.toMap())
+    }
+
     fun run(): Reaction {
         context ?: return Reaction.NONE
         if (trigger is Trigger.Release) return freed(trigger)
@@ -89,7 +108,7 @@ internal class Reacting(
                 // S5.4 T5: all of its `if` holds; a failing `wait` keeps it back — HOLD, nothing of it done.
                 evaluation.firstFailure(rule.wait)?.let { kept ->
                     observed.putAll(evaluation.observed)
-                    waits += RobotWait(rule.id, render(kept), form(kept))
+                    waits += RobotWait(rule.id, render(kept), form(kept), robot.role)
                     return@forEach
                 }
                 fired += rule.id
@@ -148,7 +167,7 @@ internal class Reacting(
                 val job = handedOver(state, robot)
                 if (state.held.values.none { it.by == ROBOT + queue.id } && (job == null || free(robot, job))) return null
                 val about = job?.let(state.delivered::get)?.stage
-                return RobotHold(ROBOT + queue.id, releasedBy(queue.nextWhen) + (about?.let { "($STAGE=$it)" } ?: ""), ticket = false, classOf(rules, kind, evaluation))
+                return RobotHold(ROBOT + queue.id, releasedBy(queue.nextWhen) + (about?.let { "($STAGE=$it)" } ?: ""), ticket = false, classOf(rules, kind, evaluation), robot.role)
             }
             val messageClass = classOf(rules, kind, evaluation).also { observed.putAll(evaluation.observed) }
             val intercepted = robot.intercepts.any { intercept ->
@@ -159,7 +178,7 @@ internal class Reacting(
             }
             if (!intercepted) return@forEach
             val answer = sends.firstOrNull { it.role == robot.role && rules.kinds[it.kind]?.to is Destination.Reply } ?: return@forEach
-            return RobotHold(ROBOT + answer.rule, releasedBy(robot.activeWhen), ticket = true, messageClass)
+            return RobotHold(ROBOT + answer.rule, releasedBy(robot.activeWhen), ticket = true, messageClass, robot.role)
         }
         return null
     }
@@ -219,6 +238,17 @@ internal fun hears(on: RobotTrigger, trigger: Trigger, context: Context?): Boole
  * Amendment 108) — [Reacting] reads no other; a report about no stage asks no fact for a rule that does not hear it.
  */
 internal class RobotNeeds(private val rules: RuleSet, private val state: State, private val trigger: Trigger) {
+    /** KP S5.6 T7: what the robot's rule [id] kept back reads when it is tried once more — its `wait:`, and what its sends carry. */
+    fun kept(id: String): List<Need> {
+        val context = Context.ofRobots(trigger, state) ?: return emptyList()
+        val robot = rules.robots.values.firstOrNull { robot -> robot.rules.any { it.id == id } } ?: return emptyList()
+        val rule = robot.rules.single { it.id == id }
+        val reading = Needs(rules, state, context, robot)
+        rule.wait.forEach(reading::requirement)
+        rule.then.filterIsInstance<Action.Send>().forEach { send -> (send.args.values + send.to).forEach(reading::value) }
+        return (listOf(Need(NOW, emptyMap())) + reading.needs).distinct()
+    }
+
     fun collect(): List<Need> {
         val context = Context.ofRobots(trigger, state) ?: return emptyList()
         val needs = LinkedHashSet<Need>()
@@ -231,6 +261,8 @@ internal class RobotNeeds(private val rules: RuleSet, private val state: State, 
                 is Trigger.Release -> robot.queue?.takeIf { trigger.job != null }?.let { reading.requirement(it.nextWhen) }
                 else -> robot.rules.filter { !it.forPersona && hears(it.on!!, trigger, context) }.forEach { rule ->
                     rule.condition.forEach(reading::requirement)
+                    // KP S5.6 T2: and what its `wait:` reads.
+                    rule.wait.forEach(reading::requirement)
                     rule.then.filterIsInstance<Action.Send>().forEach { send -> (send.args.values + send.to).forEach(reading::value) }
                 }
             }

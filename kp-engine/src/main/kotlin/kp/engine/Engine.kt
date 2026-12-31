@@ -110,6 +110,37 @@ class Engine(private val rules: RuleSet) {
     fun react(state: State, trigger: Trigger, facts: Facts, queued: Facts? = null): Reaction = Reacting(rules, state, trigger, facts, queued).run()
 
     /**
+     * KP S5.6 T7 (architecture.md §10.2): whether what the effect of [rule] declared waits, about [subject], waits no more — its
+     * `until` holds now, read with `{trigger: seat}` as the subject. Null when the rule declares none.
+     */
+    fun ended(state: State, rule: String, subject: Datum, facts: Facts): Boolean? {
+        val until = declared(rule) ?: return null
+        return Evaluation(rules, state, declaring(subject), facts).holds(until)
+    }
+
+    /** KP S5.6 T7: the facts [ended] reads. */
+    fun endNeeds(state: State, rule: String, subject: Datum): List<Need> {
+        val until = declared(rule) ?: return emptyList()
+        return (listOf(Need(NOW, emptyMap())) + Needs(rules, state, declaring(subject)).apply { requirement(until) }.needs).distinct()
+    }
+
+    private fun declared(rule: String): Requirement? = rules.lifecycle.machines.values.flatMap { it.transitions }.firstOrNull { it.id == rule }
+        ?.effects?.filterIsInstance<Effect.Hold>()?.firstOrNull()?.until
+
+    /** What `{trigger: …}` reads when a declared wait is read again: its subject, as `seat` (a late job's) and as `subject` (an ask's thread). */
+    private fun declaring(subject: Datum) = Context(Event.FACT, null, null, null, trigger = Datum.Fields(mapOf(SEAT_FIELD to subject, SUBJECT_FIELD to subject)))
+
+    /** KP S5.6 T7: the facts [kept] reads — the `wait:` of the robot's rule [rule] heard on [trigger], and what its sends carry. */
+    fun keptNeeds(state: State, trigger: Trigger, rule: String): List<Need> = RobotNeeds(rules, state, trigger).kept(rule)
+
+    /**
+     * KP S5.6 T7 (architecture.md §10.2): the robot's rule [rule], kept back by its `wait:` when it heard [trigger] — its `if` held
+     * then — tried once more: its `wait:` alone is read now, and when it holds the rule does what it would have done; null while it
+     * fails. A rule on a fact hears its trigger once: it is not heard again.
+     */
+    fun kept(state: State, trigger: Trigger, rule: String, facts: Facts): Reaction? = Reacting(rules, state, trigger, facts).kept(rule)
+
+    /**
      * For an arrival a robot's queue would take, once it has handed over a job: the [Trigger.Release] about that job, whose
      * needs ([hears]) the caller collects about the job's stage and hands to [react] (S4.18 B1; Amendment 87). Null otherwise.
      */
@@ -197,6 +228,8 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
 
 /** What `{trigger: seat}` reads at a turn's end, and the argument a message about no stage names its seat by (Amendment 120). */
 private const val SEAT_FIELD = "seat"
+/** KP S5.6 T11: the subject of a declared wait, as `{trigger: subject}` reads it. */
+private const val SUBJECT_FIELD = "subject"
 
 /** A duration as the rules write one (contracts.md §4.4): whole hours, else whole minutes, else seconds. */
 private fun written(duration: Duration): String = when {
@@ -210,7 +243,7 @@ private const val BODY_LINES = "body_lines"
 private const val HOPS = "hops_per_thread"
 private const val MAX_FIRES_DEFAULT = "max_fires_default"
 /** What a robot's send is `by`: `robot:<rule>` (contracts.md §8). */
-private const val ROBOT_BY = "robot:"
+internal const val ROBOT_BY = "robot:"
 
 private const val MAILROOM = "mailroom"
 
@@ -222,11 +255,13 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private val machines = Machines(rules, state)
     /** S5.4 T5: the first effect kept back by its `wait:` — the transition that requested it and the requirement that failed. */
     private var kept: Pair<String, Requirement>? = null
+    /** S5.6 T2: that effect, resolved as it would have been requested — what the office keeps, and names in its `held` record. */
+    private var keptEffect: Requested? = null
 
-    /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms. */
+    /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms; S5.6 T2: and what it kept. */
     private fun keptBack(rule: String, requirement: Requirement) = Decision.create(
         Outcome.HOLD, rule = rule, requirement = render(requirement), failed = form(requirement),
-        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(),
+        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(), kept = keptEffect,
     )
 
     fun run(): Decision = if (context.event == Event.MESSAGE) arrival() else fire()
@@ -515,16 +550,27 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private fun effects(effects: List<Effect>, rule: String): List<Requested> = effects.mapNotNull { effect ->
         if (effect.condition?.let(evaluation::holds) == false) return@mapNotNull null
         // S5.4 T5: an effect whose `wait:` fails keeps its rule back — the first such is the judgement's HOLD.
-        evaluation.firstFailure(effect.wait)?.let { failed -> if (kept == null) kept = rule to failed; return@mapNotNull null }
+        evaluation.firstFailure(effect.wait)?.let { failed ->
+            if (kept == null) {
+                kept = rule to failed
+                keptEffect = effect.takeIf { it !is Effect.Count }?.let { requested(it, rule) }
+            }
+            return@mapNotNull null
+        }
+        requested(effect, rule)
+    }
+
+    /** One effect as it is requested, or null for one that requests nothing of the mailroom (a count moves its counter here). */
+    private fun requested(effect: Effect, rule: String): Requested? =
         when (effect) {
             is Effect.Count -> null.also { evaluation.count(effect.counter) }
             is Effect.Emit -> Requested.Emit(rule, effect.kind, (evaluation.value(effect.to) as? Datum.Text)?.value, filled(resolved(effect.args), context.stage))
             is Effect.Do -> Requested.Do(rule, effect.operation, resolved(effect.with))
             is Effect.Report -> Requested.Report(rule, effect.to, effect.messageClass)
-            // S5.4 T5: the effect that declares one is read and carried; the mailroom writes its record from S5.6.
-            is Effect.Transition, is Effect.Wait, is Effect.Hold -> null
+            // KP S5.6 T5: the effect that declares what waits — the mailroom writes its `held` record.
+            is Effect.Hold -> effect.let { (subject, owner, until) -> Requested.Waits(rule, evaluation.value(subject) ?: Datum.Null, owner, render(until), form(until)) }
+            is Effect.Transition, is Effect.Wait -> null
         }
-    }
 
     private fun resolved(values: Map<String, Value>): Map<String, Datum> = values.mapValues { evaluation.value(it.value) ?: Datum.Null }
 
@@ -634,6 +680,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
 
     fun effect(effect: Effect) {
         effect.condition?.let(::requirement)
+        // KP S5.6 T2: what an effect's `wait:` reads is asked too — unknown, a wait would always fail.
+        effect.wait.forEach(::requirement)
         when (effect) {
             is Effect.Emit -> (effect.args.values + effect.to).forEach(::value)
             is Effect.Do -> effect.with.values.forEach(::value)

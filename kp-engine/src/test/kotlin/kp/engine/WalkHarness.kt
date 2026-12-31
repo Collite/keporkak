@@ -7,8 +7,14 @@ import kp.rules.Destination
 import kp.rules.managerOf
 import java.io.File
 
-/** One step of a walk as either side saw it: refused or not, the transitions it fired, and every stage's state. */
-data class TraceStep(val step: Int, val refused: Boolean, val fired: List<String>, val stages: Map<String, String>)
+/**
+ * One step of a walk as either side saw it: refused or not, the transitions it fired, and every stage's state. S5.6: what it kept
+ * back ([held]: a rule a `wait:` kept, or an operation whose performer answered `waiting`) and what it let go ([released]).
+ */
+data class TraceStep(
+    val step: Int, val refused: Boolean, val fired: List<String>, val stages: Map<String, String>,
+    val held: List<String> = emptyList(), val released: List<String> = emptyList(),
+)
 
 /** What the Python walker prints for [walk]: a walk's name in `rules/walks/`, or the path of a walk file elsewhere. */
 private fun walker(walk: String): List<String> {
@@ -47,6 +53,8 @@ fun walkerTrace(name: String): List<TraceStep> = pythonWalk(name).filter { it.st
         (step.getValue("refused") as Datum.Bool).value,
         (step.getValue("fired") as Datum.Items).items.map { (it as Datum.Text).value },
         (step.getValue("stages") as Datum.Fields).fields.mapValues { (it.value as Datum.Text).value },
+        (step["held"] as? Datum.Items)?.items.orEmpty().map { (it as Datum.Text).value },
+        (step["released"] as? Datum.Items)?.items.orEmpty().map { (it as Datum.Text).value },
     )
 }
 
@@ -75,6 +83,15 @@ private class WalkThrough(private val walk: Datum.Fields) {
     private var seq = 0
     private var minute = 0
     private var current = definition["stage"].text() ?: "fixture-stage"
+    /**
+     * S5.6: what waits, in the order kept — a judgement a `wait:` kept back, its trigger judged again after each step, or an operation
+     * whose performer answered `waiting`, let go by its result — and what the step being played kept and let go.
+     */
+    private class Kept(val rule: String, val trigger: Trigger?, val stage: String, val operation: String? = null, val request: String? = null)
+    private val kept = ArrayList<Kept>()
+    private val held = ArrayList<String>()
+    private val released = ArrayList<String>()
+    private val moved = ArrayList<String>()
 
     private fun now() = "2026-11-15T10:%02d:00Z".format(minute)
 
@@ -121,9 +138,12 @@ private class WalkThrough(private val walk: Datum.Fields) {
             current = step["stage"].text() ?: current
             val stageId = stage(current)
             facts.getValue(current).putAll(step["facts"].fields())
+            held.clear(); released.clear(); moved.clear()
             val decision = if (step["operation"] != null) result(step) else arrival(step, index + 1, stageId).also { byItsRule(step, index + 1, it) }
-            TraceStep(index + 1, decision.outcome == Outcome.REFUSE, decision.moves.map { it.rule },
-                stageIds.mapValues { (_, id) -> state.stage(id) ?: "planned" })
+            val refused = decision?.let { it.outcome == Outcome.REFUSE || it.outcome == Outcome.HOLD && seats(step) } == true
+            decision?.takeIf { it.outcome != Outcome.HOLD }?.moves?.forEach { moved += it.rule }
+            tryAgain()
+            TraceStep(index + 1, refused, moved.toList(), stageIds.mapValues { (_, id) -> state.stage(id) ?: "planned" }, held.toList(), released.toList())
         }
     }
 
@@ -134,13 +154,22 @@ private class WalkThrough(private val walk: Datum.Fields) {
     private fun byItsRule(step: Map<String, Datum>, number: Int, decision: Decision) {
         val named = Expectations.read(step["expect"], "walk ${definition["name"].text()} step $number")["refused_by"].text()
         val walk = "walk ${definition["name"].text()} step $number"
-        if (decision.outcome == Outcome.REFUSE && decision.rule != named) throw AssertionError("$walk: refused by ${decision.rule}, the walk names ${named ?: "no rule"}")
-        if (decision.outcome != Outcome.REFUSE && named != null) throw AssertionError("$walk: ${decision.outcome}, the walk expects a refusal by $named")
+        // S5.6 T2: a seat's message a `wait:` keeps back is refused by that rule, and nothing of it waits.
+        val refused = decision.outcome == Outcome.REFUSE || decision.outcome == Outcome.HOLD && seats(step)
+        if (refused && decision.rule != named) throw AssertionError("$walk: refused by ${decision.rule}, the walk names ${named ?: "no rule"}")
+        if (!refused && named != null) throw AssertionError("$walk: ${decision.outcome}, the walk expects a refusal by $named")
     }
 
-    private fun result(step: Map<String, Datum>): Decision {
+    private fun result(step: Map<String, Datum>): Decision? {
         val request = ids.getValue(step["request"].text()!!)
         val operation = step["operation"].text()!!
+        // S5.6 T4: a performer that answers `waiting` gives no result: the request stays in flight, held until its result lets it go.
+        if (step["result"].text() == WAITING) {
+            if (kept.none { it.operation == operation && it.request == request }) kept += Kept(operation, null, current, operation, request)
+            held += operation
+            return null
+        }
+        kept.firstOrNull { it.operation == operation && it.request == request }?.let { waited -> kept -= waited; released += operation }
         val ok = (step["result"].text() ?: "ok") == "ok"
         // The push's two facts are the engine's (S4.14, Amendment 73): the record says what the step's facts say of it.
         val facts = step["facts"].fields()
@@ -159,8 +188,49 @@ private class WalkThrough(private val walk: Datum.Fields) {
         write("""{"event":"op","op":"$operation","phase":"${if (ok) "ok" else "failed"}","cause":"$request"$told}""")
         val trigger = Trigger.Result(request, operation, ok, result = Datum.Fields(listOfNotNull(reason?.let { "reason" to Datum.Text(it) }).toMap()))
         val decision = engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger), ::observe))
-        record(decision, request)
+        if (decision.outcome == Outcome.HOLD) keep(decision, trigger) else record(decision, request)
         return decision
+    }
+
+    /** S5.6 T2: a judgement a `wait:` kept back — nothing of it written but that it waits; its trigger is judged again after each step. */
+    private fun keep(decision: Decision, trigger: Trigger) {
+        kept += Kept(checkNotNull(decision.rule), trigger, current)
+        held += checkNotNull(decision.rule)
+    }
+
+    /**
+     * S5.6 T7: what a `wait:` kept back, judged again after each step in the order kept: one whose rule now fires is let go — written
+     * as its decision says, its moves the step's — and one still kept stays. A message so let go is delivered then.
+     */
+    private fun tryAgain() {
+        val here = current
+        for (waiting in kept.filter { it.trigger != null }) {
+            kept -= waiting
+            current = waiting.stage
+            val trigger = checkNotNull(waiting.trigger)
+            val decision = engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger), ::observe))
+            if (decision.outcome == Outcome.HOLD) {
+                kept += waiting
+                continue
+            }
+            released += waiting.rule
+            decision.moves.forEach { moved += it.rule }
+            when (trigger) {
+                is Trigger.Arrival -> if (decision.outcome == Outcome.REFUSE) write(refusedRecord(decision, trigger.message.id.value)) else {
+                    write(deliveredRecord(decision, trigger.message.id.value, trigger.message.to.value))
+                    record(decision, trigger.message.id.value)
+                }
+                is Trigger.Result -> record(decision, trigger.request)
+                else -> error("a walk keeps back only a message or a result")
+            }
+        }
+        current = here
+    }
+
+    /** Whether [step]'s message is a seat's: not Bora's, the mailroom's or a robot's. */
+    private fun seats(step: Map<String, Datum>): Boolean {
+        val who = step["who"].text() ?: return false
+        return who != "bora" && who != "mailroom" && step["by"].text()?.startsWith("robot:") != true
     }
 
     private fun arrival(step: Map<String, Datum>, index: Int, stageId: String): Decision {
@@ -184,9 +254,10 @@ private class WalkThrough(private val walk: Datum.Fields) {
         messages[id] = message
         val trigger = Trigger.Arrival(message)
         val decision = engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger), ::observe))
-        // S5.4 T5: a hold's `held` record is S5.6's; the harness plays none before, as the walker plays none.
-        check(decision.outcome != Outcome.HOLD) { "walk ${definition["name"].text()} step $index: ${decision.rule} keeps it back (${decision.requirement}) — no hold is played before S5.6" }
-        if (decision.outcome == Outcome.REFUSE) write(refusedRecord(decision, id))
+        // S5.6 T2: kept back by a `wait:` — a seat's message is refused, another waits and is judged again after each step.
+        if (decision.outcome == Outcome.HOLD && seats(step)) write(refusedRecord(decision, id))
+        else if (decision.outcome == Outcome.HOLD) keep(decision, trigger)
+        else if (decision.outcome == Outcome.REFUSE) write(refusedRecord(decision, id))
         else {
             write(deliveredRecord(decision, id, to))
             record(decision, id)
@@ -210,3 +281,6 @@ fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles {
     val robotic = steps.any { step -> step["by"].text()?.startsWith("robot:") == true || step["event"] != null || step["expect"].fields().keys.any { it in setOf("sends", "wakes", "rules", "held") } }
     definition.fields["name"].text().takeUnless { robotic }
 }
+
+/** S5.6 T4: the result a walk's step gives for a performer that waits. */
+private const val WAITING = "waiting"

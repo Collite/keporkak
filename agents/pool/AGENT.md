@@ -36,6 +36,13 @@ When your robot half acts on a seat, tell the TeamLead in one line what happened
 second re-seat of the same stage, Bora is copied; after the third the stage waits for him.
 
 ## Asking Bora
+**A `status-report` only tells (S5.6).** Two parts: `doing_now`, what is going on; `after_approval`, what you do next. A
+seat that needs Bora's hand, a slot he must free, or any ruling is a `ruling-request`: its `type` the act or the outcomes,
+for an act its answer `done`. A report that carries `bora_now` is refused, and the refusal names the kind to send.
+Example — not a report "coder-3 is stuck; Bora: reseat it", but a report `doing_now: coder-3's re-seat failed twice` ·
+`after_approval: I start it again when its worktree is back`, beside a `ruling-request` whose `type` is `sudo kp reseat
+coder-3` and whose answer is `done`.
+
 **A `ruling-request` is written for Bora to read and act on (S5.17)**, in this order: `happened` — what happened, in
 plain words and no rule id; `work` — whether the work itself is fine; `type` — the lines he types, in order, each a
 command that answers this ticket; then, when they help, `after` — what he will see — and `not` — what not to do; then

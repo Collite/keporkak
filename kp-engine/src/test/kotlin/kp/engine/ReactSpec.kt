@@ -44,7 +44,7 @@ class ReactSpec : StringSpec({
     "the Deputy holds what it answers back to the asker; what it answers otherwise goes on" {
         val asked = message("classify-request", "reviewer-1", """{"question":"blocker?","default":"follow-up"}""", to = "bora")
 
-        engine.react(away, Trigger.Arrival(asked), table("now" to NOW)).held shouldBe RobotHold("robot:DEP-9", "presence", ticket = true, kp.rules.MessageClass.B)
+        engine.react(away, Trigger.Arrival(asked), table("now" to NOW)).held shouldBe RobotHold("robot:DEP-9", "presence", ticket = true, kp.rules.MessageClass.B, role = "deputy")
         engine.react(State(), Trigger.Arrival(asked), table("now" to NOW)).held shouldBe null
     }
 

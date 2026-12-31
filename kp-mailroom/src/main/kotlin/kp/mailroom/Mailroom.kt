@@ -178,6 +178,11 @@ class Mailroom private constructor(
     /** The judgement being written (contracts.md §3): its lines reach the disk together, closed by a `judged` line. */
     private var judgement: LogWriter.Judgement? = null
     private var judging = false
+    /**
+     * S5.6 T7: what opened the judgement being written and who acted in it — the cause a `released` names (`by`) and who solved it
+     * (`solved`): a message's id and sender; an operation's cause, a fact, an expiry, and `office`; Bora's signed command, `bora`.
+     */
+    private var solving: Pair<String, String>? = null
     /** Whether [spent] has been told: once, the writer taking no line after. */
     private var toldSpent = false
     /** Whether the judgement being written moved a seat or a stage: [moved] is told once it is on disk. */
@@ -475,6 +480,7 @@ class Mailroom private constructor(
      * that stands for the line already on the log (contracts.md §3).
      */
     private fun arrived(message: Message, now: String, first: (JsonObject) -> Unit): Answer {
+        if (solving == null) solving = message.id.value to message.from.value
         val engine = Engine(rules)
         val trigger = Trigger.Arrival(message)
         val stage = message.stage?.value
@@ -497,20 +503,35 @@ class Mailroom private constructor(
             first(JsonObject(message.json - "seq"))
             return keep(message, held, refusal, reaction, now)
         }
-        if (decision.outcome == Outcome.HOLD) return keptBack(message, decision)
+        if (decision.outcome == Outcome.HOLD) {
+            first(JsonObject(message.json - "seq"))
+            return keptBack(message, decision, now)
+        }
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         first(JsonObject(message.json - "seq" + listOfNotNull(deadline?.let { DEADLINE to JsonPrimitive(it) })))
         return settle(message, decision, now, arrival = reaction)
     }
 
     /**
-     * S5.4 T5: a message whose rule keeps it back — HOLD: every `require` held and a `wait:` failed (architecture.md §10.2). No
-     * rule on master has a `wait:`, so only a spec's rule set meets it. Its `held` record and its release are S5.6's: until then
-     * nothing of it is written, the journal says why, and the sender is answered `held` with the rule and the requirement.
+     * A message whose rule keeps it back — HOLD: every `require` held and a `wait:` failed (S5.4 T5; architecture.md §10.2), its line
+     * written. S5.6 T2: a seat's message is refused, as one whose guard fails is, and nothing of it waits — never is a seat's message
+     * tried again — though not counted against it: it did nothing wrong. Any other — Bora's, a robot's, the mailroom's — is held: one
+     * `held` record, judged again at its release. A message a robot let go and its rule keeps back ends the robot's hold first.
      */
-    private fun keptBack(message: Message, decision: Decision): Answer {
-        journal("${message.kind} from ${message.from.value} is kept back by ${decision.rule}: ${decision.requirement} — nothing of it is written before S5.6")
-        return Answer(Status.HELD, message.id.value, rule = decision.rule, requirement = decision.requirement, failed = decision.failed)
+    private fun keptBack(message: Message, decision: Decision, now: String): Answer {
+        val id = message.id.value
+        folded.standingOn(id)?.takeIf { it.robotsMessage }?.let { robot ->
+            write(line(now, EVENT to text(RELEASED), HOLD to JsonPrimitive(robot.key), ID to text(id), BY to text(decision.rule), SOLVED to text(robot.by)))
+        }
+        if (message.by.startsWith(SEAT_BY)) {
+            val refusals = folded.refusalsOn(message.from.value, utc(now).toLocalDate().toString())
+            write(line(now, EVENT to text("refused"), ID to text(id), RULE to text(decision.rule), REQUIREMENT to text(decision.requirement),
+                FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to JsonPrimitive(refusals)))
+            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals)
+        }
+        writeHold(id, checkNotNull(decision.rule), decision, "${message.kind} from ${message.from.value}", rules.engagement.releaseOf(message.from.value),
+            buildJsonObject { put(ON, JsonPrimitive(MESSAGE)); put(ID, JsonPrimitive(id)) }, now)
+        return Answer(Status.HELD, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed)
     }
 
     /**
@@ -523,7 +544,7 @@ class Mailroom private constructor(
         if (refusal != null) return settle(message, refusal, now)
         val id = message.id.value
         writeHeld(id, held, now)
-        carry(reaction, id, now)
+        carry(reaction, id, now, Trigger.Arrival(message))
         return Answer(Status.HELD, id, rule = held.by)
     }
 
@@ -576,8 +597,11 @@ class Mailroom private constructor(
     private fun writeHeld(id: String, held: RobotHold, now: String) {
         val raised = folded.tickets.entries.firstOrNull { it.value.item == id }?.key
         val ticket = if (held.ticket) raised ?: (writer.last + 1) else null
+        // S5.6 T3: what the mailroom keeps itself is a hold — the same record, of the source `kept`: what waits, whose the release is.
+        val message = messages[id]
         write(line(now, EVENT to text("held"), ID to text(id), BY to text(held.by), UNTIL to text(held.until), TICKET to ticket?.let(::JsonPrimitive),
-            DEADLINE to null, keepNull = setOf(DEADLINE)))
+            DEADLINE to null, WHAT to text(message?.let { "${it.kind} from ${it.from.value} to ${it.to.value}" }), SOURCE to text(KEPT),
+            RELEASE to text(rules.engagement.releaseOf(held.role.ifEmpty { null })), keepNull = setOf(DEADLINE)))
         if (raised == null && ticket != null && held.messageClass == MessageClass.B) notify(ticket, id, now)
     }
 
@@ -588,8 +612,8 @@ class Mailroom private constructor(
      */
     private fun settle(message: Message, decision: Decision, now: String, arrival: Reaction? = null): Answer {
         val id = message.id.value
-        // S5.4 T5: a message let go by a robot and kept back by its rule stays as it is — the robot's `held` stands (S5.6 writes more).
-        if (decision.outcome == Outcome.HOLD) return keptBack(message, decision)
+        // S5.4 T5, S5.6 T2: a message let go by a robot and kept back by its rule — written already.
+        if (decision.outcome == Outcome.HOLD) return keptBack(message, decision, now)
         if (decision.outcome == Outcome.REFUSE) {
             // `refusals.today` is a seat's (contracts.md §4.4): Bora's, a robot's and the mailroom's refusals are not reported. S5.17 T9: nor
             // is one for no fault of the seat — its failed requirement reads a fact of `refusals_not_counted` (no slot open): the count
@@ -615,6 +639,10 @@ class Mailroom private constructor(
         val ended = decision.effects.filterIsInstance<Requested.Do>().filter { it.operation in ENDS_A_SEAT }.mapNotNull { (it.with[SEAT] as? Datum.Text)?.value }.toSet()
         val engine = Engine(rules)
         val woke = addressees.filter { it !in ended && !engine.quietCopy(message.kind, message.to.value, it) && awake(it) }
+        // S5.6 T3: a wake the mailroom keeps for a seat that is not live — it waits for the seat's start.
+        val asked = decision.effects.filterIsInstance<Requested.Do>().filter { it.operation == SEAT_WAKE }.mapNotNull { (it.with[SEAT] as? Datum.Text)?.value }.toSet()
+        addressees.filter { it !in ended && it !in woke && it !in asked && !engine.quietCopy(message.kind, message.to.value, it) && wakeKept(it) }
+            .forEach { seat -> keepWake(seat, "$seat's start", now) }
         val raised = folded.tickets.entries.firstOrNull { it.value.item == id }?.key
         val ticket = raised ?: (writer.last + 1).takeIf { decision.waitsForBora }
         write(line(now, EVENT to text("delivered"), ID to text(id), TO to texts(addressees), WOKE to woke.takeIf { it.isNotEmpty() }?.let(::texts),
@@ -637,7 +665,7 @@ class Mailroom private constructor(
         // between — after its transitions and its operations, which every reader of a step's own lines takes straight after the
         // `delivered` (the player's state of a step, Script.kt `ownState`).
         jobsAt(message, addressees, deadline, now)
-        arrival?.let { carry(it, id, now) }
+        arrival?.let { carry(it, id, now, Trigger.Arrival(message)) }
         hear(Trigger.Delivered(id), id, now, message.stage?.value)
         return Answer(Status.DELIVERED, id, transition = decision.rule)
     }
@@ -660,9 +688,11 @@ class Mailroom private constructor(
         val other = reaction?.held?.takeIf { it.by != hold.by }
         if (reaction != null && other != null) {
             writeHeld(id, other, now)
-            if (other.ticket) carry(reaction, id, now)
+            if (other.ticket) carry(reaction, id, now, trigger)
             return
         }
+        // S5.6 T7: what the robot kept is let go — its hold released, by what the judgement being written did, who did it.
+        folded.standingOn(id)?.takeIf { it.robotsMessage }?.let { released(it, now) }
         val answer = settle(message, engine.judge(folded, trigger, facts), now)
         if (answer.status == Status.REFUSED) tell(message, answer)
     }
@@ -781,6 +811,7 @@ class Mailroom private constructor(
         if (manager == null) {
             write(line(now, EVENT to text("expired"), ID to text(id), REPORT to text(BORA), CLASS to text(MessageClass.C.name), TICKET to JsonPrimitive(writer.last + 1),
                 DEADLINE to null, keepNull = setOf(DEADLINE)))
+            job?.seat?.let { seat -> late(seat, id) }
             return
         }
         write(line(now, EVENT to text("expired"), ID to text(id), DEADLINE to null, keepNull = setOf(DEADLINE)))
@@ -800,12 +831,229 @@ class Mailroom private constructor(
             })
         }
         carrying += { arrive(Author(MAILROOM, MAILROOM, false), input) }
+        late(seat, id)
     }
+
+    /**
+     * S5.6 T5: the job [id] of [seat] is late — the fact `job.late(seat)`, true, in the judgement of its expiry: the rule that hears it
+     * declares a hold on the seat (SEAT-68).
+     */
+    private fun late(seat: String, id: String) =
+        fact(FactRef(JOB_LATE, mapOf(SEAT to Datum.Text(seat))), Datum.Bool(true), messages[folded.jobs[id]?.cause]?.stage?.value, "the job $id's promised time ran out")
 
     /** S5.4 T10: the manager of [seat] — its role's `reports_to`, the role the pool's scheduled seat names, else the one its name holds. */
     private fun managerOfSeat(seat: String): String? {
         val role = scheduled().firstOrNull { it.seat == seat }?.role ?: rules.engagement.roleOf(seat)
         return role?.let { rules.engagement.roles[it]?.reportsTo }
+    }
+
+    // ---- the holds (KP S5.6; contracts.md §2.2, §4 "For S5.6", Amendment 130; architecture.md §10.2)
+
+    /**
+     * S5.6 T2: a judgement of what the office itself carries — an operation's result, a fact, an expiry — came to HOLD: what its rule's
+     * `wait:` kept back, an operation or a message the rules send, waits in one `held` record, its trigger kept to be judged again.
+     */
+    private fun hold(decision: Decision, trigger: Trigger?, cause: String, now: String) {
+        val rule = checkNotNull(decision.rule)
+        writeHold(cause, rule, decision, what(decision.kept, rule), rules.engagement.releaseOf(messages[cause]?.from?.value), trigger?.let(::triggerOf), now)
+    }
+
+    private fun writeHold(id: String, by: String, decision: Decision, what: String, release: String, trigger: JsonObject?, now: String) =
+        writeHold(id, by, checkNotNull(decision.rule), decision.requirement.orEmpty(), decision.failed, decision.observed, what, release, trigger, now)
+
+    private fun writeHold(id: String, by: String, wait: kp.engine.RobotWait, what: String, release: String, trigger: JsonObject?, now: String) =
+        writeHold(id, by, wait.rule, wait.requirement, wait.failed, emptyMap(), what, release, trigger, now)
+
+    /**
+     * One `held` record of the source `wait` (contracts.md §2.2): what waits — [id], and in words [what] — kept by [by], by [rule] and its
+     * [requirement], whose the [release] is, the facts read, and the [trigger] judged again at the release. A hold that stands on the same
+     * thing by the same rule is not written twice: the trigger came again, and nothing more waits.
+     */
+    private fun writeHold(
+        id: String, by: String, rule: String, requirement: String, failed: Datum?, observed: Map<String, Datum>, what: String, release: String, trigger: JsonObject?, now: String,
+    ) {
+        if (folded.holds.values.any { it.id == id && it.by == by && it.source == WAIT }) return
+        write(line(now, EVENT to text("held"), ID to text(id), BY to text(by), UNTIL to text(requirement), WHAT to text(what), SOURCE to text(WAIT),
+            RULE to text(rule), REQUIREMENT to text(requirement), FAILED to failed?.element(), OBSERVED to observed.takeIf { it.isNotEmpty() }?.let(::fields),
+            RELEASE to text(release), TRIGGER to trigger))
+    }
+
+    /**
+     * S5.6 T3 (architecture.md §10.2, source 2): a wake the mailroom keeps for [seat], which is not live — one `held` record of the source
+     * `kept`, `by: mailroom`, until [until]; its release the manager of the seat's role. One hold a seat: a second wake kept joins it.
+     */
+    private fun keepWake(seat: String, until: String, now: String) {
+        if (folded.holds.values.any { it.id == seat && it.source == KEPT && it.by == MAILROOM }) return
+        write(line(now, EVENT to text("held"), ID to text(seat), BY to text(MAILROOM), UNTIL to text(until), WHAT to text("a wake of $seat"),
+            SOURCE to text(KEPT), RELEASE to text(rules.engagement.releaseOf(seat))))
+    }
+
+    /**
+     * S5.6 T3: whether a wake of [seat] is one the mailroom keeps — the log does not hold the seat live, the seats hold no idle
+     * session of it, and no wake of it is in flight (one in flight is given when the seat is free).
+     */
+    private fun wakeKept(seat: String): Boolean =
+        notLive(seat) && !deliveries.idle(seat) && folded.operations.none { it.op == SEAT_WAKE && (it.with.fields[SEAT] as? Datum.Text)?.value == seat }
+
+    /**
+     * Whether [seat] is a seat the log does not hold live: its machine in no live state (`ready`, `busy`, `idle`), and no start of
+     * it ended `ok` after its last move (contracts.md §2.2, §4.4). A party is none.
+     */
+    private fun notLive(seat: String): Boolean {
+        if (seat in PARTIES) return false
+        val machine = folded.machine(SEAT_MACHINE, seat) ?: return false
+        if (machine.state in LIVE_SEATS) return false
+        val started = folded.sessions[seat] ?: return true
+        return !instant(started).isAfter(instant(machine.since))
+    }
+
+    /**
+     * S5.6 T4 (architecture.md §10.2, source 3): the performer of [request] answered that it waits [on] what — one `held` record of the
+     * source `waiting`, by the operation, on its cause; the request stays in flight. A hold that stands on it already stands.
+     */
+    private fun waiting(request: OperationRequest, on: String, now: String) {
+        if (folded.holds.values.any { it.source == WAITING && it.id == request.cause && it.by == request.operation }) return
+        val what = request.operation + ((request.with.fields[STAGE] as? Datum.Text)?.value?.let { " for $it" }.orEmpty())
+        val trigger = buildJsonObject { put(ON, JsonPrimitive(OP)); put(OP, JsonPrimitive(request.operation)); put(CAUSE, JsonPrimitive(request.cause)); put(WITH, request.with.element()) }
+        write(line(now, EVENT to text("held"), ID to text(request.cause), BY to text(request.operation), UNTIL to text(on), WHAT to text(what),
+            SOURCE to text(WAITING), RELEASE to text(rules.engagement.releaseOf(messages[request.cause]?.from?.value)), TRIGGER to trigger))
+    }
+
+    /**
+     * S5.6 T7 (architecture.md §10.2): a release is a consequence. What a `wait:` kept back is judged again, in the order it was kept,
+     * once the judgement being written has done all else: one whose rule now applies is let go — `released`, by what opened this
+     * judgement and who acted in it — and done as its decision says, in this judgement: a message delivered or refused, an
+     * operation's result, a fact or an expiry recorded; a robot's rule carried. One still kept stays; nothing is written of it. Never
+     * a seat's message: none waits. True when it let one go and did it: what it did may free the next, so the judgement tries again
+     * before it closes — every hold one judgement frees is released in it, by what opened it (review-090 B1).
+     */
+    private fun tryAgain(): Boolean {
+        val engine = Engine(rules)
+        // S5.6 T5: what a rule declared waits ends when its `until` holds — the job closed.
+        for (standing in folded.holds.values.filter { it.source == EFFECT }) {
+            val rule = standing.rule ?: continue
+            val subject = Datum.Text(standing.id)
+            val now = now()
+            if (engine.ended(folded, rule, subject, table(engine.endNeeds(folded, rule, subject), messages[standing.cause]?.stage?.value, now)) == true) released(standing, now)
+        }
+        for (standing in folded.holds.values.filter { it.source == WAIT }) {
+            val trigger = standing.trigger?.let(::triggerFrom) ?: continue
+            val now = now()
+            val stage = (trigger as? Trigger.Arrival)?.message?.stage?.value ?: messages[standing.id]?.stage?.value ?: (trigger as? Trigger.Changed)?.stage
+            // S5.6 T7: a hold whose stage has ended since it was written can no longer come true: closed, with the reason, as a ticket is.
+            ended(stage, standing.since)?.let { reason -> released(standing, now, solved = null, reason = reason); continue }
+            if (standing.by.startsWith(ROBOT)) {
+                val rule = standing.by.removePrefix(ROBOT)
+                val reaction = engine.kept(folded, trigger, rule, table(engine.keptNeeds(folded, trigger, rule), stage, now)) ?: continue
+                released(standing, now)
+                reaction.wakes.filter { it.rule == rule }.forEach { wake ->
+                    request(SEAT_WAKE, standing.id, Datum.Fields(mapOf(ROLE to Datum.Text(wake.role), MODE to Datum.Text(wake.mode), RULE to Datum.Text(wake.rule))), now)
+                }
+                reaction.sends.filter { it.rule == rule }.forEach { send -> carrying += { arrive(Author(send.role, ROBOT + send.rule, false), sendInput(send)) } }
+                continue
+            }
+            val decision = engine.judge(folded, trigger, table(engine.needs(folded, trigger), stage, now))
+            if (decision.outcome == Outcome.HOLD) continue
+            released(standing, now)
+            when (trigger) {
+                is Trigger.Arrival -> settle(trigger.message, decision, now).also { if (it.status == Status.REFUSED) tell(trigger.message, it) }
+                is Trigger.Result -> record(decision, trigger.request, now, trigger = trigger)
+                is Trigger.Expiry -> record(decision, trigger.message, now, trigger = trigger)
+                else -> record(decision, standing.id, now, trigger = trigger)
+            }
+            return true
+        }
+        return false
+    }
+
+    /** S5.6 T7: why what waits on [stage] can no longer come true — the stage moved into a terminal state after [since]; null while it can. */
+    private fun ended(stage: String?, since: String): String? {
+        val machine = stage?.let { folded.machine(STAGE_MACHINE, it) } ?: return null
+        // When it entered that state: a move to the same state since (T-104 at an exit) ends nothing.
+        if (rules.lifecycle.machines.values.firstOrNull { it.name == STAGE_MACHINE }?.states?.get(machine.state)?.terminal != true || !instant(machine.entered).isAfter(instant(since))) return null
+        return "$stage ${machine.state}: what it waited for can no longer come true"
+    }
+
+    /** S5.6 T7: an operation whose performer answered `waiting`, performed once more: its answer — a result, or waiting again — comes as any. */
+    private fun retry(waiting: kp.engine.OpenHold) {
+        val trigger = waiting.trigger as? Datum.Fields ?: return
+        val with = trigger.fields[WITH] as? Datum.Fields ?: Datum.Fields(emptyMap())
+        if (folded.holds[waiting.key] == null) return
+        perform(OperationRequest(waiting.by, waiting.id, with))
+    }
+
+    /**
+     * S5.6 T7: the `released` record of [standing] (contracts.md §2.2): the `seq` of its `held`, what waited, by what — the cause of the
+     * judgement being written — who solved it, or why it was closed.
+     */
+    private fun released(standing: kp.engine.OpenHold, now: String, solved: String? = solving?.second, reason: String? = null) {
+        write(line(now, EVENT to text(RELEASED), HOLD to JsonPrimitive(standing.key), ID to text(standing.id), BY to text(solving?.first ?: standing.id),
+            SOLVED to text(solved.takeIf { reason == null }), REASON to text(reason)))
+    }
+
+    /** A trigger as a `held` record kept it ([triggerOf]): null for one this mailroom does not judge again. */
+    private fun triggerFrom(kept: Datum): Trigger? {
+        val fields = (kept as? Datum.Fields)?.fields ?: return null
+        fun text(key: String) = (fields[key] as? Datum.Text)?.value
+        return when (text(ON)) {
+            MESSAGE -> text(ID)?.let(messages::get)?.let(Trigger::Arrival)
+            OP_RESULT -> Trigger.Result(text(CAUSE) ?: return null, text(OP) ?: return null, (fields[OK] as? Datum.Bool)?.value == true,
+                fields[WITH] as? Datum.Fields ?: Datum.Fields(emptyMap()), fields[RESULT] as? Datum.Fields ?: Datum.Fields(emptyMap()))
+            EXPIRY -> text(ID)?.let(Trigger::Expiry)
+            FACT -> Trigger.Changed(text(FACT) ?: return null, (fields[PARAMS] as? Datum.Fields)?.fields.orEmpty(), text(STAGE))
+            DELIVERED -> text(ID)?.let(Trigger::Delivered)
+            PRESENCE -> text(STATE)?.let(Trigger::Presence)
+            else -> null
+        }
+    }
+
+    /**
+     * S5.6 T5 (architecture.md §10.2, source 4): what a rule declares waits — one `held` record of the source `effect` on its subject,
+     * by the rule, until its requirement, whose the release is: the role it names, or the manager of the subject's role for
+     * `reports_to`, else the Admin. One that stands on the subject by the rule stands: nothing more is written.
+     */
+    private fun declared(waits: Requested.Waits, cause: String, now: String) {
+        val subject = (waits.subject as? Datum.Text)?.value ?: waits.subject.json()
+        if (folded.holds.values.any { it.id == subject && it.by == waits.rule && it.source == EFFECT }) return
+        val owner = if (waits.owner == REPORTS_TO) rules.engagement.releaseOf(subject) else waits.owner
+        // S5.6 T11: an ask for an act names the act — the first line Bora is to type — and its sender.
+        val ask = messages[cause]?.takeIf { it.kind == RULING_REQUEST }
+        val act = ask?.args?.get(TYPE_ARG)?.let { (it as? kotlinx.serialization.json.JsonArray)?.firstOrNull() ?: it }?.jsonPrimitive?.contentOrNull
+        val what = folded.openJobs(subject).firstOrNull { it.late }?.let { job -> "the job ${job.id} of $subject, past its promised time" }
+            ?: ask?.let { "an act ${it.from.value} asks of the Admin" + (act?.let { line -> ": $line" }.orEmpty()) } ?: subject
+        // S5.6 T6: the chain — a seat whose wake the mailroom keeps cannot do its job: what waits on the seat stands behind that wake.
+        val behind = folded.holds.values.firstOrNull { it.id == subject && it.source == KEPT && it.by == MAILROOM }?.key
+        write(line(now, EVENT to text("held"), ID to text(subject), BY to text(waits.rule), UNTIL to text(waits.until), WHAT to text(what), SOURCE to text(EFFECT),
+            RULE to text(waits.rule), REQUIREMENT to text(waits.until), FAILED to waits.form.element(), RELEASE to text(owner), BEHIND to behind?.let(::JsonPrimitive),
+            CAUSE to text(cause)))
+    }
+
+    /** What a HOLD kept, in words: the operation and whom or what it is for; the message the rules would send; else what the rule does. */
+    private fun what(kept: Requested?, rule: String): String = when (kept) {
+        is Requested.Do -> kept.operation + listOfNotNull(
+            (kept.with[STAGE] as? Datum.Text)?.value?.let { " for $it" }, (kept.with[SEAT] as? Datum.Text)?.value?.let { " of $it" }).joinToString("")
+        is Requested.Emit -> "${kept.kind}${kept.to?.let { " to $it" }.orEmpty()}"
+        is Requested.Report -> "a class ${kept.messageClass.name} item for ${kept.to}"
+        is Requested.Waits -> "what ${kept.rule} declares waits"
+        null -> "what $rule does"
+    }
+
+    /** A trigger as a `held` record keeps it (S5.6 T2): enough to judge it again at the release. */
+    private fun triggerOf(trigger: Trigger): JsonObject = buildJsonObject {
+        when (trigger) {
+            is Trigger.Arrival -> { put(ON, JsonPrimitive(MESSAGE)); put(ID, JsonPrimitive(trigger.message.id.value)) }
+            is Trigger.Result -> {
+                put(ON, JsonPrimitive(OP_RESULT)); put(OP, JsonPrimitive(trigger.operation)); put(OK, JsonPrimitive(trigger.ok)); put(CAUSE, JsonPrimitive(trigger.request))
+                put(WITH, trigger.with.element()); put(RESULT, trigger.result.element())
+            }
+            is Trigger.Expiry -> { put(ON, JsonPrimitive(EXPIRY)); put(ID, JsonPrimitive(trigger.message)) }
+            is Trigger.Changed -> {
+                put(ON, JsonPrimitive(FACT)); put(FACT, JsonPrimitive(trigger.fact)); put(PARAMS, fields(trigger.params)); trigger.stage?.let { put(STAGE, JsonPrimitive(it)) }
+            }
+            is Trigger.Delivered -> { put(ON, JsonPrimitive(DELIVERED)); put(ID, JsonPrimitive(trigger.message)) }
+            is Trigger.Presence -> { put(ON, JsonPrimitive(PRESENCE)); put(STATE, JsonPrimitive(trigger.state)) }
+            is Trigger.Release -> { put(ON, JsonPrimitive(RELEASE)); put(ROBOT_OF, JsonPrimitive(trigger.robot)); trigger.job?.let { put(JOB, JsonPrimitive(it)) } }
+        }
     }
 
     // ---- the robots (contracts.md §8)
@@ -818,13 +1066,18 @@ class Mailroom private constructor(
      */
     private fun fact(fact: FactRef, value: Datum, stage: String?, evidence: String?, always: Boolean = false, first: ((JsonObject) -> Unit)? = null) {
         val now = now()
+        if (solving == null) solving = fact.toString() to (if (fact.name == BORA_ACTED) BORA else OFFICE)
         val engine = Engine(rules)
         val trigger = Trigger.Changed(fact.name, fact.params, stage)
         val facts = table(engine.needs(folded, trigger) + hears(engine, trigger), stage, now, mapOf(fact to value))
         val decision = engine.judge(folded, trigger, facts)
         val reaction = if (robots) engine.react(folded, trigger, facts) else null
         val carried = first != null
-        if (!always && !carried && decision.moves.isEmpty() && decision.effects.isEmpty() && reaction?.fired.isNullOrEmpty() && freed(fact to value, stage, now).isEmpty()) return
+        // S5.6 T2: a rule kept back by its `wait:` — the guard's or a robot's — is something too: its `held` record follows the fact's.
+        val kept = decision.outcome == Outcome.HOLD || !reaction?.waits.isNullOrEmpty()
+        // S5.6 T7: a fact a standing hold's requirement reads is judged though it triggers nothing: it may let the hold go.
+        val awaited = folded.holds.values.any { it.source == WAIT && it.failed?.let { failed -> reads(failed, fact.name) } == true }
+        if (!always && !carried && !kept && !awaited && decision.moves.isEmpty() && decision.effects.isEmpty() && reaction?.fired.isNullOrEmpty() && freed(fact to value, stage, now).isEmpty()) return
         val party = fact.name.substringBefore('.').takeIf { it in PARTIES }
         val subject = fact.params.values.joinToString(", ") { (it as? Datum.Text)?.value ?: it.json() }.ifEmpty { stage ?: party ?: office.value }
         // The record carries its parameters and its stage (contracts.md §2.2, Amendment 24): a start carries it again exactly.
@@ -832,8 +1085,8 @@ class Mailroom private constructor(
             PARAMS to JsonObject(fact.params.mapValues { it.value.element() }), STAGE to text(stage), keepNull = setOf(STAGE))
         if (first != null) first(line) else write(line, stage)
         val cause = fact.toString()
-        record(decision, cause, now)
-        reaction?.let { carry(it, cause, now) }
+        record(decision, cause, now, trigger = trigger)
+        reaction?.let { carry(it, cause, now, trigger) }
     }
 
     /**
@@ -856,7 +1109,7 @@ class Mailroom private constructor(
     private fun hear(trigger: Trigger, cause: String, now: String, stage: String?, state: State = folded) {
         if (!robots) return
         val engine = Engine(rules)
-        carry(engine.react(state, trigger, table(engine.hears(state, trigger), stage, now)), cause, now)
+        carry(engine.react(state, trigger, table(engine.hears(state, trigger), stage, now)), cause, now, trigger)
     }
 
     /**
@@ -864,23 +1117,31 @@ class Mailroom private constructor(
      * mode and rule — and a send is carried after the lines being written, through the loop, from the robot's role,
      * `by: robot:<rule>`: in the same judgement, judged in turn.
      */
-    private fun carry(reaction: Reaction, cause: String, now: String) {
+    private fun carry(reaction: Reaction, cause: String, now: String, trigger: Trigger? = null) {
+        // S5.6 T2: a robot's rule kept back by its `wait:` — what it would send or wake waits, in one `held` record each.
+        reaction.waits.forEach { wait ->
+            writeHold(cause, ROBOT + wait.rule, wait, "what ${wait.rule} of the ${wait.role}'s robot does", rules.engagement.releaseOf(wait.role), trigger?.let(::triggerOf), now)
+        }
         reaction.wakes.forEach { wake ->
             request(SEAT_WAKE, cause, Datum.Fields(mapOf(ROLE to Datum.Text(wake.role), MODE to Datum.Text(wake.mode), RULE to Datum.Text(wake.rule))), now)
             // A robot's wake of a scheduled seat's role asks that seat a job (S5.3 T4), in the judgement that requests the wake.
-            scheduled().firstOrNull { it.role == wake.role }?.let { seat -> ask(seat.seat, cause, promisedFrom(now, seat.job?.promised?.let(::duration)), seat.job?.notes, now) }
-        }
-        reaction.sends.forEach { send ->
-            val input = buildJsonObject {
-                put(KIND, JsonPrimitive(send.kind))
-                send.to?.let { put(TO, JsonPrimitive(it)) }
-                send.re?.let { put(RE, JsonPrimitive(it)) }
-                send.stage?.let { put(STAGE, JsonPrimitive(it)) }
-                put(SUBJECT, JsonPrimitive("${send.kind} ($ROBOT${send.rule})"))
-                put(ARGS, fields(send.args))
+            scheduled().firstOrNull { it.role == wake.role }?.let { seat ->
+                ask(seat.seat, cause, promisedFrom(now, seat.job?.promised?.let(::duration)), seat.job?.notes, now)
+                // S5.6 T3: the performer keeps the wake until the seat is started (S4.34): a hold the mailroom writes, in the same judgement.
+                if (wakeKept(seat.seat)) keepWake(seat.seat, "${seat.seat}'s start (${wake.rule}, ${wake.mode})", now)
             }
-            carrying += { arrive(Author(send.role, ROBOT + send.rule, false), input) }
         }
+        reaction.sends.forEach { send -> carrying += { arrive(Author(send.role, ROBOT + send.rule, false), sendInput(send)) } }
+    }
+
+    /** A robot's send as the loop takes it in: its kind, addressee, reply and stage, a subject naming the rule, its args. */
+    private fun sendInput(send: kp.engine.RobotSend): JsonObject = buildJsonObject {
+        put(KIND, JsonPrimitive(send.kind))
+        send.to?.let { put(TO, JsonPrimitive(it)) }
+        send.re?.let { put(RE, JsonPrimitive(it)) }
+        send.stage?.let { put(STAGE, JsonPrimitive(it)) }
+        put(SUBJECT, JsonPrimitive("${send.kind} ($ROBOT${send.rule})"))
+        put(ARGS, fields(send.args))
     }
 
     /**
@@ -889,6 +1150,9 @@ class Mailroom private constructor(
      * judgement being written already carries — in it.
      */
     private fun letGo() = freed(null, null, now()).forEach { id -> carrying += { release(id) } }
+
+    /** S5.6 T2: a message a robot let go that its rule's `wait:` keeps back is the rule's now — no robot lets it go again. */
+    private fun keptByARule(id: String): Boolean = folded.holds.values.any { it.id == id && it.source == WAIT }
 
     /**
      * What the robots would let go now, in order — with [known], a fact just reported about [stage], read where the
@@ -900,7 +1164,7 @@ class Mailroom private constructor(
         return engine.holders(folded).flatMap { asked ->
             val about = asked.job?.let(messages::get)?.stage?.value
             val facts = table(engine.hears(folded, asked), about, now, listOfNotNull(known?.takeIf { about == stage }).toMap())
-            engine.react(folded, asked, facts).released
+            engine.react(folded, asked, facts).released.filterNot(::keptByARule)
         }
     }
 
@@ -910,6 +1174,7 @@ class Mailroom private constructor(
             is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut))
             is Requested.Do -> request(effect.operation, cause, Datum.Fields(effect.with), now)
             is Requested.Report -> Unit
+            is Requested.Waits -> declared(effect, cause, now)
         }
     }
 
@@ -927,6 +1192,7 @@ class Mailroom private constructor(
      */
     private fun expire(id: String, standing: Expired? = null, first: ((JsonObject) -> Unit)? = null) {
         val now = now()
+        if (solving == null) solving = id to OFFICE
         val engine = Engine(rules)
         val trigger = Trigger.Expiry(id)
         val decision = engine.judge(folded, trigger, table(engine, trigger, messages[id]?.stage?.value, now))
@@ -936,7 +1202,7 @@ class Mailroom private constructor(
         val line = line(now, EVENT to text("expired"), ID to text(id), RULE to text(decision.rule), REPORT to text(report?.to),
             CLASS to text(report?.messageClass?.name), TICKET to ticket?.let(::JsonPrimitive), DEADLINE to text(decision.deadline), keepNull = setOf(DEADLINE))
         if (first != null) first(line) else write(line)
-        record(decision, id, now)
+        record(decision, id, now, trigger = trigger)
         if (ticket != null && report?.messageClass == MessageClass.B) notify(ticket, id, now)
         hear(trigger, id, now, messages[id]?.stage?.value)
     }
@@ -945,7 +1211,9 @@ class Mailroom private constructor(
      * What a judgement of a result or an expiry decided: its transitions and its effects, caused by [cause]. [failed]: the
      * reason of an operation's result `failed` that is being judged — what a `nudge` its arrows emit carries as its body.
      */
-    private fun record(decision: Decision, cause: String, now: String, failed: String? = null) {
+    private fun record(decision: Decision, cause: String, now: String, failed: String? = null, trigger: Trigger? = null) {
+        // S5.6 T2 (architecture.md §10.2, source 1): kept back by a `wait:` — nothing of the rule is done, and one `held` record says what waits.
+        if (decision.outcome == Outcome.HOLD) return hold(decision, trigger, cause, now)
         transitions(decision, cause, now)
         effects(decision, cause, now, failed)
     }
@@ -1048,6 +1316,13 @@ class Mailroom private constructor(
      */
     private fun complete(request: OperationRequest, result: OperationResult, first: (JsonObject) -> Unit = { write(it) }) {
         val now = now()
+        // S5.6 T4: a performer that waits gives no result — the request stays in flight — and what waits is one `held` of the source `waiting`.
+        if (result is OperationResult.Waiting) return waiting(request, result.on, now)
+        if (solving == null) solving = request.cause to OFFICE
+        // S5.6 T7: the result of an operation that waited lets its hold go, before the result is written.
+        folded.holds.values.firstOrNull { it.source == WAITING && it.id == request.cause && it.by == request.operation }?.let { waited ->
+            released(waited, now, solved = OFFICE)
+        }
         // A wake's result names its seat as its request does (contracts.md §4.4, Amendment 28): two wakes of one message end apart.
         val wakes = (request.with.fields[SEAT] as? Datum.Text)?.takeIf { request.operation == SEAT_WAKE }?.let { Datum.Fields(mapOf(SEAT to it)).element() }
         first(when (result) {
@@ -1067,8 +1342,18 @@ class Mailroom private constructor(
         val trigger = Trigger.Result(request.cause, request.operation, result is OperationResult.Ok, request.with, returned)
         val engine = Engine(rules)
         val stage = messages[request.cause]?.stage?.value
-        record(engine.judge(folded, trigger, table(engine, trigger, stage, now)), request.cause, now, (result as? OperationResult.Failed)?.reason)
+        record(engine.judge(folded, trigger, table(engine, trigger, stage, now)), request.cause, now, (result as? OperationResult.Failed)?.reason, trigger)
         hear(trigger, request.cause, now, stage)
+        // S5.6 T7: a wake the mailroom kept for a seat is let go when the seat is started — who asked the start solved it — and closed
+        // when it is retired or killed: what it waited for can no longer come true.
+        (returned.fields[SEAT] as? Datum.Text)?.value?.takeIf { result is OperationResult.Ok }?.let { seat ->
+            val kept = folded.holds.values.firstOrNull { it.id == seat && it.source == KEPT && it.by == MAILROOM }
+            when {
+                kept == null -> Unit
+                request.operation in SEATING -> released(kept, now, solved = messages[request.cause]?.from?.value ?: OFFICE)
+                request.operation in ENDS_A_SEAT -> released(kept, now, solved = null, reason = "$seat ended by ${request.operation}")
+            }
+        }
         // A seat still idle after it was prompted — one whose turn ends at once — is woken with its next unread message.
         woken?.let(::wakeOldest)
         // A seat whose start ended `ok` with unread mail — delivered to it, or to its role, before it was started — is woken
@@ -1166,6 +1451,7 @@ class Mailroom private constructor(
     private fun <T> judged(arrival: () -> T): T {
         check(!judging) { "a judgement is being written" }
         judging = true
+        solving = null
         movedSeatOrStage = false
         closedAJob = false
         val before = folded
@@ -1176,12 +1462,15 @@ class Mailroom private constructor(
             if (judgement != null) {
                 while (true) {
                     if (carrying.isEmpty()) letGo()
+                    if (carrying.isEmpty() && tryAgain()) continue
                     if (carrying.isEmpty()) break
                     carrying.removeFirst()()
                 }
                 val judged = judgement!!.close(now())
                 judgement = null
                 take(listOf(judged))
+                // S5.6 T7: an operation whose performer waits is tried once more after a judgement that wrote anything.
+                folded.holds.values.filter { it.source == WAITING }.forEach { waiting -> world += { retry(waiting) } }
                 if (movedSeatOrStage) world += moved
                 if (closedAJob) world += jobClosed
             }
@@ -1483,6 +1772,34 @@ private const val SIGNED_COMMAND = "signed command"
 private const val REFUSALS_TODAY_FACT = "refusals.today"
 /** The `by` of a seat's own message (contracts.md §2.1): `seat:<name>`. */
 private const val SEAT_BY = "seat:"
+// S5.6: the fields of `held` and `released` (contracts.md §2.2, Amendment 130), and of the trigger a hold keeps.
+private const val RELEASED = "released"
+private const val HOLD = "hold"
+private const val SOLVED = "solved"
+private const val WHAT = "what"
+private const val SOURCE = "source"
+private const val WAIT = "wait"
+private const val KEPT = "kept"
+private const val EFFECT = "effect"
+private const val BEHIND = "behind"
+private const val REPORTS_TO = "reports_to"
+private const val JOB_LATE = "job.late"
+private const val RULING_REQUEST = "ruling-request"
+private const val TYPE_ARG = "type"
+private const val WAITING = "waiting"
+/** S5.6 T7: who solved what the office's own doing let go — an operation's result, a fact reported, an expiry. */
+private const val OFFICE = "office"
+/** The states of the seat machine in which a seat is live (contracts.md §4.4). */
+private val LIVE_SEATS = setOf("ready", "busy", "idle")
+private const val RELEASE = "release"
+private const val TRIGGER = "trigger"
+private const val ON = "on"
+private const val MESSAGE = "message"
+private const val OP_RESULT = "op-result"
+private const val EXPIRY = "expiry"
+private const val DELIVERED = "delivered"
+private const val STATE = "state"
+private const val ROBOT_OF = "robot"
 private const val PRESENCE = "presence"
 private const val SEAT_WAKE = "seat.wake"
 /** The operations that end a seat: a delivery whose judgement requests one for a seat does not wake it (Amendment 51). */

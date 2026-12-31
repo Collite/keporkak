@@ -448,7 +448,8 @@ def check_requirement_form(requirement,owner):
     elif form=="always":
         if not isinstance(requirement[form],bool):fail(f"{owner}: always must be boolean")
     elif not isinstance(requirement[form],str):fail(f"{owner}: requirement name must be a string")
-    elif form=="msg" and requirement[form] not in ("by","from","to","stage"):fail(f"{owner}: unknown message field")
+    # S5.6 T11: `thread` too — the loader's MessageField, the engine's and the walker's.
+    elif form=="msg" and requirement[form] not in ("by","from","to","stage","thread"):fail(f"{owner}: unknown message field")
     elif form=="re" and requirement[form] not in ("kind","class","from","to"):fail(f"{owner}: unknown reply field")
     elif form=="signed" and requirement[form]!="bora":fail(f"{owner}: unknown signer")
     elif form=="op" and requirement.get("eq") not in ("ok","failed"):fail(f"{owner}: unknown operation result")
@@ -966,6 +967,11 @@ def compare(actual, operator, expected):
 class WalkError(Exception):
     pass
 
+class Kept(Exception):
+    """S5.6 T2 (architecture.md §10.2, source 1): a `wait:` that fails keeps its rule back — the engine's HOLD. Nothing of the
+    judgement is done; [rule] names the rule kept back and [failed] the requirement that failed."""
+    def __init__(self,rule,failed):
+        super().__init__(f"{rule}: a wait: keeps it back ({failed})");self.rule=rule;self.failed=failed
 class Refusal(WalkError):
     """A step the rules refuse, and the rule that refuses it — the id the engine gives (contracts.md §2.2): the kind for
     what every kind is held to and for its own requirements, the stage's first candidate transition when no arrow fires."""
@@ -1028,6 +1034,10 @@ class Walk:
         # as the daemon judges it, each named `<the step's id>/<kind>` (then `/2`, `/3`); `in_group` says so.
         self.in_group=False
         self.group_sent={}
+        # S5.6 (architecture.md §10.2): what a `wait:` keeps back, and an operation whose performer answered `waiting` — each tried
+        # again after every step; `held_now` and `released_now` are what the step kept and let go, which its `expect:` reads.
+        self.held_back=[]
+        self.held_now=[];self.released_now=[]
         self.set_stage(self.stage)
     def set_stage(self, stage):
         self.stage=stage
@@ -1194,10 +1204,10 @@ class Walk:
     def classification(self,kind):
         definition=kind["class"]
         return next((case["class"] for case in definition.get("cases",[]) if self.holds(case["if"])),definition["default"])
-    def effects(self, effects, request_id):
+    def effects(self, effects, request_id, rule=None):
         for effect in effects:
             if "if" in effect and not self.holds(effect["if"]):continue
-            self.waited(effect.get("wait"),self.ctx.get("kind"))
+            self.waited(effect.get("wait"),rule or self.ctx.get("kind"))
             if "count" in effect:
                 name=effect["count"]
                 declaration=L.get("counters",{}).get(name,{}) if isinstance(L.get("counters"),dict) else {}
@@ -1213,10 +1223,10 @@ class Walk:
             elif "emit" in effect:
                 self.emissions.append({"kind":effect["emit"],"from":"mailroom","to":self.value(effect["to"]),"args":filled(self.value(effect.get("args",{})),self.stage)})
     def waited(self,wait,owner):
-        """S5.4 T5: a `wait:` that fails keeps its rule back — the engine's HOLD, whose `held` record S5.6 writes. The walker
-        does not play a hold before then: a walk that meets one stops, saying so; a wait that holds changes nothing."""
+        """S5.4 T5, S5.6 T2: a `wait:` that fails keeps its rule back — the engine's HOLD: [Kept] is raised, and the judgement
+        that met it undoes itself ([transitions]). A wait that holds changes nothing."""
         failed=self.require(wait or [])
-        if failed is not None:raise WalkError(f"{owner}: a wait: keeps it back ({failed}) — the walker plays no hold before S5.6")
+        if failed is not None:raise Kept(owner,failed)
     def matches(self,transition,machine,event,kind):
         if transition.get("on","message")!=event:return False
         src=transition["from"];state=self.state(machine)
@@ -1226,7 +1236,14 @@ class Walk:
         return transition.get("kind")==kind
     def transitions(self,event,kind,request_id):
         """Each machine in turn, and each subject it moves in turn (contracts.md §2.2, §4.1): the first candidate whose
-        requirements hold fires. `first_candidate` is the first candidate of all, which names a refusal."""
+        requirements hold fires. `first_candidate` is the first candidate of all, which names a refusal. S5.6 T2: an effect whose
+        `wait:` fails keeps the whole judgement back, as the engine's HOLD does — nothing of it stays, and [Kept] says which rule."""
+        snapshot=copy.deepcopy(self.__dict__)
+        try:return self.moved(event,kind,request_id)
+        except Kept:
+            self.__dict__.clear();self.__dict__.update(snapshot)
+            raise
+    def moved(self,event,kind,request_id):
         fired=[];self.first_candidate=None
         for machine,definition in machines.items():
             for self.subject in self.subjects(machine):
@@ -1238,8 +1255,10 @@ class Walk:
                 # `*previous` is the state before the present one: a move to the same state keeps it, as the engine does (D-81).
                 if machine=="stage" and dst=="paused" and src!=dst:self.current["previous"]=src
                 if dst=="*previous":dst=self.current["previous"]
+                # S5.6 T5: `to: '*'` stays where it is, as the engine reads it.
+                if dst=="*":dst=src
                 self.set_state(machine,dst)
-                self.effects(selected["effects"],request_id)
+                self.effects(selected["effects"],request_id,selected["id"])
                 fired.append(selected["id"])
         self.subject=None
         return fired
@@ -1255,7 +1274,11 @@ class Walk:
                 if trigger.get(event)!=name:continue
                 if event=="op" and trigger.get("eq")!=self.ctx.get("result"):continue
                 if self.require(rule["if"]) is not None:continue
-                self.waited(rule.get("wait"),rule["id"])
+                # S5.6 T2: a robot's rule kept back by its wait: — held, nothing of it done; the walker does not try a robot's rule again.
+                try:self.waited(rule.get("wait"),rule["id"])
+                except Kept:
+                    if record:self.held_now.append(rule["id"]);self.held_back.append({"rule":rule["id"],"robot":True,"stage":self.stage})
+                    continue
                 rules.append(rule["id"])
                 for action in rule["then"]:
                     if "send" in action:
@@ -1295,7 +1318,7 @@ class Walk:
             event=step["event"];field=next(key for key in event if key!="eq")
             self.ctx.update(result=event.get("eq"),operation=event.get("op"))
             previous_presence=self.state("presence")
-            fired=self.transitions("fact",event[field],str(self.index)) if field=="fact" else []
+            fired=self.kept_back("fact",event[field],str(self.index)) if field=="fact" else []
             actual=self.robot_rules(field,event[field])
             current_presence=self.state("presence")
             if current_presence!=previous_presence:
@@ -1307,13 +1330,26 @@ class Walk:
             # An event whose order the world does not fix may find nothing to do: the order before it did it (T3).
             if not actual["rules"] and not fired and not self.in_group:raise WalkError("observation has no robot or lifecycle arrow")
             self.observed=self.observed_add(self.observed,actual)
-            self.check_expectation(step,{**actual,"transitions":fired})
+            self.try_again()
+            self.check_expectation(step,{**actual,"transitions":self.fired,"held":bool(self.held_now)})
             return
         operation=step.get("operation")
         event="op-result" if operation else step.get("on","message")
         if operation:
             request_id=step["request"]
             if operation not in self.pending.get(request_id,set()):raise WalkError(f"operation result '{operation}' has no pending request")
+            # S5.6 T4 (architecture.md §10.2, source 3): a performer that answers `waiting` gives no result — the request stays pending, held
+            # until the result it gives when it is tried again, which lets it go.
+            if step.get("result")=="waiting":
+                if not any(hold.get("operation")==operation and hold["request"]==request_id for hold in self.held_back):
+                    self.held_back.append({"rule":operation,"operation":operation,"request":request_id,"stage":self.stage})
+                self.held_now.append(operation)
+                self.history.append({"operation":operation,"result":"waiting","stage":self.stage,"tick":self.index})
+                self.fired=[]
+                self.check_expectation(step,{"transitions":[],"held":True,"result":"waiting"})
+                return
+            waited=next((hold for hold in self.held_back if hold.get("operation")==operation and hold["request"]==request_id),None)
+            if waited is not None:self.held_back.remove(waited);self.released_now.append(operation)
             self.pending[request_id].remove(operation)
             # The result played: the step's `result:`, else the one its `expect:` names — the form the player reads on the office
             # (`expect: {result: failed}`, S3.16) — else `ok` (S4.0; Collite/keporkak#83, item 1).
@@ -1374,8 +1410,13 @@ class Walk:
             if len(step.get("body","").splitlines())>E.get("caps",{}).get("body_lines",float("inf")):raise Refusal(kind_name,"body line cap exhausted")
             self.ctx.update(id=request_id,status="delivered",tick=self.index)
             self.messages[request_id]=copy.deepcopy(self.ctx)
-        fired=self.transitions(event,kind_name,request_id)
+        fired=self.kept_back(event,kind_name,request_id,None if operation else key)
         self.fired=fired
+        if request_id in self.messages and self.messages[request_id].get("status")=="waits":
+            self.observed=self.observed_add(self.observed,arrivals)
+            self.try_again()
+            self.check_expectation(step,{**arrivals,"transitions":self.fired,"held":True,"class":self.ctx.get("class")})
+            return
         if not fired and not operation and any(t.get("kind")==kind_name and t.get("on","message")==event for _,t in all_transitions):
             # The rule that refuses: the first candidate of the machines in their order, and of their subjects, as the engine
             # names it; the kind when none leaves the state.
@@ -1386,7 +1427,44 @@ class Walk:
         if not operation:
             observed={key:arrivals[key]+observed[key] for key in ("rules","sends","wakes")}
         self.observed=self.observed_add(self.observed,observed)
-        self.check_expectation(step,{**observed,"transitions":fired,"held":False,"class":self.ctx.get("class"),**({"result":self.ctx.get("result")} if operation else {})})
+        self.try_again()
+        # S5.6: `held` is whether the step's judgement was kept back — a robot's hold of a message above, or a `wait:` here.
+        self.check_expectation(step,{**observed,"transitions":self.fired,"held":bool(self.held_now),"class":self.ctx.get("class"),**({"result":self.ctx.get("result")} if operation else {})})
+    def kept_back(self,event,kind_name,request_id,fires=None):
+        """S5.6 T2: the transitions [event] fires — or, when a `wait:` keeps them back, none: a hold. A seat's message so kept is
+        refused and nothing of it waits; Bora's, a robot's or the mailroom's waits, and is judged again after each step ([try_again]),
+        its count of fires given back; a result or a fact waits as well."""
+        try:return self.transitions(event,kind_name,request_id)
+        except Kept as kept:
+            seat=event=="message" and self.ctx.get("from") not in ("bora","mailroom") and not str(self.ctx.get("by","")).startswith("robot:")
+            if seat:raise Refusal(kept.rule,str(kept))
+            if event=="message":
+                if fires is not None:self.kind_fires[fires]=self.kind_fires[fires]-1
+                self.ctx.update(status="waits")
+                self.messages[request_id]=copy.deepcopy(self.ctx)
+            self.held_now.append(kept.rule)
+            self.held_back.append({"rule":kept.rule,"event":event,"kind":kind_name,"request":request_id,"ctx":copy.deepcopy(self.ctx),"stage":self.stage,"fires":fires})
+            return []
+    def try_again(self):
+        """S5.6 T7 (architecture.md §10.2): what a `wait:` keeps back is judged again after each step, in the order it was kept; one
+        whose rule now fires is let go — its transitions join the step's — and one still kept stays. A message so let go is delivered,
+        counted then. A robot's rule and a waiting operation are not tried here: the operation's result lets it go."""
+        here=self.stage;ctx=self.ctx
+        for hold in [hold for hold in self.held_back if "event" in hold]:
+            self.held_back.remove(hold)
+            self.set_stage(hold["stage"]);self.ctx=copy.deepcopy(hold["ctx"])
+            try:fired=self.transitions(hold["event"],hold["kind"],hold["request"])
+            except Kept:
+                self.held_back.append(hold)
+                continue
+            self.released_now.append(hold["rule"])
+            self.fired=self.fired+fired
+            if hold["event"]=="message":
+                if hold["fires"] is not None:self.kind_fires[hold["fires"]]=self.kind_fires.get(hold["fires"],0)+1
+                self.ctx.update(status="delivered",tick=self.index)
+                self.messages[hold["request"]]=copy.deepcopy(self.ctx)
+                self.history.append(copy.deepcopy(self.ctx))
+        self.set_stage(here);self.ctx=ctx
     def seat_states(self):
         """Every seat the walk names or a step moved, with its state — what a seat no step moved starts in, for those."""
         return {seat:self.seats[seat] if seat in self.seats else self.seat_default(seat) for seat in sorted(set(self.definition.get("seats",{}))|set(self.seats))}
@@ -1467,7 +1545,7 @@ class Walk:
             if "unordered" in step:
                 self.unordered(at,step,order,ends)
                 return
-            self.fired=[];self.observed={}
+            self.fired=[];self.observed={};self.held_now=[];self.released_now=[]
             try:
                 self.step(step)
                 self.let_go()
@@ -1492,7 +1570,7 @@ class Walk:
             self.group_sent={}
             error=None
             for number in permutation:
-                self.index=at+1;self.observed={}
+                self.index=at+1;self.observed={};self.held_now=[];self.released_now=[]
                 try:
                     self.happen({**events[number],"id":labels[number]},group)
                     self.let_go()
@@ -1532,7 +1610,7 @@ class Walk:
         return {key:list(before.get(key,[]))+list(more.get(key,[])) for key in ("rules","sends","wakes")}
     def trace(self,step,event=None):
         observed=getattr(self,"observed",{}) or {}
-        if TRACE:print("TRACE "+json.dumps({"step":self.index,**({"event":event} if event is not None else {}),"refused":bool(step.get("expect",{}).get("refused")),"fired":self.fired,
+        if TRACE:print("TRACE "+json.dumps({"step":self.index,**({"event":event} if event is not None else {}),"refused":bool(step.get("expect",{}).get("refused")),"fired":self.fired,"held":self.held_now,"released":self.released_now,
             "rules":observed.get("rules",[]),"sends":observed.get("sends",[]),"wakes":observed.get("wakes",[]),
             "stages":{stage:context["states"]["stage"] for stage,context in self.contexts.items()},"seats":self.seat_states()},sort_keys=True))
     # What an order's end leaves out of what the walk keeps, each with its reason (architecture.md §8; review-027 B2).
@@ -1549,6 +1627,8 @@ class Walk:
         "fired":"the rules the last step fired, which `TRACE` prints after each step; what they did is held",
         "observed":"what the robots did on the last step — rules, sends, wakes — which `TRACE` prints after each step (S4.16); what they sent is held",
         "first_candidate":"the first candidate of the last transitions read, which names a refusal",
+        "held_now":"what the last step kept back (S5.6), which `TRACE` prints after each step; what still waits is held in `held_back`",
+        "released_now":"what the last step let go (S5.6), which `TRACE` prints after each step; what it did is held",
         "in_group":"whether an unordered step's events are being played: never, at an end",
         "group_sent":"how many of each kind the robots and the mailroom sent in the last unordered step, which numbers those messages' ids",
         "first_moved":"the order the seats were first moved, in which a seat transition that names no seat moves them: the order played, "
@@ -1574,7 +1654,7 @@ class Walk:
              "no rule reads it, though a requirement `msg: by` could",
         "rule":"which robot rule woke a seat, as `by` — the robot is the wake's `role`, which is held",
     }
-    HELD={"contexts","shared","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads"}
+    HELD={"contexts","shared","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads","held_back"}
     def ended(self,order,error):
         """An order's end, printed as `END` with the order, and the walk's verdict on it: (passed, the line to print). The
         end holds everything the walk keeps but what LEFT_OUT and the two lists after it name, each with its reason

@@ -86,7 +86,7 @@ internal class ViewTable(private val office: Office, private val views: Views) {
 
     @Volatile private var built: Built? = null
 
-    /** The kinds, in the office's order: what `hello.kinds` names (Amendment 127: five in this stage). */
+    /** The kinds, in the office's order: what `hello.kinds` names (Amendment 127: five; S5.6, Amendment 130: six). */
     val kinds: List<String> = KINDS.keys.toList()
 
     /** The view of [kind] at [state] — the office's fold now, by default; null for no such kind. */
@@ -103,6 +103,8 @@ internal class ViewTable(private val office: Office, private val views: Views) {
             Views.SEATS to { views, state -> views.seatsView(state) },
             Views.MESSAGES to { views, state -> views.messagesView(state)!! },
             Views.PLAN to { views, state -> views.planView(state) },
+            // S5.6 T8 (Amendment 130): the sixth kind.
+            Views.HOLDS to { views, state -> views.holdsView(state) },
         )
     }
 }

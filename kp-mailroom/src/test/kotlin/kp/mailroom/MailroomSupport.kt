@@ -151,8 +151,12 @@ class FakeOperations : Operations {
     override fun ended(request: OperationRequest): OperationResult? = ends[request.operation]
     private val kept: MutableList<Pair<OperationRequest, (OperationResult) -> Unit>> = java.util.Collections.synchronizedList(ArrayList())
 
+    /** S5.6 T4: an operation named here answers `waiting` on what its value says, until the spec takes it out. */
+    val waiting: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+
     override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) {
         requested += request
+        waiting[request.operation]?.let { on -> return done(OperationResult.Waiting(on)) }
         if (holding) return
         if (keeping) return run { kept += request to done }
         done(failing[request.operation]?.let { OperationResult.Failed(it) } ?: OperationResult.Ok())
@@ -333,6 +337,8 @@ val WHERE_THE_LOG_ENDS = Projection(
         "pushes" to "not compared: how a stage's last push ended is read back from its record, which a restart keeps — the stage's machine is compared (S4.14)",
         "conformances" to "not compared: how a stage's last conformance ended is read back from its operation's record, which a restart keeps — the stage's machine is compared (S4.5)",
         "jobs" to "job ids, which a restart numbers differently: a job is named by the line that asked it — AJobIsARecordSpec reads the records (S5.3)",
+        "holds" to "a hold is keyed by its held record's seq, which a restart numbers differently — the S5.6 specs read the records",
+        "solved" to "holds keyed by their held record's seq, which a restart numbers differently — the S5.6 specs read the records",
     ),
 )
 
@@ -719,7 +725,8 @@ class ReadBack(project: Path) {
         }
         when (line) {
             is kp.model.Delivered -> told(line.id, "delivered")
-            is kp.model.Held -> told(line.id, "held by ${line.by}")
+            // S5.6 T3: a hold the mailroom keeps on a seat — a wake — is about no message.
+            is kp.model.Held -> if (messages.any { it.id.value == line.id }) told(line.id, "held by ${line.by}") else "${line.what} held by ${line.by}"
             is kp.model.Refused -> told(line.id, "refused")
             is Transition -> if (line.machine == "presence") "presence ${line.from}→${line.to}" else null
             else -> null

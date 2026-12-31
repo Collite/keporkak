@@ -17,7 +17,7 @@ class TheLineInTheMailroomSpec : StringSpec({
             "  status-report:\n    from: principal | teamlead | pool\n    to: {manager: from}\n")
     }
     fun report(to: String? = null) =
-        """{"kind": "status-report", ${to?.let { "\"to\": \"$it\", " }.orEmpty()}"subject": "where I stand", "args": {"doing_now": "this", "bora_now": "nothing", "after_approval": "that"}}"""
+        """{"kind": "status-report", ${to?.let { "\"to\": \"$it\", " }.orEmpty()}"subject": "where I stand", "args": {"doing_now": "this", "after_approval": "that"}}"""
 
     "T3: a message whose kind is addressed to the sender's manager, sent with no to, is written to that manager" {
         val office = Office(rules = toTheManager)
@@ -39,10 +39,10 @@ class TheLineInTheMailroomSpec : StringSpec({
     "T4: under refusals: {ask: reports_to}, a refusal names the sender's manager — on the refused record and in the sender's answer" {
         val office = Office(rules = asking)
         val refused = office.send("pool-1", badReport)
-        refused should refusedBy("status-report", "args: 'bora_now' is required")
+        refused should refusedBy("status-report", "args: 'after_approval' is required")
         refused.ask shouldBe "teamlead"
         refused.result()["ask"]?.toString() shouldBe "\"teamlead\""
-        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'bora_now' is required") }.json["ask"]?.toString() shouldBe "\"teamlead\""
+        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'after_approval' is required") }.json["ask"]?.toString() shouldBe "\"teamlead\""
         // A sender at the top of the line has no one to ask: the record and the answer name nobody.
         val bora = office.bora("""{"kind": "tell", "args": {}}""")
         bora should refusedBy("tell", "args: 'seat' is required")
@@ -54,7 +54,7 @@ class TheLineInTheMailroomSpec : StringSpec({
         val refused = office.send("pool-1", badReport)
         refused.ask shouldBe null
         refused.result().keys shouldBe setOf("status", "id", "rule", "requirement", "refusals_today")
-        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'bora_now' is required") }.json.keys shouldBe
+        office.readBack().records<kp.model.Refused>().single { it.id == refused.id }.also { it should refusedBy("status-report", "args: 'after_approval' is required") }.json.keys shouldBe
             setOf("v", "seq", "at", "event", "id", "rule", "requirement", "observed", "refusals_today")
     }
 
@@ -86,23 +86,20 @@ class TheLineInTheMailroomSpec : StringSpec({
         nudge.args?.containsKey("ask") shouldBe false
         office.readBack().records<kp.model.Refused>().single { it.id == asked.last().id }.also { it should refusedBy("classify-request", "max_fires: 3, window: stage") }.json["ask"]?.toString() shouldBe "\"teamlead\""
         val refused = office.send("pool-1", badReport)
-        refused should refusedBy("status-report", "args: 'bora_now' is required")
+        refused should refusedBy("status-report", "args: 'after_approval' is required")
         refused.ask shouldBe "teamlead"
     }
 
-    "T5: a message its rule keeps back — HOLD — is answered held with the rule and the requirement, and nothing of it is written before S5.6" {
+    "T5: a seat's message its rule keeps back — HOLD — is refused with the rule and the requirement, and nothing of it waits (S5.6 T2)" {
         val t08 = "  id: T-08\n  'on': message\n  require:\n  - fact: git.branch_exists\n  effects: []\n"
         val office = Office(seed = "assigned", rules = {
             edit("rules/stage-lifecycle.yaml", t08, t08.replace("  effects: []\n", "  effects:\n  - count: stops\n    wait:\n    - fact: ci.state\n      eq: green\n"))
         })
         office.facts.set(STAGE, "git.branch_exists", true)
         office.facts.set(STAGE, "ci.state", "red")
-        val lines = office.readBack().lines.size
         val kept = office.send("coder-1", """{"kind": "started", "stage": "$STAGE", "args": {"attest": []}}""")
-        listOf(kept.status, kept.rule) shouldBe listOf(Status.HELD, "T-08")
-        office.readBack().lines.size shouldBe lines
+        kept should refusedBy("T-08", "{fact: ci.state, eq: green}")
+        office.readBack().records<kp.model.Held>() shouldBe emptyList()
         office.stage() shouldBe "assigned"
-        office.journal.single { "kept back by T-08" in it }
-        office.submitted.remove(kept.id)
     }
 })

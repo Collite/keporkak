@@ -38,7 +38,8 @@ enum class Operator(val key: String) { EQ("eq"), NE("ne"), IN("in"), GT("gt"), G
 
 data class Comparison(val operator: Operator, val value: Value)
 
-enum class MessageField(val key: String) { BY("by"), FROM("from"), TO("to"), STAGE("stage") }
+/** A field of the message being judged, `{msg: …}`. KP S5.6 T11: `thread`, what an ask for an act declares waits on. */
+enum class MessageField(val key: String) { BY("by"), FROM("from"), TO("to"), STAGE("stage"), THREAD("thread") }
 
 enum class ReplyField(val key: String) { KIND("kind"), CLASS("class"), FROM("from"), TO("to") }
 

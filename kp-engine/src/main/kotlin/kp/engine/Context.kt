@@ -42,7 +42,8 @@ internal data class Context(
             is Trigger.Expiry -> state.delivered[trigger.message]?.let { waiting ->
                 Context(kp.rules.Event.EXPIRY, waiting.kind, waiting.view(), waiting)
             }
-            is Trigger.Changed -> Context(kp.rules.Event.FACT, null, null, null, changed = trigger.fact, about = trigger.stage)
+            // KP S5.6 T5: what `{trigger: …}` reads of a fact that changed — its parameters — as a robot reads it.
+            is Trigger.Changed -> Context(kp.rules.Event.FACT, null, null, null, changed = trigger.fact, about = trigger.stage, trigger = Datum.Fields(trigger.params))
             is Trigger.Delivered, is Trigger.Presence, is Trigger.Release -> null
         }
 

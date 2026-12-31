@@ -1777,7 +1777,7 @@ transitions:
   from: exited
   to: exited
   kind: stage-exit
-  guard: 'the office''s new daemon is built (observed) · the swap is asked when no other stage is in flight; else the built daemon is kept, and the exit that leaves none asks it (T-45)'
+  guard: 'the office''s new daemon is built (observed) · the swap is asked when no other stage is in flight; else the built daemon is kept, and the exit that leaves none asks it (T-45) · the swap waits while an operation is in flight (S5.6: a hold, released when none is)'
   'on': op-result
   require:
   - op: office.build
@@ -1790,6 +1790,9 @@ transitions:
     if:
       not:
         fact: office.work_in_flight
+    wait:
+    - not:
+        fact: office.operations_in_flight
 - id: T-107
   from: exited
   to: exited
@@ -1829,12 +1832,12 @@ transitions:
     to: teamlead
     args:
       rule: T-109
-      failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+      failed_guard: "the swap to the office's new daemon did not happen — it failed, and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
 - id: T-110
   from: exited
   to: exited
   kind: ruling
-  guard: 'Bora: swap again (after a swap that did not happen, T-109) · the kept daemon is swapped to (D-268, D-272)'
+  guard: 'Bora: swap again (after a swap that did not happen, T-109) · the kept daemon is swapped to (D-268, D-272) · the swap waits while a stage is in flight or an operation is (S5.6: a hold, released when neither is)'
   'on': message
   require:
   - arg: outcome
@@ -1844,6 +1847,11 @@ transitions:
     with:
       stage:
         msg: stage
+    wait:
+    - not:
+        fact: office.work_in_flight
+    - not:
+        fact: office.operations_in_flight
 - id: T-111
   from: exited
   to: exited
@@ -1868,7 +1876,7 @@ transitions:
     to: teamlead
     args:
       rule: T-112
-      failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+      failed_guard: "the swap to the office's new daemon did not happen — it failed, and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
 - id: T-113
   from: passed
   to: passed
@@ -2203,6 +2211,35 @@ flag_thread:
     'on': message
     require:
     - signed: bora
+    effects: []
+  - from: '*'
+    to: '*'
+    kind: ruling-request
+    guard: 'an ask for an act — its default done (S5.6) · a hold on its thread, whose release is the Admin''s; it ends when he answers (the thread ruled)'
+    id: FLAG_THREAD-07
+    'on': message
+    require:
+    - arg: default
+      eq: done
+    effects:
+    - hold:
+        msg: thread
+      release: bora
+      until:
+        fact: thread.state
+        thread:
+          trigger: subject
+        eq: ruled
+  - from: '*'
+    to: '*'
+    kind: ruling-request
+    guard: 'a ruling asked: its outcomes are the Admin''s (S5.17) · nothing more'
+    id: FLAG_THREAD-08
+    'on': message
+    require:
+    - not:
+        arg: default
+        eq: done
     effects: []
   - from: asked
     to: expired
@@ -2980,6 +3017,24 @@ seat:
         seat:
           arg: seat
     id: SEAT-64
+  - from: '*'
+    to: '*'
+    guard: 'a job of the seat is open past its promised time (S5.6) · the seat stays where it is; a hold on it, whose release is the seat''s manager''s — the Admin''s where the seat reports to him — ends when the job closes'
+    id: SEAT-68
+    'on': fact
+    require:
+    - fact: job.late
+      seat:
+        trigger: seat
+    effects:
+    - hold:
+        trigger: seat
+      release: reports_to
+      until:
+        not:
+          fact: job.late
+          seat:
+            trigger: seat
   - from: '*'
     to: retired
     kind: remove

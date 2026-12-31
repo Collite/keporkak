@@ -18,7 +18,7 @@ class TheManagerSpec : StringSpec({
         "  status-report:\n    from: principal | teamlead | pool\n    to: {manager: from}\n")
     val line = mapOf("pool" to listOf("reports_to: teamlead"), "teamlead" to listOf("reports_to: bora", "asks_first: principal"),
         "principal" to listOf("reports_to: bora"))
-    val args = """{"doing_now": "this", "bora_now": "nothing", "after_approval": "that"}"""
+    val args = """{"doing_now": "this", "after_approval": "that"}"""
     val now = table("now" to NOW)
     fun report(from: String, to: String) = Arrival(message("status-report", from = from, to = to, args = args))
 
@@ -41,7 +41,7 @@ class TheManagerSpec : StringSpec({
     }
 
     "T6 (D-458): a word to one's manager is refused for want of no right and of no count; its form is still checked" {
-        val guarded = Edit("rules/message-kinds.yaml", "    window: day\n    require: []\n    expiry: []\n  attack-plan:",
+        val guarded = Edit("rules/message-kinds.yaml", "    window: day\n    require:\n    - not:\n        arg: bora_now\n    expiry: []\n  attack-plan:",
             "    window: day\n    require:\n    - fact: ci.state\n      eq: green\n    expiry: []\n  attack-plan:")
         val spent = folded(log(*(1..6).flatMap { sent("m-panda-%06d".format(50 + it), "status-report", from = "pool-1", args = args).toList() }.toTypedArray()))
         // The log's six were delivered on 2026-11-14: the judgements are of that day.
@@ -51,7 +51,7 @@ class TheManagerSpec : StringSpec({
         upward.judge(spent, report("pool-1", "teamlead"), red).outcome shouldBe Outcome.DELIVER
         // Its form is still checked: an argument it lacks refuses it.
         upward.judge(spent, Arrival(message("status-report", from = "pool-1", to = "teamlead", args = """{"doing_now": "this"}""")), red) should
-            refusedBy("status-report", "args: 'bora_now' is required")
+            refusedBy("status-report", "args: 'after_approval' is required")
         // The same kind addressed to Bora, as on master: the count and the requirement refuse it.
         val toBora = supervised(ruleSetOnTheLine(line, guarded))
         toBora.judge(spent, report("pool-1", "bora"), table("now" to "2026-11-14T10:00:00Z", "ci.state" to "green")) should refusedBy("status-report", "max_fires: 6, window: day")

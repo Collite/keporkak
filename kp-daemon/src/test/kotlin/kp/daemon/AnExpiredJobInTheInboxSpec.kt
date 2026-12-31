@@ -40,6 +40,16 @@ class AnExpiredJobInTheInboxSpec : FreeSpec({
         }
     }
 
+    "S5.6 T5: the late job's ticket and its hold are one item — the inbox shows the ticket's row once and no row of the hold, which kp holds shows (review-090 B2)" {
+        expired { office, _, ticket ->
+            val held = office.office.lines().map { it.entry }.filterIsInstance<kp.model.Held>().single { it.id == "retro-1" }
+            office.kp("holds").text shouldContain "retro-1"
+            val inbox = office.kp("inbox").text.lines()
+            inbox.count { "#$ticket · " in it } shouldBe 1
+            inbox.none { "h-${held.seq} · " in it } shouldBe true
+        }
+    }
+
     "the inbox names the job, the seat and since when, and what may be typed; rule on its ticket says why nothing is sent" {
         expired { office, job, ticket ->
             val inbox = office.kp("inbox").text

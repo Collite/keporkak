@@ -50,7 +50,7 @@ class JustStopReadsKpStatusSpec : StringSpec({
     }
 })
 
-private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""
+private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "after_approval": "stage-exit"}}"""
 
 /** A daemon of the spec on a throwaway log ([TestOffice]) behind its socket, and the checkout's `just stop` run against it. */
 private class Stopping(operations: Operations) : AutoCloseable {

@@ -24,6 +24,11 @@ sealed interface Requested {
     data class Do(override val rule: String, val operation: String, val with: Map<String, Datum>) : Requested
     /** An item in Bora's inbox: the `expired` record that carries `report: bora`. */
     data class Report(override val rule: String, val to: String, val messageClass: MessageClass) : Requested
+    /**
+     * KP S5.6 T5 (architecture.md §10.2, source 4): what a rule declares waits — its [subject], whose it is to end ([owner]: a role,
+     * or `reports_to`, the manager of the subject's role) and the requirement that ends it ([until], rendered, and [form], its file form).
+     */
+    data class Waits(override val rule: String, val subject: Datum, val owner: String, val until: String, val form: Datum) : Requested
 }
 
 /**
@@ -64,6 +69,11 @@ class Decision private constructor(
      * one its `re` names, when that message waits and its kind's `replies` lists this kind.
      */
     val answers: String?,
+    /**
+     * S5.6 T2 (architecture.md §10.2): on HOLD, the effect its `wait:` kept back, resolved as it would have been requested — what the
+     * mailroom names in the `held` record; null for any other outcome, or for an effect that requests nothing (a count).
+     */
+    val kept: Requested? = null,
 ) {
     override fun toString(): String =
         "Decision($outcome, rule=$rule, requirement=$requirement, failed=$failed, unsupplied=$unsupplied, moves=$moves, counted=$counted, " +
@@ -86,7 +96,8 @@ class Decision private constructor(
             observed: Map<String, Datum> = emptyMap(),
             attested: List<String> = emptyList(),
             answers: String? = null,
-        ): Decision = Decision(outcome, rule, requirement, failed, unsupplied, moves, counted, effects, messageClass, waitsForBora, deadline, observed, attested, answers)
+            kept: Requested? = null,
+        ): Decision = Decision(outcome, rule, requirement, failed, unsupplied, moves, counted, effects, messageClass, waitsForBora, deadline, observed, attested, answers, kept)
     }
 }
 

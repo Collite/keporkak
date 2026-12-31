@@ -2,7 +2,6 @@ package kp.daemon
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kp.engine.Datum
@@ -15,8 +14,6 @@ import kp.model.StageId
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -24,40 +21,46 @@ import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * KP/P4/S4.26, review-064 B1 — `office.swap` waits while a stage is in an active state or `paused` (contracts.md §7 "For
- * S4.26", Amendment 104): a swap that went ahead then would end the daemon under that stage's seats. The seam: the daemon's
+ * KP/P4/S4.26, review-064 B1 — `office.swap` is held while a stage is in an active state or `paused` (contracts.md §7 "For
+ * S4.26", Amendment 104): a swap that went ahead then would end the daemon under that stage's seats. KP/P5/S5.6 T4 (§7 "For S5.6",
+ * Amendment 130): the waits are the rules' now; the performer keeps only its check for the race and answers `waiting` at once,
+ * naming on what — no hour of waiting — and goes on when it is tried again once nothing holds it. The seam: the daemon's
  * performers ([OfficeOperations]) on an office on disk ([OfficeOnDisk]) whose log holds the swapped stage exited, its
  * `office.build` ended `ok`, and another stage in the state each case gives — a data home of the spec's, the launcher kept
  * there, and a `systemctl` of the spec's first on the path: the machine's is never reached.
  */
 class AStageHoldsTheSwapSpec : StringSpec({
-    "a stage in an active state holds the swap: no request is left, no unit started, and past the wait it fails naming the stage and its state".config(timeout = 5.minutes) {
+    "a stage in an active state holds the swap: the performer answers waiting on it at once, and nothing is left or started".config(timeout = 5.minutes) {
         Swapping("building").use { s ->
-            val failed = s.perform(wait = Duration.ofSeconds(2)) as OperationResult.Failed
-            failed.reason shouldStartWith "held back past PT2S by $OTHER, building"
+            val waiting = s.perform(wait = Duration.ofMinutes(60)) as OperationResult.Waiting
+            waiting.on shouldBe "$OTHER, building"
             s.nothingLeft()
         }
     }
 
     "a stage paused holds the swap the same way".config(timeout = 5.minutes) {
         Swapping("paused").use { s ->
-            val failed = s.perform(wait = Duration.ofSeconds(2)) as OperationResult.Failed
-            failed.reason shouldStartWith "held back past PT2S by $OTHER, paused"
+            (s.perform(wait = Duration.ofMinutes(60)) as OperationResult.Waiting).on shouldBe "$OTHER, paused"
             s.nothingLeft()
         }
     }
 
-    "once the stage has left that state the swap goes on: the request left, the unit started, the daemon told to end".config(timeout = 5.minutes) {
+    "tried again once the stage has left that state, the swap goes on: the request left, the unit started, the daemon told to end".config(timeout = 5.minutes) {
         Swapping("paused").use { held ->
             Swapping("exited").use { left ->
-                val answered = CompletableFuture<OperationResult?>()
-                val swap = held.operations(Duration.ofMinutes(2))
-                Thread { swap.perform(held.request) { answered.complete(it) } ; answered.complete(null) }.start()
-                // The swap has asked once and is waiting; the fold it reads from now on holds the stage exited.
+                val swap = held.operations(Duration.ofMinutes(60))
+                var first: OperationResult? = null
+                swap.perform(held.request) { first = it }
+                (first as OperationResult.Waiting).on shouldBe "$OTHER, paused"
+                // An absence: having answered waiting, the performer starts nothing of itself — no hour of polling is left in it. The
+                // mailroom tries it again; nothing else does.
                 Thread.sleep(2_000)
                 held.calls() shouldBe ""
+                held.ended shouldBe false
                 swap.reading(left.disk.office)
-                answered.get(90, TimeUnit.SECONDS) shouldBe null
+                var again: OperationResult? = null
+                swap.perform(held.request) { again = it }
+                again shouldBe null
                 held.ended shouldBe true
                 held.calls() shouldBe "--user start --no-block keporkak-swap.service\n"
                 Json.parseToJsonElement(held.own.swap.resolve("request.json").readText()).jsonObject["to"].toString() shouldBe "\"$SHA\""

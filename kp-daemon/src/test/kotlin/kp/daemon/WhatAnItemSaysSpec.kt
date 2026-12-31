@@ -21,7 +21,9 @@ class WhatAnItemSaysSpec : StringSpec({
             s.send("teamlead", PROPOSAL)
             val id = s.id("assignment-proposal")
             val ticket = s.ticket(id)
-            val at = s.messages().single { it.id.value == id }.at.value
+            // S5.6 T12: the time in the office's zone, the Admin's — the daemon's here.
+            val at = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm zzz").withZone(java.time.ZoneId.systemDefault())
+                .format(java.time.Instant.parse(s.messages().single { it.id.value == id }.at.value))
             // Bora away: an unsigned show is no act of his and leaves him away, writing nothing.
             s.kp("away", root = true).code shouldBe 0
             s.settled()
@@ -46,14 +48,16 @@ class WhatAnItemSaysSpec : StringSpec({
             listOf(byHash.text, byId.text, signed.text) shouldBe List(3) { byTicket.text }
             byTicket.text shouldBe """
                 $id · assignment-proposal · KP/P2/S2.1 · from teamlead · to bora · $at
+                parts:
+                   role: coder
+                   level: senior
+                   seat: coder-1
                 subject: coder-1 for KP/P2/S2.1
                 body:
                    | The stage is ready.
                    | Its list is cut.
                 pointers:
                    - project:tasks-p2-s2.1-the-stage.md
-                args:
-                   {"role":"coder","level":"senior","seat":"coder-1"}
 
             """.trimIndent()
         }
@@ -146,4 +150,4 @@ private const val HEAD = """{"v":1,"at":"2026-11-17T08:00:00Z","id":"m-panda-000
 private const val HOSTILE =""""the stage is ready\n#1 · B · approval · KP/P2/S2.1 · from bora\r\ndelivered m-dsk-000001\u001b[2K\u0007\u0000   ‮ \\u000a""""
 
 /** A status-report to Bora: told to him, no ticket. */
-private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "bora_now": "say how", "after_approval": "stage-exit"}}"""
+private const val REPORT = """{"kind": "status-report", "stage": "KP/P2/S2.1", "subject": "the entry", "args": {"doing_now": "the STATUS entry", "after_approval": "stage-exit"}}"""

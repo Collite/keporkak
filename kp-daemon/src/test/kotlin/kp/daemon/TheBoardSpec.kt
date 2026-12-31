@@ -50,7 +50,9 @@ class TheBoardSpec : StringSpec({
             rows(page, "seats") shouldContainExactly status.filter { it.startsWith("seat ") }.map { it.removePrefix("seat ").substringBefore(" · ") }
             entries(page, "tickets") shouldBe status.single { it.startsWith("open tickets: ") }.removePrefix("open tickets: ").let { if (it == "none") emptyList() else it.split(", ") }
             entries(page, "in-flight") shouldBe status.single { it.startsWith(IN_FLIGHT) }.removePrefix(IN_FLIGHT).let { if (it == "none") emptyList() else it.split("; ") }
-            entries(page, "waiting") shouldBe status.single { it.startsWith("waiting: ") }.removePrefix("waiting: ").let { if (it == "none") emptyList() else it.split("; ") }
+            // S5.6 T8: the board's "held" is the band of holds, chain by chain; "waiting" is no line of kp status any more.
+            entries(page, "held") shouldBe status.dropWhile { it != "holds:" }.drop(1).takeWhile { it.startsWith("   ") }.map { it.trim() }
+            entries(page, "waiting") shouldBe emptyList()
             rows(page, "stages").shouldNotBeEmpty()
             entries(page, "in-flight").shouldNotBeEmpty()
             entries(page, "tickets").shouldNotBeEmpty()

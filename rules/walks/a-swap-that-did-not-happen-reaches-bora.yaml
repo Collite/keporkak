@@ -70,7 +70,7 @@ steps:
   re: exit
   args:
     rule: T-109
-    failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+    failed_guard: "the swap to the office's new daemon did not happen — it failed, and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
   expect:
     state: exited
 - id: ask-1
@@ -132,7 +132,7 @@ steps:
   re: rule-1
   args:
     rule: T-112
-    failed_guard: "the swap to the office's new daemon did not happen — held back an hour by work in flight, or it failed and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
+    failed_guard: "the swap to the office's new daemon did not happen — it failed, and the old daemon runs: ask Bora with what the operation's record says, default wait; his ruling swap asks it again"
   expect:
     state: exited
 - id: ask-3
