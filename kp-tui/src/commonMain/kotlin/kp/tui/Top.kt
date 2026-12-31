@@ -56,8 +56,8 @@ private fun all(state: State, times: List<String?>, fits: (String) -> Boolean): 
 
 private const val ALL = "all offices"
 
-/** The most lines the top of the screen shown can take: how many it does take depends on the width. */
-internal val State.topAtMost: Int get() = if (scope != null) 2 else 2 + offices.count { it.stale && it.head != null }
+/** How many lines the top of the screen shown takes at this width, every time in it as long as a clock shows it. */
+internal val State.topLines: Int get() = top(this, offices.map { "00:00:00" }) { text -> escaped(text).let { plainCut(it, size.width) == it } }.size
 
 internal const val NOT_SIGNED_IN = "not signed in"
 

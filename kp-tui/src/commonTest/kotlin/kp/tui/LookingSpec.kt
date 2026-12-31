@@ -142,11 +142,42 @@ class LookingSpec : FunSpec({
         val page = first(9).presses(Key.Typed("d")).brought("show 4127", *Array(20) { "line ${it + 1}" })
         page.drawn().lines.subList(2, 7) shouldBe listOf("kp show 4127", "line 1", "line 2", "line 3", "line 4")
         page.presses(Key.Down).drawn().lines[2] shouldBe "line 1"
-        page.presses(Key.PageDown).drawn().lines[2] shouldBe "line 3"
+        page.presses(Key.PageDown).drawn().lines[2] shouldBe "line 4"
         val end = page.presses(*Array(30) { Key.PageDown })
         end.drawn().lines.subList(2, 7) shouldBe listOf("line 16", "line 17", "line 18", "line 19", "line 20")
         end.drawn().cursor shouldBe null
         end.presses(*Array(30) { Key.PageUp }).drawn() shouldBe page.drawn()
+    }
+
+    test("at a long page's end the first key back scrolls, under a top of one line and of two") {
+        for (width in listOf(120, 90)) withClue(width) {
+            val end = first(9).copy(size = Size(width, 9)).presses(Key.Typed("d")).brought("show 4127", *Array(20) { "line ${it + 1}" }).presses(*Array(30) { Key.Down })
+            val shown = end.drawn().lines.filter { it.startsWith("line ") }
+            shown.last() shouldBe "line 20"
+            end.presses(Key.Up).drawn().lines.filter { it.startsWith("line ") } shouldBe listOf("line ${19 - shown.size + 1}") + shown.dropLast(1)
+        }
+    }
+
+    test("a page that is all in sight keeps its mark on a row: past the last one, and before the first, nothing moves") {
+        val page = first(9).presses(Key.Down, Key.Down, Key.Enter).brought("view hold h-77", HOLD)
+        page.presses(Key.Down, Key.Down, Key.Down).drawn() shouldBe page.presses(Key.Down).drawn()
+        page.presses(Key.PageDown).drawn() shouldBe page.presses(Key.Down).drawn()
+        page.presses(Key.Up).drawn() shouldBe page.drawn()
+        page.presses(Key.Down, Key.Down, Key.Up).drawn() shouldBe page.drawn()
+    }
+
+    test("a page with lines and rows that is longer than the terminal opens at its beginning; each Down scrolls it or moves its mark, to the last row") {
+        val lines = (1..6).joinToString { "\"line $it\"" }
+        val long = """{"view": {"name": "hold h-77", "seq": 1, "title": "hold h-77", "empty": "", "lines": [$lines], "rows": [{"key": "a", "line": "row a"}, {"line": "between"}, {"key": "b", "line": "row b"}]}}"""
+        val page = first(9).presses(Key.Down, Key.Down, Key.Enter).brought("view hold h-77", long)
+        val screens = generateSequence(page) { it.presses(Key.Down) }.take(9).map { it.drawn().lines.subList(2, 7) }.toList()
+        screens.first() shouldBe listOf("hold h-77", "line 1", "line 2", "line 3", "line 4")
+        screens[5] shouldBe listOf("line 5", "line 6", "  row a", "  between", "  row b")
+        screens[6] shouldBe listOf("line 5", "line 6", "> row a", "  between", "  row b")
+        screens[7] shouldBe listOf("line 5", "line 6", "  row a", "  between", "> row b")
+        screens[8] shouldBe screens[7]
+        screens.take(8).toSet().size shouldBe 8
+        page.presses(*Array(8) { Key.Down }).presses(*Array(8) { Key.Up }).drawn() shouldBe page.drawn()
     }
 
     test("a hand where the office gives no sitting says the office's reason, in one line; where it gives one, that the sign-in is not built") {

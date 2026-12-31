@@ -33,7 +33,7 @@ internal fun State.settled(): State = copy(stack = stack.map { it.copy(cursor = 
  * On an office's row of the overview it is held only when a key has brought it there: those rows stand before any office is heard.
  */
 internal fun held(cursor: Cursor, stops: List<RowId?>): Cursor {
-    if (!cursor.moved && cursor.id?.view == OFFICES && stops.first() != cursor.id) return held(Cursor(), stops)
+    if (!cursor.moved && cursor.id?.view == OFFICES && stops.firstOrNull() != cursor.id) return held(Cursor(), stops)
     if (stops.isEmpty()) return cursor.copy(id = null)
     if (cursor.id != null && stops.getOrNull(cursor.place) == cursor.id) return cursor
     val found = if (cursor.id == null) -1 else stops.indexOf(cursor.id)
@@ -96,8 +96,14 @@ private fun State.brought(event: Event.Brought): State {
     return copy(stack = stack.map { place ->
         val on = place.on
         if (on !is On.Asked || on.office != event.office || on.words != event.words || !on.waits) place
-        else place.copy(on = on.copy(lines = lines, view = view)).let { it.copy(cursor = Cursor(place = stops(it).indexOfFirst { id -> id != null }.coerceAtLeast(0))) }
+        else place.copy(on = on.copy(lines = lines, view = view)).let { it.copy(cursor = Cursor(place = begins(it))) }
     }).settled()
+}
+
+/** Where a page that has come is opened: at its beginning, and where all of it is in sight, on its first row. */
+private fun State.begins(page: Place): Int {
+    val stops = stops(page)
+    return if (stops.size > top(page).room) 0 else stops.indexOfFirst { it != null }.coerceAtLeast(0)
 }
 
 /** Esc: a narrowing ends first; then one screen back; at the first screen nothing. */
@@ -126,18 +132,27 @@ private fun State.numbered(digit: String): State {
     }
 }
 
-/** The lines there are for the body at the least: the terminal's height without the top, the empty line under it and the foot. */
-private val State.room: Int get() = size.height - topAtMost - 3
+/** The lines there are for the body: the terminal's height without the top, the empty line under it and the foot. */
+private val State.room: Int get() = (size.height - topLines - 3).coerceAtLeast(0)
 
 /** How far a page is: one line of the last stays in sight. */
 private val State.page: Int get() = (room - 1).coerceAtLeast(1)
 
 private fun State.moved(by: Int): State {
     val stops = stops(here).ifEmpty { return this }
-    // A page of text has no cursor: its place is the first line shown, and the last of them leaves the page full.
-    val last = if (stops.all { it == null }) (stops.size - room).coerceIn(stops.indices) else stops.lastIndex
-    val place = (here.cursor.place + by).coerceIn(0, last)
+    val place = if (here.on.page) scrolled(stops, by) else (here.cursor.place + by).coerceIn(stops.indices)
     return top(here.copy(cursor = Cursor(stops[place], place, moved = true)))
+}
+
+/**
+ * The place on a page: the first line that is shown, down to the one that leaves the page full, and below it the rows alone. So each
+ * step scrolls the page or moves the mark, and on a page that is all in sight there is only the mark.
+ */
+private fun State.scrolled(stops: List<RowId?>, by: Int): Int {
+    val full = (stops.size - room).coerceAtLeast(0)
+    val places = stops.indices.filter { stops[it] != null || full > 0 && it <= full }.ifEmpty { return 0 }
+    val from = here.cursor.place.let { if (stops[it] == null) minOf(it, full) else it }
+    return if (by > 0) places.firstOrNull { it >= from + by } ?: places.last() else places.lastOrNull { it <= from + by } ?: places.first()
 }
 
 /** The screen shown is this one now. */
