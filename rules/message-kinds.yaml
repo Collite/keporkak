@@ -2524,6 +2524,55 @@ kinds:
     window: day
     require: []
     expiry: []
+  top-up:  # S5.5 (D-415): units added to a budget, judged as any message; `sudo kp budget <name> +n` sends it signed
+    from: bora | teamlead | principal
+    to: mailroom
+    fires: '-'
+    guard: 'the sender may top up the budget — the Admin any, another a budget whose tops_up names its role — and, but the
+      Admin, has as many units left of the budget it gives from: units are moved, never made, but by the Admin (S5.5)'
+    class:
+      default: A
+      cases: []
+    max_fires: 12
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'the budget: a name of engagement.yaml:budgets; units: how many; seat: the seat a budget of a seat is for — a budget of a
+      stage is the message''s stage''s, one of the office the office''s. The caps still rule: a top-up moves the budget, not its cap'
+    args:
+      budget:
+        type: string
+        required: true
+      units:
+        type: integer
+        required: true
+      seat:
+        type: string
+    effects:
+    - move:
+        arg: budget
+      units:
+        arg: units
+    window: day
+    require:
+    - arg: units
+      gt: 0
+    - fact: budget.may_top_up
+      budget:
+        arg: budget
+      sender:
+        msg: from
+    - any:
+      - signed: bora
+      - fact: budget.giveable
+        budget:
+          arg: budget
+        sender:
+          msg: from
+        gte:
+          arg: units
+    expiry: []
   attack-plan:
     from: reaper
     to: bora
