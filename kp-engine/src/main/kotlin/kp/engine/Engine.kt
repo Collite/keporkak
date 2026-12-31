@@ -127,6 +127,45 @@ class Engine(private val rules: RuleSet) {
     private fun declared(rule: String): Requirement? = rules.lifecycle.machines.values.flatMap { it.transitions }.firstOrNull { it.id == rule }
         ?.effects?.filterIsInstance<Effect.Hold>()?.firstOrNull()?.until
 
+    /**
+     * KP S5.5 T3, T9: what [asks] spend — a robot's rule that acts, a turn booked at its end — read against [state] on the company's
+     * local day of [now] in [zone]: one `budget` record each, in order. A budget the rules do not name spends nothing.
+     */
+    fun spent(state: State, asks: List<BudgetAsk>, now: String, zone: String?): List<Spent> {
+        val budgeting = Budgeting(rules, state, localDay(now, zoneOf(zone?.let(Datum::Text))))
+        asks.forEach { ask -> budgeting.spend(ask.budget, ask.subject, ask.units, ask.rule, ask.tokens) }
+        return budgeting.entries.toList()
+    }
+
+    /** KP S5.5 T6, T10: what is left of [budget] for [subject] as [state] holds it on [day]; null when unknown or only counted. */
+    fun left(state: State, budget: String, subject: String, day: String): Long? = Budgeting(rules, state, day).left(budget, subject)
+
+    /** KP S5.5 T10: [budget] for [subject] as [state] holds it on the company's [day]; null for a budget the rules do not name. */
+    fun budget(state: State, budget: String, subject: String, day: String): BudgetNow? = Budgeting(rules, state, day).now(budget, subject)
+
+    /** KP S5.5 T8: the company's local day of [at] in [zone] — an IANA name; UTC when null or no zone. */
+    fun day(at: String, zone: String?): String = localDay(at, zoneOf(zone?.let(Datum::Text)))
+
+    /**
+     * KP S5.5 T9 (D-417): where the turn of [seat] that [kind] woke is booked — the budget `turns` names for the kind (null [kind]: a
+     * robot's wake of its own seat), when it holds the seat; else the default, the stage's — and the subject it is kept for. Null
+     * where none is named, or the default is a stage's and the turn is about none.
+     */
+    fun booked(kind: String?, seat: String, stage: String?): Pair<String, String>? {
+        val turns = rules.engagement.turns ?: return null
+        val budgets = rules.engagement.budgets
+        val named = (if (kind == null) turns.wake else turns.kinds[kind])?.let(budgets::get)
+            ?.takeIf { budget -> budget.per != kp.rules.BudgetScope.SEAT || budget.roles.any { roleOwns(it, seat) } }
+        val budget = named ?: budgets[turns.default] ?: return null
+        return subjectOf(budget, stage, seat)?.let { budget.name to it }
+    }
+
+    /** KP S5.5 T1: whose [budget] for [subject] is. */
+    fun owner(budget: String, subject: String): String? = rules.engagement.budgets[budget]?.let { ownerOf(rules, it, subject) }
+
+    /** KP S5.5 T1: the subject [budget] is kept for in a message about [stage] from [seat]. */
+    fun subject(budget: String, stage: String?, seat: String?): String? = rules.engagement.budgets[budget]?.let { subjectOf(it, stage, seat) }
+
     /** What `{trigger: …}` reads when a declared wait is read again: its subject, as `seat` (a late job's) and as `subject` (an ask's thread). */
     private fun declaring(subject: Datum) = Context(Event.FACT, null, null, null, trigger = Datum.Fields(mapOf(SEAT_FIELD to subject, SUBJECT_FIELD to subject)))
 
@@ -163,11 +202,11 @@ class Engine(private val rules: RuleSet) {
      * order — to whom, what answers it, its deadline, its window and how many firings are left in it, read from the
      * rules and [state]. It decides nothing: a send is judged when it arrives.
      */
-    fun allowed(state: State, seat: String, stage: String?, now: String): List<Allowance> =
+    fun allowed(state: State, seat: String, stage: String?, now: String, zone: String? = null): List<Allowance> =
         rules.kinds.values.filter { kind -> kind.from.any { roleOwns(it, seat) } }.map { kind ->
             // S5.4 T12: what is left of `max_fires` counts the messages not in reply to a kind capped apart.
             val others: ((Delivery) -> Boolean)? = kind.maxFiresInReplyTo.takeIf { it.isNotEmpty() }?.let { apart -> { it.re?.let(state.delivered::get)?.kind !in apart } }
-            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }, others) { now }).coerceAtLeast(0) }
+            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }, others, { zoneOf(zone?.let(Datum::Text)) }) { now }).coerceAtLeast(0) }
             Allowance(kind.name, describe(kind.to), kind.replies, kind.deadline?.let(::written), kind.window.key, left)
         }
 }
@@ -226,6 +265,11 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
     }
 }
 
+/** KP S5.5 T8: the fact of the company's time zone, as the vocabulary names it. */
+const val CLOCK_ZONE = "clock.zone"
+/** KP S5.5 T2: the day a judgement with no `now` reads — none on a log; a walk's or a check's that supplies none. */
+private const val EPOCH = "1970-01-01T00:00:00Z"
+
 /** What `{trigger: seat}` reads at a turn's end, and the argument a message about no stage names its seat by (Amendment 120). */
 private const val SEAT_FIELD = "seat"
 /** KP S5.6 T11: the subject of a declared wait, as `{trigger: subject}` reads it. */
@@ -257,6 +301,11 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private var kept: Pair<String, Requirement>? = null
     /** S5.6 T2: that effect, resolved as it would have been requested — what the office keeps, and names in its `held` record. */
     private var keptEffect: Requested? = null
+    /** KP S5.5 T3: what the judgement spends, moves and starts again — read on the company's local day of `now`. */
+    private var opened: Budgeting? = null
+    /** KP S5.5 T11 (D-460): the budget a refusal at its spent cap names — its name, its subject, its owner. */
+    private var spentCap: SpentCap? = null
+    private val budgeting: Budgeting get() = opened ?: Budgeting(rules, state, localDay(now() ?: state.at ?: EPOCH, zone())).also { opened = it }
 
     /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms; S5.6 T2: and what it kept. */
     private fun keptBack(rule: String, requirement: Requirement) = Decision.create(
@@ -268,7 +317,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
 
     private fun refuse(rule: String, requirement: String, failed: Requirement? = null) = Decision.create(
         Outcome.REFUSE, rule = rule, requirement = requirement, failed = failed?.let(::form),
-        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(),
+        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(), spentCap = spentCap,
     )
 
     /** What holds for every kind, and a ticket answered once: the refusal, or null. */
@@ -299,10 +348,12 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val messageClass = classify(kind)
         // What waits for Bora (contracts.md §2.2, Amendment 15): a class-B item — but Bora's own message never waits for Bora.
         val deadline = kind.deadline?.let { duration -> now()?.let { plus(it, duration) } ?: return refuse(kind.name, "deadline: $duration") }
+        // KP S5.5 T3: what its delivery does to a budget — after what its arrows did; it changes nothing of the outcome.
+        effects(kind.effects, kind.name)
         return Decision.create(
             Outcome.DELIVER, rule = fired.rule(), unsupplied = evaluation.unsupplied.toList(), moves = fired.moves, counted = evaluation.moved.toMap(),
             effects = fired.effects, messageClass = messageClass, waitsForBora = messageClass == MessageClass.B && message.from != BORA, deadline = deadline,
-            observed = evaluation.observed.toMap(), attested = evaluation.attested(), answers = answers(kind, message),
+            observed = evaluation.observed.toMap(), attested = evaluation.attested(), answers = answers(kind, message), budgets = spentNow(),
         )
     }
 
@@ -353,14 +404,17 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             byRobot == true && robots != null -> robots.toBigDecimal()
             else -> maximum(rules, kind)
         }
-        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, among, ::now).toBigDecimal() >= maximum) {
+        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, among, ::zone, ::now).toBigDecimal() >= maximum) {
             val written = when {
                 inReply != null -> "max_fires_in_reply_to: {$inReply: ${apart.getValue(inReply)}}"
                 byRobot == true -> "max_fires_by_robots: ${kind.maxFiresByRobots}"
                 kind.maxFires != null -> "max_fires: ${kind.maxFires}"
                 else -> "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
             }
-            return "$written, window: ${kind.window.key}" to null
+            // KP S5.5 T11 (D-460): the cap is a budget's — the refusal names it and its owner, and nothing of it waits.
+            val named = (inReply == null && byRobot != true).takeIf { it }?.let { capped(kind, message) }
+            spentCap = named
+            return "$written, window: ${kind.window.key}" + (named?.let { " — the budget ${it.budget} of ${it.subject} is spent; it is ${it.owner}'s" } ?: "") to null
         }
         if (!declared(message) && !addressed(kind.to, message)) return "to: ${describe(kind.to)}" to null
         return null
@@ -474,7 +528,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             if (fired.moves.isEmpty() && effects.isEmpty()) Outcome.NOTHING else Outcome.FIRE,
             rule = fired.rule() ?: kind?.name?.takeIf { effects.isNotEmpty() }, unsupplied = evaluation.unsupplied.toList(),
             moves = fired.moves, counted = evaluation.moved.toMap(), effects = effects, messageClass = reported?.messageClass,
-            waitsForBora = reported != null, deadline = deadline, observed = evaluation.observed.toMap(),
+            waitsForBora = reported != null, deadline = deadline, observed = evaluation.observed.toMap(), budgets = spentNow(),
         )
     }
 
@@ -569,15 +623,45 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             is Effect.Report -> Requested.Report(rule, effect.to, effect.messageClass)
             // KP S5.6 T5: the effect that declares what waits — the mailroom writes its `held` record.
             is Effect.Hold -> effect.let { (subject, owner, until) -> Requested.Waits(rule, evaluation.value(subject) ?: Datum.Null, owner, render(until), form(until)) }
+            // KP S5.5 T3, T6, T8: a budget spent, units moved, the day begun anew — written as `budget` records; nothing requested.
+            is Effect.Spend -> null.also { budget(effect.budget)?.let { (name, subject) -> budgeting.spend(name, subject, units(effect.units), rule) } }
+            is Effect.Move -> null.also { budget(effect.budget)?.let { (name, subject) -> budgeting.move(name, subject, units(effect.units), rule, giver()) } }
+            is Effect.Reset -> null.also { budgeting.reset(rule) }
             is Effect.Transition, is Effect.Wait -> null
         }
+
+    /** KP S5.5 T11: the budget said of [kind]'s `max_fires`, for the subject [message] spends it for; null when none is. */
+    private fun capped(kind: Kind, message: View): SpentCap? {
+        val budget = rules.engagement.budgets.values.firstOrNull { (it.allotment as? kp.rules.Allotment.MaxFires)?.kind == kind.name } ?: return null
+        val subject = subjectOf(budget, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value ?: message.from) ?: return null
+        return SpentCap(budget.name, subject, ownerOf(rules, budget, subject))
+    }
+
+    /** KP S5.5 T3: the budget [value] names and the subject it is kept for in this judgement; null when it names none. */
+    private fun budget(value: kp.rules.Value): Pair<String, String>? {
+        val name = (evaluation.value(value) as? Datum.Text)?.value ?: return null
+        val budget = rules.engagement.budgets[name] ?: return null
+        val seat = (context.args.fields[SEAT_FIELD] as? Datum.Text)?.value ?: context.message?.from
+        return subjectOf(budget, context.stage, seat)?.let { name to it }
+    }
+
+    /** KP S5.5 T3: a count of units as the rule writes it; none when it is no whole number. */
+    private fun units(value: kp.rules.Value): Long = (evaluation.value(value) as? Datum.Number)?.value?.toLong() ?: 0L
+
+    /** KP S5.5 T6: who gives the units a move adds — the sender; null for the Admin's signed message, who adds from nothing of his. */
+    private fun giver(): String? = context.message?.takeUnless { it.signed && it.from == BORA }?.from
+
+    /** KP S5.5 T2: the records this judgement writes of its budgets. */
+    private fun spentNow(): List<Spent> = opened?.entries?.toList().orEmpty()
+
+    /** KP S5.5 T8: the company's time zone as the fact `clock.zone` gives it; null — UTC — when unknown. */
+    private fun zone(): java.time.ZoneId? = zoneOf(evaluation.fact(FactCall(CLOCK_ZONE, emptyMap())))
 
     private fun resolved(values: Map<String, Value>): Map<String, Datum> = values.mapValues { evaluation.value(it.value) ?: Datum.Null }
 
     private fun now(): String? = (evaluation.fact(FactCall(NOW, emptyMap())) as? Datum.Text)?.value
 }
 
-private fun day(at: String): String = utc(at).toLocalDate().toString()
 private fun before(at: String, since: String): Boolean = utc(at).isBefore(utc(since))
 private fun plus(at: String, duration: Duration): String =
     utc(at).plusSeconds(duration.inWholeSeconds).atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME).replace("+00:00", "Z")
@@ -600,12 +684,14 @@ internal fun maximum(rules: RuleSet, kind: Kind): java.math.BigDecimal? =
  * of the kind, false only the others' — for a kind with `max_fires_by_robots`; null counts them all.
  */
 internal fun fires(
-    state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, among: ((Delivery) -> Boolean)? = null, now: () -> String?,
+    state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, among: ((Delivery) -> Boolean)? = null,
+    zone: () -> java.time.ZoneId? = { null }, now: () -> String?,
 ): Int {
     // S5.4 T12: [among], when given, keeps only the deliveries counted with this one — the replies to one kind, or the others.
     val earlier = state.delivered.values.filter { it.kind == kind.name && (robots == null || it.by.startsWith(ROBOT_BY) == robots) && (among == null || among(it)) }
     val bySender = earlier.filter { it.from == from }
-    fun today(deliveries: List<Delivery>) = now()?.let { day(it) }?.let { today -> deliveries.count { day(it.at) == today } } ?: deliveries.size
+    // KP S5.5 T8: a window of a day is the company's local day — the zone the fact `clock.zone` gives, else UTC — as a budget's is.
+    fun today(deliveries: List<Delivery>) = now()?.let { at -> zone().let { z -> localDay(at, z) to z } }?.let { (today, z) -> deliveries.count { localDay(it.at, z) == today } } ?: deliveries.size
     fun named(delivery: Delivery) = seat == null || (delivery.args.fields[SEAT_FIELD] as? Datum.Text)?.value == seat
     return when (kind.window) {
         Window.STAGE -> if (stage == null) today(bySender.filter { it.stage == null && named(it) }) else earlier.count { it.stage == stage }
@@ -662,11 +748,20 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
                 machines.candidates(machine, subject, context).forEach { transition ->
                     transition.require.forEach(::requirement)
                     transition.effects.forEach(::effect)
+                    if (transition.effects.any(::onABudget)) zoned = true
                 }
             }
         }
+        // KP S5.5 T8: the company's time zone, where the judgement counts a window of a day or touches a budget — the day both turn at.
+        if (kind != null && context.event == Event.MESSAGE && (kind.window == Window.DAY || kind.window == Window.STAGE && context.stage == null || kind.effects.isNotEmpty())) zoned = true
+        if (zoned) needs += Need(CLOCK_ZONE, emptyMap())
         return needs.toList()
     }
+
+    /** KP S5.5 T8: whether the judgement reads the company's zone — set while the candidates are read. */
+    private var zoned = false
+
+    private fun onABudget(effect: Effect): Boolean = effect is Effect.Spend || effect is Effect.Move || effect is Effect.Reset
 
     /** What deciding the kind's class reads. */
     fun classCases(kind: Kind) = kind.classRule.cases.forEach { requirement(it.condition) }

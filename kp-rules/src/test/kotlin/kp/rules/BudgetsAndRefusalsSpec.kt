@@ -5,51 +5,55 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 
 /**
- * KP/P5/S5.4 T2 — the blocks `budgets` and `refusals` of the engagement (contracts.md §3 "For S5.4", Amendment 129; D-350,
- * D-351): read and checked, and nothing spends or tops up by them. A budget is a cap of the engagement; its `tops_up` a role or
- * `reports_to`; its `allotment` a cap. `refusals` says only `ask: reports_to`. The seam: the loader, on master's files and one edit.
+ * KP/P5/S5.5 T1 — the budget in data (contracts.md §4 "For S5.5", Amendment 131; D-407, D-415): `engagement.yaml:budgets`, each by
+ * its name — what one is kept for, the roles that spend it, its owner, the starting allotment and its window, who may top it up and
+ * from which budget — and `budget_light`. S5.4 T2's block keyed by cap is gone; `refusals` is as S5.4 left it. The seam: the
+ * loader, on the files as they stand and one edit.
  */
 class BudgetsAndRefusalsSpec : StringSpec({
-    val anchor = "presence:  #"
+    val anchor = "budgets:\n"
 
-    fun engagement(block: String): Engagement {
-        val files = filesOnMaster()
-        val text = files.getValue(ENGAGEMENT).replaceFirst(anchor, "$block$anchor")
-        return when (val loaded = Rules.load(files + (ENGAGEMENT to text))) {
-            is Loaded.Valid -> loaded.ruleSet.engagement
-            is Loaded.Invalid -> error(loaded.problems.joinToString("\n"))
-        }
+    fun loaded(): Engagement = (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet.engagement
+
+    "the first set is read: each budget with its owner, its allotment and window, who tops it up and from what" {
+        val budgets = loaded().budgets
+        budgets.keys.toList() shouldBe listOf("fix_rounds", "grants", "status_reports", "stops", "stuck", "retro_wakes", "reaper_wakes", "management", "turns")
+        budgets.getValue("fix_rounds") shouldBe Budget("fix_rounds", BudgetScope.STAGE, listOf("coder"), REPORTS_TO, Allotment.Cap("fix_rounds_autonomous"),
+            Window.STAGE, topsUp = listOf("principal"), from = "grants")
+        budgets.getValue("status_reports") shouldBe Budget("status_reports", BudgetScope.SEAT, listOf("principal", "teamlead", "pool"), REPORTS_TO,
+            Allotment.MaxFires("status-report"), Window.DAY)
+        budgets.getValue("retro_wakes") shouldBe Budget("retro_wakes", BudgetScope.OFFICE, emptyList(), "bora", Allotment.Units(6), Window.DAY)
+        loaded().budgetLight shouldBe BudgetLight("0.25".toBigDecimal(), 1)
     }
 
-    "a rule set without them loads as today: no budget, and a refusal names nobody to ask" {
-        (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet.engagement.let { it.budgets to it.refusals } shouldBe (emptyMap<String, Budget>() to null)
+    "a budget's every field is checked: per, roles, owner, allotment, window, tops_up, from and an unknown field" {
+        fun after(entry: String) = problemsAfter(ENGAGEMENT, anchor, "$anchor  extra: $entry\n")
+        val base = "per: stage, roles: [coder], owner: reports_to, window: stage"
+        after("{per: team, roles: [coder], owner: reports_to, window: stage}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: per must be stage, seat or office")
+        after("{per: seat, owner: reports_to, window: day}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: a budget of a seat names the roles that spend it")
+        after("{per: stage, roles: [nobody], owner: reports_to, window: stage}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: roles names unknown role 'nobody'")
+        after("{per: office, owner: nobody, window: day}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: owner names unknown role 'nobody'")
+        after("{$base, allotment: {cap: nothing}}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: allotment {cap: nothing} is no cap")
+        after("{$base, allotment: 0}") shouldContainExactly
+            listOf("$ENGAGEMENT: budgets.extra: allotment must be a whole number above zero, {cap: …} or {max_fires: …}")
+        after("{$base, allotment: {max_fires: no-such-kind}}") shouldContainExactly
+            listOf("$ENGAGEMENT: budgets.extra: allotment {max_fires: no-such-kind} names no kind with max_fires")
+        after("{per: stage, roles: [coder], owner: reports_to, window: session}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: window must be stage or day")
+        after("{$base, tops_up: [nobody], from: grants}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: tops_up names unknown role 'nobody'")
+        after("{$base, tops_up: [reports_to], from: nothing}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: from names unknown budget 'nothing'")
+        after("{$base, from: grants}") shouldContainExactly
+            listOf("$ENGAGEMENT: budgets.extra: from names the budget a top-up gives from, and nobody but the Admin tops it up")
+        after("{$base, spends: coder}") shouldContainExactly listOf("$ENGAGEMENT: unknown field 'spends'")
     }
 
-    "each budget is read with its owner, who tops it up, from which allotment and by which kind" {
-        val read = engagement(
-            "budgets:\n  review_requests_per_stage: {owner: coder, tops_up: teamlead, allotment: qa_requests_per_stage, with: grant}\n" +
-                "  hops_per_thread: {owner: sender, tops_up: reports_to}\nrefusals:\n  ask: reports_to\n",
-        )
-        read.budgets shouldBe mapOf(
-            "review_requests_per_stage" to Budget(owner = "coder", topsUp = "teamlead", allotment = "qa_requests_per_stage", with = "grant"),
-            "hops_per_thread" to Budget(owner = "sender", topsUp = REPORTS_TO, allotment = null, with = null),
-        )
-        read.refusals shouldBe Refusals(ask = REPORTS_TO)
-    }
-
-    "a budget of no cap, a tops_up of no role, an allotment of no cap and an unknown field are reported" {
-        problemsAfter(ENGAGEMENT, anchor, "budgets:\n  no_such_cap: {owner: coder}\n$anchor") shouldContainExactly
-            listOf("$ENGAGEMENT: budgets: 'no_such_cap' is no cap")
-        problemsAfter(ENGAGEMENT, anchor, "budgets:\n  hops_per_thread: {tops_up: nobody}\n$anchor") shouldContainExactly
-            listOf("$ENGAGEMENT: budgets.hops_per_thread: tops_up names unknown role 'nobody'")
-        problemsAfter(ENGAGEMENT, anchor, "budgets:\n  hops_per_thread: {allotment: nothing}\n$anchor") shouldContainExactly
-            listOf("$ENGAGEMENT: budgets.hops_per_thread: allotment 'nothing' is no cap")
-        problemsAfter(ENGAGEMENT, anchor, "budgets:\n  hops_per_thread: {spends: coder}\n$anchor") shouldContainExactly
-            listOf("$ENGAGEMENT: budgets.hops_per_thread: unknown field 'spends'")
+    "budget_light is a quarter between 0 and 1 and a whole number of units" {
+        problemsAfter(ENGAGEMENT, "  quarter: 0.25", "  quarter: 2") shouldContainExactly
+            listOf("$ENGAGEMENT: budget_light: quarter, a fraction between 0 and 1, and last, a whole number")
     }
 
     "refusals says ask: reports_to and nothing else" {
-        problemsAfter(ENGAGEMENT, anchor, "refusals:\n  ask: teamlead\n$anchor") shouldContainExactly listOf("$ENGAGEMENT: refusals: only ask: reports_to")
-        problemsAfter(ENGAGEMENT, anchor, "refusals:\n  tell: reports_to\n$anchor") shouldContainExactly listOf("$ENGAGEMENT: refusals: only ask: reports_to")
+        val presence = "presence:  #"
+        problemsAfter(ENGAGEMENT, presence, "refusals:\n  ask: teamlead\n$presence") shouldContainExactly listOf("$ENGAGEMENT: refusals: only ask: reports_to")
+        problemsAfter(ENGAGEMENT, presence, "refusals:\n  tell: reports_to\n$presence") shouldContainExactly listOf("$ENGAGEMENT: refusals: only ask: reports_to")
     }
 })

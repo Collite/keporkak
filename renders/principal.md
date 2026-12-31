@@ -23,6 +23,8 @@ stage and the message kinds you may send.
 - **Secrets.** Never print, log or send a credential, a token or a header value.
 - A status-report only tells: what is going on, and what you do next. An act or a ruling you need of Bora is a
   `ruling-request`.
+- A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
+  run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
 
 # Principal
 
@@ -97,6 +99,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `pin-stage` | teamlead | stage · reason | a new stage list in the owning plan (R4.7) | C | 2 / day | - |
 | `ruling-request` | bora | happened · work · type (a list of strings) · default · citation · optional: after, not, seat | carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat | B | 3 / stage | ruling |
 | `status-report` | bora | doing_now · after_approval · optional: bora_now | a status report only tells — doing_now, what is going on; after_approval, what you do next. An act or a ruling you need of the Admin is a ruling-request: its type the act or the outcomes, for an act its answer done (S5.6) | A | 6 / day | - |
+| `top-up` | mailroom | budget · units (a number) · optional: seat | the sender may top up the budget — the Admin any, another a budget whose tops_up names its role — and, but the Admin, has as many units left of the budget it gives from: units are moved, never made, but by the Admin (S5.5) | A | 12 / day | none |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git (read), gh (read), just
@@ -104,6 +107,6 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** planning
 
 ## Messages that reach you
-`stop`, `found-batch`, `qa-report`, `review-request`, `re-verdict`, `grant-request`, `contract-flag`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `retro-report`, `nudge`
+`stop`, `found-batch`, `qa-report`, `review-request`, `re-verdict`, `grant-request`, `contract-flag`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `retro-report`, `nudge`, `budget-light`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `review-request`, `re-verdict`.

@@ -220,12 +220,7 @@ class OfficeOperations(
      * left as clean as the commit left it.
      */
     private fun indicate(state: kp.engine.State) {
-        val counts = state.holds.values.groupingBy { it.owner ?: ADMIN }.eachCount().toSortedMap()
-        val text = kotlinx.serialization.json.buildJsonObject {
-            put("office", kotlinx.serialization.json.JsonPrimitive(office))
-            put("holds_open_by_owner", kotlinx.serialization.json.JsonObject(counts.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
-            put("holds_open", kotlinx.serialization.json.JsonPrimitive(state.holds.size))
-        }.toString() + "\n"
+        val text = indicators(office, state).toString() + "\n"
         val file = project.resolve(INDICATORS_FOLDER).resolve("$office$INDICATORS_SUFFIX")
         if (runCatching { Files.readString(file) }.getOrNull() == text) return
         runCatching { Files.createDirectories(file.parent); Files.writeString(file, text) }.onFailure { say("the indicators' file $file could not be written: ${it.message}") }
@@ -709,6 +704,21 @@ class OfficeOperations(
         private const val GITOPS_ROLL = "gitops.roll"
         private const val GITOPS_REVERT = "gitops.revert"
         private const val RUN_KEEP = "run.keep"
+        /**
+         * S5.6 T9: what the indicators' file holds — the open holds by whose the release is; KP S5.5 T11 (D-460): and the messages
+         * refused at a spent cap, by the budget and the subject they were refused for, as the log's `refused` records name them.
+         */
+        internal fun indicators(office: String, state: kp.engine.State): kotlinx.serialization.json.JsonObject {
+            val counts = state.holds.values.groupingBy { it.owner ?: ADMIN }.eachCount().toSortedMap()
+            val refused = state.budgetRefusals.entries.associate { (key, count) -> "${key.first} ${key.second}" to count }.toSortedMap()
+            return kotlinx.serialization.json.buildJsonObject {
+                put("office", kotlinx.serialization.json.JsonPrimitive(office))
+                put("holds_open_by_owner", kotlinx.serialization.json.JsonObject(counts.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+                put("holds_open", kotlinx.serialization.json.JsonPrimitive(state.holds.size))
+                put("refused_at_a_spent_cap", kotlinx.serialization.json.JsonObject(refused.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+            }
+        }
+
         /** S5.6 T9: the Admin, as the owner of a hold's release; a hold's key as `kp holds` prints it; the indicators' file. */
         private const val ADMIN = "bora"
         private const val HOLD_KEY = "h-"

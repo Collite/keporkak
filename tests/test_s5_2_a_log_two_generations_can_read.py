@@ -16,7 +16,7 @@ FIXTURES = ROOT / "kp-log/src/test/resources/fixtures/passed-over"
 LAUNCHER = ROOT / "kp-daemon/build/install/kp-daemon/bin/kp-daemon"
 FILE = "mail/_office/panda-2026-12.jsonl"
 SAID = {
-    "a-unknown-event": "passed over budget 1, service 1 · unknown fields kept: none",
+    "a-unknown-event": "passed over gauge 1, service 1 · unknown fields kept: none",
     "b-unknown-record-field": "passed over none · unknown fields kept: delivered.day 1, rules.settings 1",
     "c-unknown-message-field": "passed over none · unknown fields kept: message.phase 1",
     "d-unknown-kind": "passed over none · unknown fields kept: none",
@@ -59,7 +59,7 @@ class FoldCheck(unittest.TestCase):
     def test_the_first_line_it_cannot_read_is_named_with_why_and_it_ends_1(self):
         project = self.copy("d-unknown-kind")
         with (project / FILE).open("a") as log:
-            log.write('{"v":1,"seq":19,"event":"budget"}\n')
+            log.write('{"v":1,"seq":19,"event":"gauge"}\n')
             log.write("not json\n")
         before = files(project)
         result = self.fold(project)

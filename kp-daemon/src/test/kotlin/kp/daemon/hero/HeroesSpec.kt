@@ -40,6 +40,9 @@ class HeroesSpec : FreeSpec({
         "2 · a missing wheel → stop SC-3 → the Principal's triage resumes the stage with a stub (1 of 2)" {
             h1.through(7) shouldBe listOf(
                 "stop coder-1→principal, teamlead: delivered, class C · S2.1 building→stopped (stops 1)",
+                // KP S5.5 T5: one of the stage's two left — the light goes on, and POOL-25 tells the TeamLead.
+                "fact budget.lit (stops, REHEARSAL/P2/S2.1, teamlead, 1, 2, sudo kp budget stops +1 REHEARSAL/P2/S2.1)",
+                "budget-light pool→teamlead (robot:POOL-25): delivered",
                 "triage principal→coder-1, teamlead: delivered, woke coder-1 · S2.1 stopped→building (resumes 1) · found S2.1#missing-wheel found→triaged",
             )
         }
@@ -71,6 +74,9 @@ class HeroesSpec : FreeSpec({
             h1.through(19) shouldBe listOf(
                 "review-bind teamlead→reviewer-1, coder-1: delivered, woke reviewer-1 · S2.1 ready_for_review→in_review",
                 "verdict reviewer-1→coder-1, teamlead: delivered, woke coder-1 · S2.1 in_review→fix_round (fix_rounds 1)",
+                // KP S5.5 T5: one of the stage's two left — the light goes on, and POOL-25 tells the TeamLead.
+                "fact budget.lit (fix_rounds, REHEARSAL/P2/S2.1, teamlead, 1, 2, sudo kp budget fix_rounds +1 REHEARSAL/P2/S2.1)",
+                "budget-light pool→teamlead (robot:POOL-25): delivered",
             )
         }
         "5 · repair-done with two response lines → re_review → PASS" {
@@ -153,6 +159,9 @@ class HeroesSpec : FreeSpec({
             h2.at("06:10").shouldBeEmpty()
             h2.through(21) shouldBe listOf(
                 "verdict reviewer-1→coder-2, teamlead: delivered, woke coder-2 · S2.3 in_review→fix_round (fix_rounds 1)",
+                // KP S5.5 T5: one of the stage's two left — the light goes on, and POOL-25 tells the TeamLead.
+                "fact budget.lit (fix_rounds, REHEARSAL/P2/S2.3, teamlead, 1, 2, sudo kp budget fix_rounds +1 REHEARSAL/P2/S2.3)",
+                "budget-light pool→teamlead (robot:POOL-25): delivered",
                 "repair-done coder-2→reviewer-1: delivered, woke reviewer-1 · S2.3 fix_round→re_review",
                 "re-verdict reviewer-1→coder-2, teamlead, principal: delivered, class C, woke coder-2 · S2.3 re_review→fix_round (fix_rounds 2)",
                 "anomaly-stop deputy→teamlead, bora (robot:DEP-4): delivered, class C",
@@ -321,6 +330,8 @@ class HeroesSpec : FreeSpec({
             // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
             "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +
                 "tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",
+            // KP S5.5 T6: `top-up`'s guard reads what is left of a budget, from records no world of the sweep holds.
+            "3 · a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5): top-up#1-3 (top-up)",
         )
         // A case is swept only when the refusal names the requirement's owner as well as its form (review-018 B1): a
         // transition's copy of its kind's requirement is refused under the kind's name, and one of T-21's under T-21's.

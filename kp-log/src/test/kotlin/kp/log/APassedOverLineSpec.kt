@@ -53,10 +53,10 @@ class APassedOverLineSpec : StringSpec({
 
         read.problems.shouldBeEmpty()
         val unknown = read.lines.filter { val entry = it.entry; entry is Record && entry.event !in KNOWN }
-        unknown.map { (it.entry as Record).event to it.entry.seq.toLong() } shouldBe listOf("service" to 16L, "budget" to 20L)
+        unknown.map { (it.entry as Record).event to it.entry.seq.toLong() } shouldBe listOf("service" to 16L, "gauge" to 20L)
         unknown.forEach { it.entry.toLine() shouldBe texts[it.number - 1] }
         folded(read.lines.map { it.entry }) shouldBe folded(read.lines.map { it.entry } - unknown.map { it.entry }.toSet())
-        // The judgement that holds `budget` (seq 18-21) holds before it a seat's transition, which the fold keeps, so a reader that
+        // The judgement that holds `gauge` (seq 18-21) holds before it a seat's transition, which the fold keeps, so a reader that
         // dropped the judgement with its unknown line would fold to another state (review-081 B2).
         val kept = read.lines.single { it.entry.seq.toLong() == 19L }.entry
         folded(read.lines.map { it.entry }) shouldNotBe folded(read.lines.map { it.entry } - kept)
@@ -108,7 +108,7 @@ class APassedOverLineSpec : StringSpec({
             """{"v":1,"at":"2026-12-02T11:00:00Z","id":"m-panda-000001","thread":"m-panda-000001","from":"coder-1","to":"teamlead","kind":"started","subject":"started","created":"2026-12-02T11:00:00Z","by":"seat:coder-1","phase":"KP/P5"}""",
         ) as JsonObject
         val record = kotlinx.serialization.json.Json.parseToJsonElement(
-            """{"v":1,"at":"2026-12-02T11:00:00Z","event":"budget","budget":"wake.retro","subject":"KP/P5","move":"spent","units":1,"cause":"m-panda-000001","left":2,"light":false}""",
+            """{"v":1,"at":"2026-12-02T11:00:00Z","event":"gauge","budget":"wake.retro","subject":"KP/P5","move":"spent","units":1,"cause":"m-panda-000001","left":2,"light":false}""",
         ) as JsonObject
 
         LogWriter.open(project, PANDA).use { log ->
@@ -121,11 +121,11 @@ class APassedOverLineSpec : StringSpec({
     "a line that is not JSON, or has no seq, at or event, still fails as it did — an unknown event does not loosen the common fields" {
         val bad = listOf(
             "not json at all",
-            """{"v":1,"at":"2026-12-02T11:00:00Z","event":"budget","budget":"wake.retro"}""",
-            """{"v":1,"seq":19,"event":"budget","budget":"wake.retro"}""",
+            """{"v":1,"at":"2026-12-02T11:00:00Z","event":"gauge","budget":"wake.retro"}""",
+            """{"v":1,"seq":19,"event":"gauge","budget":"wake.retro"}""",
             """{"v":1,"seq":19,"at":"2026-12-02T11:00:00Z","budget":"wake.retro"}""",
-            """{"v":1,"seq":19,"at":"yesterday","event":"budget"}""",
-            """{"v":2,"seq":19,"at":"2026-12-02T11:00:00Z","event":"budget"}""",
+            """{"v":1,"seq":19,"at":"yesterday","event":"gauge"}""",
+            """{"v":2,"seq":19,"at":"2026-12-02T11:00:00Z","event":"gauge"}""",
         )
         bad.forEach { line ->
             val project = passedOver("d-unknown-kind")

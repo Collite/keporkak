@@ -22,6 +22,7 @@ rules:
       gt: 0
   then:
   - wake: stage-retro
+  - spend: retro_wakes  # S5.5: the wake is a unit of the budget (budgets.retro_wakes)
 - id: RET-2
   when: a stage-exit arrives and it is the 5th exit since the last stage-retro
   note: start a stage-retro
@@ -46,6 +47,7 @@ rules:
       robot: stage_exit_cadence
   then:
   - wake: stage-retro
+  - spend: retro_wakes  # S5.5: the wake is a unit of the budget (budgets.retro_wakes)
 - id: RET-3
   when: the last stage of a phase exits — not on a phase whose plan row says open-ended, a lane every exit of which is no last one (S5.6)
   note: start a phase-retro (always; the phase cannot exit without its retro-report). On an open-ended phase a stage's exit asks the stage retro only; the phase retro comes once, when the Admin closes the lane — its row no longer says open-ended, and its last exit, or his word to the Retro's seat, asks it
@@ -60,5 +62,6 @@ rules:
       fact: plan.open_ended
   then:
   - wake: phase-retro
+  - spend: retro_wakes  # S5.5: the wake is a unit of the budget (budgets.retro_wakes)
 thresholds:
   stage_exit_cadence: 5

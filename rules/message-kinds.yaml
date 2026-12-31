@@ -281,6 +281,8 @@ kinds:
       sc:
         type: string
         required: true
+    effects:  # S5.5: a stage's stops are a budget too (budgets.stops); it changes no outcome
+    - spend: stops
     window: stage
     require:
     - arg: sc
@@ -2481,6 +2483,8 @@ kinds:
       after_approval:
         type: string
         required: true
+    effects:  # S5.5: a seat's status reports of a day are a budget too (budgets.status_reports)
+    - spend: status_reports
     window: day
     require:
     - not:
@@ -2638,6 +2642,111 @@ kinds:
         type: string
     window: stage
     require: []
+    expiry: []
+  budget-light:  # S5.5 (D-416): a budget's light went on — told once, to its owner, with the line that adds to it
+    from: pool
+    to: teamlead | principal | bora
+    fires: '-'
+    guard: 'a budget''s light went on: at the last quarter of what it may spend, at the latest when one unit is left — said
+      once, to the budget''s owner, in the name of the seat whose budget it is (S5.5)'
+    class:
+      default: A
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: none — the owner adds to the budget, or lets it run out; the caps still rule
+    replies: []
+    note: 'the Pool''s robot says it (POOL-25), its role''s may: budget warnings — a seat woken to tell would spend a turn'
+    args:
+      budget:
+        type: string
+        required: true
+      subject:
+        type: string
+        required: true
+      left:
+        type: integer
+        required: true
+      ceiling:
+        type: integer
+        required: true
+      type:
+        type: string
+        required: true
+    window: day
+    require: []
+    expiry: []
+  top-up:  # S5.5 (D-415): units added to a budget, judged as any message; `sudo kp budget <name> +n` sends it signed
+    from: bora | teamlead | principal
+    to: mailroom
+    fires: '-'
+    guard: 'the sender may top up the budget — the Admin any, another a budget whose tops_up names its role — and, but the
+      Admin, has as many units left of the budget it gives from: units are moved, never made, but by the Admin (S5.5)'
+    class:
+      default: A
+      cases: []
+    max_fires: 12
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'the budget: a name of engagement.yaml:budgets; units: how many; seat: the seat a budget of a seat is for — a budget of a
+      stage is the message''s stage''s, one of the office the office''s. The caps still rule: a top-up moves the budget, not its cap'
+    args:
+      budget:
+        type: string
+        required: true
+      units:
+        type: integer
+        required: true
+      seat:
+        type: string
+    effects:
+    - move:
+        arg: budget
+      units:
+        arg: units
+    window: day
+    require:
+    - arg: units
+      gt: 0
+    - fact: budget.may_top_up
+      budget:
+        arg: budget
+      sender:
+        msg: from
+    - any:
+      - signed: bora
+      - fact: budget.giveable
+        budget:
+          arg: budget
+        sender:
+          msg: from
+        gte:
+          arg: units
+    expiry: []
+  reset-day:  # S5.5 (D-415): the Admin starts the day again — `sudo kp budget reset-day`
+    from: bora
+    to: mailroom
+    fires: '-'
+    guard: 'signed by the Admin''s CLI — every budget of the day''s window starts its day again: one record each, the company''s
+      local day on it, also in the hour around midnight UTC; the caps still rule (S5.5)'
+    class:
+      default: A
+      cases: []
+    max_fires: 4
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: a budget of a day starts its day again at the company's midnight by itself; this is the Admin's hand to do it now
+    args: {}
+    effects:
+    - reset: day
+    window: day
+    require:
+    - signed: bora
     expiry: []
 refused_by_construction:
 - 'coder → coder: anything'

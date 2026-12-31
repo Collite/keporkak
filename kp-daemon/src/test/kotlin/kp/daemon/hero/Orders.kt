@@ -163,8 +163,10 @@ class Orders(val walk: String, val played: List<Played>) {
                 // step plays one, and the walker keeps it under `unsent`.
                 // A nudge a step plays as the mailroom's (S4.17: the exit's own, which POOL-20 and POOL-21 hear) is counted, as the
                 // walker counts it.
+                // KP S5.5 T5: a `budget-light` is what POOL-25 says of the budget records, which the walker does not keep: counted only
+                // when a step plays it, as a nudge is.
                 delivered = lines.filterIsInstance<Delivered>().filter { it.id !in unstepped }
-                    .mapNotNull { delivered -> messages[delivered.id]?.kind?.takeIf { it != NUDGE || delivered.id in stepped } }.groupingBy { it }.eachCount(),
+                    .mapNotNull { delivered -> messages[delivered.id]?.kind?.takeIf { (it != NUDGE && it != BUDGET_LIGHT) || delivered.id in stepped } }.groupingBy { it }.eachCount(),
                 refused = lines.filterIsInstance<Refused>().filter { it.id !in expectedRefused }.mapNotNull { messages[it.id]?.kind }.groupingBy { it }.eachCount(),
                 operations = requested.map(::named).sorted(),
                 waiting = requested.filter { (it.op to it.cause) !in answered }.map(::named).sorted(),
@@ -258,3 +260,6 @@ private fun Walk.seatsOfAStage(): Int {
     }
     return named.values.maxOfOrNull { it.size } ?: 0
 }
+
+/** KP S5.5 T5: the kind POOL-25 sends when a budget's light goes on. */
+private const val BUDGET_LIGHT = "budget-light"

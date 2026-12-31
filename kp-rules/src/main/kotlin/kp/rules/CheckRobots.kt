@@ -41,6 +41,7 @@ internal class RobotsCheck(
                 for (action in rule.then) when (action) {
                     is Action.Send -> send(owner, robot.role, may, action)
                     is Action.Wake -> if (action.mode !in personaModes[robot.role].orEmpty()) report.add(path, rule.id, "unknown own persona mode '${action.mode}'")
+                    is Action.Spend -> if (action.budget !in engagement.budgets) report.add(path, rule.id, "unknown budget '${action.budget}'")
                 }
             }
         }

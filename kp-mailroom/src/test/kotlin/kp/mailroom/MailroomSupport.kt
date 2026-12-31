@@ -339,6 +339,8 @@ val WHERE_THE_LOG_ENDS = Projection(
         "jobs" to "job ids, which a restart numbers differently: a job is named by the line that asked it — AJobIsARecordSpec reads the records (S5.3)",
         "holds" to "a hold is keyed by its held record's seq, which a restart numbers differently — the S5.6 specs read the records",
         "solved" to "holds keyed by their held record's seq, which a restart numbers differently — the S5.6 specs read the records",
+        "budgets" to "a budget's movements name their causes by message ids, which a restart numbers differently — TheBudgetRecordSpec compares what is left across a restart and a voided judgement (S5.5)",
+        "budgetRefusals" to "not compared: counts of refusals per budget, asked by TheBudgetRecordSpec (S5.5)",
     ),
 )
 
@@ -361,6 +363,8 @@ class Office(
     seatStates: Map<String, String> = emptyMap(),
     /** An edit of master's rule texts, made before the mailroom starts. */
     rules: Texts.() -> Unit = {},
+    /** KP S5.5 T8: the company's time zone the mailroom answers `clock.zone` with — UTC unless a spec says otherwise, as before S5.5. */
+    val zone: java.time.ZoneId = java.time.ZoneOffset.UTC,
 ) {
     val project: Path = throwawayProject()
     val texts = Texts()
@@ -398,7 +402,7 @@ class Office(
         start()
     }
 
-    fun start() { mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, journal = ::said).also { it.settle() } }
+    fun start() { mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, journal = ::said, zone = zone).also { it.settle() } }
     fun stop() = mailroom.close()
     fun restart() { stop(); start() }
 
@@ -410,7 +414,7 @@ class Office(
     fun stopWriterAfter(after: (Envelope) -> Boolean) {
         val disk = StoppingDisk(after)
         stop()
-        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = ::said)
+        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = ::said, zone = zone)
         disk.armed = true
     }
 
@@ -423,13 +427,13 @@ class Office(
     fun interruptWriterAt(k: Long) {
         val disk = InterruptingDisk()
         stop()
-        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = ::said)
+        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = disk, journal = ::said, zone = zone)
         disk.target = readBack().lines.last().seq.toLong() + 1 + k
     }
 
     /** As [start], on a disk that stops the writer after the line [after] matches — what the start itself writes included. */
     fun startStoppedAfter(after: (Envelope) -> Boolean) {
-        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = StoppingDisk(after).also { it.armed = true }, journal = ::said)
+        mailroom = Mailroom.start(project, panda, texts, facts, operations, seats, clock, robots = robots, disk = StoppingDisk(after).also { it.armed = true }, journal = ::said, zone = zone)
     }
 
     /**

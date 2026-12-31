@@ -77,6 +77,8 @@ class TheRobotsSpec : StringSpec({
             "merge held by robot:DEP-3",
             "hold by robot:DEP-3 delivered",
             "verdict delivered",
+            // KP S5.5 T5: the first fix round leaves one of the stage's two: its light goes on, and POOL-25 tells the TeamLead.
+            "budget-light by robot:POOL-25 delivered",
             "repair-done delivered",
             "re-verdict delivered",
             "anomaly-stop by robot:DEP-4 delivered",

@@ -15,4 +15,5 @@ rules:
     name: reaper-scan
   then:
   - wake: scan
+  - spend: reaper_wakes  # S5.5: the wake is a unit of the budget (budgets.reaper_wakes)
 thresholds: {}

@@ -139,6 +139,78 @@ read_with_a_retire:  # S5.17 (#203): a seat's unread messages of these kinds are
 - break
 refusals_not_counted:  # S5.17 (D-480): a refusal for no fault of the seat — no slot open — is not counted in its refusals.today (POOL-4)
 - budget.slot_open
+# S5.5 (D-407, D-415 to D-417; architecture.md §10.3): a cap of the first set is also a budget — who owns it, how much there is to
+# start with and when it starts again, who may add to it and from which budget. This file holds the start only: what is spent
+# and moved are `budget` records on the log, and what is left is the fold's. The caps still rule: a budget refuses nothing.
+# per: one budget for each stage, each seat of its roles, or the office · roles: for a stage's, the role that spends it ·
+# owner: a role, or reports_to — the spender's manager, the Admin at the top of the line · allotment: units, a cap, or a kind's
+# max_fires — a budget said of a cap starts where the cap does · window: stage, or day (the company's local day) · tops_up: who
+# may add to it besides the Admin, and from: the budget of theirs it gives from. The Admin adds from nothing of his own.
+budgets:
+  fix_rounds:  # a stage's fix rounds: T-20 and T-21 spend one; the Principal's grant (T-25) gives one, the Admin's ruling (T-30) adds one
+    per: stage
+    roles: [coder]
+    owner: reports_to
+    allotment: {cap: fix_rounds_autonomous}
+    window: stage
+    tops_up: [principal]
+    from: grants
+  grants:  # the Principal's one grant of a third fix round, a stage's (fix_rounds_with_principal_grant less fix_rounds_autonomous)
+    per: stage
+    roles: [principal]
+    owner: reports_to
+    allotment: 1
+    window: stage
+  status_reports:  # a day's status reports of a seat that sends them
+    per: seat
+    roles: [principal, teamlead, pool]
+    owner: reports_to
+    allotment: {max_fires: status-report}
+    window: day
+  stops:  # a stage's stops; the third is the Admin's to give
+    per: stage
+    roles: [coder]
+    owner: reports_to
+    allotment: {max_fires: stop}
+    window: stage
+  stuck:  # the STUCK: lines of a stage's coder, each a wake of the TeamLead (TL-2)
+    per: stage
+    roles: [coder]
+    owner: reports_to
+    allotment: 3
+    window: stage
+  retro_wakes:  # the Retro's wakes of a day (RET-1 to RET-3); the Admin's (D-456)
+    per: office
+    owner: bora
+    allotment: 6
+    window: day
+  reaper_wakes:  # the Reaper's wakes of a day (REAP-1); the Admin's (D-456)
+    per: office
+    owner: bora
+    allotment: 3
+    window: day
+  management:  # the turns of a day of the TeamLead's and the Principal's seats, booked by the kind that woke each (turns:)
+    per: seat
+    roles: [teamlead, principal]
+    owner: reports_to
+    allotment: 40
+    window: day
+  turns:  # a stage's turns and their tokens, booked by the kind that woke each (turns:) — only counted, a ground to refuse nothing
+    per: stage
+    roles: [coder]
+    owner: reports_to
+    window: stage
+turns:  # S5.5 (D-417): where the turn a kind wakes is booked — by budget, the kinds whose delivery woke the seat; a budget of seats books
+  # only a seat of its roles. wake: a robot's wake of its own seat. default: any other turn — the stage's. Tokens are counted and shown.
+  default: turns
+  wake: management
+  kinds:
+    management: [assignment-proposal, approval, queued-approval, decline, started, stop, found-batch, review-request, grant-request,
+      contract-flag, deploy-done, deploy-failed, stage-exit, settle, parallelism, pin-stage, anomaly-stop, session-report,
+      retro-report, nudge, tell, ruling, budget-light, triage]
+budget_light:  # S5.5 (D-416): a budget's light goes on at the last quarter of what it may spend, at the latest when one unit is left
+  quarter: 0.25
+  last: 1
 presence:  # a fact the daemon reports; what absence *means* is the Deputy's (D-28, D-35)
   idle_hours_to_absent: 4h
   signals:
