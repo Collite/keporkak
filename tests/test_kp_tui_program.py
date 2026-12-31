@@ -232,7 +232,7 @@ class OnATerminal(unittest.TestCase):
         """It ends with this exit, the terminal is what it was, on its first screen and with its cursor, and no child is left."""
         self.ends_with(code)
         self.assertEqual(settings(self.its), self.before)
-        self.assertEqual(self.screen.modes, {"1049": False, "25": True})
+        self.assertEqual(self.screen.modes, {"1049": False, "25": True, "7": True})
         self.no_child_is_left()
 
 
@@ -255,7 +255,7 @@ class TheScreen(OnATerminal):
     def test_the_first_screen_comes_and_q_leaves_the_terminal_as_it_was(self):
         self.starts(self.feeds(HELLO, HEAD, inbox("#4127 · B", "m-0512 · status")))
         self.until(lambda screen: "m-0512" in screen)
-        self.assertEqual(self.screen.modes, {"1049": True, "25": False})
+        self.assertEqual(self.screen.modes, {"1049": True, "25": False, "7": False})
         self.assertEqual(self.screen.lines[1], "office dsk · log at seq 7 · as of 14:02:07        Bora: present · not signed in")
         self.assertEqual([self.screen.lines[row] for row in sorted(self.screen.reversed)], ["> #4127 · B"])
         self.types(":q\r")
@@ -432,7 +432,9 @@ class PrintOfAnOffice(unittest.TestCase):
             return result.returncode, result.stdout, result.stderr
 
     def test_a_kind_that_is_fed_is_its_screen(self):
-        code, out, err = self.printed(lambda folder: writes(folder, "frames", HELLO, HEAD, inbox("a")) + "\nexec sleep 600", "inbox")
+        # A beat of a second would leave a slow machine two for the whole of it.
+        slower = {"hello": {**HELLO["hello"], "beat": "5s"}}
+        code, out, err = self.printed(lambda folder: writes(folder, "frames", slower, HEAD, inbox("a")) + "\nexec sleep 600", "inbox")
         self.assertEqual((code, out, err), (0, "office dsk · log at seq 7 · as of 14:02:07        Bora: present · not signed in\n\ninbox · 1\n> a\n", ""))
 
     def test_anything_else_is_asked_once_as_kp_view(self):

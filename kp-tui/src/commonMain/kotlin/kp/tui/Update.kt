@@ -99,7 +99,9 @@ internal fun Row?.leads(): List<String>? = this?.enter?.takeIf { it.size > 1 && 
 private fun State.ask(office: Int, words: List<String>, effect: (Int, List<String>) -> Effect, from: RowId? = null): Next =
     if (!words.all(::sendable)) Next(copy(said = "nothing is asked: a word of this row holds a control character"))
     else effect(office, words).let { asked ->
-        Next(to(On.Asked(office, words, from = from, runs = asked is Effect.Follow)), if (waitsFor(office, words)) emptyList() else listOf(asked))
+        // A transcript comes in pieces: a second screen of one that runs begins with what has come already.
+        val came = stack.map { it.on }.filterIsInstance<On.Asked>().firstOrNull { it.runs && it.office == office && it.words == words }?.lines
+        Next(to(On.Asked(office, words, came, from = from, runs = asked is Effect.Follow)), if (waitsFor(office, words)) emptyList() else listOf(asked))
     }
 
 private fun State.follow(office: Int, seat: String): Next = ask(office, listOf(TRANSCRIPT, seat, "--follow"), Effect::Follow)
@@ -202,7 +204,8 @@ private fun State.scrolled(stops: List<RowId?>, by: Int): Int {
 internal fun State.top(place: Place): State = copy(stack = stack.dropLast(1) + place)
 
 /** One screen further; on the screen that is shown already nothing changes. */
-internal fun State.to(on: On): State = if (here.on == on) this else copy(stack = stack + Place(on)).settled()
+internal fun State.to(on: On): State =
+    if (here.on == on) this else copy(stack = stack + Place(on).let { if (on is On.Asked) it.with(on) else it }).settled()
 
 /** A key while a word is typed after `:`, or a text after `/`, which narrows as it is typed. */
 private fun typed(state: State, typing: Typing, key: Key): Next = if (typing.sign == '/') state.narrowing(typing, key) else when (key) {

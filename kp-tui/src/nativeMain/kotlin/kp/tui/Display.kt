@@ -18,15 +18,18 @@ internal class Display(private val terminal: Terminal) {
 
     val size: Size get() = terminal.updateSize().let { Size(it.width, it.height) }
 
-    /** Every key comes at once and is not echoed, and the lines that were there are kept for [close]. */
+    /**
+     * Every key comes at once and is not echoed, and the lines that were there are kept for [close]. A line that the terminal draws wider
+     * than it was counted ends at the edge and does not run into the next one.
+     */
     fun open() {
         raw = terminal.enterRawMode()
-        write("$ESC[?1049h$ESC[?25l")
+        write("$ESC[?1049h$ESC[?25l$ESC[?7l")
     }
 
     /** The terminal as it was found. It may be gone, and then nothing of this can be done. */
     fun close() {
-        runCatching { write("$ESC[0m$ESC[?25h$ESC[?1049l") }
+        runCatching { write("$ESC[0m$ESC[?7h$ESC[?25h$ESC[?1049l") }
         runCatching { raw?.close() }
         raw = null
     }

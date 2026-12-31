@@ -4,8 +4,9 @@ package kp.tui
 typealias Cut = (text: String, cells: Int) -> String
 
 /**
- * As much of [text] as fits into so many [cells], where a text has the [width] that the terminal gives it. A sign is never cut in two, nor
- * parted from what is written over it or joined to it: whatever comes after a sign and takes no cell more belongs to it.
+ * As much of [text] as fits into so many [cells], where a text has the [width] that is counted for it. A sign is not parted from what is
+ * written over it or joined to it: whatever comes after a sign and takes no cell more belongs to it. A joined sign that is counted
+ * wider half-way than at its beginning can be cut there, at the edge; no line is counted wider than the cells for that.
  */
 fun cutBy(text: String, cells: Int, width: (String) -> Int): String {
     var used = 0

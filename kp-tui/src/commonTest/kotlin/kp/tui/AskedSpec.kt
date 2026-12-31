@@ -81,6 +81,23 @@ class AskedSpec : FunSpec({
         page.presses(Key.Up, Key.Down).writes("line 10").body() shouldBe (6..10).map { "line $it" }
     }
 
+    test("a transcript that is opened again while it runs has the lines that came before, and both screens go on") {
+        val first = transcript().writes(*(1..9).map { "line $it" }.toTypedArray())
+        // Whoever reads further up on the one screen follows the end on the other.
+        for (page in listOf(first, first.presses(Key.PageUp))) {
+            val again = page.types(":seats").does(Key.Typed("l"))
+            again.effects shouldBe emptyList()
+            again.state.body() shouldBe (5..9).map { "line $it" }
+            val more = again.state.writes("line 10")
+            more.body() shouldBe (6..10).map { "line $it" }
+            more.stack.count { (it.on as? On.Asked)?.lines?.last() == "line 10" } shouldBe 2
+            // The child is the first screen's too: it ends with the last of the two.
+            more.does(Key.Esc).effects shouldBe emptyList()
+        }
+        // One that has not written yet is waited for on both.
+        transcript().types(":seats").does(Key.Typed("l")).state.body().first() shouldBe "waiting for kp transcript coder-9 --follow on dsk"
+    }
+
     test("a new size keeps the end in sight") {
         val page = transcript().writes(*(1..9).map { "line $it" }.toTypedArray())
         update(page, Event.Sized(Size(120, 7))).state.body() shouldBe (7..9).map { "line $it" }
