@@ -103,6 +103,19 @@ class LiveSpec : FunSpec({
         silent.ends(4).until(7).hears(0, FIRST_SCREEN).copy(size = Size(120, 13)).top() shouldBe HEARD
     }
 
+    test("a feed that runs and says nothing: its office has not been heard yet, and no second one is started beside it") {
+        val silent = started(listOf("dsk"), Size(80, 5)).at(0).state
+        silent.starts(60) shouldBe emptyList()
+        silent.until(60).top() shouldBe "dsk has not been heard yet"
+    }
+
+    test("this machine's office is called so until it has said its name") {
+        for (word in listOf("", ".")) started(listOf(word), Size(80, 5)).let {
+            it.top() shouldBe "this machine has not been heard yet"
+            it.ends(4).top() shouldBe "this machine: no daemon answers — it is tried again"
+        }
+    }
+
     test("an office of another feed is started again too when its feed ends: it may have been brought up to date") {
         val other = live(listOf("""{"hello": {"feed": 2, "office": "dsk"}}"""), Size(80, 5))
         other.until(60).top() shouldBe "dsk speaks feed 2; this kp-tui reads feed 1"

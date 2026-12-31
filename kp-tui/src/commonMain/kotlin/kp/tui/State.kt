@@ -29,7 +29,7 @@ data class Office(
     /** The name an office of another feed gave. */
     private val said: String? = null,
 ) {
-    val name: String get() = said ?: hello?.office ?: word
+    val name: String get() = said ?: hello?.office ?: if (here(word)) "this machine" else word
 
     /** The office's beat in milliseconds; before its `hello`, and for a beat this program cannot read, [BEAT]. */
     private val beat: Long get() = hello?.beat?.removeSuffix("s")?.takeIf { it != hello.beat }?.toIntOrNull()?.takeIf { it > 0 }?.times(1000L) ?: BEAT
