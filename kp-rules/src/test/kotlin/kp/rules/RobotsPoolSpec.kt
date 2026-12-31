@@ -17,7 +17,7 @@ class RobotsPoolSpec : StringSpec({
         deputy.activeWhen shouldBe Requirement.Fact(FactCall("bora.present", emptyMap()), Comparison(Operator.EQ, Value.Constant(Literal.Bool(false))))
         deputy.intercepts.first() shouldBe Intercept.ClassTo(MessageClass.B, "bora")
         deputy.rules.first { it.id == "DEP-8" }.on shouldBe RobotTrigger.Presence("present")
-        rules.robots.getValue("robots/retro.yaml").rules.first().then shouldBe listOf(Action.Wake("stage-retro"))
+        rules.robots.getValue("robots/retro.yaml").rules.first().then shouldBe listOf(Action.Wake("stage-retro"), Action.Spend("retro_wakes"))
         rules.robots.getValue("robots/qa.yaml").queue!!.order shouldBe listOf("deploy-request", "qa-request")
         rules.robots.getValue("robots/qa.yaml").rules.all { it.forPersona } shouldBe true
         rules.robots.getValue("robots/pool.yaml").thresholds.getValue("watchdog_silence") shouldBe Literal.Text("5m")

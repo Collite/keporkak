@@ -97,9 +97,11 @@ class OneJudgeOfTheNewForms(unittest.TestCase):
                          ["rules/engagement.yaml: daemon: reports_to goes round in a circle: daemon → daemon"])
 
     def test_budgets_and_refusals(self):
-        self.assertEqual(self.failures("rules/engagement.yaml", "presence:  #", "budgets:\n  no_such_cap: {tops_up: nobody}\nrefusals:\n  ask: teamlead\npresence:  #"),
-                         ["rules/engagement.yaml: budgets: 'no_such_cap' is no cap", "rules/engagement.yaml: budgets.no_such_cap: tops_up names unknown role 'nobody'",
-                          "rules/engagement.yaml: refusals: only ask: reports_to"])
+        # KP S5.5 T1: the budgets are by name since — a budget's field is checked in the block as it stands.
+        self.assertEqual(self.failures("rules/engagement.yaml", "presence:  #", "refusals:\n  ask: teamlead\npresence:  #"),
+                         ["rules/engagement.yaml: refusals: only ask: reports_to"])
+        self.assertEqual(self.failures("rules/engagement.yaml", "budgets:\n  fix_rounds:", "budgets:\n  extra: {per: office, owner: bora, window: day, tops_up: [nobody]}\n  fix_rounds:"),
+                         ["rules/engagement.yaml: budgets.extra: tops_up names unknown role 'nobody'", "rules/engagement.yaml: refusals: only ask: reports_to"])
 
     def test_the_address(self):
         failures = self.failures("rules/message-kinds.yaml", "  attack-plan:\n    from: reaper\n    to: bora\n", "  attack-plan:\n    from: reaper\n    to: {manager: you}\n")
