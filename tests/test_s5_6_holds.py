@@ -37,6 +37,12 @@ class TheWalksOfAHold(unittest.TestCase):
         base = subprocess.run(["git", "merge-base", "HEAD", "origin/master"], cwd=ROOT, text=True, capture_output=True).stdout.strip()
         if not base:
             self.skipTest("no origin/master to read")
+        # Master as it was before S5.6 (KP S5.5's fence, m-dsk-034115): once S5.6's merge is on master, the merge base holds its walks —
+        # the master before it is that merge's first parent: the first-parent commit of master that added them, less one.
+        added = subprocess.run(["git", "log", "--first-parent", "--diff-filter=A", "--format=%H", "origin/master", "--", f"rules/walks/{WALKS[0]}.yaml"],
+                               cwd=ROOT, text=True, capture_output=True).stdout.split()
+        if added:
+            base = added[-1] + "^1"
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
             master = Path(folder)
             # master's walker and rule files, as git holds them at the branch's base: no build beside them, as a copy's.

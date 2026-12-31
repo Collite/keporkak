@@ -39,8 +39,9 @@ class RulesHygieneTests(unittest.TestCase):
     def test_an_anchor_fails(self):
         self.edit("robots/retro.yaml", "  'on':\n    op: project.commit_push\n    eq: ok\n  if:\n  - fact: stage.state\n    eq: exited\n  - any:",
                   "  'on': &done\n    op: project.commit_push\n    eq: ok\n  if:\n  - fact: stage.state\n    eq: exited\n  - any:")
-        self.edit("robots/retro.yaml", "- id: RET-3\n  when: the last stage of a phase exits\n  note: start a phase-retro (always; the phase cannot exit without its retro-report)\n  'on':\n    op: project.commit_push\n    eq: ok\n",
-                  "- id: RET-3\n  when: the last stage of a phase exits\n  note: start a phase-retro (always; the phase cannot exit without its retro-report)\n  'on': *done\n")
+        # RET-3 as S5.6 left it: its `on:` follows its `note:`, which runs to the end of its line.
+        self.edit("robots/retro.yaml", "his word to the Retro's seat, asks it\n  'on':\n    op: project.commit_push\n    eq: ok\n",
+                  "his word to the Retro's seat, asks it\n  'on': *done\n")
         self.assertEqual(self.failures(), ["robots/retro.yaml: a YAML anchor or alias — every rule is written out"])
 
     def test_the_permissions_block_takes_its_keys_and_their_values_only(self):
