@@ -297,6 +297,11 @@ private class Folding(state: State) {
                 )
             }
             is Refused -> {
+                // KP S5.5 T11 (D-460): a refusal at a spent cap is counted on that budget's line.
+                (line.plain()[BUDGET_NAMED] as? Map<*, *>)?.let { named ->
+                    val key = (named[BUDGET_NAMED] as? String ?: return@let) to (named[SUBJECT_NAMED] as? String ?: return@let)
+                    s = s.copy(budgetRefusals = s.budgetRefusals + (key to (s.budgetRefusals[key] ?: 0L).inc()))
+                }
                 // `refusals.today` is a seat's (contracts.md §4.4): a refusal of Bora's message, or of a robot's, is counted for no one.
                 s.pending[line.id]?.takeIf { it.by.startsWith(SEAT_BY) }?.let { message ->
                     val day = utc(at).toLocalDate().toString()
@@ -449,6 +454,9 @@ private class Folding(state: State) {
 }
 
 private const val HAND = "hand:"
+/** KP S5.5 T11: the field of a `refused` record that names the budget of a spent cap, and its subject. */
+private const val BUDGET_NAMED = "budget"
+private const val SUBJECT_NAMED = "subject"
 /** KP S5.5 T7: how many of a budget's last movements the state keeps — what the command that prints one budget shows. */
 private const val MOVEMENTS_KEPT = 10
 private const val CLOSED = "closed"

@@ -303,6 +303,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private var keptEffect: Requested? = null
     /** KP S5.5 T3: what the judgement spends, moves and starts again — read on the company's local day of `now`. */
     private var opened: Budgeting? = null
+    /** KP S5.5 T11 (D-460): the budget a refusal at its spent cap names — its name, its subject, its owner. */
+    private var spentCap: SpentCap? = null
     private val budgeting: Budgeting get() = opened ?: Budgeting(rules, state, localDay(now() ?: state.at ?: EPOCH, zone())).also { opened = it }
 
     /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms; S5.6 T2: and what it kept. */
@@ -315,7 +317,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
 
     private fun refuse(rule: String, requirement: String, failed: Requirement? = null) = Decision.create(
         Outcome.REFUSE, rule = rule, requirement = requirement, failed = failed?.let(::form),
-        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(),
+        unsupplied = evaluation.unsupplied.toList(), observed = evaluation.observed.toMap(), attested = evaluation.attested(), spentCap = spentCap,
     )
 
     /** What holds for every kind, and a ticket answered once: the refusal, or null. */
@@ -409,7 +411,10 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
                 kind.maxFires != null -> "max_fires: ${kind.maxFires}"
                 else -> "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
             }
-            return "$written, window: ${kind.window.key}" to null
+            // KP S5.5 T11 (D-460): the cap is a budget's — the refusal names it and its owner, and nothing of it waits.
+            val named = (inReply == null && byRobot != true).takeIf { it }?.let { capped(kind, message) }
+            spentCap = named
+            return "$written, window: ${kind.window.key}" + (named?.let { " — the budget ${it.budget} of ${it.subject} is spent; it is ${it.owner}'s" } ?: "") to null
         }
         if (!declared(message) && !addressed(kind.to, message)) return "to: ${describe(kind.to)}" to null
         return null
@@ -624,6 +629,13 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             is Effect.Reset -> null.also { budgeting.reset(rule) }
             is Effect.Transition, is Effect.Wait -> null
         }
+
+    /** KP S5.5 T11: the budget said of [kind]'s `max_fires`, for the subject [message] spends it for; null when none is. */
+    private fun capped(kind: Kind, message: View): SpentCap? {
+        val budget = rules.engagement.budgets.values.firstOrNull { (it.allotment as? kp.rules.Allotment.MaxFires)?.kind == kind.name } ?: return null
+        val subject = subjectOf(budget, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value ?: message.from) ?: return null
+        return SpentCap(budget.name, subject, ownerOf(rules, budget, subject))
+    }
 
     /** KP S5.5 T3: the budget [value] names and the subject it is kept for in this judgement; null when it names none. */
     private fun budget(value: kp.rules.Value): Pair<String, String>? {

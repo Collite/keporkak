@@ -26,6 +26,9 @@ data class Spent(
 /** KP S5.5 T10: a budget as it stands now: its ceiling, what is left, its light, whose it is; null ceiling and left — only counted. */
 data class BudgetNow(val ceiling: Long?, val left: Long?, val light: Boolean, val owner: String)
 
+/** KP S5.5 T11 (D-460): a cap that is spent, as the budget it is: its name, its subject, its owner. */
+data class SpentCap(val budget: String, val subject: String, val owner: String)
+
 /** What a judgement asks of a budget, before it is read against the state: spend or move [units] of [budget] for [subject]. */
 data class BudgetAsk(val budget: String, val subject: String, val units: Long, val rule: String?, val giver: String? = null, val tokens: Long? = null)
 

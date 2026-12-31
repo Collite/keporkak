@@ -76,6 +76,8 @@ class Decision private constructor(
     val kept: Requested? = null,
     /** KP S5.5 T2: the `budget` records the judgement writes — what it spent, moved or begun anew — in order; they change no outcome. */
     val budgets: List<Spent> = emptyList(),
+    /** KP S5.5 T11 (D-460): on REFUSE at a spent cap, the budget the cap is — what the `refused` record names; null for any other. */
+    val spentCap: SpentCap? = null,
 ) {
     override fun toString(): String =
         "Decision($outcome, rule=$rule, requirement=$requirement, failed=$failed, unsupplied=$unsupplied, moves=$moves, counted=$counted, " +
@@ -100,7 +102,8 @@ class Decision private constructor(
             answers: String? = null,
             kept: Requested? = null,
             budgets: List<Spent> = emptyList(),
-        ): Decision = Decision(outcome, rule, requirement, failed, unsupplied, moves, counted, effects, messageClass, waitsForBora, deadline, observed, attested, answers, kept, budgets)
+            spentCap: SpentCap? = null,
+        ): Decision = Decision(outcome, rule, requirement, failed, unsupplied, moves, counted, effects, messageClass, waitsForBora, deadline, observed, attested, answers, kept, budgets, spentCap)
     }
 }
 

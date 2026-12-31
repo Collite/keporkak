@@ -653,7 +653,10 @@ class Mailroom private constructor(
             val ask = rules.engagement.refusals?.let { rules.engagement.managerOf(message.from.value) }
             write(line(now, EVENT to text("refused"), ID to text(id), RULE to text(decision.rule), REQUIREMENT to text(decision.requirement),
                 FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots),
-                ASK to text(ask)))
+                ASK to text(ask), BUDGET_FIELD to decision.spentCap?.let { capped ->
+                    // KP S5.5 T11 (D-460): the budget of the spent cap, and its owner; no hold is written for it.
+                    buildJsonObject { put(BUDGET_FIELD, JsonPrimitive(capped.budget)); put(SUBJECT, JsonPrimitive(capped.subject)); put(OWNER, JsonPrimitive(capped.owner)) }
+                }))
             // The one fact a robot triggers on that only the log changes (POOL-4): a seat's refusals today.
             refusals?.takeIf { counted }?.let { fact(FactRef(REFUSALS_TODAY_FACT, mapOf(SEAT to Datum.Text(message.from.value))), Datum.of(it), message.stage?.value, "refused $id") }
             return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots, ask = ask)
