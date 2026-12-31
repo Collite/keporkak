@@ -136,19 +136,22 @@ class TheViewsSpec : StringSpec({
         }
     }
 
-    "T6: kp messages — the newest 200, newest last, one line each; --before gives those before a key; --match those whose seat, kind or stage holds the text" {
+    "T6: kp messages — the newest 200, newest first (S5.5 T13), one line each; --before gives those before a key; --match those whose seat, kind or stage holds the text" {
         Views().use { v ->
             repeat(205) { n -> v.office.send("teamlead", "status-report", """{"doing_now": "report $n", "after_approval": "nothing"}""", null) }
             val all = v.office.messages("status-report")
             val text = v.kp("messages").lines
             text shouldHaveSize 201
-            text.last() shouldStartWith "11-25 09:00 · ${all.last()} · status-report · teamlead → bora · no stage · status-report"
+            text[1] shouldStartWith "11-25 09:00 · ${all.last()} · status-report · teamlead → bora · no stage · status-report"
             val view = v.kp("view", "messages").frames.single().view()
             view["shown"]!!.jsonArray.map { it.jsonPrimitive.long } shouldBe listOf(200L, view.text("title")!!.substringAfter("· ").toLong())
-            view.rows().last().words("enter") shouldBe listOf("view", "message", all.last())
-            view.rows().last().words("prints") shouldBe listOf("show", all.last())
+            view.rows().first().words("enter") shouldBe listOf("view", "message", all.last())
+            view.rows().first().words("prints") shouldBe listOf("show", all.last())
             val before = v.kp("view", "messages", "--before", all[10]).frames.single().view()
-            before.rows().last().text("key") shouldBe all[9]
+            before.rows().first().text("key") shouldBe all[9]
+            // The log's order, not the ids': the fixture's own messages are older than their numbers say.
+            val logOrder = v.office.lines().filterIsInstance<kp.model.Message>().map { it.id.value }
+            before.rows().map { it.text("key")!! }.let { keys -> keys shouldBe keys.sortedByDescending(logOrder::indexOf) }
             v.kp("messages", "--match", "no-such-word").lines shouldBe listOf("messages · 0", "no message matches no-such-word")
             v.kp("messages", "--match", "principal").lines.drop(1).forEach { it.contains("principal") shouldBe true }
             v.kp("messages", "--before", "m-panda-999999").let { it.code to it.lines } shouldBe (1 to listOf("kp: the log holds no message m-panda-999999"))

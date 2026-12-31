@@ -545,7 +545,7 @@ class KpCommands(
             "                                   what is live: stages and seats not ended, held items, budgets",
             "kp seats                           the seats in use: state, stage, what each does",
             "kp messages [--before <key>] [--match <text>]",
-            "                                   the newest 200 messages of the log, newest last",
+            "                                   the newest 200 messages of the log, newest first",
             "kp plan                            each effort's phases and stages, with their state",
             "kp holds                           what waits on what, whose the release is, since when; what was solved in the last day",
             "kp budgets                         each budget spent from: whose it is, what is left, its light, when its window ends",

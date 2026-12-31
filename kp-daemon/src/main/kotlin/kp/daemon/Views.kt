@@ -561,7 +561,8 @@ internal class Views(
             .filter { match == null || listOfNotNull(it.from.value, it.to.value, it.kind, it.stage?.value).any { word -> match in word } }
         val ids = all.map { it.id.value }
         if (before != null && before !in ids) return null
-        val rows = (if (before == null) all else all.take(ids.indexOf(before))).takeLast(MESSAGES_SHOWN).map(::messageRow)
+        // KP S5.5 T13 (KB D-22): newest first — the newest shown, or those before [before], the newest of them first.
+        val rows = (if (before == null) all else all.take(ids.indexOf(before))).takeLast(MESSAGES_SHOWN).asReversed().map(::messageRow)
         val name = listOfNotNull(MESSAGES, before?.let { "$BEFORE $it" }, match?.let { "$MATCH $it" }).joinToString(" ")
         val empty = when {
             match != null -> "no message matches ${printable(match)}"
