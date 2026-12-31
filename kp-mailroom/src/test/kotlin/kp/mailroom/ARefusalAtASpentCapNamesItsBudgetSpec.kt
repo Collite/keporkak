@@ -2,9 +2,8 @@ package kp.mailroom
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.should
 import kp.model.Held
-import kp.model.Refused
 
 /**
  * KP/P5/S5.5 T11 (D-460; contracts.md §6 "For S5.5", Amendment 131) — a message refused at a spent cap names the budget the cap is and
@@ -22,9 +21,8 @@ class ARefusalAtASpentCapNamesItsBudgetSpec : StringSpec({
 
         val refused = office.send("teamlead", report)
 
-        refused.status shouldBe Status.REFUSED
-        refused.requirement!! shouldEndWith "max_fires: 6, window: day — the budget status_reports of teamlead is spent; it is bora's"
-        val record = office.readBack().records<Refused>().single()
+        refused should refusedBy("status-report", "max_fires: 6, window: day — the budget status_reports of teamlead is spent; it is bora's")
+        val record = office.readBack().lines.filterIsInstance<kp.model.Record>().single { it.event == "refused" }
         record.json["budget"].toString() shouldBe """{"budget":"status_reports","subject":"teamlead","owner":"bora"}"""
         office.readBack().records<Held>() shouldBe emptyList()
         office.mailroom.state.budgetRefusals shouldBe mapOf(("status_reports" to "teamlead") to 1L)

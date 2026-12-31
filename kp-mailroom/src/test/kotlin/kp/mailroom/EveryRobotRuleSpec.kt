@@ -262,6 +262,12 @@ class EveryRobotRuleSpec : StringSpec() {
                 changed("seat.job_done", true, params = mapOf("seat" to "reaper-1"))
             }
         }
+        // KP S5.5 T5: a budget's light turns on — the TeamLead's fifth status report of a day.
+        rule("POOL-25", "a budget's light goes on: budget-light to its owner, with the line that adds to it (S5.5)") {
+            night().apply {
+                repeat(5) { send("teamlead", """{"kind": "status-report", "subject": "where I stand", "args": {"doing_now": "in review", "after_approval": "the exit"}}""") }
+            }
+        }
         rule("REAP-1", "the office's schedule gives the Reaper's scan a time of day that has passed today: the scan mode woken (S4.6)") {
             night().apply {
                 facts.set("clock.due", true)

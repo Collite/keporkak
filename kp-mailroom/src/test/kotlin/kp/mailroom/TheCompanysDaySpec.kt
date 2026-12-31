@@ -1,6 +1,7 @@
 package kp.mailroom
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import kp.model.BudgetRecord
 
@@ -41,7 +42,7 @@ class TheCompanysDaySpec : StringSpec({
     "unsigned, reset-day is refused and writes no record" {
         val office = Office(at = "2026-12-31T23:30:00Z", zone = prague)
 
-        office.bora("""{"kind": "reset-day", "subject": "the day again"}""", signed = false).status shouldBe Status.REFUSED
+        office.bora("""{"kind": "reset-day", "subject": "the day again"}""", signed = false) should refusedBy("reset-day", "{signed: bora}")
         office.readBack().records<BudgetRecord>() shouldBe emptyList()
     }
 })

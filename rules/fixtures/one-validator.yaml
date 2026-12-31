@@ -49,4 +49,5 @@ scenarios:
       failures: ["rules/message-kinds.yaml: stop: to must be roles, {re: from}, {manager: from} or 'a seat'", "rules/stage-lifecycle.yaml: T-09: unknown kind 'stop'",
                  "rules/stage-lifecycle.yaml: T-10: unknown kind 'stop'", "rules/stage-lifecycle.yaml: T-11: unknown kind 'stop'",
                  "rules/stage-lifecycle.yaml: T-12: unknown kind 'stop'",
-                 "rules/engagement.yaml: budgets.stops: allotment {max_fires: stop} names no kind with max_fires"]
+                 "rules/engagement.yaml: budgets.stops: allotment {max_fires: stop} names no kind with max_fires",
+                 "rules/engagement.yaml: turns: unknown kind 'stop'"]

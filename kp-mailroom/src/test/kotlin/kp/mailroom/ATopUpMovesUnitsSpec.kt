@@ -3,7 +3,7 @@ package kp.mailroom
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import kp.model.BudgetRecord
-import kp.model.Refused
+import io.kotest.matchers.should
 
 /**
  * KP/P5/S5.5 T6 (D-415; contracts.md §4 "For S5.5", Amendment 131) — the effect that moves units, and the kind `top-up`, judged as any
@@ -41,18 +41,17 @@ class ATopUpMovesUnitsSpec : StringSpec({
 
         val refused = office.send("principal", topUp("fix_rounds", 2))
 
-        refused.status shouldBe Status.REFUSED
-        refused.rule shouldBe "top-up"
-        val record = office.readBack().records<Refused>().single()
-        record.observed!!["budget.giveable(budget=fix_rounds, sender=principal)"].toString() shouldBe "1"
+        refused should refusedBy("top-up", "{any: [{signed: bora}, {fact: budget.giveable, budget: {arg: budget}, sender: {msg: from}, gte: {arg: units}}]}")
+        val record = office.readBack().lines.filterIsInstance<kp.model.Record>().single { it.event == "refused" }
+        record.json["observed"]!!.let { it as kotlinx.serialization.json.JsonObject }["budget.giveable(budget=fix_rounds, sender=principal)"].toString() shouldBe "1"
         office.readBack().records<BudgetRecord>() shouldBe emptyList()
     }
 
     "a sender the budget's tops_up does not name may not top it up; nor the Admin unsigned beyond what he has — nothing of his to give" {
         val office = Office(seed = "building")
 
-        office.send("teamlead", topUp("stops", 1)).status shouldBe Status.REFUSED
-        office.bora(topUp("stops", 1), signed = false).status shouldBe Status.REFUSED
+        office.send("teamlead", topUp("stops", 1)) should refusedBy("top-up", "{fact: budget.may_top_up, budget: {arg: budget}, sender: {msg: from}}")
+        office.bora(topUp("stops", 1), signed = false) should refusedBy("top-up", "{any: [{signed: bora}, {fact: budget.giveable, budget: {arg: budget}, sender: {msg: from}, gte: {arg: units}}]}")
         office.readBack().records<BudgetRecord>() shouldBe emptyList()
     }
 })

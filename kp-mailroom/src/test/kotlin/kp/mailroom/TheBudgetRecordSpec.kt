@@ -2,6 +2,7 @@ package kp.mailroom
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import kp.model.BudgetRecord
 import kp.model.Delivered
@@ -36,11 +37,12 @@ class TheBudgetRecordSpec : StringSpec({
         val budgeted = Office()
         val bare = Office(rules = { edit("rules/message-kinds.yaml", "    effects:  # S5.5: a seat's status reports of a day are a budget too (budgets.status_reports)\n    - spend: status_reports\n", "") })
 
-        val withBudgets = (1..7).map { budgeted.send("teamlead", report).status }
-        val without = (1..7).map { bare.send("teamlead", report).status }
+        val withBudgets = (1..7).map { budgeted.send("teamlead", report) }
+        val without = (1..7).map { bare.send("teamlead", report) }
 
-        withBudgets shouldBe without
-        withBudgets.last() shouldBe Status.REFUSED
+        withBudgets.map { it.status } shouldBe without.map { it.status }
+        withBudgets.last() should refusedBy("status-report", "max_fires: 6, window: day — the budget status_reports of teamlead is spent; it is bora's")
+        without.last() should refusedBy("status-report", "max_fires: 6, window: day — the budget status_reports of teamlead is spent; it is bora's")
         budgeted.readBack().records<BudgetRecord>().map { it.left } shouldBe listOf(5L, 4L, 3L, 2L, 1L, 0L)
         bare.readBack().records<BudgetRecord>() shouldBe emptyList()
     }
