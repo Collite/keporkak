@@ -8,14 +8,20 @@ fun update(state: State, event: Event): Next = when (event) {
     is Event.Sized -> Next(state.copy(size = event.size))
     is Event.Pressed -> pressed(state, event.key)
     is Event.Brought -> Next(state.brought(event))
-    // When an office is stale, and when its feed is started again, is the rule of the stage that runs a feed (KB S1.2).
-    is Event.Ended, Event.Tick -> Next(state)
+    is Event.Ended -> Next(state.office(event.office) { it.ending(event, state.now) })
+    is Event.Tick -> Next(
+        state.copy(now = event.at, offices = state.offices.map { it.waiting(event.at) }),
+        state.offices.indices.filter { state.offices[it].due(event.at) }.map { Effect.StartFeed(it) },
+    )
 }
 
+/** With the office [at] this place changed; a place with no office changes nothing. */
+private fun State.office(at: Int, change: (Office) -> Office): State =
+    if (at !in offices.indices) this else copy(offices = offices.toMutableList().also { it[at] = change(it[at]) })
+
 private fun State.hearing(event: Event.Heard): State {
-    val office = offices.getOrNull(event.office) ?: return this
-    val heard = told(event.line)?.let(office::hearing) ?: return this
-    return copy(offices = offices.toMutableList().also { it[event.office] = heard }).settled()
+    val told = told(event.line) ?: return this
+    return office(event.office) { it.hearing(told, now) }.settled()
 }
 
 /** Every screen's cursor held on its row's key, after the rows may have changed. */

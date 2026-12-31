@@ -1,6 +1,7 @@
 package kp.tui
 
 import kp.cli.Head
+import kp.cli.NO_DAEMON
 
 /** What stands between the office's part of the top line and the Admin's (detailed design §7.1). */
 private const val APART = "        "
@@ -23,9 +24,18 @@ internal fun top(state: State, times: List<String?>, fits: (String) -> Boolean):
 /** The one line of an office that shows nothing (`kb/contracts.md` §8; design §4.6). */
 internal fun silent(office: Office): String = when {
     office.otherFeed != null -> "${office.name} speaks feed ${office.otherFeed}; this $PROGRAM reads feed $FEED"
-    office.unreached != null -> "${office.name} cannot be reached: ${office.unreached} — it is tried again"
+    office.ended != null -> office.name + when (val code = office.ended.code) {
+        NO_DAEMON -> ": no daemon answers"
+        UNREACHED -> " cannot be reached" + office.ended.reason
+        else -> ": its feed ended with $code" + office.ended.reason
+    } + " — it is tried again"
     else -> "${office.name} has not been heard yet"
 }
+
+private val Event.Ended.reason: String get() = last?.let { ": $it" }.orEmpty()
+
+/** The exit of `ssh` when it is ssh itself that failed; what it ran on the office gives its own. */
+private const val UNREACHED = 255
 
 internal fun asOf(office: Office, time: String?): String = (if (office.stale) "stale — last heard " else "as of ") + office.heardAt(time)
 

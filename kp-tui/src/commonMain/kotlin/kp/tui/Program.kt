@@ -31,16 +31,22 @@ sealed interface Event {
     /** One line that an office's feed wrote. */
     data class Heard(val office: Int, val line: String) : Event
 
-    /** An office's feed ended. */
-    data class Ended(val office: Int) : Event
+    /**
+     * An office's feed ended with the exit [code]: every line it wrote has been [Heard] before. [last] is the last line it wrote on
+     * its error stream, or with none there the last it printed.
+     */
+    data class Ended(val office: Int, val code: Int, val last: String? = null) : Event
 
     /** What `kp` printed for the [words] that [Effect.Run], [Effect.Ask] or [Effect.Follow] asked, and its exit. */
     data class Brought(val office: Int, val words: List<String>, val lines: List<String>, val code: Int) : Event
 
     data class Sized(val size: Size) : Event
 
-    /** Time has passed: for the rule that makes an office stale. */
-    data object Tick : Event
+    /**
+     * The program has run for [at] milliseconds. The first tick starts the feeds; after it one comes at least once a second, and one
+     * before the events of every waking, so that what is heard is heard at the time of the tick before it.
+     */
+    data class Tick(val at: Long) : Event
 }
 
 /** Everything the program does. */
