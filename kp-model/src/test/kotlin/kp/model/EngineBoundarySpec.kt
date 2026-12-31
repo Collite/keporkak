@@ -31,10 +31,10 @@ private fun engineFence(configuration: String, notation: String): CommandResult 
  * compiling is that the constructor is private. A call with fewer arguments would not compile whatever the visibility.
  */
 private const val COUNTERFEIT_KOTLIN = "package probe; fun counterfeit() = kp.engine.Decision(kp.engine.Outcome.NOTHING, null, null, null, " +
-    "emptyList(), emptyList(), emptyMap(), emptyList(), null, false, null, emptyMap(), emptyList(), null)"
+    "emptyList(), emptyList(), emptyMap(), emptyList(), null, false, null, emptyMap(), emptyList(), null, null, emptyList())"
 private const val COUNTERFEIT_JAVA = "package probe; public class Counterfeit { public Object make() { return new kp.engine.Decision(" +
     "kp.engine.Outcome.NOTHING, null, null, null, java.util.List.of(), java.util.List.of(), java.util.Map.of(), java.util.List.of(), " +
-    "null, false, null, java.util.Map.of(), java.util.List.of(), null); } }"
+    "null, false, null, java.util.Map.of(), java.util.List.of(), null, null, java.util.List.of()); } }"
 
 /** The compiler refused the counterfeit's call because `Decision`'s constructor is private — and for no other reason. */
 private fun refusedAsPrivate(result: CommandResult, language: String): Boolean = result.output.contains(

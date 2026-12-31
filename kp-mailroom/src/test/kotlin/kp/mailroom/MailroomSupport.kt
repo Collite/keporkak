@@ -339,6 +339,8 @@ val WHERE_THE_LOG_ENDS = Projection(
         "jobs" to "job ids, which a restart numbers differently: a job is named by the line that asked it — AJobIsARecordSpec reads the records (S5.3)",
         "holds" to "a hold is keyed by its held record's seq, which a restart numbers differently — the S5.6 specs read the records",
         "solved" to "holds keyed by their held record's seq, which a restart numbers differently — the S5.6 specs read the records",
+        "budgets" to "a budget's movements name their causes by message ids, which a restart numbers differently — TheBudgetRecordSpec compares what is left across a restart and a voided judgement (S5.5)",
+        "budgetRefusals" to "not compared: counts of refusals per budget, asked by TheBudgetRecordSpec (S5.5)",
     ),
 )
 

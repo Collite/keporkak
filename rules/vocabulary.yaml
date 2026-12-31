@@ -286,6 +286,11 @@ facts:
     returns: bool — a job of the seat is open past its promised time — an `expired` record named it and no `closed`
       followed; asked again, the job promises anew; reported by the mailroom when the time runs out (S5.6)
     source: L
+  clock.zone:
+    params: —
+    returns: text — the company's time zone (an IANA name, Europe/Prague), the office machine's; the day a cap's window of a
+      day and a budget's day turn at is the local day in it; unknown, UTC (S5.5)
+    source: O
   clock.due:
     params: name
     returns: bool — the office's `schedule` gives `name` a time of day, that time has passed today by the office's

@@ -2061,6 +2061,12 @@ exceptions:
     code: '1'
     line: LIMIT to buildJsonObject { put("type", "integer"); put("minimum", 1) },
     reason: 'the `inbox` tool''s input schema: `limit` is at least one (contracts.md §5) — an input''s form'
+  kp-engine/src/main/kotlin/kp/engine/Fold.kt:
+  - shape: number
+    in: MOVEMENTS_KEPT
+    code: '10'
+    line: private const val MOVEMENTS_KEPT = 10
+    reason: 'KP S5.5 T7: how many of a budget''s last movements the fold keeps for the line that prints one budget — what a reader is shown, not a limit any judgement reads; no outcome changes by it'
   kp-engine/src/main/kotlin/kp/engine/Evaluation.kt:
   - shape: kind
     in: Evaluation.pool

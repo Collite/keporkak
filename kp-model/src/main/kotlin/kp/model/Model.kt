@@ -71,6 +71,7 @@ sealed class Record protected constructor(value: JsonObject) : Envelope {
             "judged" -> Judged(value)
             "voided" -> Voided(value)
             "job" -> Job(value)
+            "budget" -> BudgetRecord(value)
             else -> UnknownEvent(value)
         }
     }
@@ -227,6 +228,33 @@ class Job internal constructor(value: JsonObject) : Record(value) {
     val cause get() = json.string("cause")
     val deadline get() = json.optionalString("deadline")?.let(::Timestamp)
     val notes get() = json.optionalString("notes")
+}
+/**
+ * KP S5.5 T2 (contracts.md §2.2 "For S5.5", Amendment 131; architecture.md §10.3): a judgement spent units of a budget, moved
+ * them, started its day again, or booked a turn's tokens to it. [budget] its name and [subject] what it is kept for — a stage, a
+ * seat, `office`; [owner] whose it is; what the judgement saw: [ceiling] the most it may spend now, [left] what is left after it,
+ * [light] whether its light is on, [day] the company's local day. [spent] units spent; [moved] units moved in (above zero) or out
+ * (below), [with] the other budget of the move — absent when the Admin added them; [reset] its day started again; [tokens] a turn's
+ * tokens booked to it. [rule] the rule and [cause] the message or the operation of the judgement. Null [ceiling] and [left]: a
+ * budget only counted. What is left is read from these records alone: no setting and no clock.
+ */
+@Serializable(with = BudgetRecordSerializer::class)
+class BudgetRecord internal constructor(value: JsonObject) : Record(value) {
+    val budget get() = json.string("budget")
+    val subject get() = json.string("subject")
+    val owner get() = json.optionalString("owner")
+    val ceiling get() = json.number("ceiling")?.longValueExact()
+    val left get() = json.number("left")?.longValueExact()
+    val light get() = json["light"]?.jsonPrimitive?.boolean ?: false
+    val day get() = json.string("day")
+    val spent get() = json.number("spent")?.longValueExact() ?: 0L
+    val moved get() = json.number("moved")?.longValueExact() ?: 0L
+    /** The other side of a move — `{budget, subject}`; null when none, or when the Admin added the units. */
+    val with get() = json["with"]?.takeUnless { it == JsonNull }?.jsonObject?.let { it.string("budget") to it.string("subject") }
+    val reset get() = json["reset"]?.jsonPrimitive?.boolean ?: false
+    val tokens get() = json.number("tokens")?.longValueExact()
+    val rule get() = json.optionalString("rule")
+    val cause get() = json.string("cause")
 }
 /**
  * Closes a judgement (contracts.md §2.2, §3, Amendment 23): everything one arrival produced, from the line [first] to

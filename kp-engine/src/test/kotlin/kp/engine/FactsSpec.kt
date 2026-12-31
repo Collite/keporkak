@@ -22,7 +22,8 @@ class FactsSpec : StringSpec({
         val stop = message("stop", from = "coder-1", to = "principal", args = """{"sc": "SC-3"}""")
         val qaReport = message("qa-report", from = "qa", to = "coder-1", args = """{"outcome": "pass", "fixture": "f", "command": "c", "counts": {}, "sha": "abc"}""")
 
-        supervised().needs(building, Arrival(stop)).map { it.name } shouldBe listOf("now", "list.stop_conditions")
+        // KP S5.5 T8: a stop spends its stage's budget, whose record carries the company's day: its zone is read too.
+        supervised().needs(building, Arrival(stop)).map { it.name } shouldBe listOf("now", "list.stop_conditions", "clock.zone")
         supervised().needs(building, Arrival(qaReport)) shouldBe listOf(
             Need("now", emptyMap()), Need("fixture.exists", mapOf("pointer" to Known(Datum.Text("f")))), Need("live.namespace_absent", mapOf("stage" to Known(Datum.Text(STAGE)))),
             Need("stage.live", emptyMap()),

@@ -281,6 +281,8 @@ kinds:
       sc:
         type: string
         required: true
+    effects:  # S5.5: a stage's stops are a budget too (budgets.stops); it changes no outcome
+    - spend: stops
     window: stage
     require:
     - arg: sc
@@ -2481,6 +2483,8 @@ kinds:
       after_approval:
         type: string
         required: true
+    effects:  # S5.5: a seat's status reports of a day are a budget too (budgets.status_reports)
+    - spend: status_reports
     window: day
     require:
     - not:

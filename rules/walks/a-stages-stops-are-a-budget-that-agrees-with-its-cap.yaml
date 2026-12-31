@@ -1,0 +1,44 @@
+# S5.5 T4 (D-407, D-415): a stage's stops are a budget of the first set — `budgets.stops`, said of the kind's max_fires (two a
+# stage) — beside the cap, which still rules: two stops spend the two, each resumed by the Principal's triage; the third is
+# refused by the cap, and the budget's line counts it. The engine's harness checks at every judgement that what is left of
+# the budget is what the cap leaves. `clock.zone` is a fact master's vocabulary has not: the walk is red there.
+# Supplied observations; this walk never runs external actions.
+name: a-stages-stops-are-a-budget-that-agrees-with-its-cap
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+facts:
+  clock.zone: Europe/Prague
+  list.stop_conditions:
+  - SC-2
+  list.found_untriaged: 0
+  list.tasks_total: 8
+  list.sections_changed:
+  - Found while doing
+steps:
+- id: stop-1
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-1
+  args: {outcome: resume, found: a-first-need, since: stop-1}
+  expect: {state: building}
+- id: stop-2
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-2
+  args: {outcome: resume, found: a-second-need, since: stop-2}
+  expect: {state: building}
+- who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {refused: true, refused_by: stop, state: building}

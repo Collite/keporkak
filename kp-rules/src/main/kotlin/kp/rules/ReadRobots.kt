@@ -81,14 +81,19 @@ private fun trigger(doc: Doc, id: String, node: Node): RobotTrigger? {
 
 private fun action(doc: Doc, id: String, forms: Forms, node: Node): Action? {
     val mapping = node as? Node.Mapping
-    val verbs = mapping?.entries?.keys?.filter { it == "send" || it == "wake" }.orEmpty()
-    if (mapping == null || verbs.size != 1 || (mapping.entries.keys - setOf("send", "wake", "to", "args")).isNotEmpty()) {
-        return null.also { doc.problem(id, "robot then must only send or wake") }
+    // KP S5.5 T3: besides a send and a wake, a rule spends one unit of a budget when it acts.
+    val verbs = mapping?.entries?.keys?.filter { it == "send" || it == "wake" || it == SPEND }.orEmpty()
+    if (mapping == null || verbs.size != 1 || (mapping.entries.keys - setOf("send", "wake", SPEND, "to", "args")).isNotEmpty()) {
+        return null.also { doc.problem(id, "robot then must only send, wake or spend") }
     }
-    val name = (mapping.entries[verbs.single()] as? Node.Scalar)?.text ?: return null.also { doc.problem(id, "robot then must only send or wake") }
+    val name = (mapping.entries[verbs.single()] as? Node.Scalar)?.text ?: return null.also { doc.problem(id, "robot then must only send, wake or spend") }
     if (verbs.single() == "wake") {
         if (mapping.entries.size != 1) doc.problem(id, "a wake names only its mode")
         return Action.Wake(name)
+    }
+    if (verbs.single() == SPEND) {
+        if (mapping.entries.size != 1) doc.problem(id, "a spend names only its budget")
+        return Action.Spend(name)
     }
     val to = mapping.entries["to"]?.let { forms.value(it) } ?: return null.also { doc.problem(id, "a send names its destination") }
     return Action.Send(name, to, forms.arguments(mapping.entries["args"]))

@@ -113,6 +113,8 @@ data class Kind(
      * after a `master-taken` are counted apart from its fix rounds' re-verdicts. Empty: every message shares [maxFires].
      */
     val maxFiresInReplyTo: Map<String, Int> = emptyMap(),
+    /** KP S5.5 T3, T6, T8: `effects` — what its delivery does to a budget: `spend`, `move`, `reset`. Empty: nothing. */
+    val effects: List<Effect> = emptyList(),
 )
 
 /**
@@ -278,6 +280,8 @@ sealed interface Action {
     data class Send(val kind: String, val to: Value, val args: Map<String, Value>) : Action
     /** Starts or wakes the robot's own seat in one of its persona's modes. */
     data class Wake(val mode: String) : Action
+    /** KP S5.5 T3: the rule spends one unit of [budget] when it acts — a wake of the Retro, of the Reaper, of the TeamLead for a STUCK: line. */
+    data class Spend(val budget: String) : Action
 }
 
 /** An executed rule has [on] and [then]; a rule `for: persona` has neither and is only rendered. */

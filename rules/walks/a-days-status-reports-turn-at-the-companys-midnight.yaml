@@ -1,0 +1,51 @@
+# S5.5 T4, T8 (D-407, D-415; architecture.md §10.3): a seat's status reports of a day are a budget of the first set —
+# `budgets.status_reports`, said of the kind's max_fires (six a day) — beside the cap, which still rules. Both turn at the
+# company's midnight, not at UTC's: in Prague the day turns at 23:00 UTC. The TeamLead sends six on the evening of 31
+# December; the seventh, at 23:50 local, is refused by the cap; the eighth, ten minutes past local midnight — still 31
+# December in UTC — is delivered, the budget's day started again. The engine's harness checks at every judgement that what is
+# left of the budget is what the cap leaves. `clock.zone` is a fact master's vocabulary has not: the walk is red there.
+# Supplied observations; this walk never runs external actions.
+name: a-days-status-reports-turn-at-the-companys-midnight
+stage: S9.9
+initial: exited
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  clock.zone: Europe/Prague
+steps:
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: one, after_approval: go on}
+  facts: {now: '2026-12-31T21:00:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: two, after_approval: go on}
+  facts: {now: '2026-12-31T21:10:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: three, after_approval: go on}
+  facts: {now: '2026-12-31T21:20:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: four, after_approval: go on}
+  facts: {now: '2026-12-31T21:30:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: five, after_approval: go on}
+  facts: {now: '2026-12-31T21:40:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: six, after_approval: go on}
+  facts: {now: '2026-12-31T21:50:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: seven, after_approval: go on}
+  facts: {now: '2026-12-31T22:50:00Z'}
+  expect: {refused: true, refused_by: status-report}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: the new day's first, after_approval: go on}
+  facts: {now: '2026-12-31T23:10:00Z'}
+  expect: {state: exited}

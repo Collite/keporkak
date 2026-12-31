@@ -1,0 +1,85 @@
+# S5.5 T4 (D-407, D-415): a stage's fix rounds are a budget of the first set — `budgets.fix_rounds`, said of the cap
+# fix_rounds_autonomous — beside the cap, which still rules. Two rounds spend the two the stage starts with; the third FIX
+# FIRST asks the Principal, whose grant gives the stage's one grant (`budgets.grants`) and the round spends it; the fourth asks
+# the Admin, whose ruling adds one from nothing of his. The engine's harness checks at every judgement that the budget's ceiling
+# is the cap in force and what is left is that cap less the counter: two counts of one thing never differ. The company's zone
+# is Prague (`clock.zone`, a fact master's vocabulary has not: the walk is red there).
+# Supplied observations; this walk never runs external actions.
+name: a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap
+stage: S9.9
+initial: in_review
+final: re_review
+note: 'S5.5 T4: four FIX FIRSTs — T-20, T-21, the grant (T-25: one moved from the grants, spent) and the ruling (T-30: one
+  added by the Admin, spent) — and the fourth round repaired; the fix_rounds budget and its cap agree at each.'
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+facts:
+  clock.zone: Europe/Prague
+  pr.head: head-1
+  pr.review_on: changes_requested
+  review.open_blockers:
+  - B1
+  pr.commits_since: 1
+  ci.state: green
+  pr.blocker_responses:
+  - B1
+steps:
+- id: verdict
+  who: reviewer-1
+  kind: verdict
+  args: {verdict: FIX FIRST, sha: head-1, blockers: [{id: B1}], follow_ups: []}
+  expect: {state: fix_round, transitions: [T-20]}
+- id: repaired-1
+  who: coder-1
+  kind: repair-done
+  re: verdict
+  args: {verdict: verdict}
+  expect: {state: re_review, transitions: [T-22]}
+- id: second
+  who: reviewer-1
+  kind: re-verdict
+  re: repaired-1
+  args: {verdict: FIX FIRST, sha: head-1, blockers: [{id: B1}], reviewed: [B1]}
+  expect: {state: fix_round, transitions: [T-21]}
+- id: repaired-2
+  who: coder-1
+  kind: repair-done
+  re: second
+  args: {verdict: second}
+  expect: {state: re_review, transitions: [T-22]}
+- id: third
+  who: reviewer-1
+  kind: re-verdict
+  re: repaired-2
+  args: {verdict: FIX FIRST, sha: head-1, blockers: [{id: B1}], reviewed: [B1]}
+  expect: {state: grant_pending, transitions: [T-24]}
+- id: granted
+  who: principal
+  kind: grant
+  args: {outcome: grant}
+  expect: {state: fix_round_3, transitions: [T-25]}
+- id: repaired-3
+  who: coder-1
+  kind: repair-done
+  re: third
+  args: {verdict: third}
+  expect: {state: re_review, transitions: [T-28]}
+- id: fourth
+  who: reviewer-1
+  kind: re-verdict
+  re: repaired-3
+  args: {verdict: FIX FIRST, sha: head-1, blockers: [{id: B1}], reviewed: [B1]}
+  expect: {state: ruling_pending, transitions: [T-29]}
+- id: ruled
+  who: bora
+  kind: ruling
+  signed: bora
+  args: {outcome: grant}
+  expect: {state: fix_round_4, transitions: [T-30, FLAG_THREAD-01]}
+- id: repaired-4
+  who: coder-1
+  kind: repair-done
+  re: fourth
+  args: {verdict: fourth}
+  expect: {state: re_review, transitions: [T-33]}

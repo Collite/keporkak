@@ -216,22 +216,26 @@ internal class Forms(private val doc: Doc, private val id: String?) {
         }
     }
 
-    /** A transition's effect: `emit`, `do`, `count` or (S5.4 T5) `hold`, each with an optional `if:` and `wait:`. */
-    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count", "hold"), "unknown effect")
+    /** A transition's effect: `emit`, `do`, `count`, (S5.4 T5) `hold` or (S5.5 T3, T6) `spend` and `move`, each with an optional `if:` and `wait:`. */
+    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count", "hold", SPEND, MOVE), "unknown effect")
 
     /** A kind's expiry effect: `emit`, `report`, `transition`, `do` or `wait`. */
     fun expiry(node: Node): Effect? = effectOf(node, setOf("emit", "report", "transition", "do", "wait"), "invalid expiry effect")
 
+    /** KP S5.5 T3, T6, T8: a kind's effect at its delivery — `spend`, `move` or `reset`, each with an optional `if:`. */
+    fun delivery(node: Node): Effect? = effectOf(node, setOf(SPEND, MOVE, RESET), "invalid effect of a kind: spend, move or reset")
+
     private fun effectOf(node: Node, allowed: Set<String>, refusal: String): Effect? {
         val mapping = node as? Node.Mapping
         // S5.4 T5: on a transition's effect `wait:` stands beside `if:`; on an expiry `{wait: again}` is an effect of its own.
-        val forms = setOf("emit", "do", "count", "report", "transition", "hold") + (if (WAIT_AGAIN in allowed) setOf(WAIT_AGAIN) else emptySet())
+        val forms = setOf("emit", "do", "count", "report", "transition", "hold", SPEND, MOVE, RESET) + (if (WAIT_AGAIN in allowed) setOf(WAIT_AGAIN) else emptySet())
         val kinds = mapping?.entries?.keys?.filter { it in forms }.orEmpty()
         if (mapping == null || kinds.size != 1 || kinds.single() !in allowed) return null.also { problem(refusal) }
         val fields = Fields(mapping, doc, id)
         val condition = fields["if"]?.let(::single)
-        val wait = if (WAIT_AGAIN in allowed) emptyList() else fields["wait"]?.let(::requirements).orEmpty()
+        val wait = if (WAIT_AGAIN in allowed || RESET in allowed) emptyList() else fields["wait"]?.let(::requirements).orEmpty()
         if (kinds.single() == "hold") return hold(fields, condition, wait).also { fields.close() }
+        if (kinds.single() == SPEND || kinds.single() == MOVE) return units(kinds.single(), fields, condition, wait).also { fields.close() }
         val name = doc.text(fields[kinds.single()], id, kinds.single()) ?: return null
         val effect = when (kinds.single()) {
             "emit" -> {
@@ -245,10 +249,22 @@ internal class Forms(private val doc: Doc, private val id: String?) {
             "report" -> MessageClass.entries.firstOrNull { it.name == (fields["class"] as? Node.Scalar)?.text }
                 ?.let { Effect.Report(name, it, condition) }.also { if (it == null) problem("a report names its class: A, B or C") }
             "wait" -> if (name == "again") Effect.Wait(condition) else null.also { problem("wait must be again") }
+            RESET -> if (name == Window.DAY.key) Effect.Reset(Window.DAY, condition) else null.also { problem("reset must be day") }
             else -> Effect.Transition(name, condition)
         }
         fields.close()
         return effect
+    }
+
+    /**
+     * KP S5.5 T3, T6: `{spend: <budget>, units: <n>}` or `{move: <budget>, units: <n>}` — the budget a name, or (a move's) a value such
+     * as `{arg: budget}`; `units` a value, one when the rule names none. Whether a name is a budget is the rule set's to say.
+     */
+    private fun units(form: String, fields: Fields, condition: Requirement?, wait: List<Requirement>): Effect? {
+        val budget = fields[form]?.let { value(it) } ?: return null
+        if (form == SPEND && budget !is Value.Constant) problem("spend names its budget")
+        val units = fields["units"]?.let { value(it) } ?: Value.Constant(Literal.Number(java.math.BigDecimal.ONE))
+        return if (form == SPEND) Effect.Spend(budget, units, condition, wait) else Effect.Move(budget, units, condition, wait)
     }
 
     /**
@@ -393,10 +409,12 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val expiry = (doc.sequence(fields["expiry"], name, "expiry") ?: emptyList()).mapNotNull(forms::expiry)
     val require = if (fields.has("require")) forms.requirements(fields["require"]) else emptyList()
     val opens = fields["opens"]?.let { opens(doc, name, it, deadline) }
+    // KP S5.5 T3, T6, T8: what its delivery does to a budget.
+    val effects = fields["effects"]?.let { (doc.sequence(it, name, "effects") ?: emptyList()).mapNotNull(forms::delivery) }.orEmpty()
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo, effects)
 }
 
 /**
@@ -603,6 +621,11 @@ internal const val BORA_ROLE = "bora"
 
 /** An expiry's effect that starts the wait again; on a transition's effect, the field beside `if:` that keeps it back (S5.4 T5). */
 private const val WAIT_AGAIN = "wait"
+
+/** KP S5.5 T3, T6, T8: the effects on a budget. */
+internal const val SPEND = "spend"
+internal const val MOVE = "move"
+private const val RESET = "reset"
 
 /** S5.4: the word for "the spender's manager", "the sender's manager" — a role's own field, and what a budget or a refusal may name. */
 internal const val REPORTS_TO = "reports_to"

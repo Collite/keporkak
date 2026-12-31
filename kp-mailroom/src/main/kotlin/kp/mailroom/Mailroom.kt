@@ -19,6 +19,8 @@ import kp.engine.Need
 import kp.engine.Outcome
 import kp.engine.Reaction
 import kp.engine.Requested
+import kp.engine.Spent
+import kp.engine.CLOCK_ZONE
 import kp.engine.RobotHold
 import kp.engine.State
 import kp.engine.Trigger
@@ -164,6 +166,8 @@ class Mailroom private constructor(
      * daemon reads `seat.job_done` again.
      */
     private val jobClosed: () -> Unit = {},
+    /** KP S5.5 T8: the company's time zone — the office machine's — what the fact `clock.zone` answers: the day a budget and a cap turn at. */
+    private val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
 ) : AutoCloseable {
     /** Where the texts in force were read, when they say it (KP S5.2 T7): what the `rules` record names. */
     private var readAt: ReadAt? = null
@@ -360,7 +364,7 @@ class Mailroom private constructor(
      * window and how many firings are left in it now — asked of the engine, which reads the rules and the state.
      */
     @Synchronized
-    fun allowed(seat: String, stage: String?): List<Allowed> = Engine(rules).allowed(folded, seat, stage, now()).map {
+    fun allowed(seat: String, stage: String?): List<Allowed> = Engine(rules).allowed(folded, seat, stage, now(), zone.id).map {
         Allowed(it.kind, it.to, it.replies, it.deadline, it.window, it.left)
     }
 
@@ -652,6 +656,7 @@ class Mailroom private constructor(
         // A list as it stood (contracts.md §2.2, Amendment 62): recorded with the delivery of a kind the rules compare it since.
         message.stage?.value?.takeIf { engine.recordsTheList(message.kind) }?.let { stage -> recordTheList(stage, id, now) }
         transitions(decision, id, now)
+        budgets(decision.budgets, id, now)
         effects(decision, id, now)
         if (raised == null && ticket != null && decision.messageClass == MessageClass.B) notify(ticket, id, now)
         // What is told to Bora (contracts.md §2.2, Amendment 62): a message to him that is no ticket asks `notify.bora` too, its item
@@ -1122,6 +1127,8 @@ class Mailroom private constructor(
         reaction.waits.forEach { wait ->
             writeHold(cause, ROBOT + wait.rule, wait, "what ${wait.rule} of the ${wait.role}'s robot does", rules.engagement.releaseOf(wait.role), trigger?.let(::triggerOf), now)
         }
+        // KP S5.5 T3: what the rules that acted spend — a wake of the Retro, of the Reaper, of the TeamLead for a STUCK: line.
+        if (reaction.spends.isNotEmpty()) budgets(Engine(rules).spent(folded, reaction.spends, now, zone.id), cause, now)
         reaction.wakes.forEach { wake ->
             request(SEAT_WAKE, cause, Datum.Fields(mapOf(ROLE to Datum.Text(wake.role), MODE to Datum.Text(wake.mode), RULE to Datum.Text(wake.rule))), now)
             // A robot's wake of a scheduled seat's role asks that seat a job (S5.3 T4), in the judgement that requests the wake.
@@ -1215,6 +1222,7 @@ class Mailroom private constructor(
         // S5.6 T2 (architecture.md §10.2, source 1): kept back by a `wait:` — nothing of the rule is done, and one `held` record says what waits.
         if (decision.outcome == Outcome.HOLD) return hold(decision, trigger, cause, now)
         transitions(decision, cause, now)
+        budgets(decision.budgets, cause, now)
         effects(decision, cause, now, failed)
     }
 
@@ -1564,7 +1572,10 @@ class Mailroom private constructor(
 
     /** [needs] collected: what is [known] already, `now` from the clock, the others from the world about [stage]. */
     private fun table(needs: List<Need>, stage: String?, now: String, known: Map<FactRef, Datum> = emptyMap()): Facts =
-        Facts.collect(needs) { fact -> known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else if (unaskable(fact, stage)) null else facts.observe(fact, stage) }
+        Facts.collect(needs) { fact ->
+            known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else if (fact.name == CLOCK_ZONE) Datum.Text(zone.id)
+            else if (unaskable(fact, stage)) null else facts.observe(fact, stage)
+        }
 
     /**
      * S4.27 T3 (contracts.md §7 "For S4.27", Amendment 106): [fact] asked about no stage, where a parameter the vocabulary
@@ -1602,6 +1613,19 @@ class Mailroom private constructor(
         if (move.machine == STAGE || move.machine == SEAT) movedSeatOrStage = true
     }
 
+    /**
+     * KP S5.5 T2 (contracts.md §2.2 "For S5.5", Amendment 131): one `budget` record for each of [spent], caused by [cause] — what the
+     * judgement spent, moved, started again or booked, with what it saw. They change no outcome.
+     */
+    private fun budgets(spent: List<Spent>, cause: String, now: String) = spent.forEach { entry ->
+        write(line(now, EVENT to text(BUDGET_EVENT), BUDGET_FIELD to text(entry.budget), SUBJECT to text(entry.subject), OWNER to text(entry.owner),
+            CEILING to entry.ceiling?.let(::JsonPrimitive), LEFT to entry.left?.let(::JsonPrimitive), LIGHT to JsonPrimitive(entry.light), DAY to text(entry.day),
+            SPENT to entry.spent.takeIf { it != 0L }?.let(::JsonPrimitive), MOVED to entry.moved.takeIf { it != 0L }?.let(::JsonPrimitive),
+            WITH to entry.with?.let { (budget, subject) -> buildJsonObject { put(BUDGET_FIELD, JsonPrimitive(budget)); put(SUBJECT, JsonPrimitive(subject)) } },
+            RESET to JsonPrimitive(true).takeIf { entry.reset }, TOKENS to entry.tokens?.let(::JsonPrimitive), RULE to text(entry.rule), CAUSE to text(cause),
+            keepNull = setOf(CEILING, LEFT)))
+    }
+
     // ---- the log
 
     /**
@@ -1626,7 +1650,7 @@ class Mailroom private constructor(
         fun stageOf(id: String?) = id?.let(messages::get)?.stage?.value
         return when (field(EVENT)) {
             "delivered", "refused", "held", "expired" -> stageOf(field(ID))
-            "op" -> stageOf(field(CAUSE))
+            "op", "budget" -> stageOf(field(CAUSE))
             "transition" -> when (field(MACHINE)) {
                 "stage" -> field(SUBJECT)
                 "found" -> field(SUBJECT)?.substringBefore('#')
@@ -1669,7 +1693,7 @@ class Mailroom private constructor(
             project: Path, office: OfficeId, rules: RuleTexts, facts: FactSource, operations: Operations, deliveries: Deliveries, clock: Clock,
             robots: Boolean = false, disk: Channels = Channels.files, journal: (String) -> Unit = { System.err.println(it) },
             resulted: () -> Unit = {}, moved: () -> Unit = {}, spent: (from: Long, error: Throwable) -> Unit = { _, _ -> },
-            jobClosed: () -> Unit = {}, whenFolded: (Mailroom) -> Unit = {},
+            jobClosed: () -> Unit = {}, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), whenFolded: (Mailroom) -> Unit = {},
         ): Mailroom {
             val writer = LogWriter.open(project, office, disk)
             try {
@@ -1683,7 +1707,7 @@ class Mailroom private constructor(
                 if (inForce == null) throw MailroomRefusal("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
                 // Under the mailroom's lock, as every other step: a performer that answers from its own thread while the
                 // start is carrying its queue waits for it (issue #21).
-                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent, jobClosed).apply {
+                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent, jobClosed, zone).apply {
                     synchronized(this) {
                         readAt = texts as? ReadAt
                         val entries = read.lines.map { it.entry }
@@ -1910,3 +1934,16 @@ private const val TELL = "tell"
 private const val WITH = "with"
 private const val RESULT = "result"
 private const val REASON = "reason"
+
+/** KP S5.5 T2: the `budget` record's event and fields (contracts.md §2.2 "For S5.5", Amendment 131). */
+private const val BUDGET_EVENT = "budget"
+private const val BUDGET_FIELD = "budget"
+private const val OWNER = "owner"
+private const val CEILING = "ceiling"
+private const val LEFT = "left"
+private const val LIGHT = "light"
+private const val DAY = "day"
+private const val SPENT = "spent"
+private const val MOVED = "moved"
+private const val RESET = "reset"
+private const val TOKENS = "tokens"

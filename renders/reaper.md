@@ -76,7 +76,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 ## Your robot half (generated from robots/reaper.yaml)
 Executable rules run under your name. Rules marked persona are your instructions.
 
-- **REAP-1** on clock.due changes: when the office's schedule gives the Reaper's scan a time of day, and it has passed today; if clock.due (name=reaper-scan) → wake your scan mode
+- **REAP-1** on clock.due changes: when the office's schedule gives the Reaper's scan a time of day, and it has passed today; if clock.due (name=reaper-scan) → wake your scan mode; one unit of the budget reaper_wakes
 
 ## Messages that reach you
 `qa-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

@@ -145,7 +145,7 @@ Executable rules run under your name. Rules marked persona are your instructions
 Named thresholds: propose_again = 10m · propose_given_up = 40m · propose_told = 50m
 
 - **TL-1** on plan.proposable changes: when the plan holds a stage that can be proposed, where it held none or fewer, and no install of the office is owed; if plan.proposable > 0 and not (office.install_owed) → wake your propose mode
-- **TL-2** on list.found_stuck changes: when a Found line of a stage's list begins STUCK:, where it held none or fewer; if not (list.found_stuck (stage=trigger.stage) = ) → wake your stuck mode
+- **TL-2** on list.found_stuck changes: when a Found line of a stage's list begins STUCK:, where it held none or fewer; if not (list.found_stuck (stage=trigger.stage) = ) → wake your stuck mode; one unit of the budget stuck
 - **TL-3** on plan.unproposed_for changes: when a wake to propose led to no proposal of its effort, ten, twenty and thirty minutes after it, and the plan still holds a stage that can be proposed; if plan.unproposed_for (effort=trigger.effort) ≥ robot.propose_again and plan.unproposed_for (effort=trigger.effort) < robot.propose_given_up and plan.proposable (effort=trigger.effort) > 0 and not (office.install_owed) → wake your propose mode
 - **TL-4** on plan.unproposed_for changes: when three wakes to propose again led to no proposal of the effort; if plan.unproposed_for (effort=trigger.effort) ≥ robot.propose_given_up and plan.unproposed_for (effort=trigger.effort) < robot.propose_told and plan.proposable (effort=trigger.effort) > 0 → send status-report to bora
 
