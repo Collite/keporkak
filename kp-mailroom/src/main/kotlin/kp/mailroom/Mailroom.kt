@@ -924,9 +924,10 @@ class Mailroom private constructor(
      * once the judgement being written has done all else: one whose rule now applies is let go — `released`, by what opened this
      * judgement and who acted in it — and done as its decision says, in this judgement: a message delivered or refused, an
      * operation's result, a fact or an expiry recorded; a robot's rule carried. One still kept stays; nothing is written of it. Never
-     * a seat's message: none waits.
+     * a seat's message: none waits. True when it let one go and did it: what it did may free the next, so the judgement tries again
+     * before it closes — every hold one judgement frees is released in it, by what opened it (review-090 B1).
      */
-    private fun tryAgain() {
+    private fun tryAgain(): Boolean {
         val engine = Engine(rules)
         // S5.6 T5: what a rule declared waits ends when its `until` holds — the job closed.
         for (standing in folded.holds.values.filter { it.source == EFFECT }) {
@@ -960,8 +961,9 @@ class Mailroom private constructor(
                 is Trigger.Expiry -> record(decision, trigger.message, now, trigger = trigger)
                 else -> record(decision, standing.id, now, trigger = trigger)
             }
-            return
+            return true
         }
+        return false
     }
 
     /** S5.6 T7: why what waits on [stage] can no longer come true — the stage moved into a terminal state after [since]; null while it can. */
@@ -1460,7 +1462,7 @@ class Mailroom private constructor(
             if (judgement != null) {
                 while (true) {
                     if (carrying.isEmpty()) letGo()
-                    if (carrying.isEmpty()) tryAgain()
+                    if (carrying.isEmpty() && tryAgain()) continue
                     if (carrying.isEmpty()) break
                     carrying.removeFirst()()
                 }

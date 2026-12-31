@@ -1,6 +1,7 @@
 package kp.mailroom
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import kp.model.Held
 import kp.model.Released
@@ -47,6 +48,28 @@ class AReleaseIsAConsequenceSpec : StringSpec({
         office.readBack().records<Released>().single().id shouldBe approval.id
         office.readBack().records<kp.model.Delivered>().filter { it.id == approval.id }.size shouldBe 1
         office.stage() shouldBe "assigned"
+        office.operations.requested.filter { it.operation == "worktree.create" }.size shouldBe 1
+    }
+
+    "one fact that frees two of Bora's messages kept back lets both go in its own judgement: each released by that fact, nothing done twice (review-090 B1)" {
+        val office = Office(rules = { edit("rules/stage-lifecycle.yaml", "  - do: worktree.create\n    with:\n      stage:\n        msg: stage\n",
+            "  - do: worktree.create\n    with:\n      stage:\n        msg: stage\n$green") })
+        office.facts.set(STAGE, "ci.state", "red")
+        office.play("assignment-proposal")
+        val first = office.bora("""{"kind": "approval", "stage": "$STAGE", "re": "${office.idOf("proposal")}", "subject": "yes"}""")
+        val second = office.bora("""{"kind": "approval", "stage": "$STAGE", "re": "${office.idOf("proposal")}", "subject": "yes, again"}""")
+        office.readBack().records<Held>().map { it.id } shouldBe listOf(first.id, second.id)
+
+        office.changed("ci.state", "green", stage = STAGE)
+
+        val released = office.readBack().records<Released>()
+        released.map { it.id } shouldBe listOf(first.id, second.id)
+        released.map { it.by } shouldBe listOf("ci.state", "ci.state")
+        office.mailroom.state.holds shouldBe emptyMap()
+        office.readBack().records<kp.model.Delivered>().count { it.id == first.id } shouldBe 1
+        // The second approval, let go after the first, is refused once by the kind's cap — one approval a stage — and never delivered.
+        office.readBack().records<kp.model.Refused>().single { it.id == second.id } should refusedBy("approval", "max_fires: 1, window: stage")
+        office.readBack().records<kp.model.Delivered>().none { it.id == second.id } shouldBe true
         office.operations.requested.filter { it.operation == "worktree.create" }.size shouldBe 1
     }
 
