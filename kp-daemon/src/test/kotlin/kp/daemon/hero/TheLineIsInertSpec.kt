@@ -64,7 +64,7 @@ private fun written(walk: String, root: Path): List<String> = Hero(walk, root = 
     // Each delivery, refusal and expiry by its event, its rule, its requirement, its class and whom it reports to, as written,
     // and the names of all its fields: a field the line adds (an `ask` on a refusal) is a record's bytes changed.
     val records = hero.log().lines.filterIsInstance<kp.model.Record>().filter { it.event in setOf("delivered", "refused", "expired") }
-        .map { line -> listOf("event", "rule", "requirement", "class", "report").joinToString(" ") { "${line.json[it]}" } + " " + line.json.keys.sorted() }
+        .map { line -> listOf("event", "rule", "requirement", "class", "report").joinToString(" ") { "${line.json[it]}" }.replace(OWNER_WORDS, OWNER_NAMED) + " " + line.json.keys.sorted() }
     steps + records
 }
 
@@ -73,3 +73,10 @@ private fun walks(): List<String> = checkout.resolve("rules/walks").listDirector
 /** The walks the player cannot play, as TheWalkerAndThePlayerSpec names them. */
 private fun unplayed(): Set<String> = checkout.resolve("kp-daemon/src/test/kotlin/kp/daemon/hero/TheWalkerAndThePlayerSpec.unplayed.txt").readLines()
     .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.substringBefore(" — ").trim() }.toSet()
+
+/**
+ * KP S5.5 T11: a refusal at a spent cap names the budget's owner, and an owner by `reports_to` is the line's — the one word the line
+ * changes in what is decided, by design (D-460): the owner is read as the same here, every other word as written.
+ */
+private val OWNER_WORDS = Regex("; it is [a-z][a-z0-9-]*'s")
+private const val OWNER_NAMED = "; it is its owner's"

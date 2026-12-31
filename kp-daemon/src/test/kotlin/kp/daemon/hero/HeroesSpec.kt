@@ -330,6 +330,8 @@ class HeroesSpec : FreeSpec({
             // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
             "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +
                 "tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",
+            // KP S5.5 T6: `top-up`'s guard reads what is left of a budget, from records no world of the sweep holds.
+            "3 · a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5): top-up#1-3 (top-up)",
         )
         // A case is swept only when the refusal names the requirement's owner as well as its form (review-018 B1): a
         // transition's copy of its kind's requirement is refused under the kind's name, and one of T-21's under T-21's.

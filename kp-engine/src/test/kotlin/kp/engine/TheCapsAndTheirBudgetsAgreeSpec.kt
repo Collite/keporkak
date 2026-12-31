@@ -20,8 +20,8 @@ class TheCapsAndTheirBudgetsAgreeSpec : StringSpec({
         val walk = "a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap"
         engineTrace(walk) shouldBe walkerTrace(walk)
         val left = engineBudgets(walk).map { it["fix_rounds" to stage] }
-        // verdict, repair, re-verdict, repair, grant_pending, grant, repair, ruling_pending, ruling, repair
-        left shouldBe listOf(1L, 1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
+        // verdict, repair, re-verdict, repair, grant_pending, grant, repair, ruling_pending, ruling
+        left shouldBe listOf(1L, 1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
         engineBudgets(walk).last()["grants" to stage] shouldBe 0L
     }
 

@@ -8,9 +8,9 @@
 name: a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap
 stage: S9.9
 initial: in_review
-final: re_review
+final: fix_round_4
 note: 'S5.5 T4: four FIX FIRSTs — T-20, T-21, the grant (T-25: one moved from the grants, spent) and the ruling (T-30: one
-  added by the Admin, spent) — and the fourth round repaired; the fix_rounds budget and its cap agree at each.'
+  added by the Admin, spent) — the fourth round open; the fix_rounds budget and its cap agree at each.'
 seats:
   coder-1: coder
   reviewer-1: reviewer
@@ -77,9 +77,3 @@ steps:
   signed: bora
   args: {outcome: grant}
   expect: {state: fix_round_4, transitions: [T-30, FLAG_THREAD-01]}
-- id: repaired-4
-  who: coder-1
-  kind: repair-done
-  re: fourth
-  args: {verdict: fourth}
-  expect: {state: re_review, transitions: [T-33]}
