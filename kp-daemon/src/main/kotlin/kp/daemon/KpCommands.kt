@@ -45,6 +45,9 @@ class KpCommands(
             PLAN -> if (args.isNotEmpty()) usage(out, "kp plan") else print(out, table.view(Views.PLAN)!!.text())
             // S5.6 T8: what waits, as chains, and what was solved in the last day.
             HOLDS -> if (args.isNotEmpty()) usage(out, "kp holds") else print(out, table.view(Views.HOLDS)!!.text())
+            // KP S5.5 T10, T7, T8: the budgets; one budget and its last movements; the Admin's top-up and his reset of the day.
+            BUDGETS -> if (args.isNotEmpty()) usage(out, "kp budgets") else print(out, table.view(Views.BUDGETS)!!.text())
+            Views.BUDGET -> budget(args, peer, out)
             MESSAGES -> messages(args, out)
             TRANSCRIPT -> transcript(args, out)
             VIEW -> view(args, out)
@@ -124,6 +127,28 @@ class KpCommands(
         if ((full && since != null) || words.size > 1) return usage(out, STATUS_FORM)
         val reach = since?.let(Views.Reach::Since) ?: if (full) Views.Reach.Full else Views.Reach.Live
         return print(out, views.status(words.firstOrNull(), reach))
+    }
+
+    /**
+     * KP S5.5 T7, T8 (D-415): `kp budget <name> [<stage | seat>]` prints one budget with its last movements; `kp budget <name> +<n>
+     * [<stage | seat>]` sends `top-up` — signed under sudo — for the stage or the seat it names, the office's when it names none;
+     * `kp budget reset-day` sends `reset-day`. The mailroom judges each as any message: kp builds the message and decides nothing.
+     */
+    private fun budget(args: List<String>, peer: Peer, out: Out): Int {
+        val name = args.firstOrNull() ?: return usage(out, BUDGET_FORM)
+        if (name == RESET_DAY) return if (args.drop(1).isEmpty()) submit(out, peer, input(RESET_DAY)) else usage(out, BUDGET_FORM)
+        val units = args.getOrNull(1)?.let { UNITS_WORD.matchEntire(it)?.groupValues?.get(1) }
+        if (units == null) {
+            args.getOrNull(2)?.let { return usage(out, BUDGET_FORM) }
+            return views.budgetPage(name, args.getOrNull(1))?.let { print(out, it) }
+                ?: NOT_FOUND.also { out.line("kp: the rules name no budget ${printable(name)} — kp budgets lists those spent from") }
+        }
+        args.getOrNull(3)?.let { return usage(out, BUDGET_FORM) }
+        val subject = args.getOrNull(2)
+        val stage = subject?.takeIf { STAGE_ID.matches(it) }
+        val seat = subject?.takeUnless { STAGE_ID.matches(it) }
+        val words = mapOf(BUDGET_ARG to JsonPrimitive(name), UNITS_ARG to JsonPrimitive(units.toLong())) + listOfNotNull(seat?.let { SEAT_ARG to JsonPrimitive(it) })
+        return submit(out, peer, input(TOP_UP, stage = stage, args = words))
     }
 
     /** `--before <key>` and `--match <text>`, each at most once, as `kp messages` and `kp view messages` take them; null: not this form. */
@@ -485,7 +510,17 @@ class KpCommands(
         const val VIEW = "view"
         const val FEED = "feed"
         const val HOLDS = "holds"
-        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS)
+        /** KP S5.5 T10, T7, T8: the view of the budgets; the kinds `top-up` and `reset-day`, and their words. */
+        const val BUDGETS = Views.BUDGETS
+        const val TOP_UP = "top-up"
+        const val RESET_DAY = "reset-day"
+        const val BUDGET_ARG = "budget"
+        const val UNITS_ARG = "units"
+        const val SEAT_ARG = "seat"
+        const val BUDGET_FORM = "kp budget <name> [<stage | seat>] · kp budget <name> +<n> [<stage | seat>] · kp budget reset-day"
+        val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
+        val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
+        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS)
         const val TAIL = "--tail"
         /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
         const val FOLLOWERS = 8
@@ -506,6 +541,9 @@ class KpCommands(
             "                                   the newest 200 messages of the log, newest last",
             "kp plan                            each effort's phases and stages, with their state",
             "kp holds                           what waits on what, whose the release is, since when; what was solved in the last day",
+            "kp budgets                         each budget spent from: whose it is, what is left, its light, when its window ends",
+            "kp budget <name> [<stage | seat>]  one budget and its last movements",
+            "sudo kp budget <name> +<n> [<stage | seat>]   adds n units to it · sudo kp budget reset-day: the day's budgets begin anew",
             "kp show h-<seq>                    one hold's page: its chain, then each link on a line of its own",
             "kp transcript <seat> [--tail <n>] [--follow]",
             "                                   the seat's transcript; --follow then each line as it is written",

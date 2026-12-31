@@ -516,6 +516,16 @@ exceptions:
     code: '"away"'
     line: const val AWAY = "away"
     reason: '`kp away` sends the kind it is named for (contracts.md §6): one of Bora''s commands'
+  - shape: kind
+    in: KpCommands.Companion.TOP_UP
+    code: '"top-up"'
+    line: const val TOP_UP = "top-up"
+    reason: 'KP S5.5 T7: `kp budget <name> +n` sends `top-up` (contracts.md §6 "For S5.5"): one of Bora''s commands is the kind it sends, judged as any message'
+  - shape: kind
+    in: KpCommands.Companion.RESET_DAY
+    code: '"reset-day"'
+    line: const val RESET_DAY = "reset-day"
+    reason: 'KP S5.5 T8: `kp budget reset-day` sends the kind it is named for (contracts.md §6 "For S5.5"): one of Bora''s commands'
   - shape: timer
     in: KpCommands.Companion.FOLLOW_MILLIS
     code: const val FOLLOW_MILLIS = 30_000L
@@ -1175,6 +1185,11 @@ exceptions:
     line: const val POLL_MILLIS = 1_000L
     reason: the walk player's waits for what a step expects
   kp-daemon/src/main/kotlin/kp/daemon/Views.kt:
+  - shape: timer
+    in: Views.budgetLine
+    code: plusDays(1)
+    line: 'val end = if (budget.window == kp.rules.Window.DAY) "ends ${time(java.time.LocalDate.parse(standing.day).plusDays(1).atStartOfDay(zone).toInstant().toString())}" else "ends with the stage"'
+    reason: 'KP S5.5 T10: the end of a budget''s window of a day, printed in its line — the company''s midnight after the day its last record carries; nothing waits for it, and what is left is the engine''s to say'
   - shape: comparison
     in: Views.kept
     code: 'it.seq.toLong() > build.seq'

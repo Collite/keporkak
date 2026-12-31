@@ -140,6 +140,12 @@ class Engine(private val rules: RuleSet) {
     /** KP S5.5 T6, T10: what is left of [budget] for [subject] as [state] holds it on [day]; null when unknown or only counted. */
     fun left(state: State, budget: String, subject: String, day: String): Long? = Budgeting(rules, state, day).left(budget, subject)
 
+    /** KP S5.5 T10: [budget] for [subject] as [state] holds it on the company's [day]; null for a budget the rules do not name. */
+    fun budget(state: State, budget: String, subject: String, day: String): BudgetNow? = Budgeting(rules, state, day).now(budget, subject)
+
+    /** KP S5.5 T8: the company's local day of [at] in [zone] — an IANA name; UTC when null or no zone. */
+    fun day(at: String, zone: String?): String = localDay(at, zoneOf(zone?.let(Datum::Text)))
+
     /** KP S5.5 T1: whose [budget] for [subject] is. */
     fun owner(budget: String, subject: String): String? = rules.engagement.budgets[budget]?.let { ownerOf(rules, it, subject) }
 

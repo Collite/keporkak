@@ -23,6 +23,9 @@ data class Spent(
     val tokens: Long? = null, val lit: Boolean = false,
 )
 
+/** KP S5.5 T10: a budget as it stands now: its ceiling, what is left, its light, whose it is; null ceiling and left — only counted. */
+data class BudgetNow(val ceiling: Long?, val left: Long?, val light: Boolean, val owner: String)
+
 /** What a judgement asks of a budget, before it is read against the state: spend or move [units] of [budget] for [subject]. */
 data class BudgetAsk(val budget: String, val subject: String, val units: Long, val rule: String?, val giver: String? = null, val tokens: Long? = null)
 
@@ -76,6 +79,11 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
 
     /** What is left of [name] for [subject] now — null when the rules name no such budget, or it is only counted. */
     fun left(name: String, subject: String): Long? = rules.engagement.budgets[name]?.let { standing(it, subject).second }
+
+    /** KP S5.5 T10: [name] for [subject] as it stands now — its ceiling, what is left, its light; a window that turned starts it again. */
+    fun now(name: String, subject: String): BudgetNow? = rules.engagement.budgets[name]?.let { budget ->
+        standing(budget, subject).let { (ceiling, left, light) -> BudgetNow(ceiling, left, light == true, owner(budget, subject)) }
+    }
 
     private fun record(spent: Spent, before: Boolean?): Spent = spent.copy(lit = spent.light && before != true).also { entries += it }
 

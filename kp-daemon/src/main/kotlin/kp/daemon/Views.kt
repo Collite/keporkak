@@ -372,6 +372,8 @@ internal class Views(
             add(IN_FLIGHT + status.inFlight.joinToString("; ").ifEmpty { "none" })
             add("open tickets: " + status.openTickets.joinToString(", ") { "#$it" }.ifEmpty { "none" })
             add("budgets: ${status.budgets}")
+            // KP S5.5 T10: the budgets whose light is on, each with what is left and whose it is.
+            add("lights: ${lights(state)}")
             addAll(status.reload)
             // S4.4 T7 (Amendment 117): whether the office's board is served — said only by a daemon that has one.
             status.board?.let { add("board: $it") }
@@ -424,6 +426,67 @@ internal class Views(
         }
         return ViewOf(HOLDS, state.seq, "holds · ${standing.size}", NOTHING_HELD, standing + solved)
     }
+
+    /**
+     * KP S5.5 T10 (contracts.md §6 "For S5.5", Amendment 131): the view `budgets`, the seventh kind of the table — each budget the log holds
+     * a record of, in the table's order, each subject in the order its first record was written: the budget · its owner · left of the
+     * allotment · the light · the window's end, in the Admin's zone; one whose light is on names who may top it up and the line to
+     * type. A budget no record names yet is whole: it is not shown. Enter leads to the budget's page.
+     */
+    fun budgetsView(state: State = office.state): ViewOf {
+        val rows = budgetsOf(state).map { (name, subject) -> Row("$name $subject", budgetLine(name, subject, state), enter = listOf(VIEW, BUDGET, name, subject)) }
+        return ViewOf(BUDGETS, state.seq, "budgets · ${rows.size}", NOTHING_SPENT, rows)
+    }
+
+    /** KP S5.5 T7: `kp budget <name> [<subject>]` — each subject of the budget: its line, then its last movements, newest last; null for no budget the rules name. */
+    fun budgetPage(name: String, subject: String? = null, state: State = office.state): List<String>? {
+        office.rules.ruleSet.engagement.budgets[name] ?: return null
+        val subjects = budgetsOf(state).filter { it.first == name && (subject == null || it.second == subject) }
+        if (subjects.isEmpty()) return listOf("$name: nothing spent from it yet" + (subject?.let { " for $it" } ?: "") + " — it is whole")
+        return subjects.flatMap { (budgetName, of) ->
+            val standing = state.budgets.getValue(budgetName to of)
+            listOf(budgetLine(budgetName, of, state)) + standing.last.map { move -> "   ${time(move.at)} · ${movement(move)}" }
+        }
+    }
+
+    /** KP S5.5 T10: the line of `kp status` — each budget whose light is on, with what is left; none, the word. */
+    fun lights(state: State = office.state): String =
+        budgetsOf(state).filter { (name, subject) -> now(name, subject, state)?.light == true }
+            .joinToString("; ") { (name, subject) -> now(name, subject, state)!!.let { "$name $subject ${it.left} of ${it.ceiling} left, ${it.owner}'s" } }.ifEmpty { "none" }
+
+    /** The budgets the log holds a record of: (name, subject), in the table's order, each subject as first written. */
+    private fun budgetsOf(state: State): List<Pair<String, String>> {
+        val byName = state.budgets.keys.groupBy { it.first }
+        return office.rules.ruleSet.engagement.budgets.keys.flatMap { name -> byName[name].orEmpty() }
+    }
+
+    private fun now(name: String, subject: String, state: State): kp.engine.BudgetNow? {
+        val at = state.at ?: return null
+        val engine = kp.engine.Engine(office.rules.ruleSet)
+        return engine.budget(state, name, subject, engine.day(at, zone.id))
+    }
+
+    /** KP S5.5 T10: one budget's line — owner, left of the allotment, the light, the window's end; lit, who may top it up and how. */
+    private fun budgetLine(name: String, subject: String, state: State): String {
+        val budget = office.rules.ruleSet.engagement.budgets.getValue(name)
+        val now = now(name, subject, state)
+        val standing = state.budgets.getValue(name to subject)
+        val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "${standing.tokens} tokens, only counted"
+        val light = if (now?.light == true) "light on" else "light off"
+        val end = if (budget.window == kp.rules.Window.DAY) "ends ${time(java.time.LocalDate.parse(standing.day).plusDays(1).atStartOfDay(zone).toInstant().toString())}" else "ends with the stage"
+        val refused = state.budgetRefusals[name to subject]?.let { " · $it refused at its cap" }.orEmpty()
+        val topUp = if (now?.light == true) " · may top it up: " + (budget.topsUp + "the Admin").joinToString(", ") +
+            " — sudo kp budget $name +1" + (subject.takeIf { it != kp.engine.OFFICE_SUBJECT }?.let { " $it" } ?: "") else ""
+        return "$name · $subject · ${now?.owner ?: standing.owner} · $left · $light · $end$refused$topUp"
+    }
+
+    /** KP S5.5 T7: one movement, as the page of a budget prints it. */
+    private fun movement(move: kp.engine.BudgetMovement): String =
+        // Every part, as the record says it — what was spent, what was moved and with which budget; nothing is compared.
+        "spent ${move.spent} · moved ${move.moved}" + (move.with?.let { (budget, subject) -> " with $budget $subject" } ?: "") +
+            (if (move.reset) " · its day begun anew" else "") + (move.tokens?.let { " · a turn's $it tokens" } ?: "") +
+            " · by ${move.rule ?: "-"} · ${move.cause}" + (move.left?.let { " · $it left" } ?: "")
+
 
     /** S5.6 T8: one hold's page, `kp show h-<seq>` (and `kp view hold h-<seq>` for the board): its chain, then each link on a line of its own; null when none stands so. */
     fun holdPage(key: String, state: State = office.state): List<String>? {
@@ -734,6 +797,10 @@ internal class Views(
         const val PLAN = "plan"
         /** S5.6 T8: the sixth kind, and the page of one hold (`kp view hold h-<seq>`, kb/contracts.md §2). */
         const val HOLDS = "holds"
+        /** KP S5.5 T10, T7: the view `budgets`, and one budget's page. */
+        const val BUDGETS = "budgets"
+        const val BUDGET = "budget"
+        private const val NOTHING_SPENT = "no budget has been spent from yet"
         /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */
         val HOLD_PAGE = HOLDS.removeSuffix("s")
         const val KEY_PREFIX = "h-"

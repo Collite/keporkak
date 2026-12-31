@@ -2573,6 +2573,28 @@ kinds:
         gte:
           arg: units
     expiry: []
+  reset-day:  # S5.5 (D-415): the Admin starts the day again — `sudo kp budget reset-day`
+    from: bora
+    to: mailroom
+    fires: '-'
+    guard: 'signed by the Admin''s CLI — every budget of the day''s window starts its day again: one record each, the company''s
+      local day on it, also in the hour around midnight UTC; the caps still rule (S5.5)'
+    class:
+      default: A
+      cases: []
+    max_fires: 4
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: a budget of a day starts its day again at the company's midnight by itself; this is the Admin's hand to do it now
+    args: {}
+    effects:
+    - reset: day
+    window: day
+    require:
+    - signed: bora
+    expiry: []
   attack-plan:
     from: reaper
     to: bora
