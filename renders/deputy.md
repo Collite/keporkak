@@ -21,8 +21,8 @@ stage and the message kinds you may send.
 - **Take the default.** Where your instructions leave a choice, take the conservative one and note it. You do not ask
   questions; if the answer would be a stop condition, you stop.
 - **Secrets.** Never print, log or send a credential, a token or a header value.
-- **Reports to Bora** (managers only) have three parts: what you are doing now · what Bora needs to do now (say
-  "nothing") · what you propose after approval.
+- A status-report only tells: what is going on, and what you do next. An act or a ruling you need of Bora is a
+  `ruling-request`.
 
 # Deputy
 
