@@ -31,6 +31,16 @@ timeout — is not a bounded poll by this rule; its wait is a line of the list.
 A wait in a string — the text of a fixture's program, a lint's own example — or in a comment is no wait of the spec, and
 is not read: strings and comments are told by their quotes and markers, `\"\"\"` and `'''` across lines.
 
+**A "red before" case names its commit (KP/P6/S6.5 T5; D-470).** A case that shows something fails "on master" by
+reading the repository's own master — its merge base with the branch, or master's head — goes stale by its own merge:
+after it, the base is the branch itself, and the case is red on every branch cut since (S5.6's walks, run 52945775566).
+Such a case names the commit it reads, by its whole sha. The lint fails, with its file and line, a line of a spec or
+test file that runs a command (`run(`, `git(`, `ProcessBuilder(`, `check_output(`) and either names `merge-base` beside
+`master`, or names `origin/master` (or `"master"`) on the checkout itself (`ROOT`, `rootDir`, `rootProject`) — read on
+the raw line, since the command's words are strings. A line that names a whole sha is not failed. What it does not see:
+a command split across lines, and a fixture repository whose master the spec made itself (no `ROOT` on its line), which
+is no stale base.
+
 Prints a line per failure, `<file>:<line>: <what>`, then one line per lint with its counts; exit 0 both hold, 1 one
 does not. Usage: python3 build-support/check_specs.py [--root DIR]
 """
@@ -189,6 +199,26 @@ def waits(lines, masks):
     return [(at + 1, lines[at].strip()) for at, code in enumerate(masks) if WAIT.search(code) and not in_a_bounded_poll(masks, at)]
 
 
+# ---- S6.5 T5: a "red before" case names its commit
+
+RUNS = re.compile(r"\b(?:run|git|ProcessBuilder|check_output|check_call|Popen)\s*\(")
+MERGE_BASE_WITH_MASTER = re.compile(r"merge-base\b.*\bmaster\b|\bmaster\b.*merge-base\b")
+MASTER_REF = re.compile(r"""\borigin/master\b|["']master["']""")
+THE_CHECKOUT = re.compile(r"\bROOT\b|\brootDir\b|\brootProject\b")
+A_COMMIT = re.compile(r"\b[0-9a-f]{40}\b")
+
+
+def reads_master(lines, masks):
+    """Each line of the file that reads the repository's own master to run a command, naming no commit: (line number, text)."""
+    found = []
+    for at, (line, code) in enumerate(zip(lines, masks)):
+        if "master" not in line or not RUNS.search(code) or A_COMMIT.search(line):
+            continue
+        if MERGE_BASE_WITH_MASTER.search(line) or (MASTER_REF.search(line) and THE_CHECKOUT.search(code)):
+            found.append((at + 1, line.strip()))
+    return found
+
+
 # ---- the list of allowed waits
 
 FOR_GOOD = ("quiet", "fixture", "clock", "poll")
@@ -227,6 +257,8 @@ def main(arguments):
         for number, form in taken_out(lines, masks, python):
             failures.append(f"{path}:{number}: a case taken out ({form}) and no Collite/keporkak#<n> at it names what puts it back")
         found_waits += [(path, number, text) for number, text in waits(lines, masks)]
+        for number, text in reads_master(lines, masks):
+            failures.append(f"{path}:{number}: reads master's base or head to show what fails there — name the commit instead: {text}")
 
     list_path = root / LIST
     entries, wrong = allowed(list_path) if list_path.is_file() else ([], [f"{LIST}: not there"])

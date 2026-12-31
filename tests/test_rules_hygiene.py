@@ -3,6 +3,7 @@
 The rule-level checks (a negated negation, a counter nothing reads) are shared fixtures under rules/fixtures/.
 """
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -37,10 +38,10 @@ class RulesHygieneTests(unittest.TestCase):
         self.assertEqual(self.failures("render-agents.py"), [])
 
     def test_an_anchor_fails(self):
-        self.edit("robots/retro.yaml", "  'on':\n    op: project.commit_push\n    eq: ok\n  if:\n  - fact: stage.state\n    eq: exited\n  - any:",
-                  "  'on': &done\n    op: project.commit_push\n    eq: ok\n  if:\n  - fact: stage.state\n    eq: exited\n  - any:")
-        self.edit("robots/retro.yaml", "- id: RET-3\n  when: the last stage of a phase exits\n  note: start a phase-retro (always; the phase cannot exit without its retro-report)\n  'on':\n    op: project.commit_push\n    eq: ok\n",
-                  "- id: RET-3\n  when: the last stage of a phase exits\n  note: start a phase-retro (always; the phase cannot exit without its retro-report)\n  'on': *done\n")
+        # The anchor sits on a rule's id, the rule found by its id and nothing of its wording (S6.5 T2): the rule reads the same
+        # with it, so the anchor is the only thing the check can find, and the next change of a rule's words leaves this case.
+        rule = re.search(r"^- id: (\S+)$", (self.copy / "robots/retro.yaml").read_text(), re.MULTILINE).group(1)
+        self.edit("robots/retro.yaml", f"- id: {rule}\n", f"- id: &rule {rule}\n")
         self.assertEqual(self.failures(), ["robots/retro.yaml: a YAML anchor or alias — every rule is written out"])
 
     def test_the_permissions_block_takes_its_keys_and_their_values_only(self):
