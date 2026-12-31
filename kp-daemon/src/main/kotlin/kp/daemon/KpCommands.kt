@@ -200,12 +200,17 @@ class KpCommands(
                 views.holdPage(key, state)?.let { ViewOf("$name $key", state.seq, "hold $key", "nothing is printed of this hold", lines = it) }
                     ?: return NOT_FOUND.also { out.line("kp: no hold ${printable(key)} stands — kp holds lists them") }
             } ?: return usage(out, VIEW_FORM)
+            // KP S5.5 T10: a budget's page, where a row of `budgets` leads.
+            Views.BUDGET -> words.takeIf { it.size in BUDGET_PAGE_WORDS }?.let { (budget) ->
+                views.budgetPage(budget, words.getOrNull(1), state)?.let { ViewOf("$name ${words.joinToString(" ")}", state.seq, "budget ${words.joinToString(" ")}", "nothing is printed of this budget", lines = it) }
+                    ?: return NOT_FOUND.also { out.line("kp: the rules name no budget ${printable(budget)} — kp budgets lists those spent from") }
+            } ?: return usage(out, VIEW_FORM)
             Views.MESSAGES -> {
                 val (before, match) = messagesWords(words) ?: return usage(out, VIEW_FORM)
                 messagesView(before, match) ?: return NOT_FOUND.also { out.line("kp: the log holds no message ${printable(before!!)}") }
             }
             else -> if (words.isNotEmpty() && name in table.kinds) return usage(out, VIEW_FORM)
-                else table.view(name, state) ?: return NOT_FOUND.also { out.line("kp: no view ${printable(name)} — the views are ${table.kinds.joinToString(", ")}, item <key>, message <id>, ${Views.HOLD_PAGE} <key>") }
+                else table.view(name, state) ?: return NOT_FOUND.also { out.line("kp: no view ${printable(name)} — the views are ${table.kinds.joinToString(", ")}, item <key>, message <id>, ${Views.HOLD_PAGE} <key>, ${Views.BUDGET} <name> [<subject>]") }
         }
         out.frame(JsonObject(mapOf(Feed.VIEW to view.frame())))
         return OK
@@ -529,7 +534,9 @@ class KpCommands(
         /** How often a followed transcript is looked at for lines written since. */
         const val TRANSCRIPT_POLL_MILLIS = 250L
         const val MESSAGES_FORM = "kp messages [--before <key>] [--match <text>]"
-        const val VIEW_FORM = "kp view <inbox | stages | seats | messages [--before <key>] [--match <text>] | plan | holds | item <key> | message <id> | hold <key>>"
+        const val VIEW_FORM = "kp view <inbox | stages | seats | messages [--before <key>] [--match <text>] | plan | holds | budgets | item <key> | message <id> | hold <key> | budget <name> [<subject>]>"
+        /** KP S5.5 T10: a budget's page is named by the budget, and the stage or seat it is kept for when the budget has more than one. */
+        val BUDGET_PAGE_WORDS = setOf(1, 2)
         const val TRANSCRIPT_FORM = "kp transcript <seat> [--tail <n>] [--follow]"
         val HELP = listOf(
             "kp inbox [--all] [--follow]        what waits for Bora, by ticket, and the commands that answer it",
