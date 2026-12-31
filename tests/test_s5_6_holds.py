@@ -1,7 +1,7 @@
 """KP/P5/S5.6 — holds, and what the Admin reads (contracts.md §2.2, §4, §6 "For S5.6", Amendment 130): the fast cases.
 
-Seams: the rule files and their walks as `scripts/check-rules.py --trace` plays them — master's walker beside this branch's, in a
-worktree of `origin/master` — the renders `scripts/render-agents.py` writes, and the manual and the rulebook as the Admin reads them.
+Seams: the rule files and their walks as `scripts/check-rules.py --trace` plays them — the walker before S5.6 beside this branch's, at
+the commit it names (S6.5 T1) — the renders `scripts/render-agents.py` writes, and the manual and the rulebook as the Admin reads them.
 """
 from pathlib import Path
 import json
@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+BEFORE_S5_6 = "22858dc9da47298cf21b7bebf243ac0916bce829"  # master's head before S5.6's merge (828fbf38)
 WALKS = ("a-swap-waits-while-an-operation-is-in-flight", "a-swap-whose-performer-waits-is-tried-again")
 
 
@@ -33,20 +34,17 @@ class TheWalksOfAHold(unittest.TestCase):
         steps = traces(WALKS[1])
         self.assertEqual([(step["held"], step["released"]) for step in steps[-2:]], [(["office.swap"], []), ([], ["office.swap"])])
 
-    def test_both_walks_are_red_on_masters_walker(self):
-        base = subprocess.run(["git", "merge-base", "HEAD", "origin/master"], cwd=ROOT, text=True, capture_output=True).stdout.strip()
-        if not base:
-            self.skipTest("no origin/master to read")
-        # Master as it was before S5.6 (KP S5.5's fence, m-dsk-034115): once S5.6's merge is on master, the merge base holds its walks —
-        # the master before it is that merge's first parent: the first-parent commit of master that added them, less one.
-        added = subprocess.run(["git", "log", "--first-parent", "--diff-filter=A", "--format=%H", "origin/master", "--", f"rules/walks/{WALKS[0]}.yaml"],
-                               cwd=ROOT, text=True, capture_output=True).stdout.split()
-        if added:
-            base = added[-1] + "^1"
+    def test_both_walks_are_red_on_the_walker_before_s5_6(self):
+        # The commit before S5.6's merge, by its name (S6.5 T1): the branch's base is S5.6 itself on every branch cut after it,
+        # where both walks pass. CI checks out the whole history (fetch-depth 0), so only a shallow clone skips.
+        before = BEFORE_S5_6
+        held = subprocess.run(["git", "cat-file", "-e", f"{before}^{{commit}}"], cwd=ROOT, capture_output=True).returncode == 0
+        if not held:
+            self.skipTest(f"this clone does not hold {before}, the commit before S5.6 (a shallow clone)")
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
             master = Path(folder)
-            # master's walker and rule files, as git holds them at the branch's base: no build beside them, as a copy's.
-            archive = subprocess.run(["git", "archive", base, "scripts", "rules", "robots", "pool", "agents"], cwd=ROOT, check=True, capture_output=True).stdout
+            # the walker and rule files as git holds them before S5.6: no build beside them, as a copy's.
+            archive = subprocess.run(["git", "archive", before,"scripts", "rules", "robots", "pool", "agents"], cwd=ROOT, check=True, capture_output=True).stdout
             subprocess.run(["tar", "-x", "-C", str(master)], input=archive, check=True, capture_output=True)
             for name in WALKS:
                 with self.subTest(walk=name):
