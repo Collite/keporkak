@@ -274,7 +274,10 @@ internal class Views(
         // are one JSON line: each is a line of its own under its heading — a message from before this stage too, parts or none.
         val form = form(message)
         val parts = if (form.isNotEmpty()) listOf("the request:") + form else listOf("parts:") + parts(message).ifEmpty { listOf("   (none)") }
-        return listOf(head) + parts + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + seats
+        // KP S6.7 T1: a refusal over a fact that could not be read says which, and why — the file, the line and the words.
+        val unreadable = lines().counted().map { it.entry }.filterIsInstance<kp.model.Refused>().lastOrNull { it.id == message.id.value }
+            ?.let { refused -> refused.unreadable?.let { listOf("refused by ${printable(refused.rule)}: ${printable(it)}") } }.orEmpty()
+        return listOf(head) + unreadable + parts + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + seats
     }
 
     /**
@@ -356,6 +359,8 @@ internal class Views(
             add(status.head)
             add("Bora: ${status.presence}")
             status.stages.forEach { add(stageRow(it).line) }
+            // KP S6.7 T1, T2: what could not be read, once for all the tries it refused — not a line at each try.
+            addAll(unreadableLines(filter))
             status.seats.forEach { seat ->
                 add(seatRow(seat, stages, failed).line)
                 // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
@@ -380,6 +385,24 @@ internal class Views(
             // S4.4 T7 (Amendment 117): whether the office's board is served — said only by a daemon that has one.
             status.board?.let { add("board: $it") }
         }
+    }
+
+    /**
+     * KP S6.7 T1, T2 (contracts.md §2.2, Amendment 138): for the last day's refusals that name a fact that could not be read, each
+     * stage and cause once — `could not read · <stage> · <n> refusals, the last at <time>: <fact> could not be read: <file:line: words>`
+     * — of the stage or effort [filter] names, or all; a seat's filter shows none. The words are the refusal record's; none compared.
+     */
+    private fun unreadableLines(filter: String?): List<String> {
+        val since = office.clock.now().minus(java.time.Duration.ofDays(1))
+        val entries = lines().counted().map { it.entry }
+        val stages = entries.filterIsInstance<Message>().associate { it.id.value to it.stage?.value }
+        return entries.filterIsInstance<kp.model.Refused>()
+            .filter { it.unreadable != null && runCatching { !java.time.Instant.parse(it.at.value).isBefore(since) }.getOrDefault(true) }
+            .filter { refused -> filter == null || stages[refused.id]?.let { it == filter || it.startsWith("$filter/") } == true }
+            .groupBy { stages[it.id] to it.unreadable!! }
+            .map { (key, all) ->
+                "could not read · ${key.first ?: "no stage"} · ${all.size} refusal${if (all.size == 1) "" else "s"}, the last at ${time(all.last().at.value)}: ${printable(key.second)}"
+            }
     }
 
     /** S5.16 T2: a stage's row — the line `kp status` prints of it, made here once; Enter leads to its status. */

@@ -13,7 +13,6 @@ import kp.engine.Move
 import kp.engine.Outcome
 import kp.engine.State
 import kp.engine.Trigger
-import kp.engine.UNKNOWN_FACT
 import kp.engine.fold
 import kp.engine.settled
 import kp.log.LogLine
@@ -216,7 +215,7 @@ internal class Check(private val rules: InForceRules, private val office: String
     /** The message fed back through the engine with the facts its record observed; a fact it did not observe is unknown. */
     private fun judge(engine: Engine, state: State, message: Message, observed: JsonObject?): Decision {
         val trigger = Trigger.Arrival(message)
-        val recorded = observed.orEmpty().mapValues { Datum.of(plain(it.value.toString())) }.filterValues { it != UNKNOWN_FACT }
+        val recorded = observed.orEmpty().mapValues { Datum.of(plain(it.value.toString())) }.filterValues { !kp.engine.isUnknown(it) }
         return engine.judge(state, trigger, Facts.collect(engine.needs(state, trigger)) { ref: FactRef -> recorded[ref.toString()] })
     }
 

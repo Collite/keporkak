@@ -38,7 +38,9 @@ class ProjectAndGitFactsSpec : FreeSpec({
         FactsOffice(path = "").use { office ->
             office.send("coder-1", """{"kind": "started", "stage": "KP/P3/S3.1", "subject": "started"}""") should refusedBy("started", """{"fact":"git.branch_exists"}""")
 
-            office.observedOf("started") shouldBe mapOf("git.branch_exists" to NOT_SUPPLIED)
+            // KP S6.7 T1: asked and not read — its cause beside "unknown", where "not supplied" stood before.
+            office.observedOf("started").getValue("git.branch_exists") shouldContain """{"unknown":"could not be read","cause":"""
+            office.observedOf("started").getValue("git.branch_exists") shouldContain "no `git` on the path"
             office.journal.joinToString("\n") shouldContain "git.branch_exists"
             office.journal.joinToString("\n") shouldContain "no `git` on the path"
             office.endsWithAJudgedLine() shouldBe true

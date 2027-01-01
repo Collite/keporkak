@@ -151,7 +151,8 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
             else -> facts[ref]
         }
         if (value == null) unsupplied += ref
-        observed.putIfAbsent(ref.toString(), value ?: UNKNOWN_FACT)
+        // KP S6.7 T1: an unknown its reader said why of keeps the cause beside "unknown"; its value to the guard is the same.
+        observed.putIfAbsent(ref.toString(), value ?: facts.cause(ref)?.let(::unreadable) ?: UNKNOWN_FACT)
         return value
     }
 

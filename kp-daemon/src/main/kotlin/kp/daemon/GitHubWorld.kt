@@ -61,14 +61,17 @@ class GitHubWorld private constructor(
         this.log = log
     }
 
-    override fun observe(fact: FactRef, stage: String?): Datum? = when (val answer = observation(fact, stage)) {
-        null -> null
-        is Observation.Value -> Datum.of(answer.value).also {
+    override fun observe(fact: FactRef, stage: String?): Datum? = read(fact, stage).value
+
+    /** KP S6.7 T1: the answer, and when it is unknown, why — what the journal says too. */
+    override fun read(fact: FactRef, stage: String?): kp.engine.FactAnswer = when (val answer = observation(fact, stage)) {
+        null -> kp.engine.FactAnswer(null)
+        is Observation.Value -> kp.engine.FactAnswer(Datum.of(answer.value).also {
             // A pull request that touches a pin file its list did not announce is not merged (S4.5, Amendment 118): which files, or
             // why they could not be read, the journal says beside the refusal, which names the requirement only.
             if (fact.name == PIN_UNANNOUNCED && answer.value == true) say("facts: $fact for ${stage ?: "no stage"} is true — ${answer.evidence}")
-        }
-        is Observation.Unknown -> null.also { say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}") }
+        })
+        is Observation.Unknown -> kp.engine.FactAnswer(null, answer.missing).also { say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}") }
     }
 
     /** A view's ask — `kp inbox`: the same answer, and no journal line (Amendment 34). */
@@ -156,11 +159,14 @@ class ServiceWorld(val project: ProjectWorld, val github: GitHubWorld, val pool:
         live?.reading(office)
     }
 
-    override fun observe(fact: FactRef, stage: String?): Datum? = when {
-        fact.name in GitHubFacts.ANSWERED -> github.observe(fact, stage)
-        pool != null && fact.name in kp.daemon.seats.PoolFacts.ANSWERED -> pool.observe(fact, stage)
-        live != null && fact.name in kp.facts.LiveFacts.ANSWERED -> live.observe(fact, stage)
-        else -> project.observe(fact, stage)
+    override fun observe(fact: FactRef, stage: String?): Datum? = read(fact, stage).value
+
+    /** KP S6.7 T1: each world's answer with its cause, asked of the one that holds the fact. */
+    override fun read(fact: FactRef, stage: String?): kp.engine.FactAnswer = when {
+        fact.name in GitHubFacts.ANSWERED -> github.read(fact, stage)
+        pool != null && fact.name in kp.daemon.seats.PoolFacts.ANSWERED -> pool.read(fact, stage)
+        live != null && fact.name in kp.facts.LiveFacts.ANSWERED -> live.read(fact, stage)
+        else -> project.read(fact, stage)
     }
 
     /** A view's ask — `kp inbox`: each world's view, writing no journal line (Amendment 34). */

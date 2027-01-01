@@ -88,8 +88,11 @@ class FactsOffice(
     /** The rules the office runs on: master's, its `pool/offices.yaml` naming the spec's checkouts. */
     val rules: InForceRules = InForceRules.of(RuleFiles(root).read()).first!!
     val world = ProjectWorld.of(rules, "panda", project, path) { journal += it }
-    private val facts = FactSource { fact, stage ->
-        if (fact.name in ProjectFacts.ANSWERED || fact.name in ProjectFacts.NOT_READ_YET) world.observe(fact, stage) else beside.observe(fact, stage)
+    // KP S6.7 T1: the world's answer with its cause, as the service's world hands it on.
+    private val facts = object : FactSource {
+        override fun observe(fact: kp.engine.FactRef, stage: String?): kp.engine.Datum? = read(fact, stage).value
+        override fun read(fact: kp.engine.FactRef, stage: String?): kp.engine.FactAnswer =
+            if (fact.name in ProjectFacts.ANSWERED || fact.name in ProjectFacts.NOT_READ_YET) world.read(fact, stage) else beside.read(fact, stage)
     }
     val office: Office = Office.start("panda", project, root, facts, Operations { _, done -> done(OperationResult.Ok()) }, NoSeats,
         Clock { Instant.parse("2026-11-20T09:00:00Z") }, folded = world::reading)

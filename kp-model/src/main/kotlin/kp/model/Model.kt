@@ -115,6 +115,8 @@ class Refused internal constructor(value: JsonObject) : Record(value) {
     val failed get() = json["failed"]?.jsonObject
     val observed get() = json["observed"]?.jsonObject
     val refusalsToday get() = json.number("refusals_today")
+    /** KP S6.7 T1: the fact its failed requirement read that could not be read, and why; absent for any other refusal. */
+    val unreadable get() = json.optionalString("unreadable")
 }
 @Serializable(with = HeldSerializer::class)
 class Held internal constructor(value: JsonObject) : Record(value) {
