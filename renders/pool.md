@@ -87,7 +87,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `kill` | a seat | seat | stall (no update, no in_progress call) past the watchdog · or retire | C | 12 / stage | - |
 | `retire` | a seat | seat | session-request remove, or budget cap, or a scheduled seat whose job is done or that died in it (POOL-24) | C | 12 / stage | - |
 | `budget-warning` | bora | subscription · threshold | threshold in budgets.yaml | C | 3 / day | - |
-| `status-report` | bora | doing_now · after_approval · optional: bora_now | a status report only tells — doing_now, what is going on; after_approval, what you do next. An act or a ruling you need of the Admin is a ruling-request: its type the act or the outcomes, for an act its answer done (S5.6) | A | 6 / day | - |
+| `status-report` | bora | doing_now · after_approval · optional: bora_now | a status report only tells — doing_now, what is going on; after_approval, what you do next. An act or a ruling you need of the Admin is a ruling-request: its type the act or the outcomes, for an act its answer done (S5.6) | A | 6 (gauge status_reports) / day | - |
 | `budget-light` | teamlead \| principal \| bora | budget · subject · left (a number) · ceiling (a number) · type | a budget's light went on: at the last quarter of what it may spend, at the latest when one unit is left — said once, to the budget's owner, in the name of the seat whose budget it is (S5.5) | A | 24 / day | none — the owner adds to the budget, or lets it run out; the caps still rule |
 
 ## Your tools (generated from your persona; nothing else is available to you)

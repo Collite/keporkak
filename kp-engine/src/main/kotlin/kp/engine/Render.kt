@@ -31,6 +31,7 @@ internal fun render(value: Value): String = when (value) {
     is Value.Items -> value.items.joinToString(", ", "[", "]") { render(it) }
     is Value.Fields -> value.fields.entries.joinToString(", ", "{", "}") { (key, item) -> "$key: ${render(item)}" }
     is Value.Cap -> "{cap: ${value.name}}"
+    is Value.Gauge -> "{gauge: ${value.name}}"
     is Value.Arg -> "{arg: ${value.path}}"
     is Value.Fact -> "{${call(value.fact)}}"
     is Value.Message -> "{msg: ${value.field.key}}"
@@ -78,6 +79,7 @@ private fun form(value: Value): Datum = when (value) {
     is Value.Items -> Datum.Items(value.items.map(::form))
     is Value.Fields -> Datum.Fields(value.fields.mapValues { form(it.value) })
     is Value.Cap -> reference("cap", value.name)
+    is Value.Gauge -> reference("gauge", value.name)
     is Value.Arg -> reference("arg", value.path)
     is Value.Fact -> Datum.Fields(fileCall(value.fact))
     is Value.Message -> reference("msg", value.field.key)

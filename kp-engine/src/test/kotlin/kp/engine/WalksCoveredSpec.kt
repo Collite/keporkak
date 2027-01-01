@@ -32,10 +32,13 @@ class WalksCoveredSpec : StringSpec({
         // S5.11: two — a component run asks the office for the tests with containers (T-118 to T-120), a merge waits for the office's
         // gate on a code repository (T-121, the guard of merge).
         // S5.7: two — a tell of the Admin's answered by its seat; the Admin speaks for the TeamLead.
+        // S5.8: six — a stop, a status report and a fix round topped up by the Admin, each in Bora's column and in the careful one.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap", "a-days-status-reports-turn-at-the-companys-midnight",
             "a-stages-stops-are-a-budget-that-agrees-with-its-cap", "a-component-run-asks-the-office-for-the-tests-with-containers",
             "a-merge-waits-for-the-offices-gate-on-a-code-repository",
+            "a-topped-up-stop-in-boras-column", "a-topped-up-stop-in-the-careful-column", "a-topped-up-status-report-in-boras-column",
+            "a-topped-up-status-report-in-the-careful-column", "a-topped-up-fix-round-in-boras-column", "a-topped-up-fix-round-in-the-careful-column",
             "a-failing-qa-report-is-taken-and-the-candidate-is-asked-again", "a-second-qa-item-is-reported", "a-live-stage-with-a-fix-round-is-verified-again",
             "a-roll-that-fails-is-told-and-rolled-once-more", "a-roll-that-fails-twice-is-reverted-with-nothing-rolled", "a-revert-that-fails-reaches-the-teamlead",
             "a-released-stage-tells-the-teamlead", "a-roll-and-a-revert-tell-qa", "boras-ruling-on-a-failed-revert-reaches-qa",

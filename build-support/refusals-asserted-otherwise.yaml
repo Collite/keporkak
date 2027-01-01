@@ -150,3 +150,18 @@ kp-daemon/src/test/kotlin/kp/daemon/carried/TheScheduledSeatsSpec.kt:
       a helper reads each refused record of a kind naming a seat as its rule and what failed; its caller asserts both
       (`SEAT-01`, `budget.slot_open` of the office) — the Pool Manager's robot sent it, so the spec holds no answer for
       kp-daemon's refusedBy (S4.6)
+kp-daemon/src/test/kotlin/kp/daemon/TheSettingsAtTheCommandLineSpec.kt:
+  - line: 'office.test.send("teamlead", REPORT).status shouldBe kp.mailroom.Status.REFUSED'
+    reason: >-
+      S5.8, where it breaks T6: the eighth report refused in the careful column, the judgement kp check must replay
+      under the position of its own time — what it was refused for is the rehearsal's case above, asserted from the
+      record; here the subject is the replay — kp-daemon's specs have no refusedBy matcher
+  - line: 'eighth.status shouldBe kp.mailroom.Status.REFUSED'
+    reason: >-
+      the rehearsal of S5.8 (T7, the DONE's): the eighth report of a day, refused once the gauge is moved to the careful
+      column with --now; the line after the next asserts its requirement from the record — kp-daemon's specs have no
+      refusedBy matcher
+  - line: 'lines.filterIsInstance<Refused>().single { it.id == eighth.id }.requirement shouldContain "max_fires: {gauge: status_reports} = 6, careful (company)"'
+    reason: >-
+      reads the eighth report's refusal record to assert its requirement — the kind's max_fires read through the gauge,
+      and the position and scope it saw (S5.8 T6) — kp-daemon's specs have no refusedBy matcher

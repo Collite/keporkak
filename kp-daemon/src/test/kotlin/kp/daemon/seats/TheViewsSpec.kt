@@ -195,7 +195,7 @@ class TheViewsSpec : StringSpec({
             v.kp("view", "message", told).frames.single().view()["lines"]!!.jsonArray.first().jsonPrimitive.content shouldStartWith "$told · status-report"
             // S5.6 T8: `holds` is a view since, and S5.5 T10's `budgets`; a view no office has is still refused so.
             v.kp("view", "gauges").let { it.code to it.lines.single() } shouldBe
-                (1 to "kp: no view gauges — the views are inbox, stages, seats, messages, plan, holds, budgets, item <key>, message <id>, hold <key>, budget <name> [<subject>]")
+                (1 to "kp: no view gauges — the views are inbox, stages, seats, messages, plan, holds, budgets, settings, item <key>, message <id>, hold <key>, budget <name> [<subject>]")
             v.kp("view", "item", "#999").let { it.code to it.frames.size } shouldBe (1 to 0)
             v.kp("view", "message", "m-panda-999999").code shouldBe 1
         }
@@ -208,9 +208,9 @@ class TheViewsSpec : StringSpec({
             v.until("Bora away") { v.office.office.state.presence("bora") == "absent" }
             val presence = v.presence()
             val feed = v.follow("feed", peer = Peer(Peer.ROOT))
-            v.until("hello, a head and the seven views") { feed.frames.size >= 9 }
+            v.until("hello, a head and the eight views") { feed.frames.size >= 10 }
             val hello = feed.frames.first()["hello"]!!.jsonObject
-            hello["kinds"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan", "holds", "budgets")
+            hello["kinds"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan", "holds", "budgets", "settings")
             hello["first"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("inbox", "stages")
             hello["goes"]!!.jsonObject shouldBe JsonObject(mapOf("inbox" to JsonPrimitive("first"), "stages" to JsonPrimitive("first")))
             hello["beat"]!!.jsonPrimitive.content shouldBe "0s"
@@ -219,11 +219,11 @@ class TheViewsSpec : StringSpec({
             head["line"]!!.jsonPrimitive.content shouldBe v.kp("status").lines[0]
             head["presence"]!!.jsonPrimitive.content shouldBe v.kp("status").lines[1]
             head["counts"]!!.jsonPrimitive.content shouldBe "0 tickets · 0 told · 2 stages · 2 seats"
-            feed.frames.drop(2).take(7).map { it["view"]!!.jsonObject["name"]!!.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan", "holds", "budgets")
+            feed.frames.drop(2).take(8).map { it["view"]!!.jsonObject["name"]!!.jsonPrimitive.content } shouldBe listOf("inbox", "stages", "seats", "messages", "plan", "holds", "budgets", "settings")
 
             // Beats with no change: heads of one seq in a row. (The office is live — its seats' facts move it on their own — so
             // the quiet beats are found where they come, not assumed at a moment; a view the pace held back may follow its head.)
-            v.until("two heads of one seq in a row") { quietBeats(feed.frames.drop(8)).isNotEmpty() }
+            v.until("two heads of one seq in a row") { quietBeats(feed.frames.drop(9)).isNotEmpty() }
 
             // A run of changes: each view again whose content changed, none above the last head's seq.
             v.items()

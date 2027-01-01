@@ -111,6 +111,25 @@ class Texts : RuleTexts {
     }
 
     override fun read(): Map<String, String> = files.toMap()
+
+    /** KP S5.8: what each commit holds of the settings, by the commit — the file's text — and the commits each read was asked at. */
+    val held: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+    val askedAt: MutableList<Map<String, String>> = java.util.concurrent.CopyOnWriteArrayList()
+
+    /** KP S5.8 T1, T2: the texts with each scope's settings as [held] gives its commit — none where it holds none — and where they were read. */
+    override fun read(settings: Map<String, String>): Map<String, String> {
+        askedAt += settings
+        val read = settings.mapNotNull { (scope, commit) -> held[commit]?.let { (if (scope == "company") kp.rules.COMPANY_SETTINGS else kp.rules.PROJECT_SETTINGS) to it } }.toMap()
+        return SettingsRead(read() + read, settings)
+    }
+}
+
+/** KP S5.8 T1: texts read with the settings at [settings]' commits — what the `rules` record names. */
+class SettingsRead(private val texts: Map<String, String>, override val settings: Map<String, String>) : Map<String, String> by texts, ReadAt {
+    override val commit: String? get() = null
+    override val dirty: Boolean get() = false
+    override fun equals(other: Any?): Boolean = texts == other
+    override fun hashCode(): Int = texts.hashCode()
 }
 
 /**
@@ -153,13 +172,15 @@ class FakeOperations : Operations {
 
     /** S5.6 T4: an operation named here answers `waiting` on what its value says, until the spec takes it out. */
     val waiting: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+    /** KP S5.8: an operation named here answers this result — an `ok` with what it gives back — until the spec takes it out. */
+    val results: MutableMap<String, OperationResult> = java.util.concurrent.ConcurrentHashMap()
 
     override fun perform(request: OperationRequest, done: (OperationResult) -> Unit) {
         requested += request
         waiting[request.operation]?.let { on -> return done(OperationResult.Waiting(on)) }
         if (holding) return
         if (keeping) return run { kept += request to done }
-        done(failing[request.operation]?.let { OperationResult.Failed(it) } ?: OperationResult.Ok())
+        done(failing[request.operation]?.let { OperationResult.Failed(it) } ?: results[request.operation] ?: OperationResult.Ok())
     }
 
     /** The first kept request of [operation] — of [seat], when one is named — ends with [result], now. */
@@ -341,6 +362,7 @@ val WHERE_THE_LOG_ENDS = Projection(
         "solved" to "holds keyed by their held record's seq, which a restart numbers differently — the S5.6 specs read the records",
         "budgets" to "a budget's movements name their causes by message ids, which a restart numbers differently — TheBudgetRecordSpec compares what is left across a restart and a voided judgement (S5.5)",
         "budgetRefusals" to "not compared: counts of refusals per budget, asked by TheBudgetRecordSpec (S5.5)",
+        "settings" to "not compared: the commits of the settings writes, asked by TheSettingsAreReadAtTheirCommitSpec (S5.8)",
     ),
 )
 

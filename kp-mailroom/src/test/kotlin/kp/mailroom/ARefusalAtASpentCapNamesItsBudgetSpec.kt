@@ -21,7 +21,7 @@ class ARefusalAtASpentCapNamesItsBudgetSpec : StringSpec({
 
         val refused = office.send("teamlead", report)
 
-        refused should refusedBy("status-report", "max_fires: 6, window: day — the budget status_reports of teamlead is spent; it is bora's")
+        refused should refusedBy("status-report", "max_fires: {gauge: status_reports} = 6, bora (preset), window: day — the budget status_reports of teamlead is spent; it is bora's")
         val record = office.readBack().lines.filterIsInstance<kp.model.Record>().single { it.event == "refused" }
         record.json["budget"].toString() shouldBe """{"budget":"status_reports","subject":"teamlead","owner":"bora"}"""
         office.readBack().records<Held>() shouldBe emptyList()

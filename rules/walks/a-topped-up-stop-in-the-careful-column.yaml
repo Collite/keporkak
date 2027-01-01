@@ -1,0 +1,53 @@
+# S5.8 T11 (D-457): the gauge `stops` in the careful column (the company's, said --now): the cap decides. Two stops spend the
+# two a stage starts with; the Admin adds one unit to the stage's budget; the third stop is refused — the cap is two, whatever
+# was added. Its pair, a-topped-up-stop-in-boras-column, refuses at another count. The engine's harness checks at every
+# judgement that what the gauge leaves is what its count leaves.
+# Supplied observations; this walk never runs external actions.
+name: a-topped-up-stop-in-the-careful-column
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+facts:
+  clock.zone: Europe/Prague
+  list.stop_conditions:
+  - SC-2
+  list.found_untriaged: 0
+  list.tasks_total: 8
+  list.sections_changed:
+  - Found while doing
+settings:
+  company:
+    gauges:
+      stops: {position: careful, by: bora, at: '2027-01-01T08:00:00Z', now: true}
+steps:
+- id: stop-1
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-1
+  args: {outcome: resume, found: need-1, since: stop-1}
+  expect: {state: building}
+- id: stop-2
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-2
+  args: {outcome: resume, found: need-2, since: stop-2}
+  expect: {state: building}
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: stops, units: 1}
+  expect: {state: building}
+- who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {refused: true, refused_by: stop, state: building}

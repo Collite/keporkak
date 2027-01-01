@@ -51,6 +51,9 @@ internal class Answers(private val evaluation: Evaluation) {
             "budget.may_top_up" -> param("budget")?.let { name -> param("sender")?.let { sender -> Datum.Bool(mayTopUp(name, sender)) } }
             // KP S5.5 T6: what is left of the budget [sender] gives from when it adds to this one — its own of the table's `from`; unknown for none.
             "budget.giveable" -> param("budget")?.let { name -> param("sender")?.let { sender -> giveable(name, sender, stage) } }
+            // KP S5.8 T11: what is left of the budget for the judgement's subject, as the gauge that sets its limit says it — where the
+            // cap decides, the table's value less what was spent in the window.
+            "budget.left" -> param("budget")?.let { name -> evaluation.left(name)?.let { Datum.of(it) } }
             else -> null
         }
     }

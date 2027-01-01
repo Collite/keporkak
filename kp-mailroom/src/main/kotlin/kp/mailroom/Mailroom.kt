@@ -173,13 +173,24 @@ class Mailroom private constructor(
      */
     private val jobClosed: () -> Unit = {},
     /** KP S5.5 T8: the company's time zone — the office machine's — what the fact `clock.zone` answers: the day a budget and a cap turn at. */
-    private val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    private val machineZone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    /**
+     * KP S5.8 T7 (D-422): told once a settings write's `ok` is on disk — the commit is the switch — to read the rules again at it: the
+     * daemon's hot reload. Null: the mailroom reloads itself.
+     */
+    private val settingsWritten: (() -> Unit)? = null,
 ) : AutoCloseable {
     /** Where the texts in force were read, when they say it (KP S5.2 T7): what the `rules` record names. */
     private var readAt: ReadAt? = null
 
     /** The rule set every judgement reads: one per message, replaced only between two (architecture.md §3). */
     private val rules: RuleSet get() = inForce.ruleSet
+
+    /**
+     * KP S5.8 T12 (D-429): the company's time zone — its settings' `zone`, else the office machine's: what the fact `clock.zone`
+     * answers, and the day a cap's window of a day, a budget's day and the fact `clock.today` turn at.
+     */
+    private val zone: java.time.ZoneId get() = rules.settings.company?.zone?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: machineZone
     private var folded = State()
     /** Every message on the log the state was folded from, by id: what a reply, an inbox and a record's file read. */
     private val messages = HashMap<String, Message>()
@@ -461,7 +472,8 @@ class Mailroom private constructor(
      */
     @Synchronized
     fun reload(): Reload {
-        val read = texts.read()
+        // KP S5.8 T2: the settings at the commits the log names — a reload between a settings write and its commit reads the last one.
+        val read = texts.read(folded.settings)
         val (next, loaded) = InForce.load(read)
         if (next == null) {
             judged { request(NOTIFY_BORA, RULES, Datum.Fields(mapOf(PROBLEMS to Datum.Items(loaded.problems.map { Datum.Text("$it") }))), now()) }
@@ -476,13 +488,25 @@ class Mailroom private constructor(
     }
 
     /**
+     * KP S5.8 T2: the Admin is told of what the daemon found — a stray change of a settings file, with the line that undoes it: one
+     * `notify.bora` with [cause] and [lines] in `with`, as an invalid reload tells him of its problems. It changes no judgement.
+     */
+    @Synchronized
+    fun tell(cause: String, lines: List<String>) {
+        judged { request(NOTIFY_BORA, cause, Datum.Fields(mapOf(PROBLEMS to Datum.Items(lines.map(Datum::Text)))), now()) }
+        drain()
+    }
+
+    /**
      * The `rules` record (contracts.md §2.2): the set in force, at start and at every accepted reload — and, when the texts
      * say it ([ReadAt], KP S5.2 T7; Amendment 122 §2.2), the product checkout's `commit` they were read at, with `dirty: true`
      * when a rule file differed from it. Texts read from a folder that is no checkout name none, and the record has neither.
      */
     private fun recordRules() =
         write(line(now(), EVENT to text("rules"), HASH to text(inForce.hash), FILES to JsonObject(inForce.files.mapValues { JsonPrimitive(it.value) }),
-            COMMIT to readAt?.commit?.let(::text), DIRTY to JsonPrimitive(true).takeIf { readAt?.commit != null && readAt?.dirty == true }))
+            COMMIT to readAt?.commit?.let(::text), DIRTY to JsonPrimitive(true).takeIf { readAt?.commit != null && readAt?.dirty == true },
+            // KP S5.8 T1: the commit each scope's settings were read at — what every judgement under this set saw in force.
+            SETTINGS to readAt?.settings?.takeIf { it.isNotEmpty() }?.let { commits -> JsonObject(commits.toSortedMap().mapValues { JsonPrimitive(it.value) }) }))
 
     /**
      * Waits, at most [millis], until every operation handed to its performer has been performed — or waits for an answer
@@ -1407,6 +1431,8 @@ class Mailroom private constructor(
                 request.operation in ENDS_A_SEAT -> released(kept, now, solved = null, reason = "$seat ended by ${request.operation}")
             }
         }
+        // KP S5.8 T7 (D-422): a settings write's commit is the switch — once its `ok` is on disk, the rules are read again at it.
+        if (request.operation == kp.engine.SETTINGS_WRITE && result is OperationResult.Ok) world += { settingsWritten?.invoke() ?: reload() }
         // A seat still idle after it was prompted — one whose turn ends at once — is woken with its next unread message.
         woken?.let(::wakeOldest)
         // A seat whose start ended `ok` with unread mail — delivered to it, or to its role, before it was started — is woken
@@ -1619,6 +1645,8 @@ class Mailroom private constructor(
     private fun table(needs: List<Need>, stage: String?, now: String, known: Map<FactRef, Datum> = emptyMap()): Facts =
         Facts.collect(needs) { fact ->
             known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else if (fact.name == CLOCK_ZONE) Datum.Text(zone.id)
+            // KP S5.8 T12: the company's local day of now, given as now is.
+            else if (fact.name == CLOCK_TODAY) Datum.Text(Engine(rules).day(now, zone.id))
             else if (unaskable(fact, stage)) null else facts.observe(fact, stage)
         }
 
@@ -1753,7 +1781,8 @@ class Mailroom private constructor(
             project: Path, office: OfficeId, rules: RuleTexts, facts: FactSource, operations: Operations, deliveries: Deliveries, clock: Clock,
             robots: Boolean = false, disk: Channels = Channels.files, journal: (String) -> Unit = { System.err.println(it) },
             resulted: () -> Unit = {}, moved: () -> Unit = {}, spent: (from: Long, error: Throwable) -> Unit = { _, _ -> },
-            jobClosed: () -> Unit = {}, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), whenFolded: (Mailroom) -> Unit = {},
+            jobClosed: () -> Unit = {}, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), settingsWritten: (() -> Unit)? = null,
+            whenFolded: (Mailroom) -> Unit = {},
         ): Mailroom {
             val writer = LogWriter.open(project, office, disk)
             try {
@@ -1762,12 +1791,13 @@ class Mailroom private constructor(
                 // One line at every start, also when nothing was passed over (KP S5.2 T2): a known record mistaken for an unknown
                 // one by a later stage's typo is counted for nothing in every cap and budget, and this line is its only alarm.
                 journal("the log at the start: ${read.passedOver}")
-                val texts = rules.read()
+                // KP S5.8 T2: the settings at the commits the log names, before the start folds it.
+                val texts = rules.read(kp.engine.settingsWritten(read.lines.map { it.entry }))
                 val (inForce, loaded) = InForce.load(texts)
                 if (inForce == null) throw MailroomRefusal("the rules are not valid:\n" + loaded.problems.joinToString("\n"))
                 // Under the mailroom's lock, as every other step: a performer that answers from its own thread while the
                 // start is carrying its queue waits for it (issue #21).
-                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent, jobClosed, zone).apply {
+                return Mailroom(office, facts, operations, deliveries, clock, writer, rules, inForce, robots, journal, resulted, moved, spent, jobClosed, zone, settingsWritten).apply {
                     synchronized(this) {
                         readAt = texts as? ReadAt
                         val entries = read.lines.map { it.entry }
@@ -1922,6 +1952,8 @@ private const val BORA_CLI = "bora-cli"
 private const val EXPIRY_OF = "expiry:"
 private const val EFFECT_OF = "effect:"
 private const val NOW = "now"
+/** KP S5.8 T12 (D-429): the fact of the company's local day of now. */
+private const val CLOCK_TODAY = "clock.today"
 private const val SUBJECT_LIMIT = 120
 
 private const val SEQ = "seq"
@@ -1965,6 +1997,8 @@ private const val HASH = "hash"
 private const val FILES = "files"
 private const val COMMIT = "commit"
 private const val DIRTY = "dirty"
+/** KP S5.8 T1: the field of the `rules` record that names the settings' commits. */
+private const val SETTINGS = "settings"
 
 /**
  * Rule texts that say where they were read (KP S5.2 T7; Amendment 122 §2.2): the product checkout's HEAD — null when the
@@ -1974,6 +2008,8 @@ private const val DIRTY = "dirty"
 interface ReadAt {
     val commit: String?
     val dirty: Boolean
+    /** KP S5.8 T1: scope → the commit its settings were read at; empty when none was read. */
+    val settings: Map<String, String> get() = emptyMap()
 }
 private const val REPORT = "report"
 private const val IDS = "ids"

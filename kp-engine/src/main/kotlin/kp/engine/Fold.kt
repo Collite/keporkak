@@ -191,6 +191,11 @@ data class State(
     val budgets: Map<Pair<String, String>, BudgetStanding> = emptyMap(),
     /** KP S5.5 T11 (D-460): (budget, subject) → the messages refused at its spent cap, each a `refused` record that names it. */
     val budgetRefusals: Map<Pair<String, String>, Long> = emptyMap(),
+    /**
+     * KP S5.8 T2 (D-449): scope → the commit of its last settings write — the `company`'s, the `project`'s — as the `ok` of the operation
+     * `settings.write` names it: the commit the office reads that scope's settings at, never the working file.
+     */
+    val settings: Map<String, String> = emptyMap(),
 ) {
     /** KP S5.6 T1: what stands held on [id] — what waits — if anything does. */
     fun standingOn(id: String): OpenHold? = holds.values.firstOrNull { it.id == id }
@@ -358,6 +363,8 @@ private class Folding(state: State) {
                     val conflict = line.phase == FAILED && line.reason.orEmpty().startsWith(CONFLICT)
                     s = s.copy(pushes = s.pushes + (stage to Push(conflict, line.phase == OK && settled)))
                 }
+                // KP S5.8 T2: a settings write names the commit its scope is read at from then on.
+                if (line.op == SETTINGS_WRITE && line.phase == OK) settingsWritten(line.plain()[RESULT])?.let { (scope, commit) -> s = s.copy(settings = s.settings + (scope to commit)) }
                 if (line.op == CONFORMANCE && line.phase != REQUESTED) s.delivered[line.cause]?.stage?.let { stage ->
                     val probesFailed = (line.plain()[RESULT] as? Map<*, *>)?.get(PROBES) == PROBES_FAILED
                     s = s.copy(conformances = s.conformances + (stage to Conformance(line.phase == OK, line.phase == OK && probesFailed)))
@@ -472,6 +479,25 @@ private const val REQUESTED = "requested"
 private const val OK = "ok"
 private const val FAILED = "failed"
 private const val COMMIT_PUSH = "project.commit_push"
+/** KP S5.8 T2, T7: the operation that writes a settings file and commits it, and the fields of its `ok`: the scope and the commit. */
+const val SETTINGS_WRITE = "settings.write"
+private const val SCOPE = "scope"
+private const val COMMIT = "commit"
+
+/** KP S5.8 T2: the scope and the commit an `ok` of `settings.write` names in its `result`; null when it names no such pair. */
+private fun settingsWritten(result: Any?): Pair<String, String>? {
+    val fields = result as? Map<*, *> ?: return null
+    val scope = fields[SCOPE] as? String ?: return null
+    val commit = fields[COMMIT] as? String ?: return null
+    return scope to commit
+}
+
+/**
+ * KP S5.8 T2: the commit of each scope's last settings write on [lines] — what the office reads the settings at when it starts,
+ * before its fold: the same pairs the fold keeps in [State.settings].
+ */
+fun settingsWritten(lines: Iterable<Envelope>): Map<String, String> = lines.filterIsInstance<Op>()
+    .filter { it.op == SETTINGS_WRITE && it.phase == OK }.mapNotNull { settingsWritten(it.plain()[RESULT]) }.toMap()
 /** What a push's records say (contracts.md §7, Amendment 73): `failed` with `conflict: <files>`; `ok` naming what it settled. */
 private const val CONFLICT = "conflict:"
 private const val SETTLED = "settled"

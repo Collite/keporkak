@@ -61,14 +61,25 @@ fun walkerTrace(name: String): List<TraceStep> = pythonWalk(name).filter { it.st
 }
 
 /** The same walk through the engine, with a fake mailroom that writes what each decision says and folds it. */
-fun engineTrace(name: String, rules: kp.rules.RuleSet = master): List<TraceStep> = WalkThrough(walkDefinition(name), rules).run()
+fun engineTrace(name: String, rules: kp.rules.RuleSet? = null): List<TraceStep> = walkDefinition(name).let { WalkThrough(it, rules ?: withItsSettings(it)).run() }
+
+/**
+ * KP S5.8 T6: master's rule set read with the walk's `settings: {company: …, project: …}` — each written as its file writes it, with its
+ * version — or master's own where the walk gives none.
+ */
+fun withItsSettings(walk: Datum.Fields): kp.rules.RuleSet {
+    val settings = (walk.fields["settings"] as? Datum.Fields)?.fields.orEmpty()
+    if (settings.isEmpty()) return master
+    fun file(scope: String) = (settings[scope] as? Datum.Fields)?.let { Datum.Fields(mapOf("version" to Datum.Number(java.math.BigDecimal.ONE)) + it.fields).json() }
+    return ruleSet(listOfNotNull(file("company")?.let { kp.rules.COMPANY_SETTINGS to it }, file("project")?.let { kp.rules.PROJECT_SETTINGS to it }).toMap())
+}
 
 /**
  * KP S5.5 T4: what each step of the walk left of each budget, as the engine's harness folded it — (budget, subject) → what is left
  * (null for one only counted) — after the agreement with the caps was checked at that step.
  */
-fun engineBudgets(name: String, rules: kp.rules.RuleSet = master): List<Map<Pair<String, String>, Long?>> =
-    WalkThrough(walkDefinition(name), rules).also { it.run() }.budgets
+fun engineBudgets(name: String, rules: kp.rules.RuleSet? = null): List<Map<Pair<String, String>, Long?>> =
+    walkDefinition(name).let { WalkThrough(it, rules ?: withItsSettings(it)).also { walk -> walk.run() }.budgets }
 
 private fun Datum?.text(): String? = (this as? Datum.Text)?.value
 private fun Datum?.fields(): Map<String, Datum> = (this as? Datum.Fields)?.fields.orEmpty()
@@ -256,8 +267,22 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         for ((name, subject) in counted()) {
             val budget = master.engagement.budgets[name] ?: continue
             val standing = state.budgets[name to subject]
-            val left = engine.left(state, name, subject, today) ?: continue
+            // KP S5.8 T11: of a budget whose limit a gauge sets, what is left as the gauge says it — the count that decides.
+            val left = (if (budget.allotment is Allotment.Gauge) engine.limitLeft(state, name, subject, today) else engine.left(state, name, subject, today)) ?: continue
             val cap: Long = when (val allotment = budget.allotment) {
+                // KP S5.8 T11: a limit a gauge sets — the cap a kind's max_fires or a counter of the budget's name reads through it — less
+                // what that count counted; a budget no cap reads (a wake's) has nothing to agree with.
+                is Allotment.Gauge -> {
+                    val limit = checkNotNull(engine.limit(state, allotment.gauge, subject, today))
+                    val kind = master.kinds.values.firstOrNull { it.maxFiresGauge == allotment.gauge }
+                    val stage = subject.takeIf { budget.per == BudgetScope.STAGE }
+                    val from = subject.takeIf { budget.per == BudgetScope.SEAT } ?: ""
+                    when {
+                        kind != null -> limit - fires(state, kind, from, stage, null, kind.maxFiresByRobots?.let { false }, null, { zone }) { now }
+                        readsThroughItsGauge(name, allotment.gauge) -> limit - state.counter(subject, name)
+                        else -> continue
+                    }
+                }
                 is Allotment.MaxFires -> {
                     val kind = master.kinds.getValue(allotment.kind)
                     val stage = subject.takeIf { budget.per == BudgetScope.STAGE }
@@ -286,6 +311,15 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
     private fun counted(): Set<Pair<String, String>> {
         val subjects = LinkedHashSet(state.budgets.keys)
         for (budget in master.engagement.budgets.values) when (val allotment = budget.allotment) {
+            // KP S5.8 T11: a budget whose gauge a kind's max_fires reads, or a counter of its name is read against.
+            is Allotment.Gauge -> {
+                master.kinds.values.filter { it.maxFiresGauge == allotment.gauge }.forEach { kind ->
+                    state.delivered.values.filter { it.kind == kind.name }.forEach { delivery ->
+                        (if (budget.per == BudgetScope.STAGE) delivery.stage else delivery.from)?.let { subjects += budget.name to it }
+                    }
+                }
+                if (readsThroughItsGauge(budget.name, allotment.gauge)) state.counters.filterValues { budget.name in it }.keys.forEach { subjects += budget.name to it }
+            }
             is Allotment.MaxFires -> state.delivered.values.filter { it.kind == allotment.kind }.forEach { delivery ->
                 (if (budget.per == BudgetScope.STAGE) delivery.stage else delivery.from)?.let { subjects += budget.name to it }
             }
@@ -294,6 +328,10 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         }
         return subjects
     }
+
+    /** KP S5.8 T11: whether a counter named [counter] is read against `{gauge: [gauge]}` by a transition's requirement. */
+    private fun readsThroughItsGauge(counter: String, gauge: String): Boolean = master.lifecycle.machines.values.flatMap { it.transitions }.flatMap { it.require }
+        .filterIsInstance<kp.rules.Requirement.Counter>().any { it.name == counter && (it.comparison?.value as? kp.rules.Value.Gauge)?.name == gauge }
 
     /** Whether [step]'s message is a seat's: not Bora's, the mailroom's or a robot's. */
     private fun seats(step: Map<String, Datum>): Boolean {

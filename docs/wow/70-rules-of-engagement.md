@@ -17,8 +17,8 @@ Whatever is not explicitly allowed is forbidden; there is no other switch.
 Every arrow is class **A** (runs without Bora), **C** (runs; Bora is cc'd on the board and in the digest) or **B** (Bora
 must act). A kind moves from B to C only by a decision (D-n), proposed by the shadow ledger after N recorded agreements
 (EN-9); `assignment-proposal`, `approval`, `ruling`, `reverse`, `queue-approval` and `phase-exit-request` never move.
-Autonomy *profiles* (`supervised` · `assisted` · `autonomous`) are presets over the classes, chosen per effort; v1 runs
-`supervised`.
+Autonomy *profiles* (`supervised` · `assisted` · `autonomous`) were presets over the classes; since S5.8 they are the
+gauge `approves` (`96` GA-3), whose built positions are Bora's — as `supervised` ran — and the careful preset's.
 
 ## EN-3 Bora's gates
 Bora approves a stage **at its start** — the assignment (rewrites R4.10). PASS merges; release and deploy follow where

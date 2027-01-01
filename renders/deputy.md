@@ -90,7 +90,7 @@ Named thresholds: flap_events = 2 · flap_window = 1h · median_factor = 2
 - **DEP-3** on merge arrives: when a merge, release or deploy-request arrives → send hold to teamlead; wake your shadow mode
 - **DEP-14** on release arrives: when a merge, release or deploy-request arrives → send hold to teamlead; wake your shadow mode
 - **DEP-15** on deploy-request arrives: when a merge, release or deploy-request arrives → send hold to teamlead; wake your shadow mode
-- **DEP-4** on re-verdict is delivered: when two FIX FIRST in a row on one stage; if arg.verdict = FIX FIRST and fix_rounds ≥ cap.fix_rounds_autonomous → send anomaly-stop to teamlead
+- **DEP-4** on re-verdict is delivered: when two FIX FIRST in a row on one stage; if arg.verdict = FIX FIRST and fix_rounds ≥ gauge: fix_rounds → send anomaly-stop to teamlead
 - **DEP-5** on seat-gone is delivered: when two seat-gone events within an hour; if log.count (kind=seat-gone, scope=seat, window=robot.flap_window) ≥ robot.flap_events → send anomaly-stop to pool
 - **DEP-6** on budget.vs_daily_median changes: when consumption above twice the daily median; if budget.vs_daily_median (subscription=trigger.subscription) > robot.median_factor → send anomaly-stop to pool
 - **DEP-7** on git.stray_changes changes: when a stray change is observed in a main checkout; if git.stray_changes > 0 → send anomaly-stop to teamlead

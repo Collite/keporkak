@@ -263,7 +263,7 @@ kinds:
     class:
       default: C
       cases: []
-    max_fires: 2
+    max_fires: {gauge: stops}  # S5.8: the cap through its gauge (2 in both columns; gauges.stops)
     deadline: 4h
     on_expiry: escalate to Bora (B)
     reply: triage
@@ -1115,9 +1115,9 @@ kinds:
                 arg: verdict
                 eq: FIX FIRST
             - not:
-                counter: fix_rounds
+                counter: fix_rounds  # S5.8: through the gauge (gauges.fix_rounds)
                 gte:
-                  cap: fix_rounds_autonomous
+                  gauge: fix_rounds
         class: C
     max_fires: 4
     max_fires_in_reply_to:  # S5.4 (D-483): a confirmation after a take counts apart from the fix rounds' re-verdicts
@@ -1185,7 +1185,7 @@ kinds:
     - reviewer
     - coder
     fires: '-'
-    guard: emitted on the 3rd FIX FIRST (fix_rounds = 2)
+    guard: emitted on the FIX FIRST at the gauge fix_rounds (fix_rounds = 2)
     class:
       default: C
       cases: []
@@ -1205,9 +1205,9 @@ kinds:
           - floors_checked
     window: stage
     require:
-    - counter: fix_rounds
-      eq:
-        cap: fix_rounds_autonomous
+    - counter: fix_rounds  # S5.8: through the gauge, as T-24 that emits it
+      gte:
+        gauge: fix_rounds
     expiry:
     - transition: T-27
   grant:
@@ -2798,7 +2798,7 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: 6
+    max_fires: {gauge: status_reports}  # S5.8: the cap through its gauge (6 in both columns; gauges.status_reports)
     deadline: null
     on_expiry: '-'
     reply: '-'
@@ -3083,6 +3083,84 @@ kinds:
     window: day
     require:
     - signed: bora
+    expiry: []
+  gauge-move:  # S5.8 (D-418, D-420, D-422, D-455): the Admin moves a gauge — `sudo kp gauge <name> <position> [--project | --phase <phase>] [--now]`
+    from: bora
+    to: mailroom
+    fires: '-'
+    guard: 'signed by the Admin''s CLI — the office writes the position into the settings file of the scope (the company''s, the
+      project''s, a phase''s in the project''s), commits it, pushes it and reads the rules again at that commit (PRESENCE-04); a
+      file the loader refuses — a gauge the rules do not name, a position its table does not build — is not written, and the set
+      in force stays (S5.8)'
+    class:
+      default: A
+      cases: []
+    max_fires: 12
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'gauge: a name of engagement.yaml:gauges; position: a column its table builds; scope: company (the default), project or
+      phase — with phase: KP/P5; now: the move reaches a running phase — without it a phase''s own waits for its next hand-over; a company''s or a project''s is refused without it until S5.9''s hand-over record (the Admin''s ruling m-dsk-036048)'
+    args:
+      gauge:
+        type: string
+        required: true
+      position:
+        type: string
+        required: true
+      scope:
+        enum:
+        - company
+        - project
+        - phase
+        required: true
+      phase:
+        type: string
+      now:
+        type: boolean
+    window: day
+    require:
+    - signed: bora
+    - any:
+      - not:
+          arg: scope
+          eq: phase
+      - arg: phase
+    - any:  # S5.8 (the Admin's ruling m-dsk-036048): until S5.9's hand-over record, a company's or a project's move is said --now
+      - arg: now
+        eq: true
+      - arg: scope
+        eq: phase
+    expiry: []
+  budget-set:  # S5.8 (D-406, D-415): the Admin sets a budget's starting allotment — `sudo kp budget set <name> <n>`
+    from: bora
+    to: mailroom
+    fires: '-'
+    guard: 'signed by the Admin''s CLI — the office writes the allotment into the company''s settings file, commits it, pushes it and
+      reads the rules again at that commit (PRESENCE-05); the budget''s next window starts from it. A file the loader refuses — a
+      budget the rules do not name, one only counted — is not written, and the set in force stays (S5.8)'
+    class:
+      default: A
+      cases: []
+    max_fires: 12
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'budget: a name of engagement.yaml:budgets that has an allotment; units: its start from its next window on'
+    args:
+      budget:
+        type: string
+        required: true
+      units:
+        type: integer
+        required: true
+    window: day
+    require:
+    - signed: bora
+    - arg: units
+      gt: 0
     expiry: []
 refused_by_construction:
 - 'coder → coder: anything'

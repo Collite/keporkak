@@ -130,6 +130,8 @@ class OfficeOperations(
             RUN_KEEP -> kept(request)
             OFFICE_BUILD -> launched(request)
             OFFICE_CONFORMANCE -> conformed(request)
+            // KP S5.8 T7, T10 (D-422): the Admin's move of a gauge, or his allotment, written into its settings file, committed and pushed.
+            SETTINGS_WRITE -> synchronized(onProject) { settingsWrite.perform(request) }
             TESTS_CONTAINERS -> contained(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
@@ -212,6 +214,11 @@ class OfficeOperations(
 
     /** S5.6 T9: the project's push about to commit — the indicators' file written first, as the log stands: every commit the office makes carries it. */
     private fun committing(): ProjectPush = push().also { indicateNow() }
+
+    /** KP S5.8 T7: the performer of `settings.write` — the project's own push commits and pushes the file, as `kp-merger`. */
+    private val settingsWrite by lazy {
+        SettingsWrite({ reading?.rules }, RuleFiles(keporkak, office), { cause -> committing().commitPush(cause) }, { repository -> this.git.read(repository, "rev-parse", "HEAD") })
+    }
 
     private fun indicateNow() {
         reading?.state?.let(::indicate)
@@ -732,6 +739,8 @@ class OfficeOperations(
         private const val WORKTREE_REMOVE = "worktree.remove"
         private const val REGISTER_REBUILD = "register.rebuild"
         private const val PROJECT_COMMIT_PUSH = "project.commit_push"
+        /** KP S5.8 T7: the operation that writes a settings file. */
+        private const val SETTINGS_WRITE = "settings.write"
         private const val BOARD_REGENERATE = "board.regenerate"
         private const val RELEASE_BUILD = "release.build"
         private const val RELEASE = "release"
@@ -803,7 +812,7 @@ class OfficeOperations(
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
             WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP, OFFICE_CONFORMANCE, TESTS_CONTAINERS -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
-            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP -> "the project checkout"
+            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP, SETTINGS_WRITE -> "the project checkout"
             else -> null
         }
     }

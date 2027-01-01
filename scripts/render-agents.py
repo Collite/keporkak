@@ -88,6 +88,15 @@ if len(sys.argv) == 3 and sys.argv[1] == "--packaging-fixture":
     print("\n".join(found))
     sys.exit(1 if found else 0)
 E = yaml.safe_load((ROOT / "rules/engagement.yaml").read_text())
+
+
+def fires(value):
+    """KP S5.8 T4: a kind's max_fires — a number, or `{gauge: g}`: the value of Bora's column (the first preset) and the gauge."""
+    if isinstance(value,dict) and "gauge" in value:
+        first=(E.get("presets") or ["bora"])[0]
+        position=((E.get("gauges") or {}).get(value["gauge"],{}).get("positions") or {}).get(first) or {}
+        return f"{position.get('value','?')} (gauge {value['gauge']})"
+    return str(value)
 K = yaml.safe_load((ROOT / "rules/message-kinds.yaml").read_text())["kinds"]
 NON_SEATS = {"bora", "daemon", "mailroom"}
 WILD = {"the asker", "the sender", "a seat"}
@@ -257,7 +266,7 @@ for r in sorted(have & seat_roles):
              "\"a or b\": at least one of them; after \"optional:\", what it may carry and need not.", "",
              "| kind | to | must carry in args | allowed when | class | cap / window | you then get |", "|---|---|---|---|---|---|---|"]
     for n, k in S.items():
-        limit="—" if k.get("max_fires") is None else str(k["max_fires"])+" / "+k.get("window","stage")
+        limit="—" if k.get("max_fires") is None else fires(k["max_fires"])+" / "+k.get("window","stage")
         values=["`"+n+"`",recipient(k["to"]),carries(k),k.get("guard","-"),classification(k.get("class","-")),limit,k.get("reply","-")]
         lines.append("| "+" | ".join(cell(value) for value in values)+" |")
     t = fm.get("tools") or {}

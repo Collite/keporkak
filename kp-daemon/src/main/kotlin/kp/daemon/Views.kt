@@ -374,6 +374,8 @@ internal class Views(
             add("budgets: ${status.budgets}")
             // KP S5.5 T10: the budgets whose light is on, each with what is left and whose it is.
             add("lights: ${lights(state)}")
+            // KP S5.8 T13: the gauges not at Bora's, and each stray change of a settings file.
+            addAll(settingsLines())
             addAll(status.reload)
             // S4.4 T7 (Amendment 117): whether the office's board is served — said only by a daemon that has one.
             status.board?.let { add("board: $it") }
@@ -478,6 +480,103 @@ internal class Views(
         val topUp = if (now?.light == true) " · may top it up: " + (budget.topsUp + "the Admin").joinToString(", ") +
             " — sudo kp budget $name +1" + (subject.takeIf { it != kp.engine.OFFICE_SUBJECT }?.let { " $it" } ?: "") else ""
         return "$name · $subject · ${now?.owner ?: standing.owner} · $left · $light · $end$refused$topUp"
+    }
+
+    /**
+     * KP S5.8 T13 (contracts.md §6 "For S5.8", Amendment 132): the view `settings`, the eighth kind of the table — where the settings
+     * in force were read, the company's zone, then each gauge of the rules: its position in force, by scope — the company's, the
+     * project's, each phase's — who moved it and when, in the Admin's zone, and the preset it belongs to; each allotment the company
+     * set; each stray change of a settings file, with the line that undoes it. It reads the rule set in force: nothing is asked.
+     */
+    fun settingsView(state: State = office.state): ViewOf {
+        val rules = office.rules
+        val settings = rules.ruleSet.settings
+        val presets = rules.ruleSet.engagement.presets
+        val read = listOf(COMPANY, PROJECT).joinToString(" · ") { scope -> "$scope at " + (rules.settings[scope]?.take(SHA_SHOWN) ?: "no commit — none written") }
+        val zoneLine = settings.company?.zone?.let { "zone: $it — the company's" } ?: "zone: ${zone.id} — the office machine's, no company's yet"
+        val gauges = rules.ruleSet.engagement.gauges.values.map { gauge ->
+            val company = settings.company?.gauges?.get(gauge.name)
+            val project = settings.project?.gauges?.get(gauge.name)
+            val phases = settings.project?.phases.orEmpty().mapNotNull { (phase, moved) -> moved[gauge.name]?.let { phase to it } }
+            val waiting = settings.project?.waiting.orEmpty().mapNotNull { (phase, moved) -> moved[gauge.name]?.let { phase to it } }
+            val inForce = kp.engine.positionOf(rules.ruleSet, gauge.name, null)
+            val line = "${gauge.name} · ${preset(inForce.position, presets)} (${inForce.scope})" +
+                " · company: ${company?.let(::moved) ?: "—"} · project: ${project?.let(::moved) ?: "—"}" +
+                phases.joinToString("") { (phase, moved) -> " · phase $phase: ${moved(moved)}" } +
+                waiting.joinToString("") { (phase, moved) -> " · phase $phase next: ${moved(moved)} — waits for its hand-over" }
+            Row(gauge.name, line, under = gauge.what?.let(::listOf).orEmpty())
+        }
+        val allotments = settings.company?.allotments.orEmpty().map { (budget, allotted) ->
+            Row("allotment $budget", "allotment $budget · ${allotted.units} from its next window · ${allotted.by ?: "—"}${allotted.at?.let { " ${time(it)}" }.orEmpty()}")
+        }
+        val strays = office.strays.map { Row(null, "stray: ${it.line}") }
+        // The zone is a row of the view, as every line `kp settings` prints is: a view is what its own command prints (contracts §4).
+        return ViewOf(SETTINGS, state.seq, "settings · $read", NO_GAUGE, listOf(Row(ZONE_KEY, zoneLine)) + gauges + allotments + strays)
+    }
+
+    /** KP S5.8 T13: the key of the view settings' row that names the company's zone. */
+    private val ZONE_KEY = "zone"
+
+    /** KP S5.8 T13: a position as the Admin reads it — its name, and whose preset it is: Bora's, the careful one's. */
+    private fun preset(position: String, presets: List<String>): String = when {
+        position == presets.firstOrNull() -> "$position — Bora's"
+        position in presets -> "$position — the $position preset's"
+        else -> position
+    }
+
+    /** KP S5.8 T13: a move as `kp settings` says it: the position, who moved it and when, and `now` when it was said so. */
+    private fun moved(moved: kp.rules.Moved): String =
+        moved.position + listOfNotNull(moved.by, moved.at?.let(::time), "now".takeIf { moved.now }).joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" }
+
+    /**
+     * KP S5.8 T13: the line of `kp status` — each gauge whose position in force is not the first preset's, with its scope; none such,
+     * the words; and each stray change of a settings file.
+     */
+    fun settingsLines(): List<String> {
+        val ruleSet = office.rules.ruleSet
+        val first = ruleSet.engagement.presets.firstOrNull()
+        val moved = ruleSet.engagement.gauges.keys.map { kp.engine.positionOf(ruleSet, it, null) }.filter { it.position != first } +
+            ruleSet.settings.project?.phases.orEmpty().flatMap { (phase, gauges) -> gauges.filterValues { it.now }.keys.map { kp.engine.positionOf(ruleSet, it, phase) } }
+                .filter { it.position != first && it.scope.startsWith(kp.engine.PHASE_SCOPE) }
+        val line = if (moved.isEmpty()) "settings: every gauge at $first's" else "settings: not $first's — " + moved.joinToString("; ") { "${it.gauge} at ${it.position} (${it.scope})" }
+        return listOf(line) + office.strays.map { "stray: ${it.line}" }
+    }
+
+    /**
+     * KP S5.8 T9: what moving [gauge] to [position] at [scope] — `company`, `project`, or `phase` with [phase] — would change, and nothing
+     * sent: the two positions' values side by side — the one in force at that scope now, and the one named — and the phases whose own
+     * position differs from the one named; null for a gauge the rules do not name. A position not built is said, as the loader says it.
+     */
+    fun gaugeDry(gauge: String, position: String, scope: String, phase: String?): List<String>? {
+        val ruleSet = office.rules.ruleSet
+        val table = ruleSet.engagement.gauges[gauge] ?: return null
+        val now = kp.engine.positionOf(ruleSet, gauge, phase.takeIf { scope == PHASE_WORD })
+        val to = table.positions[position]
+        if (position !in table.positions) return listOf("$gauge: '$position' is no position of the gauge — ${table.built.joinToString(" or ")}; nothing would change")
+        val head = "$gauge · ${table.what.orEmpty()} · ${now.position} (${now.scope}) → $position (${if (scope == PHASE_WORD) "phase $phase" else scope})" +
+            if (to == null) " — the position '$position' is not built: the loader refuses it, and nothing would change" else ""
+        val from = table.positions[now.position]
+        val rows = when {
+            to == null -> emptyList()
+            from is kp.rules.GaugePosition.Limit && to is kp.rules.GaugePosition.Limit ->
+                listOf("   value: ${from.value} → ${to.value}", "   decides: ${from.decides.key} → ${to.decides.key}")
+            from is kp.rules.GaugePosition.Classes && to is kp.rules.GaugePosition.Classes -> (from.values.keys + to.values.keys).distinct().map { kind ->
+                "   $kind: ${from.values[kind]?.let(::literal) ?: "—"} → ${to.values[kind]?.let(::literal) ?: "—"}" + if (from.values[kind] != to.values[kind]) "   ← changes" else ""
+            }
+            else -> emptyList()
+        }
+        val phases = ruleSet.settings.project?.phases.orEmpty().mapNotNull { (named, gauges) -> gauges[gauge]?.takeIf { it.position != position }?.let { named to it } }
+            .filter { (named, _) -> scope != PHASE_WORD || named != phase }
+        val differ = if (phases.isEmpty()) "phases whose own position differs: none" else
+            "phases whose own position differs: " + phases.joinToString("; ") { (named, moved) -> "$named at ${moved.position}" + if (moved.now) " (now)" else " (waits for its hand-over)" }
+        return listOf(head) + rows + differ + "nothing was sent: a dry move"
+    }
+
+    private fun literal(literal: kp.rules.Literal): String = when (literal) {
+        is kp.rules.Literal.Text -> literal.value
+        is kp.rules.Literal.Number -> literal.value.toPlainString()
+        is kp.rules.Literal.Bool -> literal.value.toString()
+        kp.rules.Literal.Null -> "null"
     }
 
     /** KP S5.5 T7: one movement, as the page of a budget prints it. */
@@ -800,6 +899,11 @@ internal class Views(
         const val HOLDS = "holds"
         /** KP S5.5 T10, T7: the view `budgets`, and one budget's page. */
         const val BUDGETS = "budgets"
+        /** KP S5.8 T13: the view of the settings, the eighth kind. */
+        const val SETTINGS = "settings"
+        private const val NO_GAUGE = "the rules name no gauge"
+        private const val SHA_SHOWN = 12
+        private const val PHASE_WORD = "phase"
         const val BUDGET = "budget"
         private const val NOTHING_SPENT = "no budget has been spent from yet"
         /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */

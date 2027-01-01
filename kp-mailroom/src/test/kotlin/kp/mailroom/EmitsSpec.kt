@@ -19,7 +19,7 @@ class EmitsSpec : StringSpec({
         listOf(batch.kind, batch.from.value, batch.to.value, batch.by, batch.re?.value, batch.thread.value, batch.stage?.value) shouldBe
             listOf("found-batch", "mailroom", "principal", "effect:T-17", request.id.value, request.thread.value, STAGE)
         office.readBack().records<Delivered>().map { it.id } shouldBe listOf(request.id.value, batch.id.value)
-        office.readBack().records<Delivered>().last().observed!!.keys shouldBe setOf("list.found_untriaged")
+        office.readBack().records<Delivered>().last().observed!!.keys shouldBe setOf("list.found_untriaged", "gauge approves")
         // The teamlead is woken with the review-request; the principal, whose copy of it is quiet (S4.8, Amendment 61), with the
         // found-batch addressed to it (S2.4) — two seats side by side (contracts.md §7, Amendment 36).
         office.readBack()

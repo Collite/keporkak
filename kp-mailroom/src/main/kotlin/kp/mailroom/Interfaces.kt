@@ -96,4 +96,11 @@ fun interface Clock {
  */
 fun interface RuleTexts {
     fun read(): Map<String, String>
+
+    /**
+     * KP S5.8 T1, T2 (D-449; architecture.md §10.1): the texts with the company's settings and the project's, each as the commit its
+     * last settings write made holds it — [settings], scope → commit, as the log names them — never the working file. A scope the log
+     * names no commit for has none. A reader with no settings reads as [read].
+     */
+    fun read(settings: Map<String, String>): Map<String, String> = read()
 }

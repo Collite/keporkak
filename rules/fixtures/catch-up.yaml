@@ -98,14 +98,14 @@ scenarios:
         - {id: T-expire, from: planned, to: planned, kind: started, 'on': expiry, guard: '-', require: [], effects: [{count: started_expiries}]}
     expect:
       failures: ["started: {wait: again}'s if is not lt a cap on a counter an on: expiry transition of the kind moves"]
-  - name: a profile that is not one of autonomy_profiles is reported
+  - name: a gauge whose table does not build every preset, or builds a position that is no preset, is reported (S5.8)
     given:
-      profile: supervisd
-      autonomy_profiles: {supervised: {merge: C}, assisted: {merge: A}}
+      presets: [bora, careful]
+      gauges: {approves: {sets: class, positions: {bora: {merge: C}, careful: not built, assisted: {merge: A}}}}
       transitions:
         - {id: T-start, from: planned, to: exited, kind: started, 'on': message, guard: '-', require: [], effects: []}
     expect:
-      failures: ["profile 'supervisd' is not in autonomy_profiles"]
+      failures: ["gauges.approves: the preset 'careful' is a column of every table: a position built", "gauges.approves: 'assisted' is no preset: named, it is not built"]
   - name: a kind with max_fires null is capped by caps.max_fires_default, in the walker too
     given:
       caps: {max_fires_default: 1}

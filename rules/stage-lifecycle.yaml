@@ -521,16 +521,16 @@ transitions:
 - from: in_review
   to: fix_round
   kind: verdict
-  guard: verdict = FIX FIRST · blockers with ids · counter fix_rounds < 2
+  guard: verdict = FIX FIRST · blockers with ids · counter fix_rounds < the gauge fix_rounds (2)
   id: T-20
   'on': message
   require:
   - arg: verdict
     eq: FIX FIRST
   - arg: blockers
-  - counter: fix_rounds
+  - counter: fix_rounds  # S5.8: through the gauge — its value where the cap decides, the budget's ceiling where the budget does
     lt:
-      cap: fix_rounds_autonomous
+      gauge: fix_rounds
   effects:
   - count: fix_rounds
   - spend: fix_rounds  # S5.5: the budget the cap is; it changes no outcome
@@ -543,16 +543,16 @@ transitions:
 - from: re_review
   to: fix_round
   kind: re-verdict
-  guard: verdict = FIX FIRST · blockers lists those still open · counter fix_rounds < 2
+  guard: verdict = FIX FIRST · blockers lists those still open · counter fix_rounds < the gauge fix_rounds (2)
   id: T-21
   'on': message
   require:
   - arg: verdict
     eq: FIX FIRST
   - arg: blockers
-  - counter: fix_rounds
+  - counter: fix_rounds  # S5.8: through the gauge, as T-20
     lt:
-      cap: fix_rounds_autonomous
+      gauge: fix_rounds
   effects:
   - count: fix_rounds
   - spend: fix_rounds  # S5.5: the budget the cap is; it changes no outcome
@@ -606,16 +606,19 @@ transitions:
 - from: re_review
   to: grant_pending
   kind: re-verdict
-  guard: blockers remain · counter fix_rounds = 2 → the mailroom emits grant-request to the Principal
+  guard: blockers remain · counter fix_rounds at the gauge fix_rounds (2), under the round the Principal's grant gives → the mailroom emits grant-request to the Principal
   id: T-24
   'on': message
   require:
   - arg: verdict
     eq: FIX FIRST
   - arg: blockers
-  - counter: fix_rounds
-    eq:
-      cap: fix_rounds_autonomous
+  - counter: fix_rounds  # S5.8: through the gauge — at it, or past it where the Admin's top-up gave more rounds
+    gte:
+      gauge: fix_rounds
+  - counter: fix_rounds  # S5.8: and under the round the grant gives — a round the Admin added stands in for it, and T-29 asks him
+    lt:
+      cap: fix_rounds_with_principal_grant
   effects:
   - emit: grant-request
     to: principal
@@ -685,7 +688,7 @@ transitions:
 - from: re_review
   to: ruling_pending
   kind: re-verdict
-  guard: blockers remain after round 3 → the mailroom emits ruling-request to Bora
+  guard: blockers remain after round 3, at or past the gauge fix_rounds → the mailroom emits ruling-request to Bora
   id: T-29
   'on': message
   require:
@@ -695,6 +698,9 @@ transitions:
   - counter: fix_rounds
     eq:
       cap: fix_rounds_with_principal_grant
+  - counter: fix_rounds  # S5.8: and at or past the gauge — where the budget decides, a top-up of the Admin's gives another round first (T-21)
+    gte:
+      gauge: fix_rounds
   effects:
   - emit: ruling-request
     to: bora
@@ -782,7 +788,7 @@ transitions:
 - from: re_review
   to: recut
   kind: re-verdict
-  guard: blockers remain after round 4
+  guard: blockers remain after round 4, at or past the gauge fix_rounds
   id: T-34
   'on': message
   require:
@@ -792,6 +798,9 @@ transitions:
   - counter: fix_rounds
     gte:
       cap: fix_rounds_with_bora_ruling
+  - counter: fix_rounds  # S5.8: and at or past the gauge, as T-29
+    gte:
+      gauge: fix_rounds
   effects:
   - do: issue.file
     with:
@@ -3446,3 +3455,39 @@ presence:
     require:
     - fact: bora.acted
     effects: []
+  - from: '*'
+    to: '*'
+    kind: gauge-move
+    guard: 'S5.8 (D-422): the Admin''s signed move of a gauge — the office writes the settings file, commits, pushes and reads the rules again'
+    id: PRESENCE-04
+    'on': message
+    require:
+    - signed: bora
+    effects:
+    - do: settings.write
+      with:
+        gauge:
+          arg: gauge
+        position:
+          arg: position
+        scope:
+          arg: scope
+        phase:
+          arg: phase
+        now:
+          arg: now
+  - from: '*'
+    to: '*'
+    kind: budget-set
+    guard: 'S5.8: the Admin''s signed allotment of a budget — the office writes the company''s settings file, commits, pushes and reads the rules again'
+    id: PRESENCE-05
+    'on': message
+    require:
+    - signed: bora
+    effects:
+    - do: settings.write
+      with:
+        budget:
+          arg: budget
+        units:
+          arg: units

@@ -14,6 +14,11 @@ class RuleSet internal constructor(
     val pool: Pool,
     /** The modes a role's persona declares (`agents/<role>/AGENT.md`); a robot's `wake:` names one of its own. */
     val personaModes: Map<String, Set<String>>,
+    /**
+     * KP S5.8 T1 (architecture.md §10.1; contracts.md §3 "For S5.8", Amendment 132): the company's settings and the project's — the
+     * two roots beside the product's rule files — as the commit of the last settings write holds them; none before the first.
+     */
+    val settings: Settings = Settings.NONE,
 )
 
 /** The parties that are not seats (contracts.md §1): a `to:` may name one, and none of them is a seat. */
@@ -115,6 +120,8 @@ data class Kind(
     val maxFiresInReplyTo: Map<String, Int> = emptyMap(),
     /** KP S5.5 T3, T6, T8: `effects` — what its delivery does to a budget: `spend`, `move`, `reset`. Empty: nothing. */
     val effects: List<Effect> = emptyList(),
+    /** KP S5.8 T5: `max_fires: {gauge: <name>}` — the cap read through the gauge; [maxFires] is then null. */
+    val maxFiresGauge: String? = null,
 )
 
 /**
@@ -180,9 +187,6 @@ data class Engagement(
     val presence: Presence?,
     val mailroomDeclaredEffects: List<String>,
     val secondKey: SecondKey?,
-    /** The autonomy profile in force (contracts.md §4.3): a name of [autonomyProfiles]. */
-    val profile: String,
-    val autonomyProfiles: Map<String, Map<String, Literal>>,
     val qa: EngagementQa?,
     val identity: Map<String, String>,
     val whatNoGuardHolds: List<String>,
@@ -209,6 +213,13 @@ data class Engagement(
     val budgetLight: BudgetLight? = null,
     /** KP S5.5 T9: `turns` — where the turn a kind wakes is booked; null when the file has none — no turn is booked. */
     val turns: Turns? = null,
+    /**
+     * KP S5.8 T4 (D-457): `presets` — the positions every gauge's table builds, its columns; the first is in force where no setting
+     * names another (Bora's).
+     */
+    val presets: List<String> = emptyList(),
+    /** KP S5.8 T4 (D-418, D-419): `gauges` — each by its name, in the file's order. The autonomy profiles are the gauge of classes. */
+    val gauges: Map<String, Gauge> = emptyMap(),
 ) {
     /**
      * The blocks of requirements a `{holds: …}` may name, by name — `second_key`. `stop_gate` is none (contracts.md §4.1,
@@ -238,6 +249,72 @@ data class Budget(
     val from: String? = null,
 )
 
+/**
+ * KP S5.8 T4 (D-418, D-419, D-457; architecture.md §10.4): a gauge of `engagement.yaml:gauges` — a table in the rules, position to
+ * values. [sets] what its values are: the class a kind goes under where its own cases say none ([GaugeSets.Classes], what were the
+ * autonomy profiles), or a budget's limit ([GaugeSets.Limit]). [positions]: each position the table names, by its name — its values,
+ * or null for one named and not built, which a setting may not choose. A gauge only chooses among values the rules write.
+ */
+data class Gauge(val name: String, val what: String?, val sets: GaugeSets, val positions: Map<String, GaugePosition?>) {
+    /** The positions a setting may choose: those built. */
+    val built: Set<String> get() = positions.filterValues { it != null }.keys
+}
+
+/** KP S5.8 T4: what a gauge's values set. */
+sealed interface GaugeSets {
+    /** A kind's class, where its own cases say none: each position maps a kind to a class (or a word the profiles wrote). */
+    data object Classes : GaugeSets
+    /** The limit of [budget]: each position a number — the cap's and the allotment's — and whether the cap or the budget decides. */
+    data class Limit(val budget: String) : GaugeSets
+}
+
+/** KP S5.8 T4: one built position of a gauge. */
+sealed interface GaugePosition {
+    /** Of a gauge of classes: each kind — or a word of the table's — to its value. */
+    data class Classes(val values: Map<String, Literal>) : GaugePosition
+    /**
+     * Of a gauge of a limit (T11): [value], the cap's number and the budget's starting allotment; [decides], who refuses at it — the
+     * cap, counting the uses in the window against [value] alone, or the budget, whose ceiling its top-ups raise.
+     */
+    data class Limit(val value: Int, val decides: Decides) : GaugePosition
+}
+
+/** KP S5.8 T11: who decides at a gauge's limit — the cap (a count against the table's value) or the budget (what is left of it). */
+enum class Decides(val key: String) { CAP("cap"), BUDGET("budget") }
+
+/**
+ * KP S5.8 T1, T3, T6 (D-406, D-421, D-449, D-455, D-461): the settings in force — the company's and the project's, each as the commit
+ * of its last settings write holds its `settings.yaml`; null where there is none yet.
+ */
+data class Settings(val company: ScopeSettings?, val project: ScopeSettings?) {
+    companion object {
+        val NONE = Settings(null, null)
+    }
+}
+
+/**
+ * KP S5.8: one settings file. [gauges] a gauge's position at this scope, by the gauge's name; [zone] the company's time zone (T12,
+ * the company's only); [allotments] a budget's starting allotment (T10, the company's only); [phases] a phase's own positions, by
+ * the phase (`KP/P5`) — the project's only.
+ */
+data class ScopeSettings(
+    val gauges: Map<String, Moved> = emptyMap(),
+    val zone: String? = null,
+    val allotments: Map<String, Allotted> = emptyMap(),
+    val phases: Map<String, Map<String, Moved>> = emptyMap(),
+    /**
+     * KP S5.8 T8, review-095 B1 (D-455): a phase's moves said without `--now`, by phase and gauge — each waits for the phase's next
+     * hand-over (S5.9), and the phase's position in force ([phases]) stays as it is until then.
+     */
+    val waiting: Map<String, Map<String, Moved>> = emptyMap(),
+)
+
+/** KP S5.8 T7, T8, T13: a gauge's position as its move wrote it: who moved it and when, and whether it was said `--now`. */
+data class Moved(val position: String, val by: String? = null, val at: String? = null, val now: Boolean = false)
+
+/** KP S5.8 T10: a starting allotment as `kp budget set` wrote it. */
+data class Allotted(val units: Int, val by: String? = null, val at: String? = null)
+
 /** KP S5.5 T1: what one budget of a name is kept for — each stage, each seat of its roles, or the office. */
 enum class BudgetScope(val key: String) { STAGE("stage"), SEAT("seat"), OFFICE("office") }
 
@@ -249,6 +326,8 @@ sealed interface Allotment {
     data class Units(val units: Int) : Allotment
     data class Cap(val cap: String) : Allotment
     data class MaxFires(val kind: String) : Allotment
+    /** KP S5.8 T11: `{gauge: <name>}` — the value of the position in force: where the gauge says the budget decides, it starts there. */
+    data class Gauge(val gauge: String) : Allotment
 }
 
 /**
@@ -425,6 +504,11 @@ data class Office(
      * key: the repository alone decides, as before.
      */
     val installs: String? = null,
+    /**
+     * KP S5.8 T3 (D-421; architecture.md §10.1): `company` — the folder of the company's settings, `settings.yaml` in it, as the file
+     * writes its path, `~` the office user's home: a folder of the project repository for now. Null for an office without the key.
+     */
+    val company: String? = null,
 )
 
 /** An office's scheduled seats (Amendment 119): the `linger` as the file writes it — a duration — and each seat with its role. */

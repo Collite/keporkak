@@ -1,0 +1,50 @@
+# S5.8 T11 (D-457): the gauge `status_reports` in Bora's column (the preset): the budget decides. The TeamLead sends six
+# reports on 1 January; the Admin adds one unit to its day; the seventh is delivered — the budget's ceiling is seven. Its pair
+# refuses at another count. The engine's harness checks at every judgement that what the gauge leaves is what its count
+# leaves.
+# Supplied observations; this walk never runs external actions.
+name: a-topped-up-status-report-in-boras-column
+stage: S9.9
+initial: exited
+final: exited
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  clock.zone: Europe/Prague
+steps:
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: report 1, after_approval: go on}
+  facts: {now: '2027-01-01T01:00:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: report 2, after_approval: go on}
+  facts: {now: '2027-01-01T02:00:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: report 3, after_approval: go on}
+  facts: {now: '2027-01-01T03:00:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: report 4, after_approval: go on}
+  facts: {now: '2027-01-01T04:00:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: report 5, after_approval: go on}
+  facts: {now: '2027-01-01T05:00:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: report 6, after_approval: go on}
+  facts: {now: '2027-01-01T06:00:00Z'}
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: status_reports, units: 1, seat: teamlead-1}
+  expect: {state: exited}
+  facts: {now: '2027-01-01T07:00:00Z'}
+- who: teamlead-1
+  kind: status-report
+  args: {doing_now: report 7, after_approval: go on}
+  facts: {now: '2027-01-01T08:00:00Z'}
+  expect: {state: exited}

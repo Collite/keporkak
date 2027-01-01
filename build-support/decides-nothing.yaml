@@ -347,6 +347,51 @@ exceptions:
     reason: 'a start''s journal (S4.27 T3, Amendment 106): the seconds a phase or a re-seat took, written in its line — read by
       Bora and the Planner, never compared with anything and never waited on'
   kp-daemon/src/main/kotlin/kp/daemon/KpCommands.kt:
+  - shape: comparison
+    in: KpCommands.budget
+    code: 'args.size != 3'
+    line: 'if (args.size != 3 || units == null) return usage(out, BUDGET_FORM)'
+    reason: 'S5.8 T10: `kp budget set <name> <n>` takes three words, or prints its usage — how the command line is typed, not a judgement; the mailroom judges the kind it sends'
+  - shape: comparison
+    in: KpCommands.gauge
+    code: 'words.size != 2'
+    line: 'if (words.size != 2 || phase?.let { PHASE_ID.matches(it) } == false) return usage(out, GAUGE_FORM)'
+    reason: 'S5.8 T7: `kp gauge <name> <position>` takes two words besides its flags, or prints its usage — how the command line is typed, not a judgement; the mailroom judges the kind it sends'
+  - shape: timer
+    in: KpCommands.written
+    code: 'nanoTime()'
+    line: 'val until = System.nanoTime() + handWait.toNanos()'
+    reason: 'S5.8 T7, T10 (contracts.md §6, Amendment 132): `sudo kp gauge` and `sudo kp budget set` wait at most `handWait` for the result of the settings.write their kind''s arrow asked, looking again at the office''s changes, to print it — the commit in force, or the loader''s words; the message is delivered and judged already, and the wait moves nothing'
+  - shape: timer
+    in: KpCommands.written
+    code: 'toNanos()'
+    line: 'val until = System.nanoTime() + handWait.toNanos()'
+    reason: 'S5.8 T7, T10 (contracts.md §6, Amendment 132): `sudo kp gauge` and `sudo kp budget set` wait at most `handWait` for the result of the settings.write their kind''s arrow asked, looking again at the office''s changes, to print it — the commit in force, or the loader''s words; the message is delivered and judged already, and the wait moves nothing'
+  - shape: comparison
+    in: KpCommands.written
+    code: 'System.nanoTime() > until'
+    line: 'if (office.closed || System.nanoTime() > until) return OK.also { out.line(" settings.write: no result yet — still in flight; kp settings says what is in force") }'
+    reason: 'S5.8 T7, T10 (contracts.md §6, Amendment 132): `sudo kp gauge` and `sudo kp budget set` wait at most `handWait` for the result of the settings.write their kind''s arrow asked, looking again at the office''s changes, to print it — the commit in force, or the loader''s words; the message is delivered and judged already, and the wait moves nothing'
+  - shape: timer
+    in: KpCommands.written
+    code: 'nanoTime()'
+    line: 'if (office.closed || System.nanoTime() > until) return OK.also { out.line(" settings.write: no result yet — still in flight; kp settings says what is in force") }'
+    reason: 'S5.8 T7, T10 (contracts.md §6, Amendment 132): `sudo kp gauge` and `sudo kp budget set` wait at most `handWait` for the result of the settings.write their kind''s arrow asked, looking again at the office''s changes, to print it — the commit in force, or the loader''s words; the message is delivered and judged already, and the wait moves nothing'
+  - shape: timer
+    in: KpCommands.written
+    code: 'await(seen, HAND_POLL_MILLIS)'
+    line: 'seen = office.changes.await(seen, HAND_POLL_MILLIS)'
+    reason: 'S5.8 T7, T10 (contracts.md §6, Amendment 132): `sudo kp gauge` and `sudo kp budget set` wait at most `handWait` for the result of the settings.write their kind''s arrow asked, looking again at the office''s changes, to print it — the commit in force, or the loader''s words; the message is delivered and judged already, and the wait moves nothing'
+  - shape: kind
+    in: KpCommands.Companion.GAUGE_KIND
+    code: '"gauge-move"'
+    line: 'const val GAUGE_KIND = "gauge-move"'
+    reason: 'S5.8 T7 (Amendment 132): the command `kp gauge` submits the Admin''s kind `gauge-move` as he typed it — a command''s name and its kind, as `approve` sends `approval`; the mailroom judges it'
+  - shape: kind
+    in: KpCommands.Companion.BUDGET_SET
+    code: '"budget-set"'
+    line: 'const val BUDGET_SET = "budget-set"'
+    reason: 'S5.8 T10 (Amendment 132): `kp budget set` submits the Admin''s kind `budget-set` as he typed it — a command''s name and its kind; the mailroom judges it'
   - shape: timer
     in: KpCommands.handWait
     code: 'java.time.Duration.ofMillis(HAND_WAIT_MILLIS)'
@@ -1234,6 +1279,12 @@ exceptions:
     code: const val POLL_MILLIS = 1_000L
     line: const val POLL_MILLIS = 1_000L
     reason: the walk player's waits for what a step expects
+  kp-daemon/src/main/kotlin/kp/daemon/SettingsWrite.kt:
+  - shape: timer
+    in: SettingsWrite.perform
+    code: 'truncatedTo(ChronoUnit.SECONDS)'
+    line: 'val at = now().truncatedTo(ChronoUnit.SECONDS).toString()'
+    reason: 'S5.8 T7, T13: the time a setting is written with — `at` in the settings file, which `kp settings` shows as when it was moved — to the second as a log''s lines are dated; it waits for nothing and no rule compares it'
   kp-daemon/src/main/kotlin/kp/daemon/ServiceHands.kt:
   - shape: timer
     in: ServiceHands.Run.Companion.PROCESS

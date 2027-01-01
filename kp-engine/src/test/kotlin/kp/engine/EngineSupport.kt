@@ -25,8 +25,11 @@ fun filesOnMaster(): Map<String, String> {
 data class Edit(val file: String, val from: String, val to: String)
 
 /** Master's rule set, or — with [edits] — a fixture rule set made from it. */
-fun ruleSet(vararg edits: Edit): RuleSet {
-    val files = filesOnMaster().toMutableMap()
+fun ruleSet(vararg edits: Edit): RuleSet = ruleSet(emptyMap(), *edits)
+
+/** KP S5.8: master's rule set read with [settings] — the company's and the project's settings files by their names — and [edits]. */
+fun ruleSet(settings: Map<String, String>, vararg edits: Edit): RuleSet {
+    val files = (filesOnMaster() + settings).toMutableMap()
     edits.forEach { (file, from, to) ->
         val text = files.getValue(file)
         check(from in text) { "'$from' is not in $file" }

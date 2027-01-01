@@ -1,0 +1,86 @@
+# S5.8 T11 (D-457): the gauge `fix_rounds` in the careful column (the company's, said --now): the cap decides. Two FIX FIRSTs
+# spend the two rounds a stage starts with; the Admin adds one unit to the stage's budget; the third FIX FIRST asks the
+# Principal for a grant (T-24) — the cap is two, whatever was added. Its pair goes another way at the same count. The engine's
+# harness checks at every judgement that what the gauge leaves is what the stage's counter leaves.
+# Supplied observations; this walk never runs external actions.
+name: a-topped-up-fix-round-in-the-careful-column
+stage: S9.9
+initial: in_review
+final: grant_pending
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+facts:
+  clock.zone: Europe/Prague
+  pr.head: head-1
+  pr.review_on: changes_requested
+  review.open_blockers:
+  - B1
+  pr.commits_since: 1
+  ci.state: green
+  pr.blocker_responses:
+  - B1
+settings:
+  company:
+    gauges:
+      fix_rounds: {position: careful, by: bora, at: '2027-01-01T08:00:00Z', now: true}
+steps:
+- id: verdict
+  who: reviewer-1
+  kind: verdict
+  args:
+    verdict: FIX FIRST
+    sha: head-1
+    blockers:
+    - {id: B1}
+    follow_ups: []
+  expect:
+    state: fix_round
+    transitions: [T-20]
+- id: repaired-1
+  who: coder-1
+  kind: repair-done
+  re: verdict
+  args: {verdict: verdict}
+  expect:
+    state: re_review
+    transitions: [T-22]
+- id: second
+  who: reviewer-1
+  kind: re-verdict
+  re: repaired-1
+  args:
+    verdict: FIX FIRST
+    sha: head-1
+    blockers:
+    - {id: B1}
+    reviewed: [B1]
+  expect:
+    state: fix_round
+    transitions: [T-21]
+- id: repaired-2
+  who: coder-1
+  kind: repair-done
+  re: second
+  args: {verdict: second}
+  expect:
+    state: re_review
+    transitions: [T-22]
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: fix_rounds, units: 1}
+  expect: {state: re_review}
+- id: third
+  who: reviewer-1
+  kind: re-verdict
+  re: repaired-2
+  args:
+    verdict: FIX FIRST
+    sha: head-1
+    blockers:
+    - {id: B1}
+    reviewed: [B1]
+  expect:
+    state: grant_pending
+    transitions: [T-24]

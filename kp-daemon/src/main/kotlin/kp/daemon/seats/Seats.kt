@@ -919,7 +919,9 @@ class Seats(
                 return OperationResult.Failed("$seat was not started: what its fence names cannot be made (${error.message})")
             }
             SeatFence.lacks(places, repository)?.let { say("seats: $seat starts behind the fence without its repository's .git: $it") }
-            val behind = SeatFence.behind(places, home.path, keporkak, handed, repository)
+            // KP S5.8 T3 (D-421, D-461): the company's settings folder and the project's settings.yaml, shown read-only.
+            val settings = listOfNotNull(entry?.company?.let(::home), project.resolve("settings.yaml"))
+            val behind = SeatFence.behind(places, home.path, keporkak, handed, repository, settings)
             val seated = Fence.forASeat(environment)
             when (val tried = fence.tried(fence.arguments(workingDirectory, behind), agent.command(seat, binding.role), workingDirectory, this.environment)) {
                 is Fence.Tried.Refused -> return OperationResult.Failed("$seat was not started: ${tried.why} — never unfenced (contracts.md §7, Amendment 109)")

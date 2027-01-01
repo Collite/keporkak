@@ -296,6 +296,12 @@ facts:
     returns: int — what is left of the budget a top-up of this one by the sender gives from — the sender's own of the table's
       from, on the company's day; unknown where the budget gives from none (S5.5)
     source: L
+  budget.left:
+    params: budget
+    returns: int — what is left of the budget for the judgement's subject (its stage, its seat, the office) as the gauge that sets
+      its limit says it on the company's day — where the budget decides, what is left of it; where the cap decides, the table's
+      value less what was spent in the window, whatever was added; of a budget no gauge sets, what is left of it (S5.8)
+    source: L
   budget.lit:
     params: budget, subject, owner, left, ceiling, type
     returns: bool — the budget's light went on in a judgement — off before it, on after; reported by the mailroom once, with
@@ -303,8 +309,13 @@ facts:
     source: L
   clock.zone:
     params: —
-    returns: text — the company's time zone (an IANA name, Europe/Prague), the office machine's; the day a cap's window of a
-      day and a budget's day turn at is the local day in it; unknown, UTC (S5.5)
+    returns: text — the company's time zone (an IANA name, Europe/Prague) — the company's settings' zone, else the office
+      machine's (S5.8, D-429); the day a cap's window of a day and a budget's day turn at is the local day in it; unknown, UTC (S5.5)
+    source: O
+  clock.today:
+    params: —
+    returns: text — the company's local day of now (yyyy-mm-dd) in clock.zone — the day a cap's window of a day and a budget's day
+      are counted in; given by the mailroom as it gives now (S5.8, D-429)
     source: O
   clock.due:
     params: name
@@ -602,6 +613,12 @@ operations:
     requested_by: effect of `merge`, for a stage whose list says that it moves the adapter's pin
     identity: office user
     results: ok(report, probes) · failed(handshake · error)
+  settings.write:
+    requested_by: effect of `gauge-move` (PRESENCE-04) · of `budget-set` (PRESENCE-05) — the Admin's signed command (S5.8, D-422)
+    identity: '`kp-merger`'
+    results: 'ok(scope, commit, pushed) — the settings file of the scope written, committed and pushed, the commit the rules are
+      read at from then on; pushed false with the reason when the push was refused, the commit in force here · failed — the
+      loader refuses the file as it would be, or it could not be committed: nothing written, the set in force stays'
   project.commit_push:
     requested_by: effect of `stage-exit` · of phase exit
     identity: '`kp-merger`'

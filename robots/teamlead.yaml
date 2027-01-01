@@ -30,6 +30,10 @@ rules:
       stage:
         trigger: stage
       eq: []
+  wait:  # S5.8: past the gauge's limit (gauges.stuck) the wake waits — a hold whose release is the budget's owner's: a top-up
+  - fact: budget.left
+    budget: stuck
+    gt: 0
   then:
   - wake: stuck
   - spend: stuck  # S5.5: the wake is a unit of the budget (budgets.stuck)

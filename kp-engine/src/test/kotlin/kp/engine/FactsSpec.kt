@@ -23,7 +23,7 @@ class FactsSpec : StringSpec({
         val qaReport = message("qa-report", from = "qa", to = "coder-1", args = """{"outcome": "pass", "fixture": "f", "command": "c", "counts": {}, "sha": "abc"}""")
 
         // KP S5.5 T8: a stop spends its stage's budget, whose record carries the company's day: its zone is read too.
-        supervised().needs(building, Arrival(stop)).map { it.name } shouldBe listOf("now", "list.stop_conditions", "clock.zone")
+        supervised().needs(building, Arrival(stop)).map { it.name } shouldBe listOf("now", "list.stop_conditions", "clock.zone", "clock.today")
         supervised().needs(building, Arrival(qaReport)) shouldBe listOf(
             Need("now", emptyMap()), Need("fixture.exists", mapOf("pointer" to Known(Datum.Text("f")))), Need("live.namespace_absent", mapOf("stage" to Known(Datum.Text(STAGE)))),
             Need("stage.live", emptyMap()),
@@ -63,7 +63,7 @@ class FactsSpec : StringSpec({
             *sent("m-panda-000003", "stop", from = "coder-1", to = "principal", args = """{"sc": "SC-3"}"""),
             *sent("m-panda-000004", "stop", from = "coder-1", to = "principal", args = """{"sc": "SC-9"}""", stage = "KP/P1/S1.3"),
         ))
-        requiring("{fact: log.count, kind: stop, scope: stage, where: {sc: SC-3}, eq: {cap: fix_rounds_autonomous}}").failure(state = stops) shouldBe null
+        requiring("{fact: log.count, kind: stop, scope: stage, where: {sc: SC-3}, eq: {cap: resumes_per_stage}}").failure(state = stops) shouldBe null
         requiring("{fact: log.count, kind: stop, scope: phase, eq: {cap: max_fires_default}}").failure(state = stops) shouldBe null
         requiring("{fact: log.count, kind: stop, scope: stage, since: triage, eq: {cap: tail_retries}}").failure(state = stops) shouldBe null
         requiring("{fact: log.count, kind: stop, scope: stage, window: 1m, eq: 0}").failure(table("now" to "2026-11-15T10:03:00Z"), state = stops) shouldBe null

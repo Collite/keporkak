@@ -17,6 +17,11 @@ sealed interface Value {
     /** A map of values where the form takes one: a fact's `where:`, `since: {wake: <mode>}`, an effect's `with:`/`args:`. */
     data class Fields(val fields: Map<String, Value>) : Value
     data class Cap(val name: String) : Value
+    /**
+     * KP S5.8 T5 (D-418, D-419): `{gauge: <name>}` — a gauge's limit in the position in force at this judgement: the table's value
+     * where the cap decides, the budget's ceiling where the budget does.
+     */
+    data class Gauge(val name: String) : Value
     data class Arg(val path: String) : Value
     data class Fact(val fact: FactCall) : Value
     /** `{msg: <field>}` as a value — the message's own field (it stands in `with:` on master). */

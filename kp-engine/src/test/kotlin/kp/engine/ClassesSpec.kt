@@ -3,6 +3,7 @@ package kp.engine
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import kp.engine.Trigger.Arrival
+import kp.rules.COMPANY_SETTINGS
 import kp.rules.MessageClass
 
 private val passed = folded(log(move("stage", STAGE, "in_review", "passed")))
@@ -39,19 +40,23 @@ class ClassesSpec : StringSpec({
         supervised().judge(passed, merge, secondKeyHolds).cls() shouldBe (MessageClass.C to false)
         supervised().judge(passed, merge, sameSeatReviewed).cls() shouldBe (MessageClass.B to true)
     }
-    "the profile the rule set names is in force: naming assisted makes a merge class A with no change to the engine; a case still decides where it holds" {
-        val assisted = Engine(ruleSet(Edit("rules/engagement.yaml", "profile: supervised", "profile: assisted")))
+    "KP S5.8 T4, T6: the position of the gauge of classes in force decides: the careful column makes a merge class B with no change to the engine; a case still decides where it holds" {
+        val careful = Engine(ruleSet(mapOf(COMPANY_SETTINGS to "version: 1\ngauges:\n  approves: {position: careful}\n")))
 
         Engine(master).judge(passed, merge, secondKeyHolds).cls() shouldBe (MessageClass.C to false)
-        assisted.judge(passed, merge, secondKeyHolds).cls() shouldBe (MessageClass.A to false)
-        assisted.judge(passed, merge, sameSeatReviewed).cls() shouldBe (MessageClass.B to true)
+        careful.judge(passed, merge, secondKeyHolds).cls() shouldBe (MessageClass.B to true)
+        careful.judge(passed, merge, secondKeyHolds).observed["gauge approves"] shouldBe Datum.Text("careful (company)")
+        // A case that holds decides before the gauge is read: the second key's class B, in either column.
+        careful.judge(passed, merge, sameSeatReviewed).cls() shouldBe (MessageClass.B to true)
     }
-    "a profile's word that is not a class leaves the kind its default" {
+    "a word of the gauge's table that is not a class leaves the kind its default" {
         val planned = State()
         val proposal = Arrival(message("assignment-proposal", from = "teamlead", to = "bora", args = """{"role": "coder", "level": "senior", "seat": "coder-1"}"""))
         val facts = table("now" to NOW, "plan.predecessors_exited" to true, "pool.seat_available(level=senior, role=coder)" to true, "budget.slot_open(dimension=office)" to true,
             "budget.slot_open(dimension=subscription)" to true, "budget.slot_open(dimension=effort)" to true, "list.fence_complete" to true, "list.tasks_total" to 8, "list.lines" to 90)
+        val queued = Edit("rules/engagement.yaml", "      bora:  # as the office ran until S5.8 (the profile `supervised`)\n        assignment-proposal: B",
+            "      bora:  # as the office ran until S5.8 (the profile `supervised`)\n        assignment-proposal: queue")
 
-        Engine(ruleSet(Edit("rules/engagement.yaml", "profile: supervised", "profile: autonomous"))).judge(planned, proposal, facts).cls() shouldBe (MessageClass.B to true)
+        Engine(ruleSet(queued)).judge(planned, proposal, facts).cls() shouldBe (MessageClass.B to true)
     }
 })

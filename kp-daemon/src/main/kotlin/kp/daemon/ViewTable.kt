@@ -107,6 +107,8 @@ internal class ViewTable(private val office: Office, private val views: Views) {
             Views.HOLDS to { views, state -> views.holdsView(state) },
             // KP S5.5 T10 (Amendment 131): the seventh kind.
             Views.BUDGETS to { views, state -> views.budgetsView(state) },
+            // KP S5.8 T13 (Amendment 132): the eighth kind.
+            Views.SETTINGS to { views, state -> views.settingsView(state) },
         )
     }
 }

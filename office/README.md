@@ -236,6 +236,8 @@ out, and a line to add to it — `kp budgets`, `kp budget <name>`, `sudo kp budg
 What each is, whose, and what the light says: `docs/wow/90-budgets.md` (BU-5 to BU-8). The caps still rule. `kp messages`
 and the view `messages` list the newest first since S5.5.
 
+**Gauges and settings (S5.8, Amendment 132).** A limit of the first set is a gauge with two columns, Bora's and the careful preset's, and you choose its position for the company, a project or a phase with one signed line — `kp settings`, `kp gauge <name> <position> --dry`, `sudo kp gauge <name> <position> [--now]`, `sudo kp budget set <name> <n>`. The office writes the settings files, commits and pushes them, and reads them from that commit; a hand edit is a stray change, shown in `kp status` with the line that undoes it. What each gauge is and its two columns: `docs/wow/96-gauges.md` (GA-1 to GA-7).
+
 **Going back after the swap (S5.6).** If the new daemon misbehaves, the daemon before it can be put back (`sudo kp swap-back`,
 D-444, since S5.7 — §28). It reads this daemon's log — `just fold-check` with it passes over the record `released` and the
 new fields of `held`, one generation back (S5.2) — and `kp status` reads as it did before S5.6, with its lines `held:` and

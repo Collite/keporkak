@@ -1,0 +1,57 @@
+# S5.8 T11 (D-457): the gauge `stuck` in the careful column (the company's, said --now): the cap decides. Three STUCK: lines
+# wake the TeamLead three times (TL-2); the Admin adds one unit to the stage's budget; the fourth line wakes nothing: the wake
+# waits, a hold (its `wait:` on budget.left) — the limit is three, whatever was added. Its pair holds at another count.
+# Supplied observations; this walk never runs external actions.
+name: a-topped-up-stuck-wake-in-the-careful-column
+stage: S9.9
+initial: passed
+final: passed
+seats:
+  coder-1: coder
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  clock.zone: Europe/Prague
+  list.found_stuck: []
+settings:
+  company:
+    gauges:
+      stuck: {position: careful, by: bora, at: '2027-01-01T08:00:00Z', now: true}
+steps:
+- who: daemon
+  event: {fact: list.found_stuck}
+  trigger: {stage: S9.9}
+  facts:
+    list.found_stuck: ['STUCK: line 1']
+  expect:
+    rules: [TL-2]
+    wakes: [stuck]
+- who: daemon
+  event: {fact: list.found_stuck}
+  trigger: {stage: S9.9}
+  facts:
+    list.found_stuck: ['STUCK: line 1', 'STUCK: line 2']
+  expect:
+    rules: [TL-2]
+    wakes: [stuck]
+- who: daemon
+  event: {fact: list.found_stuck}
+  trigger: {stage: S9.9}
+  facts:
+    list.found_stuck: ['STUCK: line 1', 'STUCK: line 2', 'STUCK: line 3']
+  expect:
+    rules: [TL-2]
+    wakes: [stuck]
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: stuck, units: 1}
+  expect: {state: passed}
+- who: daemon
+  event: {fact: list.found_stuck}
+  trigger: {stage: S9.9}
+  facts:
+    list.found_stuck: ['STUCK: line 1', 'STUCK: line 2', 'STUCK: line 3', 'STUCK: line 4']
+  expect:
+    held: true
+    wakes: []

@@ -13,6 +13,10 @@ rules:
   if:
   - fact: clock.due
     name: reaper-scan
+  wait:  # S5.8: past the gauge's limit (gauges.reaper_wakes) the wake waits — a hold whose release is the budget's owner's: a top-up
+  - fact: budget.left
+    budget: reaper_wakes
+    gt: 0
   then:
   - wake: scan
   - spend: reaper_wakes  # S5.5: the wake is a unit of the budget (budgets.reaper_wakes)

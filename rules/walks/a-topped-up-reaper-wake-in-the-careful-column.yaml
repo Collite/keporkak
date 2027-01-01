@@ -1,0 +1,52 @@
+# S5.8 T11 (D-457): the gauge `reaper_wakes` in the careful column (the company's, said --now): the cap decides. The clock
+# wakes the Reaper's scan three times in a day (REAP-1); the Admin adds one unit to the office's budget; the fourth waits, a
+# hold — the limit is three, whatever was added. Its pair holds at another count.
+# Supplied observations; this walk never runs external actions.
+name: a-topped-up-reaper-wake-in-the-careful-column
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  reaper-1: reaper
+seats_start: retired
+facts:
+  clock.zone: Europe/Prague
+  clock.due: false
+settings:
+  company:
+    gauges:
+      reaper_wakes: {position: careful, by: bora, at: '2027-01-01T08:00:00Z', now: true}
+steps:
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
+  expect:
+    rules: [REAP-1]
+    wakes: [scan]
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
+  expect:
+    rules: [REAP-1]
+    wakes: [scan]
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
+  expect:
+    rules: [REAP-1]
+    wakes: [scan]
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: reaper_wakes, units: 1}
+  expect: {state: planned}
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
+  expect:
+    held: true
+    wakes: []
