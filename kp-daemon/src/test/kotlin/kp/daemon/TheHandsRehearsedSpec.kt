@@ -56,7 +56,7 @@ class TheHandsRehearsedSpec : StringSpec({
         HandsRehearsal().use { run ->
             run.both { client -> run.kp(client, "as", "teamlead", "status-report", "doing_now=quiet", "after_approval=nothing", "--reason", "a", "rehearsal", root = true) }
                 .let { it.code shouldBe 0; it.text shouldContain "(from teamlead, by the Admin)" }
-            run.both { client -> run.kp(client, "log", "--kind", "status-report") }.text.lines().filter { it.isNotEmpty() }.size shouldBe 2
+            run.both { client -> run.kp(client, "log", "--kind", "status-report") }.text.lines().filter { it.isNotEmpty() }.size shouldBe run.clients // one status-report per client that sent
             run.both { client -> run.kp(client, "log", "--seat", "teamlead", "--since", "1h") }.code shouldBe 0
         }
     }
@@ -130,6 +130,12 @@ private class HandsRehearsal : AutoCloseable {
     /** The clients: scripts/kp, and the linked program when `just kp-cli` has linked it on this machine. */
     val python: Path = checkout.resolve("scripts/kp")
     private val linked: Path? = checkout.resolve("kp-cli/build/bin/linuxX64/releaseExecutable/kp.kexe").takeIf { it.isRegularFile() }
+
+    /**
+     * How many clients [both] runs: two where the linked program is there, else one (S6.6 T1). The whole check runs this spec
+     * in `build` before `:kp-cli:linkReleaseExecutableLinuxX64` has linked it, so there only `scripts/kp` sends.
+     */
+    val clients: Int get() = if (linked == null) 1 else 2
 
     init {
         val offices = rules.resolve("pool/offices.yaml")
