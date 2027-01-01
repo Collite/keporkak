@@ -49,6 +49,7 @@ class KpCommands(
             BUDGETS -> if (args.isNotEmpty()) usage(out, "kp budgets") else print(out, table.view(Views.BUDGETS)!!.text())
             Views.BUDGET -> budget(args, peer, out)
             MESSAGES -> messages(args, out)
+            LOG -> log(args, out)
             TRANSCRIPT -> transcript(args, out)
             VIEW -> view(args, out)
             FEED -> feed(args, out)
@@ -177,6 +178,53 @@ class KpCommands(
         val (before, match) = messagesWords(args) ?: return usage(out, MESSAGES_FORM)
         val view = messagesView(before, match) ?: return NOT_FOUND.also { out.line("kp: the log holds no message ${printable(before!!)}") }
         return print(out, view.text())
+    }
+
+    /**
+     * S5.7 T5 (contracts.md §6 "For S5.7", Amendment 134): `kp log [--stage <stage>] [--seat <seat>] [--kind <kind>] [--since <duration>]
+     * [--follow]` — the log's messages that match every word given, newest first, one line each as the view `messages` prints a row; a
+     * seat matches as sender, addressee, copy or the seat its args name; `--since` as `kp status` takes it, counted back from the office's
+     * clock. `--follow` then each message that matches as it is written, until `kp` has gone. Unsigned: it writes nothing.
+     */
+    private fun log(args: List<String>, out: Out): Int {
+        val words = HashMap<String, String>()
+        var follow = false
+        val each = args.iterator()
+        while (each.hasNext()) when (val word = each.next()) {
+            FOLLOW -> if (follow) return usage(out, LOG_FORM) else follow = true
+            in LOG_WORDS -> if (word in words || !each.hasNext()) return usage(out, LOG_FORM) else words[word] = each.next()
+            else -> return usage(out, LOG_FORM)
+        }
+        val since = words[SINCE]?.let { if (DURATION.matches(it)) kp.rules.duration(it) else return usage(out, LOG_FORM) }
+        val from = since?.let { office.clock.now().minusSeconds(it.inWholeSeconds) }
+        fun matches(message: kp.model.Message): Boolean {
+            val seat = words[SEAT_FLAG]
+            return (words[STAGE_FLAG] == null || message.stage?.value == words[STAGE_FLAG]) && (words[KIND_FLAG] == null || message.kind == words[KIND_FLAG]) &&
+                (seat == null || seat == message.from.value || seat == message.to.value || message.cc.orEmpty().any { it.value == seat } ||
+                    (message.args?.get(SEAT) as? JsonPrimitive)?.content == seat) &&
+                (from == null || !java.time.Instant.parse(message.at.value).isBefore(from))
+        }
+        fun line(message: kp.model.Message): String = listOf(views.time(message.at.value), message.id.value, message.kind, "${message.from.value} → ${message.to.value}",
+            message.stage?.value ?: "no stage", message.subject).joinToString(" · ") { printable(it) }
+        var version = office.changes.version()
+        var all = office.counted().filterIsInstance<kp.model.Message>()
+        val found = all.filter(::matches)
+        if (found.isEmpty()) out.line("no message on the log matches " + (args.filter { it != FOLLOW }.joinToString(" ").ifEmpty { "— the log holds none" }))
+        found.asReversed().forEach { out.line(line(it)) }
+        if (!follow) return OK
+        return following {
+            var seen = all.size
+            // A second between looks at whether `kp` is still there (T10: no place kept for a client that has gone); the log read only when it changed.
+            while (out.open && !office.closed) {
+                val before = version
+                version = office.changes.await(version, GONE_MILLIS)
+                if (version == before) continue
+                all = office.counted().filterIsInstance<kp.model.Message>()
+                all.drop(seen).filter(::matches).forEach { out.line(line(it)) }
+                seen = all.size
+            }
+            OK
+        } ?: refusedFollower(out)
     }
 
     /**
@@ -559,6 +607,14 @@ class KpCommands(
         const val AWAY = "away"
         /** Bora's hand on a seat (Amendment 111): his four kinds, each a command of the same name. */
         const val TELL = "tell"
+        /** S5.7 T5: `kp log` and its words. */
+        const val LOG = "log"
+        /** How often a followed log looks whether `kp` has gone. */
+        const val GONE_MILLIS = 1_000L
+        const val SEAT_FLAG = "--seat"
+        const val KIND_FLAG = "--kind"
+        val LOG_WORDS = setOf("--stage", SEAT_FLAG, KIND_FLAG, "--since")
+        const val LOG_FORM = "kp log [--stage <stage>] [--seat <seat>] [--kind <kind>] [--since <duration>] [--follow] — a duration is a whole number and m, h or d"
         /** S5.7 T4: the Admin speaking for a role — the command, his kind, and its words. */
         const val AS = "as"
         const val REASON = "--reason"
@@ -632,7 +688,7 @@ class KpCommands(
         const val BUDGET_FORM = "kp budget <name> [<stage | seat>] · kp budget <name> +<n> [<stage | seat>] · kp budget reset-day"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
-        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS)
+        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, LOG)
         const val TAIL = "--tail"
         /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
         const val FOLLOWERS = 8
@@ -653,6 +709,8 @@ class KpCommands(
             "kp seats                           the seats in use: state, stage, what each does",
             "kp messages [--before <key>] [--match <text>]",
             "                                   the newest 200 messages of the log, newest first",
+            "kp log [--stage <stage>] [--seat <seat>] [--kind <kind>] [--since <duration>] [--follow]",
+            "                                   the log's messages that match, newest first, a line each; --follow then each as it comes",
             "kp plan                            each effort's phases and stages, with their state",
             "kp holds                           what waits on what, whose the release is, since when; what was solved in the last day",
             "kp budgets                         each budget spent from: whose it is, what is left, its light, when its window ends",
