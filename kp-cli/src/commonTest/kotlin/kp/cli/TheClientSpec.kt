@@ -13,7 +13,17 @@ class FakeMachine(
     override val uid: Long = 1000,
     override val tty: Boolean = false,
     private val environment: Map<String, String> = mapOf("KP_SOCKET" to "/tmp/kp-test/kp.sock"),
+    /** S5.7 T6: the files the machine holds, by path — what a stop and a start leave beside the socket. */
+    private val files: Map<String, String> = emptyMap(),
+    /** S5.7 T6: the exit of each command the client runs; a 0 from one with no daemon answering starts it — connects succeed after it. */
+    private val exits: (List<String>) -> Int = { 127 },
+    /** S5.7 T6: the names of the users, by uid. */
+    private val users: Map<Long, String> = emptyMap(),
 ) : Machine {
+    /** S5.7 T6: what the client ran, and how many times it paused. */
+    val ran = ArrayList<List<String>>()
+    var paused = 0
+    private var started = false
     val sent = ArrayList<String>()
     val printed = StringBuilder()
     val errors = StringBuilder()
@@ -27,7 +37,7 @@ class FakeMachine(
 
     override fun connect(path: String): Link {
         connectedTo = path
-        unconnected?.let { throw Unconnected(it) }
+        unconnected?.takeIf { !started }?.let { throw Unconnected(it) }
         val remaining = ArrayDeque(chunks)
         return object : Link {
             override fun send(bytes: ByteArray): Boolean = sent.add(bytes.decodeToString())
@@ -55,6 +65,16 @@ class FakeMachine(
     override fun err(bytes: ByteArray) {
         errors.append(bytes.decodeToString())
     }
+
+    override fun readFile(path: String): String? = files[path]
+
+    override fun run(words: List<String>): Int = exits(words).also { ran += words; if (it == 0) started = true }
+
+    override fun pause(millis: Long) {
+        paused++
+    }
+
+    override fun userName(uid: Long): String? = users[uid]
 }
 
 fun lines(vararg lines: String): List<ByteArray> = listOf(lines.joinToString("") { "$it\n" }.encodeToByteArray())
@@ -86,10 +106,52 @@ class TheClientSpec : FunSpec({
         machine.printed.toString() shouldBe "a\n"
     }
 
-    test("a line of neither text nor done nor frame is passed over") {
+    test("S5.7 T10: a line of neither text nor done nor frame is an office newer than this kp — it says so with the line to type, and ends") {
         val machine = FakeMachine(lines("""{"text": "a"}""", """{"tick": 1}""", """{"text": "b"}""", """{"done": true, "code": 0}"""))
-        client(listOf("status"), machine) shouldBe 0
-        machine.printed.toString() shouldBe "a\nb\n"
+        client(listOf("status"), machine) shouldBe NO_DAEMON
+        machine.printed.toString() shouldBe "a\n"
+        machine.errors.toString() shouldBe "$OLDER\n"
+        machine.closed shouldBe true
+    }
+
+    test("S5.7 T6: no daemon answering, a stop's mark beside the socket says since when the office is stopped, how and by whom") {
+        val stopped = """{"at": "2027-01-01T10:00:00Z", "by": "the Admin", "how": "stop"}"""
+        val machine = FakeMachine(emptyList(), unconnected = "Connection refused", files = mapOf("/tmp/kp-test/stopped.json" to stopped))
+        client(listOf("inbox"), machine) shouldBe NO_DAEMON
+        machine.errors.toString() shouldBe "kp: the office is stopped since 2027-01-01T10:00:00Z — stop by the Admin; sudo kp start starts it\n"
+    }
+
+    test("S5.7 T6: a daemon's own mark and no stop's is a daemon that ended on its own; neither is no office, in today's words") {
+        val running = """{"at": "2027-01-01T09:00:00Z", "by": "panda", "how": "running", "detail": "pid 7"}"""
+        val crashed = FakeMachine(emptyList(), unconnected = "Connection refused", files = mapOf("/tmp/kp-test/running.json" to running, "/tmp/kp-test/stopped.json" to "{not json"))
+        client(listOf("inbox"), crashed) shouldBe NO_DAEMON
+        crashed.errors.toString() shouldBe "kp: the office's daemon ended with no stop — it started at 2027-01-01T09:00:00Z and crashed or was killed; " +
+            "journalctl --user -u keporkak.service says why, sudo kp start starts it\n"
+        val none = FakeMachine(emptyList(), unconnected = "No such file or directory")
+        client(listOf("inbox"), none) shouldBe NO_DAEMON
+        none.errors.toString() shouldStartWith "kp: no daemon answers at /tmp/kp-test/kp.sock (No such file or directory)"
+    }
+
+    test("S5.7 T6: kp start with no daemon answering runs systemctl as the caller — under sudo for the user of SUDO_UID — and waits for the socket") {
+        val stopped = """{"at": "2027-01-01T10:00:00Z", "by": "the Admin", "how": "restart"}"""
+        val machine = FakeMachine(emptyList(), unconnected = "Connection refused", uid = 0, files = mapOf("/tmp/kp-test/stopped.json" to stopped),
+            exits = { 0 }, users = mapOf(1000L to "bora"), environment = mapOf("KP_SOCKET" to "/tmp/kp-test/kp.sock", "SUDO_UID" to "1000"))
+        client(listOf("start"), machine) shouldBe 0
+        machine.ran shouldBe listOf(listOf("systemctl", "--user", "-M", "bora@", "start", "keporkak.service"))
+        machine.printed.toString() shouldBe "starting the office: systemctl --user -M bora@ start keporkak.service\n" +
+            "the office answers again — it was stopped since 2027-01-01T10:00:00Z (restart by the Admin); its start records it\n"
+        machine.sent shouldBe emptyList()
+    }
+
+    test("S5.7 T6: kp start whose systemctl fails says so and ends 3; one whose daemon never answers ends 4 after its tries") {
+        val failing = FakeMachine(emptyList(), unconnected = "Connection refused", exits = { 1 }, environment = mapOf("KP_SOCKET" to "/tmp/kp-test/kp.sock", "KP_UNIT" to "kp-rehearsal.service"))
+        client(listOf("start"), failing) shouldBe NOT_STARTED
+        failing.ran shouldBe listOf(listOf("systemctl", "--user", "start", "kp-rehearsal.service"))
+        failing.errors.toString() shouldBe "kp: systemctl exited 1: the office is not started\n"
+        val silent = object : Machine by FakeMachine(emptyList(), unconnected = "Connection refused") {
+            override fun run(words: List<String>): Int = 0
+        }
+        client(listOf("start"), silent) shouldBe NO_DAEMON
     }
 
     test("the connection closed with no done: the message on standard error, and exit 4") {

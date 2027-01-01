@@ -8,10 +8,15 @@ package kp.cli
  */
 fun socketPath(environment: (String) -> String?, uid: Long): String {
     environment("KP_SOCKET")?.takeIf { it.isNotEmpty() }?.let { return it }
-    val sudoUid = environment("SUDO_UID").orEmpty()
-    val caller = if (uid == 0L && sudoUid.isNotEmpty() && sudoUid.all { it in '0'..'9' }) sudoUid.toBigUid() else uid
+    val caller = callerUid(environment, uid)
     val runtime = if (caller == uid) environment("XDG_RUNTIME_DIR")?.takeIf { it.isNotEmpty() } else null
     return join(join(runtime ?: "/run/user/$caller", "keporkak"), "kp.sock")
+}
+
+/** The uid of the office user `kp` acts for: the caller's — under `sudo` `$SUDO_UID`, not root's — as `scripts/kp` reads it. */
+fun callerUid(environment: (String) -> String?, uid: Long): Long {
+    val sudoUid = environment("SUDO_UID").orEmpty()
+    return if (uid == 0L && sudoUid.isNotEmpty() && sudoUid.all { it in '0'..'9' }) sudoUid.toBigUid() else uid
 }
 
 // Python's int() of a string of digits: leading zeros dropped. A number past a Long names no user of any machine; it is read

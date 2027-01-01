@@ -2189,6 +2189,7 @@ flag_thread:
   - held
   - ruled
   - expired
+  - answered  # S5.7: a tell of the Admin's answered by its seat
   transitions:
   - from: asked
     to: ruled
@@ -2266,6 +2267,43 @@ flag_thread:
     require:
     - fact: bora.present
     - fact: thread.open
+    effects: []
+  - from: asked
+    to: answered
+    kind: tell-answer
+    guard: 'the seat answers the Admin''s tell before its deadline (S5.7, D-426) · told to him, nothing more'
+    id: FLAG_THREAD-10
+    'on': message
+    require: []
+    effects: []
+  - from: asked
+    to: held
+    kind: tell
+    guard: 'no answer by the tell''s deadline (S5.7, D-426) · a hold on its thread, whose release is the Admin''s; it ends with the seat''s answer, or his ruling done'
+    id: FLAG_THREAD-09
+    'on': expiry
+    require: []
+    effects:
+    - hold:
+        msg: thread
+      release: bora
+      until:
+        any:
+        - fact: thread.state
+          thread:
+            trigger: subject
+          eq: answered
+        - fact: thread.state
+          thread:
+            trigger: subject
+          eq: ruled
+  - from: held
+    to: answered
+    kind: tell-answer
+    guard: 'the seat answers the Admin''s tell after its deadline (S5.7) · the hold on the thread is released'
+    id: FLAG_THREAD-11
+    'on': message
+    require: []
     effects: []
 seat:
   states:

@@ -25,6 +25,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 KP = ROOT / "scripts/kp"
+# KP S5.7 T10: what a kp older than the office says, with the line to type.
+OLDER = ("kp: this kp is older than the office: install it again — `just"
+         " install` in the office's checkout prints the one sudo line that puts the new kp in place")
 
 
 class FakeDaemon:
@@ -117,10 +120,11 @@ class ClientCases:
                 result = self.kp("approve", "5", socket_path=daemon.path)
                 self.assertEqual((result.returncode, result.stdout.decode()), (code, "refused m-panda-000009 — approval: signed by Bora's CLI\n"))
 
-    def test_a_line_of_neither_kind_is_passed_over(self):
+    def test_a_line_of_neither_kind_is_an_office_newer_than_this_kp(self):
+        # KP S5.7 T10: the line says so, with the line to type; nothing after it is read or printed, and kp ends with 4.
         daemon = FakeDaemon(self, [{"text": "a"}, {"beat": 1}, {"text": "b"}, {"done": True, "code": 0}])
         result = self.kp("status", socket_path=daemon.path)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"a\nb\n", b""))
+        self.assertEqual((result.returncode, result.stdout, result.stderr.decode()), (4, b"a\n", OLDER + "\n"))
 
     def test_follow_is_passed_on_and_each_line_is_printed_as_it_comes(self):
         # The daemon writes the second line only once the first has reached the reader: a client that holds its output in
@@ -214,10 +218,13 @@ class ClientCases:
         self.assertEqual(result.stdout.decode("utf-8"), "before\n" + '{"view":{"name":"inbox","seq":48211,"title":"inbox · 2","shown":[2,2],'
                          '"rows":[{"line":"a\\tb ü 🐋 \\"q\\" \\\\ /","key":"#4127","n":null,"ok":true,"f":2.5}]}}\n')
 
-    def test_a_kind_of_line_it_does_not_know_prints_nothing(self):
-        daemon = FakeDaemon(self, [{"figure": {"x": 1}}, {"frame": {"hello": {"feed": 1}}}, {"done": True, "code": 0}])
+    def test_a_kind_of_line_it_does_not_know_ends_it_without_waiting_for_the_rest(self):
+        # KP S5.7 T10: an office newer than this kp, in the middle of a feed that would go on for ever — kp does not wait for it.
+        never = threading.Event()
+        self.addCleanup(never.set)
+        daemon = FakeDaemon(self, [{"frame": {"hello": {"feed": 1}}}, {"figure": {"x": 1}}, never, {"done": True, "code": 0}])
         result = self.kp("feed", socket_path=daemon.path)
-        self.assertEqual((result.returncode, result.stdout), (0, b'{"hello":{"feed":1}}\n'))
+        self.assertEqual((result.returncode, result.stdout, result.stderr.decode()), (4, b'{"hello":{"feed":1}}\n', OLDER + "\n"))
 
     def test_without_kp_socket_it_finds_the_socket_in_the_callers_runtime_folder(self):
         runtime = Path(tempfile.mkdtemp(prefix="kp-run-"))
@@ -253,7 +260,8 @@ class TheKpClient(ClientCases, unittest.TestCase):
         modules = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
         modules |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
         self.assertEqual(sorted(modules - set(sys.stdlib_module_names)), [])
-        self.assertEqual(sorted(modules), ["json", "os", "socket", "sys"])
+        # S5.7: pwd, subprocess, threading and time for kp start and the input's end — the standard library still.
+        self.assertEqual(sorted(modules), ["json", "os", "pwd", "socket", "subprocess", "sys", "threading", "time"])
 
     def test_kp_is_one_executable_file_that_runs_the_systems_python_in_isolated_mode(self):
         self.assertEqual(KP.read_text().splitlines()[0], "#!/usr/bin/python3 -I")

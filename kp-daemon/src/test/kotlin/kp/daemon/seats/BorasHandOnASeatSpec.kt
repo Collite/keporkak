@@ -42,13 +42,13 @@ class BorasHandOnASeatSpec : StringSpec({
             commands.ran("tell", "coder-1", "hello", root = false) shouldBe (1 to listOf("kp: tell is Bora's hand on a seat and counts only under sudo — sudo kp tell …"))
             listOf("break", "reseat", "remove").forEach { command -> commands.ran(command, "coder-1", root = false).first shouldBe 1 }
             journal.first() shouldBe "kp tell \"coder-1\" \"hello\": refused, unsigned — peer user bora; nothing is sent"
-            commands.ran("tell", "coder-1") shouldBe (ControlSocket.USAGE to listOf("kp: sudo kp tell <seat> <text…>"))
+            commands.ran("tell", "coder-1") shouldBe (ControlSocket.USAGE to listOf("kp: sudo kp tell [--wait] <seat> <text…>"))
             commands.ran("break") shouldBe (ControlSocket.USAGE to listOf("kp: sudo kp break <seat> [text…]"))
             commands.ran("tell", "coder-9", "hello") shouldBe (1 to listOf("kp: the office holds no seat coder-9; nothing is sent — kp status lists its seats"))
             office.messages("tell") shouldBe before
             listOf("break", "reseat", "remove").forEach { office.messages(it) shouldBe emptyList() }
             commands.ran("help").second.map { it.substringBefore("  ").trim() } shouldContainAll listOf(
-                "sudo kp tell <seat> <text…>", "sudo kp break <seat> [text…]", "sudo kp reseat <seat> [text…]", "sudo kp remove <seat> [text…]")
+                "sudo kp tell [--wait] <seat> <text…>", "sudo kp break <seat> [text…]", "sudo kp reseat <seat> [text…]", "sudo kp remove <seat> [text…]")
 
             val (code, said) = commands.ran("tell", "coder-1", "CI", "is", "mended:", "go", "on")
             code shouldBe 0
