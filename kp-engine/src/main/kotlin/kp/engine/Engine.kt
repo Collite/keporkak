@@ -140,6 +140,24 @@ class Engine(private val rules: RuleSet) {
     /** KP S5.5 T6, T10: what is left of [budget] for [subject] as [state] holds it on [day]; null when unknown or only counted. */
     fun left(state: State, budget: String, subject: String, day: String): Long? = Budgeting(rules, state, day).left(budget, subject)
 
+    /**
+     * KP S5.8 T11: what is left of [budget] for [subject] on the company's [day], as the gauge that sets its limit says it — where the
+     * cap decides, the table's value less what was spent; null for a budget the rules do not name, or one only counted.
+     */
+    fun limitLeft(state: State, budget: String, subject: String, day: String): Long? = Budgeting(rules, state, day).limitLeft(budget, subject)
+
+    /**
+     * KP S5.8 T5, T11: the limit of [gauge] for [subject] — a stage, a seat, the office — on the company's [day]: where the cap decides,
+     * the table's value in the position in force; where the budget does, its ceiling. Null for a gauge of classes or none.
+     */
+    fun limit(state: State, gauge: String, subject: String, day: String): Long? {
+        val table = rules.engagement.gauges[gauge] ?: return null
+        val budget = (table.sets as? kp.rules.GaugeSets.Limit)?.budget?.let(rules.engagement.budgets::get) ?: return null
+        val limit = limitAt(table, positionOf(rules, gauge, subject.takeIf { budget.per == kp.rules.BudgetScope.STAGE }?.let(::phaseOf))) ?: return null
+        if (limit.decides == kp.rules.Decides.CAP) return limit.value.toLong()
+        return Budgeting(rules, state, day).ceiling(budget.name, subject) ?: limit.value.toLong()
+    }
+
     /** KP S5.5 T10: [budget] for [subject] as [state] holds it on the company's [day]; null for a budget the rules do not name. */
     fun budget(state: State, budget: String, subject: String, day: String): BudgetNow? = Budgeting(rules, state, day).now(budget, subject)
 
@@ -206,7 +224,9 @@ class Engine(private val rules: RuleSet) {
         rules.kinds.values.filter { kind -> kind.from.any { roleOwns(it, seat) } }.map { kind ->
             // S5.4 T12: what is left of `max_fires` counts the messages not in reply to a kind capped apart.
             val others: ((Delivery) -> Boolean)? = kind.maxFiresInReplyTo.takeIf { it.isNotEmpty() }?.let { apart -> { it.re?.let(state.delivered::get)?.kind !in apart } }
-            val left = maximum(rules, kind)?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }, others, { zoneOf(zone?.let(Datum::Text)) }) { now }).coerceAtLeast(0) }
+            // KP S5.8 T5: a cap read through its gauge, in the position in force for the stage — on the company's day of [now].
+            val gauged = kind.maxFiresGauge?.let { Evaluation(rules, state, Context(Event.FACT, null, null, null, about = stage, trigger = Datum.Fields(mapOf(SEAT_FIELD to Datum.Text(seat)))), Facts(mapOf(FactRef(NOW) to Datum.Text(now)) + listOfNotNull(zone?.let { FactRef(CLOCK_ZONE) to Datum.Text(it) }))) }
+            val left = maximum(rules, kind) { gauged?.gauge(it)?.toBigDecimal() }?.let { (it.toLong() - fires(state, kind, seat, stage, null, kind.maxFiresByRobots?.let { false }, others, { zoneOf(zone?.let(Datum::Text)) }) { now }).coerceAtLeast(0) }
             Allowance(kind.name, describe(kind.to), kind.replies, kind.deadline?.let(::written), kind.window.key, left)
         }
 }
@@ -267,6 +287,8 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
 
 /** KP S5.5 T8: the fact of the company's time zone, as the vocabulary names it. */
 const val CLOCK_ZONE = "clock.zone"
+/** KP S5.8 T11: the fact of what is left of a budget, as its gauge says it. */
+private const val BUDGET_LEFT = "budget.left"
 /** KP S5.5 T2: the day a judgement with no `now` reads — none on a log; a walk's or a check's that supplies none. */
 private const val EPOCH = "1970-01-01T00:00:00Z"
 
@@ -402,13 +424,15 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val maximum = when {
             inReply != null -> apart.getValue(inReply).toBigDecimal()
             byRobot == true && robots != null -> robots.toBigDecimal()
-            else -> maximum(rules, kind)
+            else -> maximum(rules, kind) { evaluation.gauge(it)?.toBigDecimal() }
         }
         if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, among, ::zone, ::now).toBigDecimal() >= maximum) {
             val written = when {
                 inReply != null -> "max_fires_in_reply_to: {$inReply: ${apart.getValue(inReply)}}"
                 byRobot == true -> "max_fires_by_robots: ${kind.maxFiresByRobots}"
                 kind.maxFires != null -> "max_fires: ${kind.maxFires}"
+                // KP S5.8 T5: the cap read through its gauge — its value, and the position the judgement saw.
+                kind.maxFiresGauge != null -> "max_fires: {gauge: ${kind.maxFiresGauge}} = ${maximum.toPlainString()}, ${evaluation.seen(kind.maxFiresGauge!!)}"
                 else -> "caps.$MAX_FIRES_DEFAULT: ${maximum.toPlainString()}"
             }
             // KP S5.5 T11 (D-460): the cap is a budget's — the refusal names it and its owner, and nothing of it waits.
@@ -632,7 +656,9 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
 
     /** KP S5.5 T11: the budget said of [kind]'s `max_fires`, for the subject [message] spends it for; null when none is. */
     private fun capped(kind: Kind, message: View): SpentCap? {
-        val budget = rules.engagement.budgets.values.firstOrNull { (it.allotment as? kp.rules.Allotment.MaxFires)?.kind == kind.name } ?: return null
+        // KP S5.8 T11: or the budget whose limit the gauge its max_fires reads sets.
+        val budget = rules.engagement.budgets.values.firstOrNull { (it.allotment as? kp.rules.Allotment.MaxFires)?.kind == kind.name }
+            ?: kind.maxFiresGauge?.let { gauge -> (rules.engagement.gauges[gauge]?.sets as? kp.rules.GaugeSets.Limit)?.budget?.let(rules.engagement.budgets::get) } ?: return null
         val subject = subjectOf(budget, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value ?: message.from) ?: return null
         return SpentCap(budget.name, subject, ownerOf(rules, budget, subject))
     }
@@ -667,12 +693,14 @@ private fun plus(at: String, duration: Duration): String =
     utc(at).plusSeconds(duration.inWholeSeconds).atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME).replace("+00:00", "Z")
 
 /**
- * How many times [kind] may fire in its window (contracts.md §4.2): its `max_fires`; `null` is `caps.max_fires_default`
+ * How many times [kind] may fire in its window (contracts.md §4.2): its `max_fires` — KP S5.8 T5: read through its [gauge] where it
+ * names one, the limit in the position in force — ; `null` is `caps.max_fires_default`
  * — but on a kind only the mailroom sends, each of its emits is bounded by the rule that declares it (Amendment 16),
  * and there is no count.
  */
-internal fun maximum(rules: RuleSet, kind: Kind): java.math.BigDecimal? =
-    kind.maxFires?.toBigDecimal() ?: (rules.engagement.caps[MAX_FIRES_DEFAULT] as? Literal.Number)?.value?.takeUnless { kind.from == listOf(MAILROOM) }
+internal fun maximum(rules: RuleSet, kind: Kind, gauge: (String) -> java.math.BigDecimal? = { null }): java.math.BigDecimal? =
+    kind.maxFiresGauge?.let(gauge) ?: kind.maxFires?.toBigDecimal()
+        ?: (rules.engagement.caps[MAX_FIRES_DEFAULT] as? Literal.Number)?.value?.takeUnless { kind.from == listOf(MAILROOM) || kind.maxFiresGauge != null }
 
 /**
  * [kind]'s deliveries in the window a message [from] about [stage] falls in — the stage's, or the sender's own. [now]
@@ -754,6 +782,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
         }
         // KP S5.5 T8: the company's time zone, where the judgement counts a window of a day or touches a budget — the day both turn at.
         if (kind != null && context.event == Event.MESSAGE && (kind.window == Window.DAY || kind.window == Window.STAGE && context.stage == null || kind.effects.isNotEmpty())) zoned = true
+        // KP S5.8 T5: a cap read through its gauge reads a budget where the budget decides — on the company's day.
+        if (kind != null && context.event == Event.MESSAGE && kind.maxFiresGauge != null) zoned = true
         if (zoned) needs += Need(CLOCK_ZONE, emptyMap())
         return needs.toList()
     }
@@ -800,6 +830,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
 
     fun value(value: Value) {
         when (value) {
+            // KP S5.8 T11: a gauge's limit where the budget decides is its ceiling — on the company's day.
+            is Value.Gauge -> needs += Need(CLOCK_ZONE, emptyMap())
             is Value.Fact -> call(value.fact)
             is Value.Items -> value.items.forEach(::value)
             is Value.Fields -> value.fields.values.forEach(::value)
@@ -810,6 +842,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
     /** A fact the table must supply becomes a need; one the engine answers is not, but the facts in its parameters are. */
     private fun call(call: FactCall): Need? {
         call.params.values.forEach(::value)
+        // KP S5.8 T11: what is left of a budget is read on the company's day.
+        if (call.name == BUDGET_LEFT) needs += Need(CLOCK_ZONE, emptyMap())
         if (evaluation.answeredByEngine(call.name)) return null
         val params = call.params.mapValues { (_, param) ->
             when (param) {

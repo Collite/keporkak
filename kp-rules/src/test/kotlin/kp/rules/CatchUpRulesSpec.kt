@@ -56,11 +56,10 @@ class CatchUpRulesSpec : StringSpec({
         problemsAfter("rules/message-kinds.yaml", wait, wait.replace("review_request_expiries", "review_bind_expiries")) shouldContain never
         problemsAfter("rules/stage-lifecycle.yaml", "  effects:\n  - count: review_request_expiries\n", "  effects: []\n") shouldContain never
     }
-    "the profile in force is named in engagement.yaml — supervised on master — and must be one of autonomy_profiles" {
-        master.engagement.profile shouldBe "supervised"
-        problemsAfter("rules/engagement.yaml", "profile: supervised", "profile: supervisd") shouldContain
-            "rules/engagement.yaml: profile 'supervisd' is not in autonomy_profiles"
-        problemsAfter("rules/engagement.yaml", "profile: supervised", "profiles: supervised") shouldContain "rules/engagement.yaml: missing profile"
+    "KP S5.8 T4: the autonomy profiles are the gauge of classes, and the profile in force is its first preset's column — Bora's" {
+        master.engagement.presets shouldBe listOf("bora", "careful")
+        master.engagement.gauges.getValue("approves").sets shouldBe GaugeSets.Classes
+        problemsAfter("rules/engagement.yaml", "presets:\n- bora", "preset:\n- bora") shouldContain "rules/engagement.yaml: missing presets"
     }
     "a missing offices file is one problem in the loader, not a cascade" {
         Rules.load(filesOnMaster() - "pool/offices.yaml").problems.map { it.toString() } shouldBe listOf("pool/offices.yaml: missing")

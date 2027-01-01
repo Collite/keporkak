@@ -521,16 +521,16 @@ transitions:
 - from: in_review
   to: fix_round
   kind: verdict
-  guard: verdict = FIX FIRST · blockers with ids · counter fix_rounds < 2
+  guard: verdict = FIX FIRST · blockers with ids · counter fix_rounds < the gauge fix_rounds (2)
   id: T-20
   'on': message
   require:
   - arg: verdict
     eq: FIX FIRST
   - arg: blockers
-  - counter: fix_rounds
+  - counter: fix_rounds  # S5.8: through the gauge — its value where the cap decides, the budget's ceiling where the budget does
     lt:
-      cap: fix_rounds_autonomous
+      gauge: fix_rounds
   effects:
   - count: fix_rounds
   - spend: fix_rounds  # S5.5: the budget the cap is; it changes no outcome
@@ -543,16 +543,16 @@ transitions:
 - from: re_review
   to: fix_round
   kind: re-verdict
-  guard: verdict = FIX FIRST · blockers lists those still open · counter fix_rounds < 2
+  guard: verdict = FIX FIRST · blockers lists those still open · counter fix_rounds < the gauge fix_rounds (2)
   id: T-21
   'on': message
   require:
   - arg: verdict
     eq: FIX FIRST
   - arg: blockers
-  - counter: fix_rounds
+  - counter: fix_rounds  # S5.8: through the gauge, as T-20
     lt:
-      cap: fix_rounds_autonomous
+      gauge: fix_rounds
   effects:
   - count: fix_rounds
   - spend: fix_rounds  # S5.5: the budget the cap is; it changes no outcome
@@ -606,16 +606,19 @@ transitions:
 - from: re_review
   to: grant_pending
   kind: re-verdict
-  guard: blockers remain · counter fix_rounds = 2 → the mailroom emits grant-request to the Principal
+  guard: blockers remain · counter fix_rounds at the gauge fix_rounds (2) · the stage's grant not given → the mailroom emits grant-request to the Principal
   id: T-24
   'on': message
   require:
   - arg: verdict
     eq: FIX FIRST
   - arg: blockers
-  - counter: fix_rounds
-    eq:
-      cap: fix_rounds_autonomous
+  - counter: fix_rounds  # S5.8: through the gauge; at or past it where a top-up moved the count on
+    gte:
+      gauge: fix_rounds
+  - fact: budget.left  # S5.8: the stage's one grant is not given yet — where the budget decides, a grant raises the gauge's ceiling
+    budget: grants
+    gt: 0
   effects:
   - emit: grant-request
     to: principal
@@ -685,7 +688,7 @@ transitions:
 - from: re_review
   to: ruling_pending
   kind: re-verdict
-  guard: blockers remain after round 3 → the mailroom emits ruling-request to Bora
+  guard: blockers remain after round 3 — past the gauge fix_rounds, the stage's grant given → the mailroom emits ruling-request to Bora
   id: T-29
   'on': message
   require:
@@ -695,6 +698,12 @@ transitions:
   - counter: fix_rounds
     eq:
       cap: fix_rounds_with_principal_grant
+  - counter: fix_rounds  # S5.8: and past the gauge — where the budget decides, a top-up of the Admin's gives another round first (T-21)
+    gte:
+      gauge: fix_rounds
+  - fact: budget.left  # S5.8: the stage's grant was given (T-25) — until it is, the Principal is asked (T-24)
+    budget: grants
+    eq: 0
   effects:
   - emit: ruling-request
     to: bora
@@ -782,7 +791,7 @@ transitions:
 - from: re_review
   to: recut
   kind: re-verdict
-  guard: blockers remain after round 4
+  guard: blockers remain after round 4 — past the gauge fix_rounds, the stage's grant given
   id: T-34
   'on': message
   require:
@@ -792,6 +801,12 @@ transitions:
   - counter: fix_rounds
     gte:
       cap: fix_rounds_with_bora_ruling
+  - counter: fix_rounds  # S5.8: and past the gauge, as T-29
+    gte:
+      gauge: fix_rounds
+  - fact: budget.left  # S5.8: the stage's grant was given, as T-29
+    budget: grants
+    eq: 0
   effects:
   - do: issue.file
     with:

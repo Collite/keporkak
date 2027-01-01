@@ -18,11 +18,12 @@ class BudgetsAndRefusalsSpec : StringSpec({
     "the first set is read: each budget with its owner, its allotment and window, who tops it up and from what" {
         val budgets = loaded().budgets
         budgets.keys.toList() shouldBe listOf("fix_rounds", "grants", "status_reports", "stops", "stuck", "retro_wakes", "reaper_wakes", "management", "turns")
-        budgets.getValue("fix_rounds") shouldBe Budget("fix_rounds", BudgetScope.STAGE, listOf("coder"), REPORTS_TO, Allotment.Cap("fix_rounds_autonomous"),
+        budgets.getValue("fix_rounds") shouldBe Budget("fix_rounds", BudgetScope.STAGE, listOf("coder"), REPORTS_TO, Allotment.Gauge("fix_rounds"),
             Window.STAGE, topsUp = listOf("principal"), from = "grants")
         budgets.getValue("status_reports") shouldBe Budget("status_reports", BudgetScope.SEAT, listOf("principal", "teamlead", "pool"), REPORTS_TO,
-            Allotment.MaxFires("status-report"), Window.DAY)
-        budgets.getValue("retro_wakes") shouldBe Budget("retro_wakes", BudgetScope.OFFICE, emptyList(), "bora", Allotment.Units(6), Window.DAY)
+            Allotment.Gauge("status_reports"), Window.DAY)
+        // KP S5.8 T11: a budget of the first set starts at its gauge's value.
+        budgets.getValue("retro_wakes") shouldBe Budget("retro_wakes", BudgetScope.OFFICE, emptyList(), "bora", Allotment.Gauge("retro_wakes"), Window.DAY)
         loaded().budgetLight shouldBe BudgetLight("0.25".toBigDecimal(), 1)
     }
 
@@ -35,7 +36,7 @@ class BudgetsAndRefusalsSpec : StringSpec({
         after("{per: office, owner: nobody, window: day}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: owner names unknown role 'nobody'")
         after("{$base, allotment: {cap: nothing}}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: allotment {cap: nothing} is no cap")
         after("{$base, allotment: 0}") shouldContainExactly
-            listOf("$ENGAGEMENT: budgets.extra: allotment must be a whole number above zero, {cap: …} or {max_fires: …}")
+            listOf("$ENGAGEMENT: budgets.extra: allotment must be a whole number above zero, {cap: …}, {max_fires: …} or {gauge: …}")
         after("{$base, allotment: {max_fires: no-such-kind}}") shouldContainExactly
             listOf("$ENGAGEMENT: budgets.extra: allotment {max_fires: no-such-kind} names no kind with max_fires")
         after("{per: stage, roles: [coder], owner: reports_to, window: session}") shouldContainExactly listOf("$ENGAGEMENT: budgets.extra: window must be stage or day")

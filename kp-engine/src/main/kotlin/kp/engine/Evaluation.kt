@@ -75,6 +75,7 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
         is Value.Items -> value.items.map { value(it) ?: return null }.let(Datum::Items)
         is Value.Fields -> value.fields.mapValues { value(it.value) ?: return null }.let(Datum::Fields)
         is Value.Cap -> rules.engagement.caps[value.name]?.let(::literal)
+        is Value.Gauge -> gauge(value.name)?.let { Datum.of(it) }
         is Value.Arg -> arg(value.path)
         is Value.Fact -> fact(value.fact)
         is Value.Message -> field(value.field)
@@ -155,7 +156,52 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
     }
 
     fun answeredByEngine(name: String): Boolean = rules.vocabulary.facts[name]?.sources == setOf(Source.L)
+
+    /**
+     * KP S5.8 T6: the position of [gauge] in force at this judgement — looked up by scope for the judgement's phase ([phaseFor]) —
+     * which the judgement's record names among what it observed, `gauge <name>`.
+     */
+    fun seen(gauge: String): Seen = positionOf(rules, gauge, phaseFor(rules, gauge, context.stage)).also { seen ->
+        observed.putIfAbsent(seenKey(gauge), Datum.Text(seen.toString()))
+    }
+
+    /**
+     * KP S5.8 T5, T11: `{gauge: <name>}` — the limit in the position in force: where the cap decides, the table's value; where the
+     * budget does, its ceiling for this judgement's subject — the start and what was added to it. Null for no gauge of a limit.
+     */
+    fun gauge(name: String): Long? {
+        val gauge = rules.engagement.gauges[name] ?: return null
+        val limit = limitAt(gauge, seen(name)) ?: return null
+        if (limit.decides == kp.rules.Decides.CAP) return limit.value.toLong()
+        val budget = (gauge.sets as? kp.rules.GaugeSets.Limit)?.budget?.let(rules.engagement.budgets::get) ?: return limit.value.toLong()
+        val subject = subjectOf(budget, context.stage, seat()) ?: return limit.value.toLong()
+        return budgeting().ceiling(budget.name, subject) ?: limit.value.toLong()
+    }
+
+    /**
+     * KP S5.8 T11: what is left of [name] for this judgement's subject, as the gauge that sets its limit says it (the fact `budget.left`);
+     * null for a budget the rules do not name, one only counted, or one kept for a stage in a judgement about none.
+     */
+    fun left(name: String): Long? {
+        val budget = rules.engagement.budgets[name] ?: return null
+        gaugeOfBudget(rules, name)?.let { seen(it.name) }
+        val subject = subjectOf(budget, context.stage, seat()) ?: return null
+        return budgeting().limitLeft(name, subject)
+    }
+
+    /** The seat a budget of seats is kept for in this judgement: the message's `seat`, the trigger's, else the sender. */
+    private fun seat(): String? = (context.args.fields[SEAT] as? Datum.Text)?.value ?: (context.trigger.fields[SEAT] as? Datum.Text)?.value ?: context.message?.from
+
+    /** The budgets as this judgement reads them: on the company's local day of `now`. */
+    private fun budgeting(): Budgeting {
+        val now = (fact(FactCall(NOW, emptyMap())) as? Datum.Text)?.value ?: state.at ?: EPOCH_DAY
+        return Budgeting(rules, state, localDay(now, zoneOf(fact(FactCall(CLOCK_ZONE, emptyMap())))))
+    }
 }
+
+private const val SEAT = "seat"
+/** KP S5.8: the day a judgement with no `now` reads. */
+private const val EPOCH_DAY = "1970-01-01T00:00:00Z"
 
 /**
  * A kind's class, in contracts.md §4.2's order: its first case that holds; else the class the profile in force gives
@@ -163,7 +209,10 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
  */
 internal fun classOf(rules: RuleSet, kind: Kind, evaluation: Evaluation): MessageClass {
     kind.classRule.cases.firstOrNull { evaluation.holds(it.condition) }?.let { return it.messageClass }
-    val preset = (rules.engagement.autonomyProfiles[rules.engagement.profile]?.get(kind.name) as? Literal.Text)?.value
+    // KP S5.8 T4, T6: the profile in force is the position of the gauge of classes — "what the Admin approves" — at this judgement.
+    val gauge = classesGauge(rules) ?: return kind.classRule.default
+    val values = (gauge.positions[evaluation.seen(gauge.name).position] as? kp.rules.GaugePosition.Classes)?.values
+    val preset = (values?.get(kind.name) as? Literal.Text)?.value
     return MessageClass.entries.firstOrNull { it.name == preset } ?: kind.classRule.default
 }
 

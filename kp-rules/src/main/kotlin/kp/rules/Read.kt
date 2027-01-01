@@ -105,7 +105,7 @@ internal class Fields(val node: Node.Mapping, private val doc: Doc, private val 
 
 internal val requirementForms = listOf("fact", "arg", "msg", "re", "counter", "attest", "signed", "op", "holds", "any", "not", "always")
 internal val comparisons = Operator.entries.associateBy { it.key }
-private val references = setOf("cap", "arg", "msg", "re", "roster", "office", "budget", "engagement", "robot", "trigger")
+private val references = setOf("cap", "gauge", "arg", "msg", "re", "roster", "office", "budget", "engagement", "robot", "trigger")
 
 /** The forms of contracts.md §4.1 — requirements, values, effects — read for one rule (its [id]) of one file. */
 internal class Forms(private val doc: Doc, private val id: String?) {
@@ -206,6 +206,7 @@ internal class Forms(private val doc: Doc, private val id: String?) {
         val name = (target as? Node.Scalar)?.text ?: return null.also { problem("{$key: …} must name a text") }
         return when (key) {
             "cap" -> Value.Cap(name)
+            "gauge" -> Value.Gauge(name)
             "arg" -> Value.Arg(name)
             "msg" -> MessageField.entries.firstOrNull { it.key == name }?.let { Value.Message(it) }.also { if (it == null) problem("unknown message field") }
             "re" -> ReplyField.entries.firstOrNull { it.key == name }?.let { Value.Reply(it) }.also { if (it == null) problem("unknown reply field") }
@@ -397,7 +398,12 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val replies = fields["replies"]?.let { doc.texts(it, name, "replies") } ?: emptyList()
     val args = doc.mapping(fields["args"], name, "args")?.entries?.mapNotNull { (arg, spec) -> argSpec(doc, name, arg, spec)?.let { arg to it } }?.toMap() ?: emptyMap()
     val classRule = classRule(doc, name, forms, fields["class"])
-    val maxFires = fields["max_fires"]?.let { if ((it as? Node.Scalar)?.literal == Literal.Null) null else doc.whole(it, name, "max_fires") }
+    // KP S5.8 T5: `max_fires: {gauge: <name>}` — the cap read through its gauge.
+    val maxFiresNode = fields["max_fires"]
+    val maxFiresGauge = (maxFiresNode as? Node.Mapping)?.let { mapping ->
+        (mapping.entries["gauge"] as? Node.Scalar)?.text?.takeIf { mapping.entries.size == 1 } ?: null.also { doc.problem(name, "max_fires must be a whole number, null or {gauge: <name>}") }
+    }
+    val maxFires = maxFiresNode?.takeIf { it !is Node.Mapping }?.let { if ((it as? Node.Scalar)?.literal == Literal.Null) null else doc.whole(it, name, "max_fires") }
     // S5.17 T6: a robot's sends of the kind have a cap of their own, apart from the seats' (P5 retro item 14).
     val maxFiresByRobots = fields["max_fires_by_robots"]?.let { doc.whole(it, name, "max_fires_by_robots") }
     // S5.4 T12: the replies to some kinds have a cap of their own, apart from the others'.
@@ -414,7 +420,7 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo, effects)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo, effects, maxFiresGauge)
 }
 
 /**
@@ -482,7 +488,7 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
     val mapping = doc.mapping(node, null, "the engagement file") ?: return null
     val fields = doc.fields(mapping, null)
     doc.version(fields)
-    listOf("roles", "graduation", "mailroom_declared_effects", "profile").filterNot { fields.has(it) }.forEach { doc.problem(null, "missing $it") }
+    listOf("roles", "graduation", "mailroom_declared_effects", "presets", "gauges").filterNot { fields.has(it) }.forEach { doc.problem(null, "missing $it") }
     val principles = fields["principles"]?.let { doc.texts(it, null, "principles") } ?: emptyList()
     val roles = doc.mapping(fields["roles"], null, "roles")?.entries?.map { (role, definition) ->
         val prose = doc.mapping(definition, role, "a role")?.let { doc.fields(it, role) }
@@ -516,11 +522,12 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
             MessageClass.entries.firstOrNull { it.name == (otherwise as? Node.Scalar)?.text } ?: MessageClass.B.also { doc.problem("second_key", "otherwise must name a class") })
             .also { read.close() }
     }
-    val profiles = doc.mapping(fields["autonomy_profiles"], null, "autonomy_profiles")?.entries?.entries?.associate { (profile, settings) ->
-        profile to (doc.mapping(settings, null, "autonomy profile $profile")?.entries?.mapNotNull { (key, value) -> doc.literal(value, null, "$profile.$key")?.let { key to it } }?.toMap() ?: emptyMap())
-    } ?: emptyMap()
-    val profile = fields["profile"]?.let { doc.text(it, null, "profile") }
-    if (profile != null && profile !in profiles) doc.problem(null, "profile '$profile' is not in autonomy_profiles")
+    // KP S5.8 T4 (D-418, D-457): the columns every gauge's table builds, and the gauges — the autonomy profiles are the gauge of classes.
+    val presets = fields["presets"]?.let { doc.texts(it, null, "presets") }.orEmpty()
+    if (fields.has("presets") && presets.isEmpty()) doc.problem(null, "presets: at least one, the first in force where no setting names another")
+    presets.groupBy { it }.filterValues { it.size > 1 }.keys.forEach { doc.problem(null, "presets: '$it' is named twice") }
+    val gauges = doc.mapping(fields["gauges"], null, "gauges")?.entries?.mapNotNull { (name, node) -> gauge(doc, name, node, presets) }
+        ?.associateBy { it.name } ?: emptyMap()
     val qa = doc.mapping(fields["qa"], null, "qa")?.let { doc.fields(it, null) }?.let { read ->
         EngagementQa(read["instances_per_office"]?.let { doc.whole(it, null, "qa.instances_per_office") } ?: 1,
             read["queue"]?.let { doc.text(it, null, "qa.queue") }, read["computer_use"]?.let { doc.textMap(it, null, "qa.computer_use") } ?: emptyMap(),
@@ -579,10 +586,67 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
         (listOfNotNull(default, wake) + kinds.values).filterNot { it in budgets }.distinct().forEach { doc.problem(null, "turns: '$it' is no budget") }
         if (default == null) null.also { doc.problem(null, "turns: a default budget, the stage's") } else Turns(default, wake, kinds)
     }
+    gauges.values.forEach { gauge ->
+        val limit = gauge.sets as? GaugeSets.Limit ?: return@forEach
+        if (limit.budget !in budgets) doc.problem(null, "gauges.${gauge.name}: sets the limit of unknown budget '${limit.budget}'")
+    }
+    gauges.values.groupBy { (it.sets as? GaugeSets.Limit)?.budget }.filterKeys { it != null }.filterValues { it.size > 1 }
+        .forEach { (budget, same) -> doc.problem(null, "gauges: ${same.joinToString(" and ") { it.name }} both set the limit of budget '$budget'") }
+    if (gauges.values.count { it.sets == GaugeSets.Classes } > 1) doc.problem(null, "gauges: one gauge sets the classes, not ${gauges.values.count { it.sets == GaugeSets.Classes }}")
+    budgets.values.forEach { budget ->
+        val gauge = (budget.allotment as? Allotment.Gauge)?.gauge ?: return@forEach
+        if ((gauges[gauge]?.sets as? GaugeSets.Limit)?.budget != budget.name) doc.problem(null, "budgets.${budget.name}: allotment {gauge: $gauge} names no gauge of its limit")
+    }
     fields.close()
-    return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
-        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals, light, turns)
+    return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, qa, identity, unguarded,
+        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals, light, turns, presets, gauges)
 }
+
+/**
+ * KP S5.8 T4 (D-418, D-419, D-457): one gauge of `engagement.yaml:gauges` — `what` (prose), `sets: class` or `limits: <a budget>`, and
+ * `positions`: each preset a built position — of classes a map of kind to class, of a limit `{value: <n>, decides: cap | budget}` —
+ * and any other named `not built`, which a setting is refused for until it is built.
+ */
+private fun gauge(doc: Doc, name: String, node: Node, presets: List<String>): Gauge? {
+    val owner = "gauges.$name"
+    val read = doc.fields(doc.mapping(node, null, owner) ?: return null, null)
+    fun problem(message: String) = doc.problem(null, "$owner: $message")
+    val what = read["what"]?.let { doc.text(it, null, "$owner.what") }
+    val setsNode = read["sets"]
+    val limitsNode = read["limits"]
+    val sets = when {
+        setsNode != null && limitsNode != null -> null
+        (setsNode as? Node.Scalar)?.text == CLASS_WORD -> GaugeSets.Classes
+        setsNode == null -> (limitsNode as? Node.Scalar)?.text?.let(GaugeSets::Limit)
+        else -> null
+    }.also { if (it == null) problem("sets: class, or limits: <a budget>") }
+    val written = doc.mapping(read["positions"], null, "$owner.positions")?.entries.orEmpty()
+    val positions = written.entries.associate { (position, value) ->
+        position to if ((value as? Node.Scalar)?.text == NOT_BUILT) null else sets?.let { position(doc, owner, position, value, it) }
+    }
+    read.close()
+    // A preset left out, or named not built, is a column missing; one written wrongly is its own problem, said once.
+    presets.filter { it !in written || (written[it] as? Node.Scalar)?.text == NOT_BUILT }.forEach { problem("the preset '$it' is a column of every table: a position built") }
+    positions.filter { (position, value) -> position !in presets && value != null }.keys.forEach { problem("'$it' is no preset: named, it is not built") }
+    return sets?.let { Gauge(name, what, it, positions) }
+}
+
+/** KP S5.8 T4: one built position — of classes a map of values, of a limit `{value: <n above zero>, decides: cap | budget}`. */
+private fun position(doc: Doc, owner: String, position: String, node: Node, sets: GaugeSets): GaugePosition? = when (sets) {
+    GaugeSets.Classes -> doc.mapping(node, null, "$owner.positions.$position")?.entries
+        ?.mapNotNull { (key, value) -> doc.literal(value, null, "$owner.positions.$position.$key")?.let { key to it } }?.toMap()?.let(GaugePosition::Classes)
+    is GaugeSets.Limit -> doc.mapping(node, null, "$owner.positions.$position")?.let { doc.fields(it, null) }?.let { read ->
+        val value = (read["value"] as? Node.Scalar)?.literal.let { it as? Literal.Number }?.value?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 0 }?.toInt()
+        val decides = Decides.entries.firstOrNull { it.key == (read["decides"] as? Node.Scalar)?.text }
+        read.close()
+        if (value == null || decides == null) null.also { doc.problem(null, "$owner.positions.$position: {value: <a whole number above zero>, decides: cap | budget}") }
+        else GaugePosition.Limit(value, decides)
+    }
+}
+
+/** KP S5.8 T4: the words of a gauge's table. */
+private const val CLASS_WORD = "class"
+internal const val NOT_BUILT = "not built"
 
 /**
  * KP S5.5 T1: one budget of `engagement.yaml:budgets` — `per` (stage, seat, office), `roles` (a list; for a stage's, the role that
@@ -616,14 +680,16 @@ private fun budget(doc: Doc, name: String, node: Node, roles: Map<String, Role>,
 private fun allotment(node: Node, caps: Map<String, Literal>, problem: (String) -> Unit): Allotment? {
     (node as? Node.Scalar)?.literal?.let { literal ->
         val units = (literal as? Literal.Number)?.value?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 0 }?.toInt()
-        return units?.let(Allotment::Units) ?: null.also { problem("allotment must be a whole number above zero, {cap: …} or {max_fires: …}") }
+        return units?.let(Allotment::Units) ?: null.also { problem("allotment must be a whole number above zero, {cap: …}, {max_fires: …} or {gauge: …}") }
     }
     val entry = (node as? Node.Mapping)?.entries?.entries?.singleOrNull()
     val target = (entry?.value as? Node.Scalar)?.text
     return when {
         entry?.key == "cap" && target != null -> if (target in caps) Allotment.Cap(target) else null.also { problem("allotment {cap: $target} is no cap") }
         entry?.key == "max_fires" && target != null -> Allotment.MaxFires(target)
-        else -> null.also { problem("allotment must be a whole number above zero, {cap: …} or {max_fires: …}") }
+        // KP S5.8 T11: a budget whose limit a gauge sets starts at the value of the position in force.
+        entry?.key == "gauge" && target != null -> Allotment.Gauge(target)
+        else -> null.also { problem("allotment must be a whole number above zero, {cap: …}, {max_fires: …} or {gauge: …}") }
     }
 }
 

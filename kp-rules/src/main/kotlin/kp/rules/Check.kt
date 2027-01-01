@@ -35,6 +35,8 @@ internal class Names {
     val blocks = mutableListOf<String>()
     /** KP S5.5 T3: the budgets a `spend`, a `move` or a robot's spend names. */
     val budgets = mutableListOf<String>()
+    /** KP S5.8 T5: the gauges a `{gauge: …}` reads. */
+    val gauges = mutableListOf<String>()
     /** Every requirement of the rule, and every one inside an `any` or a `not` — what a repeated block is looked for in. */
     val parts = mutableListOf<Requirement>()
 
@@ -84,6 +86,7 @@ internal class Names {
     fun value(value: Value) {
         when (value) {
             is Value.Cap -> caps += value.name
+            is Value.Gauge -> gauges += value.name
             is Value.Arg -> args += value.path
             is Value.Fact -> call(value.fact)
             is Value.Items -> value.items.forEach(::value)
@@ -147,9 +150,14 @@ internal class RulesCheck(
     private fun budgets() {
         engagement.budgets.values.forEach { budget ->
             val kind = (budget.allotment as? Allotment.MaxFires)?.kind ?: return@forEach
-            if (kinds[kind]?.maxFires == null) problem(Owner(ENGAGEMENT, null), "budgets.${budget.name}: allotment {max_fires: $kind} names no kind with max_fires")
+            if (kinds[kind]?.maxFires == null && kinds[kind]?.maxFiresGauge == null) problem(Owner(ENGAGEMENT, null), "budgets.${budget.name}: allotment {max_fires: $kind} names no kind with max_fires")
         }
         engagement.turns?.kinds?.keys?.filterNot { it in kinds }?.forEach { problem(Owner(ENGAGEMENT, null), "turns: unknown kind '$it'") }
+        // KP S5.8 T5: `max_fires: {gauge: …}` names a gauge of a limit.
+        kinds.values.forEach { kind ->
+            val gauge = kind.maxFiresGauge ?: return@forEach
+            if (engagement.gauges[gauge]?.sets !is GaugeSets.Limit) problem(Owner(KINDS, kind.name), "max_fires names unknown gauge '$gauge': no gauge sets a limit by that name")
+        }
     }
 
     private fun problem(owner: Owner, message: String) = report.add(owner.file, owner.id, message)
@@ -179,6 +187,8 @@ internal class RulesCheck(
         names.counters.filterNot { it in lifecycle.counters }.forEach { problem(owner, "unknown counter '$it'") }
         names.attestations.filterNot { it in vocabulary.attestations }.forEach { problem(owner, "unknown attestation '$it'") }
         names.budgets.filterNot { it in engagement.budgets }.forEach { problem(owner, "unknown budget '$it'") }
+        // KP S5.8 T5: a `{gauge: …}` reads a limit — a gauge of a budget's, not the gauge of classes.
+        names.gauges.filterNot { engagement.gauges[it]?.sets is GaugeSets.Limit }.forEach { problem(owner, "unknown gauge '$it': no gauge sets a limit by that name") }
         names.blocks.filterNot { it in engagement.blocks }.forEach { block ->
             problem(owner, if (block == STOP_GATE) UNNAMEABLE_GATE else "unknown engagement block '$block'")
         }
@@ -370,7 +380,7 @@ internal class RulesCheck(
         // Remove every edge capped per stage and every Bora-gate state; what remains must be acyclic.
         val capped = stage.transitions.filter { transition ->
             val kind = kinds[transition.kind]
-            kind != null && kind.window == Window.STAGE && (kind.maxFires ?: 0) > 0
+            kind != null && kind.window == Window.STAGE && ((kind.maxFires ?: 0) > 0 || kind.maxFiresGauge != null)
         }.map { it.from to it.to }.toSet()
         val gates = stage.states.values.filter { it.boraGate }.map { it.name }.toSet()
         val graph = mutableMapOf<String, MutableSet<String>>()

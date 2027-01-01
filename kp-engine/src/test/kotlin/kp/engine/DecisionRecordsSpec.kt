@@ -50,7 +50,7 @@ class DecisionRecordsSpec : StringSpec({
         val transition = read(transitionRecords(decision, "m-panda-000100").single()) as Transition
 
         listOf(delivered.rule, delivered.deliveryClass, delivered.counted, delivered.attested) shouldBe listOf("T-17", "A", mapOf("review_requests" to 1.toBigInteger()), listOf("done_lines_hold"))
-        observed(delivered) shouldBe setOf("pr.ready", "pr.head", "ci.state(of=abc)", "list.tasks_open", "list.found_untriaged", "now")
+        observed(delivered) shouldBe setOf("pr.ready", "pr.head", "ci.state(of=abc)", "list.tasks_open", "list.found_untriaged", "gauge approves", "now")
         listOf(transition.machine, transition.subject, transition.from, transition.to, transition.rule, transition.counted) shouldBe
             listOf("stage", STAGE, "building", "ready_for_review", "T-17", mapOf("review_requests" to 1.toBigInteger()))
     }

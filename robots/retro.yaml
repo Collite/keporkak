@@ -20,6 +20,10 @@ rules:
       gt: 0
     - counter: stops
       gt: 0
+  wait:  # S5.8: past the gauge's limit (gauges.retro_wakes) the wake waits — a hold whose release is the budget's owner's: a top-up
+  - fact: budget.left
+    budget: retro_wakes
+    gt: 0
   then:
   - wake: stage-retro
   - spend: retro_wakes  # S5.5: the wake is a unit of the budget (budgets.retro_wakes)
@@ -45,6 +49,10 @@ rules:
       wake: stage-retro
     gte:
       robot: stage_exit_cadence
+  wait:  # S5.8: past the gauge's limit (gauges.retro_wakes) the wake waits — a hold whose release is the budget's owner's: a top-up
+  - fact: budget.left
+    budget: retro_wakes
+    gt: 0
   then:
   - wake: stage-retro
   - spend: retro_wakes  # S5.5: the wake is a unit of the budget (budgets.retro_wakes)
@@ -60,6 +68,10 @@ rules:
   - fact: plan.last_stage_exited
   - not:
       fact: plan.open_ended
+  wait:  # S5.8: past the gauge's limit (gauges.retro_wakes) the wake waits — a hold whose release is the budget's owner's: a top-up
+  - fact: budget.left
+    budget: retro_wakes
+    gt: 0
   then:
   - wake: phase-retro
   - spend: retro_wakes  # S5.5: the wake is a unit of the budget (budgets.retro_wakes)

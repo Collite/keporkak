@@ -34,8 +34,8 @@ scenarios:
           replace: "budgets:\n  fix_rounds:"
           with: "budgets:\n  extra: {per: office, owner: bora, window: day, tops_up: [nobody]}\n  fix_rounds:"
         - file: rules/engagement.yaml
-          replace: "profile: supervised"
-          with: "refusals: {ask: teamlead}\nprofile: supervised"
+          replace: "presets:\n- bora"
+          with: "refusals: {ask: teamlead}\npresets:\n- bora"
     expect:
       failures: ["rules/engagement.yaml: budgets.extra: tops_up names unknown role 'nobody'", "rules/engagement.yaml: refusals: only ask: reports_to"]
   - name: "a kind addressed to {manager: …} that is not the sender"
@@ -49,5 +49,4 @@ scenarios:
       failures: ["rules/message-kinds.yaml: stop: to must be roles, {re: from}, {manager: from} or 'a seat'", "rules/stage-lifecycle.yaml: T-09: unknown kind 'stop'",
                  "rules/stage-lifecycle.yaml: T-10: unknown kind 'stop'", "rules/stage-lifecycle.yaml: T-11: unknown kind 'stop'",
                  "rules/stage-lifecycle.yaml: T-12: unknown kind 'stop'",
-                 "rules/engagement.yaml: budgets.stops: allotment {max_fires: stop} names no kind with max_fires",
                  "rules/engagement.yaml: turns: unknown kind 'stop'"]

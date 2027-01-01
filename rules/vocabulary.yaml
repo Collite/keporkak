@@ -296,6 +296,12 @@ facts:
     returns: int — what is left of the budget a top-up of this one by the sender gives from — the sender's own of the table's
       from, on the company's day; unknown where the budget gives from none (S5.5)
     source: L
+  budget.left:
+    params: budget
+    returns: int — what is left of the budget for the judgement's subject (its stage, its seat, the office) as the gauge that sets
+      its limit says it on the company's day — where the budget decides, what is left of it; where the cap decides, the table's
+      value less what was spent in the window, whatever was added; of a budget no gauge sets, what is left of it (S5.8)
+    source: L
   budget.lit:
     params: budget, subject, owner, left, ceiling, type
     returns: bool — the budget's light went on in a judgement — off before it, on after; reported by the mailroom once, with

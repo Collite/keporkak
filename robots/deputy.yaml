@@ -176,9 +176,9 @@ rules:
   if:
   - arg: verdict
     eq: FIX FIRST
-  - counter: fix_rounds
+  - counter: fix_rounds  # S5.8: through the gauge (gauges.fix_rounds)
     gte:
-      cap: fix_rounds_autonomous
+      gauge: fix_rounds
   then:
   - send: anomaly-stop
     to: teamlead

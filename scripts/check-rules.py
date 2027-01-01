@@ -232,7 +232,7 @@ if FIXTURE:
     # The roles master's pool names besides — the roster reserves a model for the principal (contracts.md §9).
     E = {"roles": {"coder": {}, "teamlead": {}, "principal": {}}, "graduation": {"never": []},
          "mailroom_declared_effects": given.get("mailroom_declared_effects", []), "caps": given.get("caps", {}),
-         "profile": given.get("profile", "supervised"), "autonomy_profiles": given.get("autonomy_profiles", {"supervised": {}})}
+         "presets": given.get("presets", ["bora"]), "gauges": given.get("gauges", {})}
     if "second_key" in given:
         E["second_key"] = given["second_key"]
     if "stop_gate" in given:
@@ -302,6 +302,8 @@ def sender_thresholds(senders):
 # none (Amendment 19): it is judged only when a turn is about to end, and a rule whose requirement equals its own
 # repeats nothing.
 BLOCKS = {name: E[name].get("require", []) for name in ("second_key",) if isinstance(E.get(name), dict)}
+# KP S5.8 T4: the gauges, by name — a table in the rules, position to values (D-418).
+GAUGES = E.get("gauges") if isinstance(E.get("gauges"), dict) else {}
 
 # An attestation is described in prose (contracts.md §4.4): the loader reads its description as text, and so does this.
 for name, description in (V.get("attestations") or {}).items():
@@ -524,9 +526,20 @@ if not fails:
 
 # A conservative satisfiability check: unknown relationships warn instead of hiding overlap.
 COMPARISONS = {"eq", "ne", "in", "gt", "gte", "lt", "lte"}
+class Gauged:
+    """KP S5.8 T5: a gauge's limit, whose number the position in force gives at each judgement — a symbol the check compares only
+    with itself: `lt` it and `gte` it cannot both hold."""
+    def __init__(self, name): self.name = name
+    def __eq__(self, other): return isinstance(other, Gauged) and other.name == self.name
+    def __hash__(self): return hash(self.name)
+# Each comparison with a symbol as the interval of numbers it leaves, as (low, low included, high, high included) against it: -1 below
+# every number, 0 the symbol, 1 above every number.
+AGAINST_A_SYMBOL = {"lt": (-1, False, 0, False), "lte": (-1, False, 0, True), "eq": (0, True, 0, True), "gte": (0, True, 1, False), "gt": (0, False, 1, False)}
 def constant(value):
     if isinstance(value, dict) and set(value) == {"cap"}:
         return E["caps"].get(value["cap"])
+    if isinstance(value, dict) and set(value) == {"gauge"}:
+        return Gauged(value["gauge"])
     if isinstance(value, (str, int, float, bool, list)) or value is None:
         return value
     return None
@@ -563,6 +576,14 @@ def can_hold(atoms):
         if value is not None:
             group.append((comparison, value))
     for constraints in groups.values():
+        # KP S5.8 T5: two comparisons with one gauge's limit hold together only where their intervals meet.
+        symbolic = [(comparison, value) for comparison, value in constraints if isinstance(value, Gauged) and comparison in AGAINST_A_SYMBOL]
+        for (left, one), (right, other) in itertools.combinations(symbolic, 2):
+            if one != other: continue
+            a, b = AGAINST_A_SYMBOL[left], AGAINST_A_SYMBOL[right]
+            low = max((a[0], not a[1]), (b[0], not b[1])); high = min((a[2], a[3]), (b[2], b[3]))
+            if low[0] > high[0] or low[0] == high[0] and (low[1] or not high[1]): return False
+        constraints = [(comparison, value) for comparison, value in constraints if not isinstance(value, Gauged)]
         equals = [value for comparison,value in constraints if comparison == "eq"]
         if equals and any(value != equals[0] for value in equals):
             return False
@@ -647,7 +668,13 @@ for name, kind in K.items():
     # A cap is a whole number, or null for the default, as the daemon's loader reads it (`Doc.whole`; S4.17 T4): 2.5, -1,
     # "3" or true would be counted against by the walker and refused by the loader.
     maximum = kind.get("max_fires")
-    if maximum is not None and (isinstance(maximum, bool) or not isinstance(maximum, (int, float)) or maximum < 0 or not float(maximum).is_integer()):
+    # KP S5.8 T5: or the cap read through its gauge, `{gauge: <name>}`, a gauge of a limit.
+    if isinstance(maximum, dict):
+        if set(maximum) != {"gauge"} or not isinstance(maximum["gauge"], str):
+            fail(f"{name}: max_fires must be a whole number, null or {{gauge: <name>}}")
+        elif not isinstance((GAUGES.get(maximum["gauge"]) or {}).get("limits"), str):
+            fail(f"rules/message-kinds.yaml: {name}: max_fires names unknown gauge '{maximum['gauge']}': no gauge sets a limit by that name")
+    elif maximum is not None and (isinstance(maximum, bool) or not isinstance(maximum, (int, float)) or maximum < 0 or not float(maximum).is_integer()):
         fail(f"{name}: max_fires must be a whole number")
     # S5.17 T6: a robot's sends of the kind have a cap of their own, a whole number as max_fires is.
     robots = kind.get("max_fires_by_robots")
@@ -789,10 +816,14 @@ def check_engagement_budgets():
             if isinstance(allotment, dict) and len(allotment) == 1 and "cap" in allotment:
                 if allotment["cap"] not in E.get("caps", {}): fail(f"{label}: allotment {{cap: {allotment['cap']}}} is no cap")
             elif isinstance(allotment, dict) and len(allotment) == 1 and "max_fires" in allotment:
-                if not isinstance(K.get(allotment["max_fires"], {}).get("max_fires"), int):
+                if not isinstance(K.get(allotment["max_fires"], {}).get("max_fires"), (int, dict)):
                     fail(f"{label}: allotment {{max_fires: {allotment['max_fires']}}} names no kind with max_fires")
+            elif isinstance(allotment, dict) and len(allotment) == 1 and "gauge" in allotment:
+                # KP S5.8 T11: a budget whose limit a gauge sets starts at the value of the position in force.
+                if (GAUGES.get(allotment["gauge"]) or {}).get("limits") != name:
+                    fail(f"{label}: allotment {{gauge: {allotment['gauge']}}} names no gauge of its limit")
             elif not (isinstance(allotment, int) and not isinstance(allotment, bool) and allotment > 0):
-                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}} or {{max_fires: …}}")
+                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}}, {{max_fires: …}} or {{gauge: …}}")
         if budget.get("window") not in ("stage", "day"): fail(f"{label}: window must be stage or day")
         for role in budget.get("tops_up") or []:
             if role != "reports_to" and role not in roles: fail(f"{label}: tops_up names unknown role '{role}'")
@@ -885,9 +916,24 @@ for n in sorted(states):
 for c in loops: fail(f"uncapped cycle without a Bora gate: {' → '.join(c)}")
 ok(f"no cycle survives once the {len(capped)} capped edges and {len(gate)} Bora-gate states are removed")
 
-# 6. engagement references; the profile in force is one of autonomy_profiles (contracts.md §4.3)
-if "profile" not in E: fail("missing profile")
-elif E["profile"] not in (E.get("autonomy_profiles") or {}): fail(f"profile '{E['profile']}' is not in autonomy_profiles")
+# 6. engagement references; KP S5.8 T4 (D-418, D-457): the presets are the columns of every gauge's table — each a position built —
+# and a position that is no preset is named `not built`; a gauge sets the classes or a budget's limit.
+PRESETS = E.get("presets") or []
+if "presets" not in E: fail("missing presets")
+if "gauges" not in E: fail("missing gauges")
+for gname, gauge in GAUGES.items():
+    label = f"gauges.{gname}"
+    sets, limits = (gauge or {}).get("sets"), (gauge or {}).get("limits")
+    if not ((sets == "class" and limits is None) or (sets is None and isinstance(limits, str))): fail(f"{label}: sets: class, or limits: <a budget>"); continue
+    if limits is not None and limits not in (E.get("budgets") or {}): fail(f"{label}: sets the limit of unknown budget '{limits}'")
+    positions = (gauge or {}).get("positions") or {}
+    for preset in PRESETS:
+        if positions.get(preset) in (None, "not built"): fail(f"{label}: the preset '{preset}' is a column of every table: a position built")
+    for position, values in positions.items():
+        if position not in PRESETS and values != "not built": fail(f"{label}: '{position}' is no preset: named, it is not built")
+        elif values != "not built" and limits is not None and not (isinstance(values, dict) and set(values) == {"value", "decides"}
+                and isinstance(values["value"], int) and not isinstance(values["value"], bool) and values["value"] > 0 and values["decides"] in ("cap", "budget")):
+            fail(f"rules/engagement.yaml: {label}.positions.{position}: {{value: <a whole number above zero>, decides: cap | budget}}")
 for kname in E["graduation"]["never"]:
     if kname not in K: fail(f"graduation.never names unknown kind '{kname}'")
 ok("engagement.yaml references resolve")
@@ -1131,6 +1177,10 @@ class Walk:
         # again after every step; `held_now` and `released_now` are what the step kept and let go, which its `expect:` reads.
         self.held_back=[]
         self.held_now=[];self.released_now=[]
+        # KP S5.8 T6: the settings the walk's rules are read with — `settings: {company: …, project: …}`, as the two files write them;
+        # none, every gauge at the first preset. T11: each budget's ceiling and what is left of it, by (budget, subject, day).
+        self.settings=definition.get("settings",{}) or {}
+        self.books={}
         self.set_stage(self.stage)
     def set_stage(self, stage):
         self.stage=stage
@@ -1195,11 +1245,88 @@ class Walk:
     def counter(self,name):
         declaration=L.get("counters",{}).get(name,{}) if isinstance(L.get("counters"),dict) else {}
         return (self.shared_counters if declaration.get("scope")=="effort" else self.current["counters"]).get(name,0)
+    # KP S5.8 T5, T6, T11: a gauge's position in force, its limit, and the budgets it sets — as kp-engine's Gauges and Budgeting read them.
+    def position(self,gauge):
+        """The position of [gauge] at this step: the phase's own said --now (unless a later --now of the project or the company), else
+        the project's, else the company's, else the first preset; a gauge of a budget kept for a seat or the office reads no phase."""
+        company=self.settings.get("company") or {};project=self.settings.get("project") or {}
+        budget=E.get("budgets",{}).get(GAUGES.get(gauge,{}).get("limits"))
+        phase=None if budget is not None and budget.get("per")!="stage" else self.stage.rsplit("/",1)[0] if "/" in str(self.stage) else None
+        own=((project.get("phases") or {}).get(phase) or {}).get(gauge) if phase else None
+        if own and own.get("now"):
+            wider=[entry for entry in ((project.get("gauges") or {}).get(gauge),(company.get("gauges") or {}).get(gauge)) if entry]
+            if not any(entry.get("now") and str(entry.get("at",""))>str(own.get("at","")) and entry.get("at") for entry in wider):return own["position"]
+        for scope in (project,company):
+            entry=(scope.get("gauges") or {}).get(gauge)
+            if entry:return entry["position"]
+        return (E.get("presets") or [None])[0]
+    def limit(self,gauge):
+        """The limit of [gauge] in the position in force: {value, decides}; None for a gauge of classes or none."""
+        position=(GAUGES.get(gauge,{}).get("positions") or {}).get(self.position(gauge))
+        return position if isinstance(position,dict) and "value" in position else None
+    def budget_subject(self,budget):
+        per=E.get("budgets",{}).get(budget,{}).get("per")
+        if per=="stage":return self.stage
+        if per=="seat":return self.ctx.get("args",{}).get("seat",self.ctx.get("trigger",{}).get("seat",self.ctx.get("from")))
+        return "office"
+    def book(self,budget,subject):
+        """The ceiling and what is left of [budget] for [subject] in its window — the stage's, or the walk's day — from its start."""
+        definition=E.get("budgets",{}).get(budget,{})
+        key=(budget,subject,self.walk_day() if definition.get("window")=="day" else None)
+        if key not in self.books:
+            start=self.allotment(budget)
+            self.books[key]=[start,start]
+        return self.books[key]
+    def allotment(self,budget):
+        set_by=((self.settings.get("company") or {}).get("allotments") or {}).get(budget)
+        if set_by:return set_by["units"]
+        allotment=E.get("budgets",{}).get(budget,{}).get("allotment")
+        if isinstance(allotment,dict) and "gauge" in allotment:return (self.limit(allotment["gauge"]) or {}).get("value")
+        if isinstance(allotment,dict) and "cap" in allotment:return E.get("caps",{}).get(allotment["cap"])
+        if isinstance(allotment,dict) and "max_fires" in allotment:return K.get(allotment["max_fires"],{}).get("max_fires")
+        return allotment
+    def gauge_of(self,budget):
+        return next((name for name,gauge in GAUGES.items() if gauge.get("limits")==budget),None)
+    def gauge_value(self,gauge):
+        """`{gauge: …}`: where the cap decides, the table's value; where the budget does, its ceiling for the judgement's subject."""
+        limit=self.limit(gauge)
+        if limit is None:return MISSING
+        if limit.get("decides")=="cap":return limit["value"]
+        budget=GAUGES[gauge]["limits"]
+        ceiling=self.book(budget,self.budget_subject(budget))[0]
+        return limit["value"] if ceiling is None else ceiling
+    def budget_left(self,budget):
+        """The fact `budget.left`: where a gauge's cap decides, its value less what was spent; else what is left of the budget."""
+        if budget not in E.get("budgets",{}):return MISSING
+        ceiling,left=self.book(budget,self.budget_subject(budget))
+        gauge=self.gauge_of(budget);limit=self.limit(gauge) if gauge else None
+        if limit is not None and limit.get("decides")=="cap":return limit["value"]-((ceiling-left) if ceiling is not None and left is not None else 0)
+        return MISSING if left is None else left
+    def spend(self,budget,units):
+        if budget not in E.get("budgets",{}):return
+        entry=self.book(budget,self.budget_subject(budget))
+        if entry[1] is not None:entry[1]-=units
+    def move(self,budget,units):
+        """Units added to [budget]: given from the sender's own of its `from` — none when the Admin signs, who adds from nothing."""
+        definition=E.get("budgets",{}).get(budget)
+        if definition is None:return
+        giver=None if self.ctx.get("signed")=="bora" and self.ctx.get("role")=="bora" else self.ctx.get("from")
+        source=definition.get("from") if giver is not None else None
+        if source in E.get("budgets",{}):
+            per=E["budgets"][source].get("per")
+            entry=self.book(source,self.stage if per=="stage" else giver if per=="seat" else "office")
+            entry[0]=None if entry[0] is None else entry[0]-units;entry[1]=None if entry[1] is None else entry[1]-units
+        entry=self.book(budget,self.budget_subject(budget))
+        entry[0]=None if entry[0] is None else entry[0]+units;entry[1]=None if entry[1] is None else entry[1]+units
+    def units(self,effect):
+        units=self.value(effect.get("units",1))
+        return units if isinstance(units,int) and not isinstance(units,bool) else 0
     def fact(self, ref):
         name=ref["fact"]
         params={key:self.value(value) for key,value in ref.items() if key not in COMPARISONS|{"fact"}}
         if name=="stage.state":return self.state("stage")
         if name=="phase.state":return self.state("phase")
+        if name=="budget.left":return self.budget_left(params.get("budget"))
         if name=="bora.present":return self.state("presence")=="present"
         if name=="thread.state":return self.state("flag_thread")
         # The seat machine answers a seat's state, as the engine answers it from the log (D-81): the state of the seat asked about.
@@ -1251,6 +1378,7 @@ class Walk:
         if set(value)=={"msg"}:return self.ctx.get(value["msg"],MISSING)
         if set(value)=={"trigger"}:return path_value(self.ctx.get("trigger",{}),value["trigger"])
         if set(value)=={"cap"}:return E["caps"].get(value["cap"],MISSING)
+        if set(value)=={"gauge"}:return self.gauge_value(value["gauge"])
         if set(value)=={"engagement"}:return path_value(E,value["engagement"])
         if set(value)=={"robot"}:return (self.robot.get("thresholds",{}) if self.robot else ROBOT_THRESHOLDS).get(value["robot"],MISSING)
         for namespace in ("roster","office","budget"):
@@ -1296,7 +1424,13 @@ class Walk:
         return None
     def classification(self,kind):
         definition=kind["class"]
-        return next((case["class"] for case in definition.get("cases",[]) if self.holds(case["if"])),definition["default"])
+        case=next((case["class"] for case in definition.get("cases",[]) if self.holds(case["if"])),None)
+        if case is not None:return case
+        # KP S5.8 T4, T6: else the class the gauge of classes gives the kind in the position in force — what the Admin approves.
+        gauge=next((name for name,item in GAUGES.items() if (item or {}).get("sets")=="class"),None)
+        values=((GAUGES[gauge].get("positions") or {}).get(self.position(gauge)) if gauge else None) or {}
+        preset=values.get(self.ctx.get("kind")) if isinstance(values,dict) else None
+        return preset if preset in ("A","B","C") else definition["default"]
     def effects(self, effects, request_id, rule=None):
         for effect in effects:
             if "if" in effect and not self.holds(effect["if"]):continue
@@ -1315,6 +1449,11 @@ class Walk:
                 self.requested.append(f"{operation} ({self.ctx.get('kind')}{' '+seat if isinstance(seat,str) else ''})")
             elif "emit" in effect:
                 self.emissions.append({"kind":effect["emit"],"from":"mailroom","to":self.value(effect["to"]),"args":filled(self.value(effect.get("args",{})),self.stage)})
+            # KP S5.8 T11: a budget spent or moved, followed where a gauge's budget decides; the day's budgets begun anew.
+            elif "spend" in effect:self.spend(self.value(effect["spend"]),self.units(effect))
+            elif "move" in effect:self.move(self.value(effect["move"]),self.units(effect))
+            elif "reset" in effect:
+                for key in [key for key in self.books if key[2] is not None]:del self.books[key]
     def waited(self,wait,owner):
         """S5.4 T5, S5.6 T2: a `wait:` that fails keeps its rule back — the engine's HOLD: [Kept] is raised, and the judgement
         that met it undoes itself ([transitions]). A wait that holds changes nothing."""
@@ -1380,7 +1519,8 @@ class Walk:
                         if error:raise WalkError(f"{rule['id']}: {error}")
                         sends.append(message)
                     elif "spend" in action:
-                        continue  # KP S5.5 T3: a budget spent changes nothing the walker follows; the engine's harness reads it
+                        # KP S5.8 T11: a wake spends its budget — what the gauge's wait reads next time.
+                        if record:self.spend(action["spend"],1)
                     else:
                         wakes.append(action["wake"])
                         if record:self.history.append({"operation":"seat.wake","mode":action["wake"],"role":robot["role"],"rule":rule["id"],"stage":self.stage,"tick":self.index})
@@ -1498,6 +1638,8 @@ class Walk:
             counted,apart=counted_as(kind_name,kind,by_robot,reply)
             key=fires_key(counted,window,self.stage,who,step.get("session","default"),args.get("seat"),self.walk_day())
             maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
+            # KP S5.8 T5: the cap read through its gauge.
+            if isinstance(maximum,dict) and "gauge" in maximum:maximum=self.gauge_value(maximum["gauge"])
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum:raise Refusal(kind_name,f"kind {kind_name} cap exhausted")
@@ -1516,6 +1658,8 @@ class Walk:
             # The rule that refuses: the first candidate of the machines in their order, and of their subjects, as the engine
             # names it; the kind when none leaves the state.
             raise Refusal(self.first_candidate or kind_name,f"no arrow from {self.state('stage')} for {kind_name}")
+        # KP S5.8 T11: what the kind's delivery does to a budget, after its arrows — as the engine spends it.
+        if not operation and self.messages.get(request_id,{}).get("status")=="delivered":self.effects(K[kind_name].get("effects",[]),request_id,kind_name)
         if not operation:self.history.append(copy.deepcopy(self.ctx))
         else:self.history.append({"operation":operation,"result":self.ctx["result"],"stage":self.stage,"tick":self.index})
         observed=self.robot_rules("op" if operation else "delivered",operation or kind_name)
@@ -1581,6 +1725,7 @@ class Walk:
             counted,apart=counted_as(kind_name,kind,by_robot,held.get("re") or {})
             key=fires_key(counted,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"),self.walk_day())
             maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
+            if isinstance(maximum,dict) and "gauge" in maximum:maximum=self.gauge_value(maximum["gauge"])
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if self.require(kind["require"]) is not None or (isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum):
                 self.ctx.update(status="refused",tick=self.index)
@@ -1722,6 +1867,8 @@ class Walk:
         "fired":"the rules the last step fired, which `TRACE` prints after each step; what they did is held",
         "observed":"what the robots did on the last step — rules, sends, wakes — which `TRACE` prints after each step (S4.16); what they sent is held",
         "first_candidate":"the first candidate of the last transitions read, which names a refusal",
+        "settings":"the walk's settings as written (S5.8): the same in every order",
+        "books":"each budget's ceiling and what is left of it (S5.8), which a requirement reads through `{gauge: …}` and `budget.left`: what it decided is in the states, the refusals and the holds the end holds",
         "held_now":"what the last step kept back (S5.6), which `TRACE` prints after each step; what still waits is held in `held_back`",
         "released_now":"what the last step let go (S5.6), which `TRACE` prints after each step; what it did is held",
         "in_group":"whether an unordered step's events are being played: never, at an end",
@@ -1844,7 +1991,7 @@ if not FIXTURE:
     # What S0.1's round trip lost and S1.0 put back: a YAML dump drops comments, so edit these files as text.
     KEPT = {"rules/stage-lifecycle.yaml": ["# Guards: `observed` = the daemon checks the world"],
             "rules/message-kinds.yaml": ["# Fields: from/to (roles;", "  # ---- the start gate"],
-            "rules/engagement.yaml": ["# Default deny:"] + [f"  {cap}: " for cap in ("refusals_per_seat_per_day", "fix_rounds_autonomous",
+            "rules/engagement.yaml": ["# Default deny:"] + [f"  {cap}: " for cap in ("refusals_per_seat_per_day",
                 "resumes_per_stage", "seat_gone_events_per_stage", "proposals_per_stage", "tail_retries", "qa_requests_per_stage")]}
     for name, kept in KEPT.items():
         lines = (ROOT / name).read_text().splitlines()

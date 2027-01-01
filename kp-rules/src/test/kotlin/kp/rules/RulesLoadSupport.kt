@@ -105,8 +105,9 @@ fun fixtureFiles(given: YamlMap): Map<String, String> {
     val robots = given.get<YamlList>("robots")?.items.orEmpty()
     val secondKey = given.get<YamlNode>("second_key")?.let { """, "second_key": ${jsonOf(it)}""" }.orEmpty()
     val stopGate = given.get<YamlNode>("stop_gate")?.let { """, "stop_gate": ${jsonOf(it)}""" }.orEmpty()
-    val profile = given.get<YamlNode>("profile")?.let(::jsonOf) ?: "\"supervised\""
-    val profiles = given.get<YamlNode>("autonomy_profiles")?.let(::jsonOf) ?: """{"supervised": {}}"""
+    // KP S5.8 T4: the gauges' columns and tables — one preset and no gauge where a scenario names none.
+    val presets = given.get<YamlNode>("presets")?.let(::jsonOf) ?: """["bora"]"""
+    val gauges = given.get<YamlNode>("gauges")?.let(::jsonOf) ?: "{}"
     val declared = given.get<YamlNode>("mailroom_declared_effects")?.let(::jsonOf) ?: "[]"
     val vocabulary = part("vocabulary").let { it.substring(0, it.lastIndexOf('}')) + """, "version": 1}""" }
     // A scheduled seat's job names kinds of master's rule set (S5.3 T12), which a fixture's own kinds need not hold: as the
@@ -119,7 +120,7 @@ fun fixtureFiles(given: YamlMap): Map<String, String> {
         // The roles master's pool files name besides — the roster reserves a model for the principal — so that the pool,
         // which no fixture is about, raises nothing.
         "rules/engagement.yaml" to """{"version": 1, "roles": {"coder": {}, "teamlead": {}, "principal": {}}, "graduation": {"never": []},
-            "mailroom_declared_effects": $declared, "caps": ${part("caps")}, "profile": $profile, "autonomy_profiles": $profiles$secondKey$stopGate}""",
+            "mailroom_declared_effects": $declared, "caps": ${part("caps")}, "presets": $presets, "gauges": $gauges$secondKey$stopGate}""",
         "rules/vocabulary.yaml" to vocabulary,
     ) + robots.mapIndexed { index, robot -> "robots/fixture-$index.yaml" to ordered(robot, index) }
 }

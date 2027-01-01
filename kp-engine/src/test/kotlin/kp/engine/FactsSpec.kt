@@ -63,7 +63,7 @@ class FactsSpec : StringSpec({
             *sent("m-panda-000003", "stop", from = "coder-1", to = "principal", args = """{"sc": "SC-3"}"""),
             *sent("m-panda-000004", "stop", from = "coder-1", to = "principal", args = """{"sc": "SC-9"}""", stage = "KP/P1/S1.3"),
         ))
-        requiring("{fact: log.count, kind: stop, scope: stage, where: {sc: SC-3}, eq: {cap: fix_rounds_autonomous}}").failure(state = stops) shouldBe null
+        requiring("{fact: log.count, kind: stop, scope: stage, where: {sc: SC-3}, eq: {cap: resumes_per_stage}}").failure(state = stops) shouldBe null
         requiring("{fact: log.count, kind: stop, scope: phase, eq: {cap: max_fires_default}}").failure(state = stops) shouldBe null
         requiring("{fact: log.count, kind: stop, scope: stage, since: triage, eq: {cap: tail_retries}}").failure(state = stops) shouldBe null
         requiring("{fact: log.count, kind: stop, scope: stage, window: 1m, eq: 0}").failure(table("now" to "2026-11-15T10:03:00Z"), state = stops) shouldBe null

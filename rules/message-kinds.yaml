@@ -263,7 +263,7 @@ kinds:
     class:
       default: C
       cases: []
-    max_fires: 2
+    max_fires: {gauge: stops}  # S5.8: the cap through its gauge (2 in both columns; gauges.stops)
     deadline: 4h
     on_expiry: escalate to Bora (B)
     reply: triage
@@ -879,9 +879,9 @@ kinds:
                 arg: verdict
                 eq: FIX FIRST
             - not:
-                counter: fix_rounds
+                counter: fix_rounds  # S5.8: through the gauge (gauges.fix_rounds)
                 gte:
-                  cap: fix_rounds_autonomous
+                  gauge: fix_rounds
         class: C
     max_fires: 4
     max_fires_in_reply_to:  # S5.4 (D-483): a confirmation after a take counts apart from the fix rounds' re-verdicts
@@ -949,7 +949,7 @@ kinds:
     - reviewer
     - coder
     fires: '-'
-    guard: emitted on the 3rd FIX FIRST (fix_rounds = 2)
+    guard: emitted on the FIX FIRST at the gauge fix_rounds (fix_rounds = 2)
     class:
       default: C
       cases: []
@@ -969,9 +969,9 @@ kinds:
           - floors_checked
     window: stage
     require:
-    - counter: fix_rounds
-      eq:
-        cap: fix_rounds_autonomous
+    - counter: fix_rounds  # S5.8: through the gauge, as T-24 that emits it
+      gte:
+        gauge: fix_rounds
     expiry:
     - transition: T-27
   grant:
@@ -2462,7 +2462,7 @@ kinds:
     class:
       default: A
       cases: []
-    max_fires: 6
+    max_fires: {gauge: status_reports}  # S5.8: the cap through its gauge (6 in both columns; gauges.status_reports)
     deadline: null
     on_expiry: '-'
     reply: '-'

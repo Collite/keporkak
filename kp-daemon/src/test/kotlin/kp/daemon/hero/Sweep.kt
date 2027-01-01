@@ -815,6 +815,9 @@ private class Sweeper(private val root: Path) {
         is Value.Items -> value.items.map { value(it, world) ?: return null }.let(Datum::Items)
         is Value.Fields -> value.fields.mapValues { value(it.value, world) ?: return null }.let(Datum::Fields)
         is Value.Cap -> rules.engagement.caps[value.name]?.let(::literal)
+        // KP S5.8 T5: a gauge's limit in the position in force — the sweep's world has no settings: the first preset's value.
+        is Value.Gauge -> rules.engagement.gauges[value.name]?.let { gauge -> gauge.positions[kp.engine.positionOf(rules, gauge.name, null).position] as? kp.rules.GaugePosition.Limit }
+            ?.let { Datum.Number(it.value.toBigDecimal()) }
         is Value.Arg -> value.path.split('.').fold(Datum.Fields(world.args) as Datum?) { at, key -> (at as? Datum.Fields)?.fields?.get(key) }
         is Value.Fact -> when (value.fact.name) {
             "review.open_blockers" -> world.seeds.filterIsInstance<Seed.Sent>().lastOrNull { it.args["blockers"] != null }

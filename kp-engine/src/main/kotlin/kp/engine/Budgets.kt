@@ -75,7 +75,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
         val subjects = state.budgets.keys.filter { it.first == budget.name }.map { it.second }
             .ifEmpty { listOf(OFFICE_SUBJECT).takeIf { budget.per == BudgetScope.OFFICE }.orEmpty() }
         subjects.map { subject ->
-            val start = allotment(budget)
+            val start = allotment(budget, subject)
             record(Spent(budget.name, subject, owner(budget, subject), start, start, false, day, rule, reset = true), before = null)
         }
     }
@@ -98,17 +98,47 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
         val written = entries.lastOrNull { it.budget == budget.name && it.subject == subject }
         if (written != null) return Triple(written.ceiling, written.left, written.light)
         val standing = state.budgets[budget.name to subject]
-        if (standing == null || budget.window == Window.DAY && standing.day != day) return Triple(allotment(budget), allotment(budget), null)
+        if (standing == null || budget.window == Window.DAY && standing.day != day) return Triple(allotment(budget, subject), allotment(budget, subject), null)
         return Triple(standing.ceiling, standing.left, standing.light)
     }
 
-    /** The start of [budget]: its units, its cap's value, or its kind's `max_fires`; null for a budget only counted. */
-    private fun allotment(budget: Budget): Long? = when (val allotment = budget.allotment) {
-        is Allotment.Units -> allotment.units.toLong()
-        is Allotment.Cap -> (rules.engagement.caps[allotment.cap] as? Literal.Number)?.value?.toLong()
-        is Allotment.MaxFires -> rules.kinds[allotment.kind]?.maxFires?.toLong()
-        null -> null
+    /**
+     * KP S5.8 T11: what is left of [name] for [subject] as the gauge that sets its limit says it now — where the budget decides, what
+     * is left of it; where the cap decides, the table's value less what was spent in the window, whatever was added to it. A budget no
+     * gauge sets: what is left of it. Null when the rules name no such budget, or it is only counted.
+     */
+    fun limitLeft(name: String, subject: String): Long? {
+        val budget = rules.engagement.budgets[name] ?: return null
+        val (ceiling, left, _) = standing(budget, subject)
+        val gauge = gaugeOfBudget(rules, name) ?: return left
+        val limit = limitAt(gauge, positionOf(rules, gauge.name, phaseOf(budget, subject))) ?: return left
+        if (limit.decides == kp.rules.Decides.BUDGET) return left
+        // What was spent in the window: the ceiling less what is left — a unit added raises both.
+        val spent = if (ceiling != null && left != null) ceiling - left else 0L
+        return limit.value.toLong() - spent
     }
+
+    /** KP S5.8 T11: the ceiling of [name] for [subject] now — the start and what was added to it; null when unknown or only counted. */
+    fun ceiling(name: String, subject: String): Long? = rules.engagement.budgets[name]?.let { standing(it, subject).first }
+
+    /**
+     * The start of [budget] for [subject]: the allotment the company's settings set for it (KP S5.8 T10), else its units, its cap's
+     * value, its kind's `max_fires`, or (KP S5.8 T11) its gauge's value in the position in force; null for a budget only counted.
+     */
+    private fun allotment(budget: Budget, subject: String): Long? {
+        if (budget.allotment == null) return null
+        rules.settings.company?.allotments?.get(budget.name)?.let { return it.units.toLong() }
+        return when (val allotment = budget.allotment) {
+            is Allotment.Units -> allotment.units.toLong()
+            is Allotment.Cap -> (rules.engagement.caps[allotment.cap] as? Literal.Number)?.value?.toLong()
+            is Allotment.MaxFires -> rules.kinds[allotment.kind]?.maxFires?.toLong()
+            is Allotment.Gauge -> rules.engagement.gauges[allotment.gauge]?.let { gauge -> limitAt(gauge, positionOf(rules, gauge.name, phaseOf(budget, subject)))?.value?.toLong() }
+            null -> null
+        }
+    }
+
+    /** KP S5.8 T6: the phase whose position a budget of [subject] reads — a stage's budget, its stage's phase; a seat's or the office's, none. */
+    private fun phaseOf(budget: Budget, subject: String): String? = subject.takeIf { budget.per == BudgetScope.STAGE }?.let(::phaseOf)
 
     /** The light (D-416): on at the last quarter of the ceiling, at the latest at the last units left — as `budget_light` says. */
     private fun light(ceiling: Long?, left: Long?): Boolean {

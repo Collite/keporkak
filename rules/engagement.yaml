@@ -108,7 +108,6 @@ caps:  # defaults; message-kinds.yaml may narrow, never widen
   max_fires_default: 3
   hops_per_thread: 8
   refusals_per_seat_per_day: 3  # 3rd → nudge cc Bora + pause (F5 δ)
-  fix_rounds_autonomous: 2  # 3rd by Principal grant, 4th by Bora (D-23)
   resumes_per_stage: 2  # 3rd needs Bora (RV-15)
   seat_gone_events_per_stage: 3  # then pause for Bora (RV-16)
   proposals_per_stage: 2  # then back to planned + Principal ping (RV-17)
@@ -141,21 +140,22 @@ refusals_not_counted:  # S5.17 (D-480): a refusal for no fault of the seat — n
 - budget.slot_open
 # S5.5 (D-407, D-415 to D-417; architecture.md §10.3): a cap of the first set is also a budget — who owns it, how much there is to
 # start with and when it starts again, who may add to it and from which budget. This file holds the start only: what is spent
-# and moved are `budget` records on the log, and what is left is the fold's. The caps still rule: a budget refuses nothing.
+# and moved are `budget` records on the log, and what is left is the fold's. S5.8: a budget whose limit a gauge sets starts at the
+# value of the position in force, and where that position says so it decides — else the cap does, as in S5.5.
 # per: one budget for each stage, each seat of its roles, or the office · roles: for a stage's, the role that spends it ·
-# owner: a role, or reports_to — the spender's manager, the Admin at the top of the line · allotment: units, a cap, or a kind's
-# max_fires — a budget said of a cap starts where the cap does · window: stage, or day (the company's local day) · tops_up: who
+# owner: a role, or reports_to — the spender's manager, the Admin at the top of the line · allotment: units, a cap, a kind's
+# max_fires — a budget said of a cap starts where the cap does — or a gauge (S5.8) · window: stage, or day (the company's local day) · tops_up: who
 # may add to it besides the Admin, and from: the budget of theirs it gives from. The Admin adds from nothing of his own.
 budgets:
   fix_rounds:  # a stage's fix rounds: T-20 and T-21 spend one; the Principal's grant (T-25) gives one, the Admin's ruling (T-30) adds one
     per: stage
     roles: [coder]
     owner: reports_to
-    allotment: {cap: fix_rounds_autonomous}
+    allotment: {gauge: fix_rounds}  # S5.8: the gauge's value (gauges.fix_rounds); 3rd by the Principal's grant, 4th by Bora (D-23)
     window: stage
     tops_up: [principal]
     from: grants
-  grants:  # the Principal's one grant of a third fix round, a stage's (fix_rounds_with_principal_grant less fix_rounds_autonomous)
+  grants:  # the Principal's one grant of a third fix round, a stage's (fix_rounds_with_principal_grant less the gauge's value)
     per: stage
     roles: [principal]
     owner: reports_to
@@ -165,29 +165,29 @@ budgets:
     per: seat
     roles: [principal, teamlead, pool]
     owner: reports_to
-    allotment: {max_fires: status-report}
+    allotment: {gauge: status_reports}  # S5.8: the gauge's value, which the kind's max_fires reads
     window: day
   stops:  # a stage's stops; the third is the Admin's to give
     per: stage
     roles: [coder]
     owner: reports_to
-    allotment: {max_fires: stop}
+    allotment: {gauge: stops}  # S5.8: the gauge's value, which the kind's max_fires reads
     window: stage
   stuck:  # the STUCK: lines of a stage's coder, each a wake of the TeamLead (TL-2)
     per: stage
     roles: [coder]
     owner: reports_to
-    allotment: 3
+    allotment: {gauge: stuck}  # S5.8: the gauge's value, which TL-2's wait reads
     window: stage
   retro_wakes:  # the Retro's wakes of a day (RET-1 to RET-3); the Admin's (D-456)
     per: office
     owner: bora
-    allotment: 6
+    allotment: {gauge: retro_wakes}  # S5.8: the gauge's value, which RET-1 to RET-3's wait reads
     window: day
   reaper_wakes:  # the Reaper's wakes of a day (REAP-1); the Admin's (D-456)
     per: office
     owner: bora
-    allotment: 3
+    allotment: {gauge: reaper_wakes}  # S5.8: the gauge's value, which REAP-1's wait reads
     window: day
   management:  # the turns of a day of the TeamLead's and the Principal's seats, booked by the kind that woke each (turns:)
     per: seat
@@ -243,26 +243,71 @@ second_key:  # U-6: the autonomous merge guard
       fact: roster.floor_rank
   otherwise:
     class: B
-profile: supervised  # the autonomy profile in force (contracts.md §4.3); changing it is an edit of this file, recorded like any reload
-autonomy_profiles:  # F1 γ presets over the classes (chosen per effort on the board; v1 = supervised)
-  supervised:
-    assignment-proposal: B
-    merge: C
-    deploy-request: C
-    phase-exit-request: B
-    presence.pause_tail: true
-  assisted:
-    assignment-proposal: B
-    merge: A
-    deploy-request: C
-    phase-exit-request: B
-    presence.pause_tail: true
-  autonomous:
-    assignment-proposal: queue
-    merge: A
-    deploy-request: A
-    phase-exit-request: B
-    presence.pause_tail: false
+# S5.8 (D-418, D-419, D-457; architecture.md §10.4): a gauge is a table, position to values; the Admin chooses a position with one
+# signed line — `sudo kp gauge <name> <position>` — for the company, the project or a phase, and it is in force at the next judgement.
+# A gauge only chooses among the values written here: it adds no arrow and no kind. Every table builds two columns, the presets:
+# Bora's, in force where no setting names another, and the careful one. A position named `not built` is refused until it is built.
+presets:
+- bora
+- careful
+gauges:
+  approves:  # what the Admin approves: the class a kind goes under where its own cases say none (the autonomy profiles until S5.8)
+    what: what the Admin approves — a kind's class where its own cases say none
+    sets: class
+    positions:
+      bora:  # as the office ran until S5.8 (the profile `supervised`)
+        assignment-proposal: B
+        merge: C
+        deploy-request: C
+        phase-exit-request: B
+        presence.pause_tail: true
+      careful:  # he approves every merge and every deploy too
+        assignment-proposal: B
+        merge: B
+        deploy-request: B
+        phase-exit-request: B
+        presence.pause_tail: true
+      assisted: not built  # was a profile: merges run without him
+      autonomous: not built  # was a profile: assignments queue, merges and deploys run without him
+  # A gauge of a limit: `value` is the cap's number and the budget's starting allotment; `decides` who refuses at it. Where the cap
+  # decides, the uses in the window are counted against the value and a top-up changes nothing; where the budget decides, what is
+  # left of it refuses, and a top-up — the Admin's, or a grant — raises its ceiling.
+  fix_rounds:  # a stage's autonomous fix rounds (T-20, T-21; T-24 asks the Principal for a grant at the limit)
+    what: a stage's fix rounds before the Principal is asked for a grant
+    limits: fix_rounds
+    positions:
+      bora: {value: 2, decides: budget}
+      careful: {value: 2, decides: cap}
+  stops:  # a stage's stops (the kind stop)
+    what: a stage's stops
+    limits: stops
+    positions:
+      bora: {value: 2, decides: budget}
+      careful: {value: 2, decides: cap}
+  status_reports:  # a seat's status reports of a day (the kind status-report)
+    what: a seat's status reports of a day
+    limits: status_reports
+    positions:
+      bora: {value: 6, decides: budget}
+      careful: {value: 6, decides: cap}
+  stuck:  # the STUCK: lines of a stage that wake the TeamLead (TL-2); one past the limit waits for a top-up
+    what: the wakes of the TeamLead for a stage's STUCK lines
+    limits: stuck
+    positions:
+      bora: {value: 3, decides: budget}
+      careful: {value: 3, decides: cap}
+  retro_wakes:  # the Retro's wakes of a day (RET-1 to RET-3); one past the limit waits for a top-up
+    what: the Retro's wakes of a day
+    limits: retro_wakes
+    positions:
+      bora: {value: 6, decides: budget}
+      careful: {value: 6, decides: cap}
+  reaper_wakes:  # the Reaper's wakes of a day (REAP-1); one past the limit waits for a top-up
+    what: the Reaper's wakes of a day
+    limits: reaper_wakes
+    positions:
+      bora: {value: 3, decides: budget}
+      careful: {value: 3, decides: cap}
 qa:  # D-30, D-31
   instances_per_office: 1
   queue: QA's own rules — robots/qa.yaml
