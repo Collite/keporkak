@@ -71,6 +71,7 @@ object Rules {
         val uses = uses(lifecycle, kinds, engagement, robots)
         checkPoolValues(report, uses, values)
         checkCountersRead(report, lifecycle, uses)
+        checkTheOfficesGate(report, uses)
         checkBlocksNotRepeated(report, engagement, uses)
         checkBlocksNameNoBlock(report, engagement)
         rosterRoles(report, roster, engagement)

@@ -79,7 +79,8 @@ private fun edited(scenario: Scenario): Map<String, String> = edits(scenario)!!.
 fun pythonFailures(scenario: Scenario): List<String> {
     // An edit scenario: the validator's verdict is the one its expect names — `check-rules.py --self-test` holds it to that, on
     // a copy where it asks the loader (KP S5.2 T5); asked from here, it would start a Gradle build inside this one.
-    if (edits(scenario) != null) return expectedFailures(scenario)
+    // S6.6 T2: a walk's line in the expect is the walker's, as below — the loader walks nothing.
+    if (edits(scenario) != null) return expectedFailures(scenario).filterNot { it.startsWith("walk ") }
     val result = runCommand(listOf(File(root, "build/python/bin/python").path, "scripts/check-rules.py",
         "--fixture", scenario.fixture.path, "--scenario", scenario.index.toString()))
     return result.output.lines().filter { it.startsWith("FAIL ") }.map { it.removePrefix("FAIL ") }

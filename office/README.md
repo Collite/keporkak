@@ -1963,3 +1963,32 @@ your inbox and an issue on `kp-toy`. Nothing of this holds a stage of `keporkak`
 
 **What not to do.** Do not give the office's gate to `keporkak`, do not point the engine's unit at your own `docker.service` or
 its socket, and do not make the wrapper yours (`chown`): the engine would refuse to start, and rightly.
+
+## 30. A merge done by your hand (S6.6, Amendment 135)
+
+**What changed (S6.6, D-494, D-495).** S5.8 passed, its merge conflicted with master, and its coder's `master-taken` was refused:
+`take-master`'s judgement observed no head, so the office could not count the branch's new commits. You merged its pull request
+#365 by hand (`57f1c7e`), and the stage stood in `taking_master`, where no arrow led to `merged`: its exit was refused. Now
+`take-master` observes the head (T-116), and a merge by your hand is recorded by your word — the one line:
+
+    sudo kp rule <a message id of the stage> merged commit=<the merge's commit>
+
+For a stage in `passed` or `taking_master` the office reads the pull request: observed merged, the stage moves to `merged`
+(T-126, T-127), the commit on the log in your word, and its exit then goes as any other — it frees the stage's seats. Open, or
+closed and not merged: refused, with what was observed. No seat can send it. A TeamLead's `stage-exit` refused in those states
+prints this line. Take a message of the stage that is no ticket you already answered — its `take-master`, or the `merge` that
+failed; a ticket answered once refuses a second answer.
+
+**For S5.8, once this stage is installed:**
+
+    sudo kp rule m-dsk-036686 merged commit=57f1c7e3ee6c9f3b0f5b2667fcb45bf32432f2eb
+
+`m-dsk-036686` is S5.8's `take-master`. Then its TeamLead sends `stage-exit` as for any merged stage.
+
+**What you will notice.** The ruling is delivered with the transition T-127, and `kp status` shows S5.8 `merged`, then
+`exited`. Its exit's build of the office finds no `git.merge` of the stage that ended `ok` — the merge was yours, not the
+office's — and says so; you install by hand, as the list of S6.6 says.
+
+**What not to do.** Do not send this for a stage the office can still merge: a passed stage whose master moved takes master
+in (§27). Do not name a commit other than the merge's: the office reads that the pull request is merged, not which commit
+merged it.

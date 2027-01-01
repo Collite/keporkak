@@ -10,6 +10,11 @@ private const val STOP_GATE = "stop_gate"
 /** `{holds: stop_gate}`, reported (contracts.md §4.1, Amendment 19). */
 private const val UNNAMEABLE_GATE = "{holds: stop_gate} — stop_gate is no block a {holds: …} may name: it is judged only when a turn is about to end"
 
+/** D-450: the fact that names the repositories with the office's gate, the robot's kind that runs it, and the repository never given it. */
+internal const val OFFICE_GATE_FACT = "stage.office_gate"
+internal const val NIGHTLY_RUN = "nightly-run"
+internal const val THE_OFFICES_OWN = "keporkak"
+
 /** Where a name appears, for the problem that reports it. */
 internal data class Owner(val file: String, val id: String?)
 
@@ -66,8 +71,12 @@ internal class Names {
         }
     }
 
+    /** KP S6.6 T2 (D-450): each repository the office's gate is given to here — a `stage.office_gate`'s `repos`, a `nightly-run`'s `repo`. */
+    val officeGates = mutableListOf<String>()
+
     fun call(fact: FactCall) {
         facts += fact.name
+        if (fact.name == OFFICE_GATE_FACT) fact.params["repos"]?.let { repos -> officeGates += if (repos is Value.Items) repos.items.mapNotNull(::text) else listOfNotNull(text(repos)) }
         fact.params.forEach { (name, param) ->
             if (name == "kind" || name == "since") text(param)?.let { kinds += it }
             if (name == "since") ((param as? Value.Fields)?.fields?.get("wake"))?.let(::text)?.let { modes += it }
@@ -100,6 +109,7 @@ internal class Names {
 
     fun action(action: Action) {
         if (action is Action.Send) { text(action.to)?.let { destinations += it }; value(action.to); action.args.values.forEach(::value) }
+        if (action is Action.Send && action.kind == NIGHTLY_RUN) action.args["repo"]?.let(::text)?.let { officeGates += it }
         if (action is Action.Spend) budgets += action.budget
     }
 
@@ -459,6 +469,16 @@ internal fun checkBlocksNameNoBlock(report: Report, engagement: Engagement) {
     }
     for ((block, requirements) in engagement.blocks) {
         requirements.flatMap(::named).toSortedSet().forEach { report.add(ENGAGEMENT, block, "names the block '$it' — a block never names a block") }
+    }
+}
+
+/**
+ * KP S6.6 T2 (contracts.md §7 "For S5.11", Amendment 133; D-450): the office's gate is never given to the repository that builds the
+ * office — there the required check stays GitHub's own, so the office can be mended without the office. In `check-rules.py`'s words.
+ */
+internal fun checkTheOfficesGate(report: Report, uses: List<Pair<Owner, Names>>) {
+    for ((owner, names) in uses) names.officeGates.filter { it == THE_OFFICES_OWN }.forEach { repo ->
+        report.add(owner.file, owner.id, "gives the office's gate to $repo, the repository that builds the office — its required check stays GitHub's own (D-450)")
     }
 }
 

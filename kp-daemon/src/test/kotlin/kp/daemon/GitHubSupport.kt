@@ -47,13 +47,28 @@ private val REPOSITORIES get() = listOf("keporkak", "kp-toy", "project")
  * listens on. With [made], the log holds the stage's `worktree.create`, ended `ok` on that branch in `kp-toy` (S3.11).
  * Its world is the service's ([ServiceWorld]), and its journal is kept; the pin facts read this checkout's profiles (S4.5).
  */
-class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"), up: Boolean = true, made: Boolean = true) : AutoCloseable {
+class GitHubOffice(
+    states: Map<String, String> = mapOf(TOY_STAGE to "building"),
+    up: Boolean = true,
+    made: Boolean = true,
+    /** S6.6 T4: the office's performers; each operation ends `ok` by default. */
+    operations: Operations = Operations { _, done -> done(OperationResult.Ok()) },
+    /** S6.6 T5: records of the log written after the seeded states, in one judgement — a log that stands as another's did. */
+    records: List<String> = emptyList(),
+    /** S6.6: the office's main checkouts are clean repositories of the spec's own, as a merge's `git.stray_changes` reads them. */
+    checkouts: Boolean = false,
+) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "github-")
     val project: Path = repository(folder.resolve("project")).also { project ->
         write(project, "toy/tasks-p0-s0.1-skeleton.md", LIST)
         git(project, "add", "-A")
         git(project, "commit", "--quiet", "-m", "cut S0.1")
         seed(project, states)
+        if (records.isNotEmpty()) kp.log.LogWriter.open(project, kp.model.OfficeId("panda")).use { log ->
+            val judgement = log.judgement()
+            records.forEach { judgement.add(json(it), kp.model.StageId(TOY_STAGE)) }
+            judgement.close("2026-11-20T08:00:00Z")
+        }
         // The stage's worktree was made on the list's branch in kp-toy: what its repository and branch are read from (S3.11).
         if (made) placed(project, TOY_STAGE, "kp-toy", TOY_BRANCH)
     }
@@ -67,12 +82,22 @@ class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"),
         offices.writeText(offices.readText()
             .replace(Regex("(?m)^    project: \\{checkout: [^,]+,"), "    project: {checkout: \"$project\",")
             .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"$secrets\""))
+        // S6.6 T4, T5: a merge reads `git.stray_changes` of the office's main checkouts — here two clean ones of the spec's own,
+        // not the machine's, which a runner does not hold.
+        if (checkouts) {
+            val clean = listOf("keporkak", "kp-toy").associateWith { name ->
+                repository(folder.resolve("checkouts/$name")).also { dir -> write(dir, "README.md", "$name\n"); git(dir, "add", "-A"); git(dir, "commit", "--quiet", "-m", "start") }
+            }
+            offices.writeText(offices.readText().replace(Regex("(?m)^    repos: \\{keporkak: [^,]+, kp-toy: [^}]+\\}"),
+                "    repos: {keporkak: \"${clean.getValue("keporkak")}\", kp-toy: \"${clean.getValue("kp-toy")}\"}"))
+            check("repos: {keporkak: ~" !in offices.readText()) { "pool/offices.yaml still names a main checkout of the machine's" }
+        }
     }
     val journal = CopyOnWriteArrayList<String>()
     // Rules that do not load stop the office here with their problems, each naming its line (S3.12).
     private val rules = InForceRules.of(RuleFiles(root).read()).let { (rules, load) -> rules ?: error("the rules do not load: ${load.problems.joinToString("; ")}") }
     val world = ServiceWorld(ProjectWorld.of(rules, "panda", project) { journal += it }, GitHubWorld.of("panda", project, api, root = checkout) { journal += it })
-    val office: Office = Office.start("panda", project, root, world, Operations { _, done -> done(OperationResult.Ok()) }, NoSeats, Clock { Instant.parse("2026-11-21T09:00:00Z") })
+    val office: Office = Office.start("panda", project, root, world, operations, NoSeats, Clock { Instant.parse("2026-11-21T09:00:00Z") })
         .also(world::reading)
 
     init {
@@ -80,6 +105,9 @@ class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"),
     }
 
     fun send(seat: String, input: String): Answer = office.submit(Sender.Seat(seat), json(input)).answered()
+
+    /** S6.6 T5: the Admin's message, signed as the Admin's client under sudo signs it, or not. */
+    fun admin(input: String, signed: Boolean = true): Answer = office.submit(Sender.Bora(signed = signed), json(input)).answered()
 
     /** [fact] with [params], as a judgement about the toy's stage asks it. */
     fun observe(fact: String, vararg params: Pair<String, kp.engine.Datum>) = world.observe(FactRef(fact, params.toMap()), TOY_STAGE)
@@ -91,6 +119,9 @@ class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"),
         val judged = lines.filterIsInstance<kp.model.Record>().first { it.json["id"]?.jsonPrimitive?.content == id && it.json["event"]?.jsonPrimitive?.content in setOf("delivered", "refused") }
         return judged.json["observed"]?.jsonObject.orEmpty().mapValues { (_, value) -> if (value is JsonPrimitive && !value.isString) value.content else value.toString() }
     }
+
+    /** [stage]'s state, as the office's fold holds it (S6.6 T4). */
+    fun state(stage: String): String? = office.state.machine("stage", stage)?.state
 
     fun endsWithAJudgedLine(): Boolean = office.lines().last().entry is kp.model.Judged && Judgements.outsideAJudgement(office.lines().map { it.entry }).isEmpty()
 

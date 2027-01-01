@@ -17,6 +17,12 @@
 - **HA-3 Reading the log.** `kp log [--stage <stage>] [--seat <seat>] [--kind <kind>] [--since <duration>] [--follow]` —
   the messages that match, newest first, one line each as `kp messages` prints them; `--follow` then each as it comes.
   Unsigned; it writes nothing. `D-423`
+- **HA-7 A merge done by your hand.** `sudo kp rule <a message id of the stage> merged commit=<the merge's commit>` — for a
+  stage in `passed` or `taking_master` whose pull request you merged yourself: the office reads the pull request, and
+  observed merged the stage moves to `merged` (T-126, T-127), the commit on the log in your word; then its exit goes as
+  any other. Open, or closed and not merged: refused, with what was observed. Take a message of the stage that is no
+  ticket you answered — its `take-master`, or the `merge` that failed. A seat's `stage-exit` refused in those states
+  prints this line. `S6.6, Amendment 135, D-494`
 
 ## What he does to the service
 

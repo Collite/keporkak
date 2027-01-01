@@ -10,7 +10,9 @@
 # its module share, fails the gate with the line. The heroes (kp-daemon's hero/) are `just hero`'s and are never in a
 # module's `test`. Lines marked S6.3 were measured on dsk on 2026-12-28 from the gate's own JUnit reports (S6.3 T4).
 # Lines marked S6.4 were measured on dsk on 2026-12-29, the module run alone with what it builds not up to date and the
-# build cache off, as on CI's empty cache (S6.4 T2, T6).
+# build cache off, as on CI's empty cache (S6.4 T2, T6). Lines marked S6.6 were measured on dsk on 2027-01-01, the spec run
+# alone by `just spec` (S6.6 T3); TheHandsRehearsedSpec, listed at S5.7 by its shape and never by its seconds, took 6 s there
+# with both clients and left the list.
 #
 # The lint's own specs (`just lint` ran them a moment before)
 kp-rules:DecidesNothingSpec              lint
@@ -38,12 +40,11 @@ kp-daemon:AReleaseIsBuiltAndTaggedSpec    35 s
 kp-daemon:TheOfficeFollowsOriginSpec      35 s
 kp-model:EngineBoundarySpec               34 s
 kp-daemon:ThePushWhenBoraIsAskedSpec      32 s
-kp-daemon:TheHandsRehearsedSpec          S5.7: both clients as processes, twice for each command, and a fold of the log in a third
 kp-daemon:ARetireIsReadSpec               28 s
 kp-daemon:TheStandingSeatsAreCompactedSpec 27 s
 kp-daemon:TheQaSeatSpec                   26 s
 kp-daemon:WhatStopsAStallSpec             24 s
-kp-rules:RulesLoadSpec                    24 s
+kp-rules:RulesLoadSpec                    30 s · S6.6
 kp-daemon:BorasHandOnTheOfficeSpec        23 s
 kp-daemon:AScheduledSeatsJobSpec          73 s · S6.3
 kp-daemon:TheSameExpectationsSpec         35 s · S6.3
