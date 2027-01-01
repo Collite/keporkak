@@ -3,6 +3,7 @@ package kp.daemon
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kp.mailroom.Sender
 import kp.mailroom.Status
 
@@ -39,8 +40,9 @@ class TheAdminSpeaksForARoleSpec : StringSpec({
             val spoken = office.messages().single { it.kind == "status-report" && it.from.value == "teamlead" }
             listOf(speaking.from.value, speaking.by, speaking.signed, speaking.body, speaking.plainArgs) shouldBe
                 listOf("bora", "bora-cli", true, "teamlead-1 is gone and the board must say so", mapOf("role" to "teamlead", "kind" to "status-report"))
-            listOf(spoken.by, spoken.signed, spoken.subject, spoken.pointers?.map { it.value }) shouldBe
-                listOf("bora-cli", true, "status-report — the Admin as teamlead", listOf("mail:${speaking.id.value}"))
+            // Signed on its line, as the contract asks; read as no signature of the Admin's own — it is the role's message (review-093 B1).
+            listOf(spoken.by, spoken.json["signed"].toString(), spoken.signed, spoken.subject, spoken.pointers?.map { it.value }) shouldBe
+                listOf("bora-cli", "true", false, "status-report — the Admin as teamlead", listOf("mail:${speaking.id.value}"))
             said.text shouldContain "delivered ${speaking.id.value}"
             said.text shouldContain "delivered ${spoken.id.value}"
             said.text shouldContain "(from teamlead, by the Admin)"
@@ -59,6 +61,29 @@ class TheAdminSpeaksForARoleSpec : StringSpec({
             said.text shouldContain "refused "
             said.text shouldContain "— status-report: "
             office.messages().single { it.kind == "status-report" }.from.value shouldBe "teamlead"
+        }
+    }
+
+    "review-093 B1: a role's message sent by kp as with re on a ticket's item is judged as the role's own — it answers no ticket of the Admin's, and twice is as the role's twice" {
+        TestOffice().use { office ->
+            office.send("principal", """{"kind": "ruling-request", "stage": "KP/P2/S2.1", "subject": "which stage", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "cut it", "citation": "contracts.md §4.5"}}""")
+            val item = office.id("ruling-request")
+            val ticket = office.ticket(item)
+            fun open() = office.office.state.tickets[ticket]?.answeredBy
+            val report = """{"kind": "status-report", "stage": "KP/P2/S2.1", "re": "$item", "subject": "the TeamLead's", "args": {"doing_now": "quiet", "after_approval": "nothing"}}"""
+
+            val own = office.send("teamlead", report)
+            own.status shouldBe Status.DELIVERED
+            open() shouldBe null
+
+            val asRole = arrayOf("as", "teamlead", "status-report", "--stage", "KP/P2/S2.1", "--re", item, "doing_now=quiet", "after_approval=nothing", "--reason", "the seat is gone")
+            office.kp(*asRole, peer = ROOT).let { it.code shouldBe 0; it.text shouldContain "(from teamlead, by the Admin)" }
+            open() shouldBe null
+            // The second, as the TeamLead's own second would be: delivered, no "answered once" — that guard is of the Admin's answers.
+            office.kp(*asRole, peer = ROOT).let { it.code shouldBe 0; it.text shouldNotContain "answered once" }
+            office.send("teamlead", report).status shouldBe Status.DELIVERED
+            open() shouldBe null
+            office.kp("inbox").text shouldContain "#$ticket · "
         }
     }
 })
