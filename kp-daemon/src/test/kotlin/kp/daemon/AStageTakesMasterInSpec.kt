@@ -38,7 +38,7 @@ class AStageTakesMasterInSpec : FreeSpec({
             if (request.operation == "git.merge" && merges.incrementAndGet() == 1) done(OperationResult.Failed("the pull request conflicts with master"))
             else done(OperationResult.Ok())
         }
-        GitHubOffice(states = mapOf(TOY_STAGE to "passed"), operations = operations).use { office ->
+        GitHubOffice(states = mapOf(TOY_STAGE to "passed"), operations = operations, checkouts = true).use { office ->
             // The passed head: ONE_BACK, approved by the reviewer, CI green.
             fun at(head: String) {
                 office.github.toyPullRequests(pull("state" to "open", "closed_at" to null, "merged_at" to null, "merged" to false, "head.sha" to head))

@@ -36,7 +36,7 @@ import kp.facts.Answer as Recorded
  */
 class AHandMergeIsRecordedSpec : FreeSpec({
     "a stage in taking_master whose take-master observed no head, as S5.8's: its exit is refused with the line to type; a seat's ruling, and the Admin's while the pull request is not merged, are refused; merged, his word moves it to merged and its exit goes" {
-        GitHubOffice(states = mapOf(TOY_STAGE to "passed"), records = S5_8_STANDS).use { office ->
+        GitHubOffice(states = mapOf(TOY_STAGE to "passed"), records = S5_8_STANDS, checkouts = true).use { office ->
             office.state(TOY_STAGE) shouldBe "taking_master"
             office.github.on("/repos/Collite/kp-toy/pulls/1/files", answer = Recorded(200, jsonList(recordedItem("compare.json", "files.0", "filename" to "README.md"))))
             // Closed by hand, not merged.
@@ -80,7 +80,7 @@ class AHandMergeIsRecordedSpec : FreeSpec({
         val operations = Operations { request, done ->
             if (request.operation == "git.merge") done(OperationResult.Failed("the pull request conflicts with master")) else done(OperationResult.Ok())
         }
-        GitHubOffice(states = mapOf(TOY_STAGE to "passed"), operations = operations).use { office ->
+        GitHubOffice(states = mapOf(TOY_STAGE to "passed"), operations = operations, checkouts = true).use { office ->
             office.github.toyPullRequests(pull("state" to "open", "closed_at" to null, "merged_at" to null, "merged" to false, "head.sha" to ONE_BACK))
             office.github.toyCheckRuns(ONE_BACK, recorded("check-runs.json"))
             office.github.toyReviews(byTheReviewer(ONE_BACK, "APPROVED", "2026-11-21T08:30:00Z"))

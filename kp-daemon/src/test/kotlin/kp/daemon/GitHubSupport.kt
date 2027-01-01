@@ -55,6 +55,8 @@ class GitHubOffice(
     operations: Operations = Operations { _, done -> done(OperationResult.Ok()) },
     /** S6.6 T5: records of the log written after the seeded states, in one judgement — a log that stands as another's did. */
     records: List<String> = emptyList(),
+    /** S6.6: the office's main checkouts are clean repositories of the spec's own, as a merge's `git.stray_changes` reads them. */
+    checkouts: Boolean = false,
 ) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "github-")
     val project: Path = repository(folder.resolve("project")).also { project ->
@@ -80,6 +82,16 @@ class GitHubOffice(
         offices.writeText(offices.readText()
             .replace(Regex("(?m)^    project: \\{checkout: [^,]+,"), "    project: {checkout: \"$project\",")
             .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"$secrets\""))
+        // S6.6 T4, T5: a merge reads `git.stray_changes` of the office's main checkouts — here two clean ones of the spec's own,
+        // not the machine's, which a runner does not hold.
+        if (checkouts) {
+            val clean = listOf("keporkak", "kp-toy").associateWith { name ->
+                repository(folder.resolve("checkouts/$name")).also { dir -> write(dir, "README.md", "$name\n"); git(dir, "add", "-A"); git(dir, "commit", "--quiet", "-m", "start") }
+            }
+            offices.writeText(offices.readText().replace(Regex("(?m)^    repos: \\{keporkak: [^,]+, kp-toy: [^}]+\\}"),
+                "    repos: {keporkak: \"${clean.getValue("keporkak")}\", kp-toy: \"${clean.getValue("kp-toy")}\"}"))
+            check("repos: {keporkak: ~" !in offices.readText()) { "pool/offices.yaml still names a main checkout of the machine's" }
+        }
     }
     val journal = CopyOnWriteArrayList<String>()
     // Rules that do not load stop the office here with their problems, each naming its line (S3.12).
