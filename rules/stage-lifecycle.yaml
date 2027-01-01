@@ -2096,7 +2096,7 @@ transitions:
   to: '*'
   guard: 'master''s whole check is red after a merge (observed, S5.11; architecture.md §10.2, the source S5.6 left out) · a
     hold on the repository whose release is the TeamLead''s; its robot wakes it (TL-5) · it ends when a later whole check is
-    green: the merge that mends it runs one; where none runs, a re-run of the check on master does (office/README.md §28)'
+    green: the merge that mends it runs one; where none runs, a re-run of the check on master does (office/README.md §29)'
   'on': fact
   require:
   - fact: master.check
@@ -2352,6 +2352,7 @@ flag_thread:
   - held
   - ruled
   - expired
+  - answered  # S5.7: a tell of the Admin's answered by its seat
   transitions:
   - from: asked
     to: ruled
@@ -2430,12 +2431,49 @@ flag_thread:
     - fact: bora.present
     - fact: thread.open
     effects: []
+  - from: asked
+    to: answered
+    kind: tell-answer
+    guard: 'the seat answers the Admin''s tell before its deadline (S5.7, D-426) · told to him, nothing more'
+    id: FLAG_THREAD-10
+    'on': message
+    require: []
+    effects: []
+  - from: asked
+    to: held
+    kind: tell
+    guard: 'no answer by the tell''s deadline (S5.7, D-426) · a hold on its thread, whose release is the Admin''s; it ends with the seat''s answer, or his ruling done'
+    id: FLAG_THREAD-09
+    'on': expiry
+    require: []
+    effects:
+    - hold:
+        msg: thread
+      release: bora
+      until:
+        any:
+        - fact: thread.state
+          thread:
+            trigger: subject
+          eq: answered
+        - fact: thread.state
+          thread:
+            trigger: subject
+          eq: ruled
+  - from: held
+    to: answered
+    kind: tell-answer
+    guard: 'the seat answers the Admin''s tell after its deadline (S5.7) · the hold on the thread is released'
+    id: FLAG_THREAD-11
+    'on': message
+    require: []
+    effects: []
   - from: '*'
     to: '*'
     kind: nightly-run
     guard: 'the nightly run (S5.11, D-384): one dispatch — the integration tests on the repository QA''s robot names, and apart
       from them the specs it takes out (observed), one run each — never on the repository that builds the office (D-450)'
-    id: FLAG_THREAD-09
+    id: FLAG_THREAD-12
     'on': message
     require: []
     effects:
@@ -2457,7 +2495,7 @@ flag_thread:
     to: '*'
     kind: nightly-red
     guard: 'a red nightly opens an issue and tells the TeamLead (class C); it holds nothing (S5.11, architecture.md §10.13)'
-    id: FLAG_THREAD-10
+    id: FLAG_THREAD-13
     'on': message
     require: []
     effects:
@@ -2472,7 +2510,7 @@ flag_thread:
     to: '*'
     kind: taken-out-result
     guard: 'a spec taken out ran apart in the nightly: its result is written to its issue (D-384); it blocks nothing'
-    id: FLAG_THREAD-11
+    id: FLAG_THREAD-14
     'on': message
     require: []
     effects:

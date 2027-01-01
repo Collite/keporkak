@@ -1,7 +1,7 @@
 # S5.11 T8, T9 (architecture.md §10.13; D-384): the office's clock names the nightly run; QA's robot asks the office for it
 # (QA-7), and the office dispatches, by one operation, the integration tests and, apart from them, the specs the repository
-# takes out — one run each (FLAG_THREAD-09). The integration run ends red: QA's robot tells the TeamLead, class C, and an issue is opened
-# (QA-8, FLAG_THREAD-10); nothing is held. The spec taken out passed: its result is written to its issue (QA-9, FLAG_THREAD-11),
+# takes out — one run each (FLAG_THREAD-12). The integration run ends red: QA's robot tells the TeamLead, class C, and an issue is opened
+# (QA-8, FLAG_THREAD-13); nothing is held. The spec taken out passed: its result is written to its issue (QA-9, FLAG_THREAD-14),
 # and it blocks nothing. No stage moves.
 # A run's id and an issue's number are written with a word before them: the daemon's player reads an all-digit scalar as a
 # number, quoted or not, where the office's facts hand them as text.
@@ -44,7 +44,7 @@ steps:
   expect:
     state: building
     transitions:
-    - FLAG_THREAD-09
+    - FLAG_THREAD-12
 - operation: workflow.dispatch
   request: nightly
   result: ok
@@ -74,7 +74,7 @@ steps:
     state: building
     class: C
     transitions:
-    - FLAG_THREAD-10
+    - FLAG_THREAD-13
 - operation: issue.file
   request: red
   result: ok
@@ -108,7 +108,7 @@ steps:
   expect:
     state: building
     transitions:
-    - FLAG_THREAD-11
+    - FLAG_THREAD-14
 - operation: issue.comment
   request: result
   result: ok

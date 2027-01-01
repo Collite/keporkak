@@ -3,7 +3,7 @@
 # (/usr/local/libexec/keporkak/kp-engine-root, office/engine/kp-engine-root): no container of it sees the office's
 # secrets, its home, its terminals, its processes, its cgroups or its loopback (spike 1, second part).
 # `just install` (scripts/install.py) writes it to ~/.config/systemd/user/ as it stands; after the Admin's root step he enables
-# and starts it once (`systemctl --user enable --now kp-engine.service`, office/README.md §28), and it runs from the office
+# and starts it once (`systemctl --user enable --now kp-engine.service`, office/README.md §29), and it runs from the office
 # user's start on. The daemon starts nothing: `tests.containers` fails, saying so, while its socket is not there. Its socket
 # is under the home, which every seat's fence hides; the daemon hands it, by path, to the run with containers and nothing else.
 

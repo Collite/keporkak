@@ -622,7 +622,7 @@ kinds:
   nightly-run:
     from: qa
     to: daemon
-    fires: 'flag thread: *→* (FLAG_THREAD-09)'
+    fires: 'flag thread: *→* (FLAG_THREAD-12)'
     guard: 'QA''s robot on the office''s clock (QA-7) · the office dispatches the integration tests, and apart from them the
       specs taken out, which block nothing'
     class:
@@ -657,7 +657,7 @@ kinds:
     to: teamlead
     cc:
     - bora
-    fires: 'flag thread: *→* (FLAG_THREAD-10)'
+    fires: 'flag thread: *→* (FLAG_THREAD-13)'
     guard: 'QA''s robot: the nightly''s integration run ended red (QA-8, observed) · an issue is opened; the TeamLead is told;
       it holds nothing unless the Principal sends a stop'
     class:
@@ -687,7 +687,7 @@ kinds:
   taken-out-result:
     from: qa
     to: daemon
-    fires: 'flag thread: *→* (FLAG_THREAD-11)'
+    fires: 'flag thread: *→* (FLAG_THREAD-14)'
     guard: 'QA''s robot: a spec taken out ran in the nightly''s apart part (QA-9, QA-10, observed) · its result is written to
       its issue (D-384) · it blocks nothing'
     class:
@@ -1359,7 +1359,7 @@ kinds:
     - fact: list.found_untriaged
       eq: 0
     # S5.11 (architecture.md §10.13, D-443): where the stage's repository has the office's gate — the repositories named here, a
-    # plain rule value until its gauge (S5.12), none until the Admin's steps are made and then `kp-toy` (office/README.md §28);
+    # plain rule value until its gauge (S5.12), none until the Admin's steps are made and then `kp-toy` (office/README.md §29);
     # never the one that builds the office (D-450) — three more: the gate green on the
     # head (observed: kp-merger's status kp/gate), QA's component run passed on that head (a delivery in the log), and the
     # coder's word that every unit test and lint ran (attested: the component-request on that head, with `ran`).
@@ -2003,16 +2003,18 @@ kinds:
   tell:
     from: bora
     to: a seat
-    fires: '-'
+    fires: 'flag thread: asked→held at its deadline'
     guard: signed by Bora's CLI · names a seat
     class:
       default: B
       cases: []
     max_fires: 1000000
-    deadline: null
-    on_expiry: '-'
-    reply: '-'
-    note: his text, delivered to the seat as his word; an idle seat is woken with it, a seat in a turn reads it when the turn ends (D-295)
+    deadline: 2h  # S5.7 (D-426): the seat's answer is awaited this long; none by then is a hold of the Admin's (FLAG_THREAD-09)
+    on_expiry: 'a hold of the Admin''s on the thread: released by the seat''s answer, or by his ruling done (sudo kp rule <id> done)'
+    reply: tell-answer
+    replies:
+    - tell-answer
+    note: his text, delivered to the seat as his word; an idle seat is woken with it, a seat in a turn reads it when the turn ends (D-295); the seat answers with tell-answer (S5.7)
     args:
       attest:
         type: array
@@ -2028,6 +2030,65 @@ kinds:
     require:
     - signed: bora
     - arg: seat
+    expiry: []
+  tell-answer:  # S5.7 (D-426): a seat's answer to the Admin's tell — told to him in kp inbox, through kp-notify, printed by kp tell --wait
+    from: principal | teamlead | pool | coder | reviewer | qa | deputy | retro | reaper
+    to: bora
+    fires: 'flag thread: asked | held→answered'
+    guard: in reply to a tell of the Admin's (re) · what the seat did or will do, in its body
+    class:
+      default: A
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: 'no ticket: a message told to the Admin; it closes the tell''s wait and releases its hold (S5.7)'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+    window: stage
+    require:
+    - re: kind
+      eq: tell
+    expiry: []
+  as-role:  # S5.7 (D-425): the Admin speaks for a role — this message carries his reason; the role's own message follows it
+    from: bora
+    to: mailroom
+    fires: '-'
+    guard: 'signed by Bora''s CLI · names the role and the kind it sends; his reason is its body. The role''s message follows: from that role, by bora-cli, signed, its pointer this message — it stands over "who may send" and nothing else: every other guard judges it as the role''s own'
+    class:
+      default: A
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: 'sudo kp as <role> <kind> … --reason <text>; the log and kp show name both: the role as from, the Admin as by and in the subject (S5.7)'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      role:
+        type: string
+        required: true
+      kind:
+        type: string
+        required: true
+    window: stage
+    require:
+    - signed: bora
+    - arg: role
+    - arg: kind
     expiry: []
   break:
     from: bora

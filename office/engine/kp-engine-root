@@ -2,7 +2,7 @@
 # Keporkak — the wrapper of the office's container engine (KP S5.11 T1; architecture.md §10.8; D-451; spike 1's second
 # part, project/design/40-spike-1-container-run-report.md). The wrapper is the arrangement: what its root binds, every
 # container reaches. So it is root's, out of every seat's reach and of the office user's: the Admin's one root step installs
-# it as /usr/local/libexec/keporkak/kp-engine-root (office/README.md §28), and the unit office/systemd/kp-engine.service
+# it as /usr/local/libexec/keporkak/kp-engine-root (office/README.md §29), and the unit office/systemd/kp-engine.service
 # names it there.
 #
 # Three modes:
@@ -54,7 +54,7 @@ check() {
     self=$(readlink -f "$0")
     for path in "$self" "$(dirname "$self")"; do
         if [ "$(stat -c %u "$path")" = "$uid" ] || [ -w "$path" ]; then
-            echo "kp-engine-root: $path belongs to the office's user or is writable by it — the wrapper is root's (office/README.md §28); the engine does not start" >&2
+            echo "kp-engine-root: $path belongs to the office's user or is writable by it — the wrapper is root's (office/README.md §29); the engine does not start" >&2
             return 1
         fi
     done

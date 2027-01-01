@@ -3,10 +3,11 @@ package kp.cli
 /**
  * The client's name and version, as `kp --client` prints them. The version moves when the client learns a command or a kind of
  * line, and at no other time (contracts.md §6, Amendment 127): 2 from S5.16, which taught it that `kp feed` and
- * `kp transcript --follow` end when its input ends.
+ * `kp transcript --follow` end when its input ends; 3 from S5.7, which taught it `kp start` with no daemon answering, what a stop
+ * leaves beside the socket, and that a line of a kind it does not know is an office newer than it.
  */
 const val CLIENT = "kp-cli"
-const val VERSION = "2"
+const val VERSION = "3"
 
 /** Exit 4: no daemon answers, or the connection ends without a code (contracts.md §6). */
 const val NO_DAEMON = 4
@@ -53,7 +54,30 @@ interface Machine {
      * live on. Asked of a feed and a followed transcript only; a machine that cannot watch does nothing.
      */
     fun watchInput(link: Link) {}
+
+    /** S5.7 T6: the text of the file at [path], or null when it cannot be read. */
+    fun readFile(path: String): String? = null
+
+    /** S5.7 T6: runs [words] — its command found on the PATH — with this process's input, output and errors; its exit, 127 when it cannot run. */
+    fun run(words: List<String>): Int = 127
+
+    /** S5.7 T6: waits [millis]. */
+    fun pause(millis: Long) {}
+
+    /** S5.7 T6: the name of the user [uid], or null for none. */
+    fun userName(uid: Long): String? = null
 }
+
+/** S5.7 T6: how long `kp start` waits for the daemon it started to answer — tries, half a second apart, as `scripts/kp`. */
+const val START_TRIES = 120
+const val START_PAUSE_MILLIS = 500L
+
+/** S5.7 T6: the exit when systemd did not start the service (the daemon's 3: what was typed was not done). */
+const val NOT_STARTED = 3
+
+/** S5.7 T10: what a client older than the office says, with the line to type, as `scripts/kp` says it. */
+const val OLDER = "kp: this kp is older than the office: install it again — `just install` in the office's checkout prints the one " +
+    "sudo line that puts the new kp in place"
 
 /** S5.16 T10: whether [words] ask for an answer that lives until `kp`'s input ends: `kp feed`, `kp transcript … --follow`. */
 fun endsWithInput(words: List<String>): Boolean =
@@ -75,10 +99,8 @@ fun client(words: List<String>, machine: Machine): Int {
     val link = try {
         machine.connect(path)
     } catch (failure: Unconnected) {
-        machine.err(
-            ("kp: no daemon answers at $path (${failure.reason}) — start it with `just run`, or rehearse a walk with " +
-                "`just rehearse <walk>`\n").encodeToByteArray(),
-        )
+        if (words == listOf("start")) return start(path, machine)
+        machine.err((unanswered(path, failure.reason, machine) + "\n").encodeToByteArray())
         return NO_DAEMON
     }
     try {
@@ -90,6 +112,10 @@ fun client(words: List<String>, machine: Machine): Int {
             val count = link.receive(buffer)
             for (line in if (count == null) lines.end() else lines.add(buffer, count)) {
                 val reply = answer(line)
+                if (reply.older) {
+                    machine.err("$OLDER\n".encodeToByteArray())
+                    return NO_DAEMON
+                }
                 for (printed in reply.printed) if (!machine.out((printed + "\n").encodeToByteArray())) return 0
                 reply.code?.let { return it }
             }
@@ -102,6 +128,75 @@ fun client(words: List<String>, machine: Machine): Int {
         link.close()
     }
     machine.err("kp: the daemon closed the connection without an answer\n".encodeToByteArray())
+    return NO_DAEMON
+}
+
+/** S5.7 T6: a mark left beside the socket — `stopped.json`, `running.json` — as `scripts/kp` reads it: null for none, or one not of its form. */
+class Mark(val at: String, val by: String?, val how: String?, val detail: String?)
+
+fun mark(folder: String, name: String, machine: Machine): Mark? {
+    val text = machine.readFile(join(folder, name)) ?: return null
+    val fields = try {
+        kotlinx.serialization.json.Json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
+    } catch (failure: IllegalArgumentException) {
+        null
+    } ?: return null
+    fun string(key: String): String? = (fields[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+    return Mark(string("at") ?: return null, string("by"), string("how"), string("detail"))
+}
+
+/** Python's `os.path.dirname`: all before the last slash, its trailing slashes dropped unless it is all slashes. */
+fun dirname(path: String): String {
+    val head = path.substring(0, path.lastIndexOf('/') + 1)
+    return if (head.isNotEmpty() && head.any { it != '/' }) head.trimEnd('/') else head
+}
+
+/** The unit `kp start` starts: `$KP_UNIT`, else `keporkak.service`. */
+fun unit(machine: Machine): String = machine.environment("KP_UNIT")?.takeIf { it.isNotEmpty() } ?: "keporkak.service"
+
+/** S5.7 T6: what `kp` says when no daemon answers at [path] — the stop it left, a daemon that ended on its own, or no office — as `scripts/kp`. */
+fun unanswered(path: String, reason: String, machine: Machine): String {
+    val folder = dirname(path)
+    mark(folder, "stopped.json", machine)?.let { stopped ->
+        return "kp: the office is stopped since ${stopped.at} — ${stopped.how ?: "?"} by ${stopped.by ?: "?"}" +
+            (stopped.detail?.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: "") + "; sudo kp start starts it"
+    }
+    mark(folder, "running.json", machine)?.let { running ->
+        return "kp: the office's daemon ended with no stop — it started at ${running.at} and crashed or was killed; " +
+            "journalctl --user -u ${unit(machine)} says why, sudo kp start starts it"
+    }
+    return "kp: no daemon answers at $path ($reason) — start it with `just run`, or rehearse a walk with `just rehearse <walk>`"
+}
+
+/**
+ * S5.7 T6: `kp start` with no daemon answering at [path] — the service started through systemd as the office user (`-M <user>@` under
+ * sudo), then the socket awaited — as `scripts/kp` does it, line for line.
+ */
+fun start(path: String, machine: Machine): Int {
+    val stopped = mark(dirname(path), "stopped.json", machine)
+    val caller = callerUid(machine::environment, machine.uid)
+    val command = if (machine.uid == 0L && caller != 0L) listOf("systemctl", "--user", "-M", "${machine.userName(caller) ?: caller}@", "start", unit(machine))
+        else listOf("systemctl", "--user", "start", unit(machine))
+    machine.out("starting the office: ${command.joinToString(" ")}\n".encodeToByteArray())
+    val exit = machine.run(command)
+    if (exit != 0) {
+        machine.err("kp: systemctl exited $exit: the office is not started\n".encodeToByteArray())
+        return NOT_STARTED
+    }
+    repeat(START_TRIES) {
+        val link = try {
+            machine.connect(path)
+        } catch (failure: Unconnected) {
+            machine.pause(START_PAUSE_MILLIS)
+            return@repeat
+        }
+        link.close()
+        val since = stopped?.let { " — it was stopped since ${it.at} (${it.how ?: "?"} by ${it.by ?: "?"}); its start records it" } ?: ""
+        machine.out("the office answers again$since\n".encodeToByteArray())
+        return 0
+    }
+    machine.err(("kp: ${unit(machine)} was started, but no daemon answers at $path after ${START_TRIES * START_PAUSE_MILLIS / 1000} s — " +
+        "journalctl --user -u ${unit(machine)} says why\n").encodeToByteArray())
     return NO_DAEMON
 }
 

@@ -25,6 +25,8 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `tell-answer`, in two lines of
+  body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # QA
 
@@ -102,6 +104,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `roll` | daemon | operation: forward or revert · pin | an open deploy-request · the GitOps change for this stage's pin only, forward twice at most · or the revert of QA's own failed roll | C | 4 / stage | - |
 | `deploy-done` | teamlead | pin · smoke: pass · fixture · command · counts (an object) | rollout complete (observed) · the stage's smoke passed · pointers | C | 1 / stage | - |
 | `deploy-failed` | teamlead | outcome: fail · rollback: ok · fixture · command · counts (an object) | roll or smoke failed · rolled back to the previous pin by QA (observed) · pointers | C | 1 / stage | - |
+| `tell-answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** just, kubectl, kp-qa, kp-cred, playwright, computer use (per office class)

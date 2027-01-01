@@ -10,8 +10,11 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** What one line of an answer asks: the lines to print, in order, and the exit code when it ends the answer. */
-data class Reply(val printed: List<String>, val code: Int? = null)
+/**
+ * What one line of an answer asks: the lines to print, in order, and the exit code when it ends the answer. S5.7 T10: [older] — a
+ * line of a kind this client does not know, which an office newer than it sends: the client says so and ends.
+ */
+data class Reply(val printed: List<String>, val code: Int? = null, val older: Boolean = false)
 
 /** A line of an answer that is no JSON object: `scripts/kp` fails on it with exit 1, and so does this client. */
 class BadLine(message: String) : Exception(message)
@@ -19,7 +22,8 @@ class BadLine(message: String) : Exception(message)
 /**
  * One line of an answer (contracts.md §6, Amendment 126; KB's K-1), read as `scripts/kp` reads it: its `text` printed; its
  * `frame` printed as one line of JSON — the object under `frame`, compact, keys in the order received, nothing added; a
- * true `done` ends the answer with its `code` (0 when it has none). A line of none of these prints nothing.
+ * true `done` ends the answer with its `code` (0 when it has none). S5.7 T10: a line of none of these is a kind this client does not
+ * know — [Reply.older].
  */
 fun answer(line: String): Reply {
     val message = try {
@@ -28,6 +32,7 @@ fun answer(line: String): Reply {
         throw BadLine("the daemon sent a line that is no JSON: ${failure.message?.lineSequence()?.firstOrNull()}")
     }
     if (message !is JsonObject) throw BadLine("the daemon sent a line that is no JSON object")
+    if (KINDS.none { it in message }) return Reply(emptyList(), older = true)
     val printed = buildList {
         message["text"]?.let { add(pythonStr(it)) }
         message["frame"]?.let { add(Json.encodeToString(JsonElement.serializer(), it)) }
@@ -35,6 +40,9 @@ fun answer(line: String): Reply {
     val done = message["done"]?.let(::truthy) == true
     return Reply(printed, if (done) code(message["code"]) else null)
 }
+
+/** S5.7 T10: the kinds of line this client knows — a line with none of them is an office newer than it. */
+private val KINDS = listOf("text", "frame", "done")
 
 /** Python's `str()` of a decoded JSON value, for a `text` that is no string. */
 private fun pythonStr(value: JsonElement): String = when {

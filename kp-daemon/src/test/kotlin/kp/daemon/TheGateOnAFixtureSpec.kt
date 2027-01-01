@@ -85,7 +85,7 @@ class TheGateOnAFixtureSpec : FreeSpec({
     }
 })
 
-/** The rules as they will be once the Admin's steps are made: the office's gate given to kp-toy (office/README.md §28). */
+/** The rules as they will be once the Admin's steps are made: the office's gate given to kp-toy (office/README.md §29). */
 private fun theGateOnKpToy(root: java.nio.file.Path) {
     for (file in listOf("rules/message-kinds.yaml", "rules/stage-lifecycle.yaml")) {
         val path = root.resolve(file)

@@ -104,16 +104,17 @@ class TheFrameSpec : FunSpec({
         }
     }
 
-    test("S5.16 T12: kp --client prints version 2") {
+    test("S5.16 T12, S5.7: kp --client prints version 3 — S5.7 taught it kp start, the marks beside the socket and that an unknown line is a newer office") {
         val machine = FakeMachine(emptyList())
         client(listOf("--client"), machine) shouldBe 0
-        machine.printed.toString() shouldBe "kp-cli 2 jvm\n"
+        machine.printed.toString() shouldBe "kp-cli 3 jvm\n"
     }
 
-    test("a text, a frame and a kind of line the client does not know, in order: the unknown one prints nothing") {
+    test("S5.7 T10: a text, a frame and a kind of line the client does not know, in order: at the unknown one it says it is older, and ends") {
         val machine = FakeMachine(lines("""{"text": "a"}""", """{"frame": {"hello": {"feed": 1}}}""", """{"figure": {"x": 1}}""", """{"done": true, "code": 0}"""))
-        client(listOf("feed"), machine) shouldBe 0
+        client(listOf("feed"), machine) shouldBe NO_DAEMON
         machine.printed.toString() shouldBe "a\n" + """{"hello":{"feed":1}}""" + "\n"
+        machine.errors.toString() shouldBe "$OLDER\n"
     }
 })
 
