@@ -44,6 +44,27 @@ class AFeedEndsSpec : StringSpec({
         }
     }
 
+    "KP S6.7 T9: a feed asked while the eight places are taken waits for one whose reader has gone, and is served when it is given back" {
+        // kp-tui's `--print` leaves before its guard ends the client it started: the place that client held comes back a moment after
+        // the next print asks. Eight readers hold the eight places (KpCommands' FOLLOWERS, office/README.md); a ninth asks, and half a
+        // second later the first reader goes. Red every time without the mend: the ninth was refused at once, "they are all open".
+        Socketed().use { s ->
+            val eight = List(8) {
+                SocketChannel.open(UnixDomainSocketAddress.of(s.path)).also { kp ->
+                    kp.write(ByteBuffer.wrap("""{"v":1,"cmd":"feed","args":[],"tty":false}""".toByteArray() + "\n".toByteArray()))
+                    s.lines(kp, until = { it.isNotEmpty() }).first() shouldStartWith """{"frame":{"hello":"""
+                }
+            }
+            SocketChannel.open(UnixDomainSocketAddress.of(s.path)).use { ninth ->
+                ninth.write(ByteBuffer.wrap("""{"v":1,"cmd":"feed","args":[],"tty":false}""".toByteArray() + "\n".toByteArray()))
+                Thread.sleep(500)
+                eight.first().close()
+                s.lines(ninth, until = { it.isNotEmpty() }).first() shouldStartWith """{"frame":{"hello":"""
+            }
+            eight.drop(1).forEach { it.close() }
+        }
+    }
+
     "a reader that never reads is closed by the daemon once a write has waited the stall; kp status beside it answers in its usual time" {
         Socketed().use { s ->
             val usual = s.timed { s.exchange("""{"v":1,"cmd":"status","args":[],"tty":false}""") }
@@ -76,12 +97,12 @@ class AFeedEndsSpec : StringSpec({
 private val STALL: Duration = Duration.ofSeconds(2)
 
 /** The office of these cases ([ServiceOffice]), its commands on a control socket of its own, and a transcript for coder-1. */
-private class Socketed : AutoCloseable {
+private class Socketed(beat: Duration = Duration.ofMillis(500)) : AutoCloseable {
     val office = ServiceOffice(mapOf("KP/P3/S3.1" to "building"), seats = listOf(SeatAt("coder-1", "coder", "KP/P3/S3.1", "junior", "idle")))
     val path: Path = Files.createTempDirectory("kp-feed-").resolve("kp.sock")
     private val transcripts = office.folder.resolve("transcripts").createDirectories().also { it.resolve("coder-1.log").writeText("2026-11-25T09:00:00Z coder-1 one\n") }
     private val socket = ControlSocket.open(path, { Peer("bora") }, STALL,
-        KpCommands(office.office, office.world.view, transcripts = transcripts, zone = ZoneOffset.UTC, beat = Duration.ofMillis(500), pace = Duration.ofMillis(50)))
+        KpCommands(office.office, office.world.view, transcripts = transcripts, zone = ZoneOffset.UTC, beat = beat, pace = Duration.ofMillis(50)))
 
     /** Reads whole lines from [kp] until [until] holds of those read, or 20 s pass. */
     fun lines(kp: SocketChannel, until: (List<String>) -> Boolean): List<String> {

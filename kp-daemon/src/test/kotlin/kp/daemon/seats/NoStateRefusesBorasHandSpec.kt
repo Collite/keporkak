@@ -93,7 +93,8 @@ class NoStateRefusesBorasHandSpec : StringSpec({
             waits = List(2) { FixtureLog.Waiting("stop", STAGE, "coder-1", "principal", "2026-12-17T09:00:00Z") })
         onAnOffice(log, away = false) { office, commands ->
             val stopped = office.submit(Sender.Seat("coder-1"), seatMessage("stop", """{"sc": "SC-1"}"""))
-            (stopped as Offer.Answered).answer should refusedBy("stop", "max_fires: 2, window: stage — the budget stops of $STAGE is spent; it is teamlead's")
+            // KP S6.7 T9: the cap as S5.8's gauges word it — its gauge, its value, whose it is; the spec kept the words before them.
+            (stopped as Offer.Answered).answer should refusedBy("stop", "max_fires: {gauge: stops} = 2, bora (preset), window: stage — the budget stops of $STAGE is spent; it is teamlead's")
             repeat(2) { office.submit(Sender.Seat("coder-1"), seatMessage("verdict", "{}")) }
             withClue("the coder's refusals today") { office.state.refusalsOn("coder-1", NOW.toString().take(10)) shouldBe 3 }
 

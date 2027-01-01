@@ -388,9 +388,13 @@ class KpCommands(
         } ?: refusedFollower(out)
     }
 
-    /** Runs [body] as one of the connections that stay open (a feed, a followed transcript); null when [FOLLOWERS] are open already. */
+    /**
+     * Runs [body] as one of the connections that stay open (a feed, a followed transcript); null when [FOLLOWERS] are open already and
+     * none is given back within [GIVEN_BACK] — KP S6.7 T9: a place whose reader has gone comes back within a pace of its end, and
+     * a client ended by kp-tui's guard goes a moment after the next one asks, so the next waits for it rather than being refused.
+     */
     private fun following(body: () -> Int): Int? {
-        if (!following.tryAcquire()) return null
+        if (!following.tryAcquire(GIVEN_BACK.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)) return null
         return try {
             body()
         } finally {
@@ -824,6 +828,8 @@ class KpCommands(
         const val TAIL = "--tail"
         /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
         const val FOLLOWERS = 8
+        /** KP S6.7 T9: how long a feed or a followed transcript asked while every place is taken waits for one to be given back. */
+        val GIVEN_BACK: java.time.Duration = java.time.Duration.ofSeconds(5)
         /** How many lines of a transcript `--follow` alone begins with. */
         const val FOLLOW_TAIL = 500
         /** How often a followed transcript is looked at for lines written since. */
