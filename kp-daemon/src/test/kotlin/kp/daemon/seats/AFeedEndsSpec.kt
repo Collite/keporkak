@@ -58,6 +58,10 @@ class AFeedEndsSpec : StringSpec({
             SocketChannel.open(UnixDomainSocketAddress.of(s.path)).use { ninth ->
                 ninth.write(ByteBuffer.wrap("""{"v":1,"cmd":"feed","args":[],"tty":false}""".toByteArray() + "\n".toByteArray()))
                 Thread.sleep(500)
+                // Half a second on, the ninth has been answered nothing — no refusal: it waits for a place.
+                ninth.configureBlocking(false)
+                ninth.read(ByteBuffer.allocate(256)) shouldBe 0
+                ninth.configureBlocking(true)
                 eight.first().close()
                 s.lines(ninth, until = { it.isNotEmpty() }).first() shouldStartWith """{"frame":{"hello":"""
             }

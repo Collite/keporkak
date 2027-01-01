@@ -98,7 +98,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 ## Your robot half (generated from robots/pool.yaml)
 Executable rules run under your name. Rules marked persona are your instructions.
 
-Named thresholds: stage_stall = 60m · watchdog_silence = 5m · open_tool_call_watch = 60m · context_health = 0.7 · scheduled_window = 24h · scheduled_starts = 12
+Named thresholds: stage_stall = 60m · stage_stall_rings_until = 80m · stage_stall_again = 720m · stage_stall_again_until = 740m · watchdog_silence = 5m · open_tool_call_watch = 60m · context_health = 0.7 · scheduled_window = 24h · scheduled_starts = 12
 
 - **POOL-1** on seat.process_gone changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and (seat_gone_events < cap.seat_gone_events_per_stage or seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to board
 - **POOL-11** on seat.process_gone changes: when the driver reports a seat's process or protocol gone, and no tool call is in progress; if not ((seat.state (seat=trigger.seat) = gone or seat.state (seat=trigger.seat) = retired)) and seat.tool_call_open_for (seat=trigger.seat) = 0 and seat_gone_events ≥ cap.seat_gone_events_per_stage and not (seat.ended_with_daemon (seat=trigger.seat)) → send seat-gone to board; send ruling-request to bora
@@ -121,7 +121,7 @@ Named thresholds: stage_stall = 60m · watchdog_silence = 5m · open_tool_call_w
 - **POOL-24** on seat.job_done changes: when a scheduled seat's job is done — ready, in no turn, nothing unread, for the office's linger — or the seat is gone; if seat.job_done (seat=trigger.seat) → send retire to trigger.seat
 - **POOL-9** on seat.tool_call_open_for changes: when an open tool call is older than the ratified watch limit (plan.md §4.1); if seat.tool_call_open_for (seat=trigger.seat) > robot.open_tool_call_watch → wake your report mode
 - **POOL-10** on assign expires: when an assign deadline expires: check whether the assigned seat is gone; if (seat.process_gone (seat=trigger.args.seat) or seat.protocol_closed (seat=trigger.args.seat)) and seat.tool_call_open_for (seat=trigger.args.seat) = 0 → send seat-gone to board
-- **POOL-18** on stage.quiet_for changes: when a stage in an active state has had nothing in flight for longer than the stall threshold; if stage.quiet_for > robot.stage_stall → send ruling-request to bora
+- **POOL-18** on stage.quiet_for changes: when a stage in an active state has had nothing in flight for longer than the stall threshold; if stage.quiet_for > robot.stage_stall and (stage.quiet_for ≤ robot.stage_stall_rings_until or stage.quiet_for > robot.stage_stall_again) and stage.quiet_for ≤ robot.stage_stall_again_until → send ruling-request to bora
 - **POOL-20** on nudge is delivered: when a stage has exited and the office holds a TeamLead's seat; if arg.failed_guard = exited: ask the Pool Manager to remove the stage's seats and seat.name (of=teamlead) → send compact to teamlead
 - **POOL-21** on nudge is delivered: when a stage has exited and the office holds a Principal's seat; if arg.failed_guard = exited: ask the Pool Manager to remove the stage's seats and seat.name (of=principal) → send compact to principal
 - **POOL-25** on budget.lit changes: when a budget's light goes on — the last quarter of what it may spend, at the latest its last unit (S5.5, D-416) → send budget-light to trigger.owner
