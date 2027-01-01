@@ -139,18 +139,18 @@ internal class Delegating(private val evaluation: Evaluation) {
     }
 
     /**
-     * What is left of the delegation's own budget on the company's day — units a seat a day (the item's asking seat) or a day — as
-     * its acts of that day spent it; with none of its own, what is left of [budget], the Deputy's day budget.
+     * What is left of the delegation's own budget on the company's day — units a seat a day, or a day — as its acts of that day spent
+     * it; with none of its own, what is left of [budget], the Deputy's day budget. The seat of an act is the one it names (`args.seat`:
+     * the seat it re-seats, the seat whose budget it tops up), else the seat that asked its item.
      */
     private fun left(delegation: Delegation, budget: String?): Datum? {
         val own = delegation.budget ?: return budget?.let(evaluation::left)?.let { Datum.of(it) }
         val now = (evaluation.fact(FactCall(NOW, emptyMap())) as? Datum.Text)?.value ?: return null
         val zone = zoneOf(evaluation.fact(FactCall(CLOCK_ZONE, emptyMap())))
         val today = localDay(now, zone)
-        val seat = item()?.from
-        val spent = acts(delegation.id).count { act ->
-            localDay(act.at, zone) == today && (!own.perSeat || act.re?.let { state.delivered[it] ?: state.heldView(it) }?.from == seat)
-        }
+        val seat = (context.message?.args?.fields?.get(SEAT) as? Datum.Text)?.value ?: item()?.from
+        fun seatOf(act: Delivery) = (act.args.fields[SEAT] as? Datum.Text)?.value ?: act.re?.let { state.delivered[it] ?: state.heldView(it) }?.from
+        val spent = acts(delegation.id).count { act -> localDay(act.at, zone) == today && (!own.perSeat || seatOf(act) == seat) }
         return Datum.of((own.units - spent).coerceAtLeast(0))
     }
 
@@ -190,6 +190,7 @@ internal class Delegating(private val evaluation: Evaluation) {
         const val SIGNED_BY = "signed_by"
         const val BUDGET = "budget"
         const val STAGE = "stage"
+        const val SEAT = "seat"
         const val OUTCOME = "outcome"
         const val REVERSED_BY = "reversed_by"
         const val ADVISED_BY = "advised_by"

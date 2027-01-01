@@ -34,7 +34,10 @@ class RuleSet internal constructor(
  */
 data class Delegation(val id: String, val words: String, val pattern: List<Requirement>, val ends: String? = null, val budget: DelegationBudget? = null)
 
-/** KP S5.10 T7: a delegation's own budget — [units] acts a day, for each asking seat ([perSeat]) or for all of them together. */
+/**
+ * KP S5.10 T7: a delegation's own budget — [units] acts a day, for each seat ([perSeat]) — the seat an act names, else the one that
+ * asked its item — or for all of them together.
+ */
 data class DelegationBudget(val units: Int, val perSeat: Boolean)
 
 /**

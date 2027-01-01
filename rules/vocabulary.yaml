@@ -556,7 +556,7 @@ facts:
       reversals are under the number that ends one admits it (S5.10)
     source: L
   delegation.left:
-    params: none — the judged message's `under`, and the seat that asks the item
+    params: none — the judged message's `under`, and its seat — the one it names (args.seat), else the one that asked the item
     returns: int — what is left of the delegation's own budget today — units a seat a day, or a day — as its acts on the company's
       day spent it; with none of its own, what is left of the Deputy's day budget, deputy_acts (S5.10, D-370)
     source: L

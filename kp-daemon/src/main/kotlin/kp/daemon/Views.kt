@@ -1147,7 +1147,7 @@ internal class DeputyViews(private val office: Office, private val world: FactSo
             "it admits: " + words(delegation.pattern),
             "in the Admin's words: " + delegation.words.lines().first() + if (delegation.words.lines().size > 1) " …" else "",
             "it ends: " + (delegation.ends?.let { "at $it" } ?: "never by itself — until you take it back (kp undelegate $id)"),
-            "its budget: " + (delegation.budget?.let { "${it.units} act${if (it.units == 1) "" else "s"} ${if (it.perSeat) "for each asking seat" else "in all"} a day" }
+            "its budget: " + (delegation.budget?.let { "${it.units} act${if (it.units == 1) "" else "s"} a day ${if (it.perSeat) "for each seat — the one it acts on, else the one that asks" else "in all"}" }
                 ?: "none of its own — the Deputy's day budget"),
             "never: a kind reserved to you — " + set.kinds.values.filter { it.reserved == kp.rules.Reserved.YES }.joinToString(", ") { it.name },
             if (covered.isEmpty()) "of the ${open.size} item${if (open.size == 1) "" else "s"} open now it would have covered none"
