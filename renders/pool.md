@@ -127,4 +127,4 @@ Named thresholds: stage_stall = 60m · watchdog_silence = 5m · open_tool_call_w
 - **POOL-25** on budget.lit changes: when a budget's light goes on — the last quarter of what it may spend, at the latest its last unit (S5.5, D-416) → send budget-light to trigger.owner
 
 ## Messages that reach you
-`qa-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-request`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `component-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-request`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

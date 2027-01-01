@@ -46,9 +46,10 @@ class Recipe(private val environment: Map<String, String> = System.getenv(), pri
      * `just <args>` in [folder] with [tools] first on its path, [given] added to its environment, for at most [limit]. Its output
      * is read a line at a time, its last lines that are not blank kept as they are read (#141), and the last that begins with
      * [remember] — a release's `tag: ` line — kept beside them. Behind a fence, [folder] is the worktree, written, and [behind]
-     * what the caller names.
+     * what the caller names. KP S5.11 T2: [keep], when named, receives the whole output once the recipe has ended — a run with
+     * containers' report.
      */
-    fun run(folder: Path, args: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String> = emptyMap(), remember: String? = null, behind: Behind = Behind()): RecipeRan {
+    fun run(folder: Path, args: List<String>, tools: List<Path>, limit: Duration, given: Map<String, String> = emptyMap(), remember: String? = null, behind: Behind = Behind(), keep: Path? = null): RecipeRan {
         val fenced = fence?.let { fence ->
             val program = located(fence.program) ?: return refusal("the office names a fence and ${fence.program} is not on the daemon's path — nothing was run")
             listOf(program) + fence.arguments(folder, behind)
@@ -68,6 +69,7 @@ class Recipe(private val environment: Map<String, String> = System.getenv(), pri
                 }
             }
             val kept = ring.indices.mapNotNull { ring[((read + it) % ring.size).toInt()] }
+            keep?.let { Files.copy(output, it, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
             return RecipeRan(exit, kept.toList(), remembered)
         } finally {
             output.deleteIfExists()

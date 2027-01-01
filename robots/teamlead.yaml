@@ -83,6 +83,18 @@ rules:
     args:
       doing_now: 'nothing: the plan holds stages that can be proposed, and three wakes to propose them, ten minutes apart, led to no proposal — kp plan names the lists, kp status the TeamLead''s seat'
       after_approval: 'the TeamLead is woken again when the plan changes'
+- id: TL-5
+  when: master's whole check of a repository is red after a merge
+  note: wake the TeamLead's seat in the mode red-master — the office holds it, release the TeamLead's (T-124); a later green check releases it (S5.11)
+  'on':
+    fact: master.check
+  if:
+  - fact: master.check
+    repo:
+      trigger: repo
+    eq: red
+  then:
+  - wake: red-master
 thresholds:
   propose_again: 10m
   propose_given_up: 40m

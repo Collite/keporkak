@@ -274,6 +274,38 @@ class EveryRobotRuleSpec : StringSpec() {
                 changed("clock.due", true, params = mapOf("name" to "reaper-scan"))
             }
         }
+        // KP S5.11: the nightly run — QA's robot on the clock, on a red integration run, on each spec taken out run apart — and a
+        // red master, the TeamLead's robot.
+        rule("QA-7", "the office's schedule gives the nightly run a time of day that has passed today: nightly-run to the daemon (S5.11)") {
+            night().apply {
+                facts.set("clock.due", true)
+                changed("clock.due", true, params = mapOf("name" to "nightly"))
+            }
+        }
+        rule("QA-8", "the nightly's integration run ended red: nightly-red to the TeamLead (S5.11)") {
+            night().apply {
+                facts.set("nightly.run", "red")
+                changed("nightly.run", "red", params = mapOf("repo" to "kp-toy", "run" to "19920"))
+            }
+        }
+        rule("QA-9", "a spec taken out passed in the nightly's apart part: taken-out-result, passed (S5.11)") {
+            night().apply {
+                facts.set("nightly.taken_out", "green")
+                changed("nightly.taken_out", "green", params = mapOf("repo" to "kp-toy", "run" to "19921", "spec" to "lib:AClockSpec", "issue" to "7"))
+            }
+        }
+        rule("QA-10", "a spec taken out failed in the nightly's apart part: taken-out-result, failed (S5.11)") {
+            night().apply {
+                facts.set("nightly.taken_out", "red")
+                changed("nightly.taken_out", "red", params = mapOf("repo" to "kp-toy", "run" to "19921", "spec" to "lib:AClockSpec", "issue" to "7"))
+            }
+        }
+        rule("TL-5", "master's whole check red after a merge: the TeamLead's seat woken in red-master (S5.11)") {
+            night(seed = "merged").apply {
+                facts.set("master.check", "red")
+                changed("master.check", "red", params = mapOf("repo" to "kp-toy"))
+            }
+        }
         rule("RET-1", "a stage exits after a FIX FIRST or a stop: the stage-retro mode woken") {
             night(seed = "merged", counters = """{"fix_rounds": 1}""").apply {
                 facts.set("status.entry_present", true)

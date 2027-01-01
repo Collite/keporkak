@@ -44,9 +44,11 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val s54 = listOf("plan.unproposed_for")
         // S5.6 T14 (Amendment 130, RET-3): the phase's row of the plan says open-ended.
         val s56 = listOf("plan.open_ended")
+        // S5.11 (Amendment 133): whether a stage's repository has the office's gate, and the specs a repository takes out.
+        val s511 = listOf("stage.office_gate", "specs.taken_out")
         val office = Office(tempdir())
 
-        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + s517 + s54 + s56).sorted()
+        ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + s517 + s54 + s56 + s511).sorted()
         // git.pin_files_touched is read since S4.5 (Amendment 118), from GitHub: none waits.
         ProjectFacts.NOT_READ_YET.keys.sorted() shouldBe emptyList()
         specNames() shouldContainAll amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + s517 + s56 + ProjectFacts.NOT_READ_YET.keys
@@ -126,7 +128,7 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val answers = ProjectFacts.ANSWERED.keys.sorted().map { fact -> office.facts().observe(fact, mapOf("stage" to "KP/P3/S3.1", "phase" to "KP/P3", "effort" to "KP", "office" to "panda", "id" to "T1")) }
 
         listOf(office.project, office.keporkak, office.toy).map { it.state() } shouldBe before
-        answers.size shouldBe 38 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three, Amendment 118's two, Amendment 121's one, S5.17's one, S5.4's one and S5.6's one
+        answers.size shouldBe 40 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three, Amendment 118's two, Amendment 121's one, S5.17's one, S5.4's one, S5.6's one and S5.11's two
     }
 
     "with no `git` on the path, a fact read through git is unknown and says so; nothing is thrown" {

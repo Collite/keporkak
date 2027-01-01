@@ -14,6 +14,7 @@ modes:
   bind:     {when: "a review-request arrives"}
   land:     {when: "a stage is passed"}
   stuck:    {when: "a coder's Found line begins STUCK:"}
+  red-master: {when: "master's whole check is red after a merge"}
   exit:     {when: "the tail is done"}
   ahead:    {when: "daily, and at every exit"}
 ---
@@ -52,11 +53,24 @@ that seat has retired, ask the Pool Manager for a reviewer seat first and name i
 only, and answers the reviewer with `master-taken`; the reviewer's `re-verdict` brings the stage back to `passed` —
 send `merge` again — or to a fix round. No fix round is counted for the merge. Twice a stage; the third `take-master`
 is refused: then a `ruling-request`.
+**Where the stage's repository has the office's gate** (`kp-toy`, once the Admin's steps are made; never the repository that builds the office),
+`merge` asks three things more: `kp/gate` green on the head — the office dispatched the gate's run when the coder asked QA
+for the component run, and wrote the status when it ended; QA's `component-report` passed on that head; and the coder's
+word, in its ask to QA on that head, that every unit test and lint ran. A refusal names which one lacked: a gate red or
+still running is waited on or mended, never argued.
 
 ## stuck
 Your robot wakes you in this mode when a coder of yours writes a Found line that begins `STUCK:`: it cannot go on, and
 the line says why and what it holds. Read it in the stage's list. It is no discovery to triage and holds no merge: act
 on what it asks — the merge, a `take-master`, a seat — or ask Bora with a `ruling-request`.
+
+## red-master
+Your robot wakes you in this mode when master's whole check of a repository is red after a merge: the office holds it
+as a hold whose release is yours, on the repository. Find the merge that broke it — the last one the hold's stage names,
+or the runs of master on GitHub — and have it mended: a stage of its own, or a `take-master` on the stage in flight. The
+hold is released when a later whole check of master is green; a merge that mends it runs one. Where nothing is merged and
+the red was by chance, re-run the check on master, or ask Bora with a `ruling-request`. A red nightly is not this: it
+comes to you as `nightly-red`, with an issue opened, and it holds nothing.
 
 ## exit
 Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — and **roll

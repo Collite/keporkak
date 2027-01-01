@@ -13,6 +13,11 @@ import kp.model.Envelope
 import kp.model.Message
 import kp.model.Op
 import kp.ops.App
+import kp.ops.Dispatch
+import kp.ops.GateStatus
+import kp.ops.GateStatusWrite
+import kp.ops.IssueComment
+import kp.ops.WorkflowDispatch
 import kp.ops.GitHubApps
 import kp.ops.GitMerge
 import kp.ops.Issue
@@ -43,6 +48,8 @@ class GitHubOperations private constructor(
     private val api: URI,
     private val other: Operations,
     private val say: (String) -> Unit,
+    /** KP S5.11 T6 (D-450): the checkout the daemon is installed from — the office's gate is never run on its repository. */
+    private val own: java.nio.file.Path?,
 ) : Operations by other {
     @Volatile private var reading: Office? = null
     private val work = Executors.newCachedThreadPool { Thread(it, "kp-github-operations").apply { isDaemon = true } }
@@ -80,14 +87,17 @@ class GitHubOperations private constructor(
         val block = pool.github ?: return failed(request, "pool/offices.yaml has no block github:")
         val entry = pool.offices[this.office] ?: return failed(request, "pool/offices.yaml names no office '${this.office}'")
         val ids = block.apps[MERGER] ?: return failed(request, "github.apps holds no App $MERGER")
+        val apps = GitHubApps(Roots.of(entry.roots).secrets.resolve("apps"), api)
+        val merger = App(MERGER, ids.app, ids.installation)
+        // KP S5.11 T4, T5, T8, T9: the gate's dispatch and its status, the nightly's issue and its comments — on a repository the
+        // request names (the nightly's), else its stage's.
+        if (request.operation in THE_GATE || (request.operation == ISSUE_FILE && request.with.fields[REPO] != null)) return gate(request, office, block.organization, entry.repos, apps, merger)
         val stage = (request.with.fields[STAGE] as? Datum.Text)?.value ?: office.state.delivered[request.cause]?.stage
             ?: return failed(request, "neither the request nor its cause ${request.cause} names a stage")
         val where = when (val located = GitHubFacts.located(OfficeLog().also { it.office = office }, GitHub(block.organization, api), stage)) {
             is Located.At -> StageOnGitHub(stage, located.repository, located.branch)
             is Located.Unknown -> return failed(request, "where $stage acts on GitHub is unknown: ${located.missing}")
         }
-        val apps = GitHubApps(Roots.of(entry.roots).secrets.resolve("apps"), api)
-        val merger = App(MERGER, ids.app, ids.installation)
         return when (request.operation) {
             GIT_MERGE -> GitMerge(apps, merger, api).perform(where, request.cause, office.observedHead(request.cause))
             PR_CLOSE -> PrClose(apps, merger, api).perform(where)
@@ -95,6 +105,77 @@ class GitHubOperations private constructor(
             else -> filedOnce(office, request, stage) { fresh -> IssueFile(apps, merger, api).perform(where, request.cause, fresh) }
                 ?: return failed(request, "its follow_ups are not texts, nor is its found")
         }
+    }
+
+    /**
+     * KP S5.11 T4, T5 (contracts.md §7 "For S5.11", Amendment 133; D-443, D-450): the office's gate on a code repository — the
+     * repository the request names in `with.repo` (the nightly run's), else its stage's, as the facts locate it. `workflow.dispatch`
+     * starts `with.workflow` on `with.ref` — the stage's branch where none is named — with `with.tests` as the input `tests`, and its
+     * `ok` names the run, the repository, the stage and `with.purpose`: what the watch reads, a start included. `gate.status` writes
+     * `kp/gate` on `with.sha` with `with.state`, the run's conclusion as the facts observed it. **Never on the repository the daemon is
+     * installed from**: there the required check stays GitHub's own (D-450), and the request fails, asking GitHub nothing.
+     */
+    private fun gate(request: OperationRequest, office: Office, organization: String, repos: Map<String, String>, apps: GitHubApps, merger: App): Performed {
+        fun text(key: String) = (request.with.fields[key] as? Datum.Text)?.value?.takeIf { it.isNotBlank() }
+        val named = text(REPO)
+        val stage = text(STAGE) ?: office.state.delivered[request.cause]?.stage?.takeIf { named == null }
+        val (repository, branch) = when {
+            named != null -> "$organization/$named" to null
+            stage != null -> when (val located = GitHubFacts.located(OfficeLog().also { it.office = office }, GitHub(organization, api), stage)) {
+                is Located.At -> located.repository to located.branch
+                is Located.Unknown -> return Performed.Failed("where $stage acts on GitHub is unknown: ${located.missing}")
+            }
+            else -> return Performed.Failed("the request names no repository and no stage: there is no repository to act on")
+        }
+        val repo = repository.substringAfter('/')
+        val checkout = repos[repo]?.let { kp.daemon.seats.Seats.home(it) }
+        val installed = own
+        if (installed != null && checkout != null && runCatching { checkout.toRealPath() == installed.toRealPath() }.getOrDefault(checkout == installed))
+            return Performed.Failed("$repo builds the office: its required check stays GitHub's own and the office's gate is never run there (D-450) — GitHub was asked nothing")
+        return when (request.operation) {
+            WORKFLOW_DISPATCH -> {
+                val workflow = text(WORKFLOW) ?: return Performed.Failed("the request names no workflow — GitHub was asked nothing")
+                val ref = text(REF) ?: branch ?: return Performed.Failed("the request names no ref and no stage's branch — GitHub was asked nothing")
+                val purpose = text(PURPOSE) ?: GATE
+                val dispatch = WorkflowDispatch(apps, merger, api)
+                when (val done = dispatch.perform(Dispatch(repository, workflow, ref, mapOf(TESTS to texts(request, TESTS))))) {
+                    is Performed.Ok -> if (purpose == NIGHTLY_PURPOSE) takenOut(request, dispatch, repository, workflow, ref, done.result + mapOf(REPO to repo, PURPOSE to purpose))
+                        else Performed.Ok(done.result + mapOf(REPO to repo, PURPOSE to purpose) + listOfNotNull(stage?.let { STAGE to it }))
+                    is Performed.Failed -> done
+                }
+            }
+            ISSUE_COMMENT -> IssueComment(apps, merger, api).perform(repository, text(ISSUE) ?: "",
+                "The office's nightly ran `${text(SPEC) ?: "the spec"}` apart, as a spec taken out (D-384): **${text(OUTCOME) ?: "no outcome"}** — run ${text(RUN) ?: "unknown"}. It blocks nothing.")
+            ISSUE_FILE -> IssueFile(apps, merger, api).perform(StageOnGitHub(NIGHTLY, repository, ""), request.cause,
+                listOf(Issue.found((text(FOUND) ?: "The nightly run is red") + (text(RUN)?.let { " — run $it" } ?: ""))))
+            else -> GateStatusWrite(apps, merger, api).perform(GateStatus(repository, text(SHA) ?: "", text(STATE) ?: "",
+                text(DESCRIPTION) ?: "the office's gate", text(URL)))
+        }
+    }
+
+    /** What a dispatch names under [key]: a text, or a list of texts — the specs taken out — apart by spaces. */
+    private fun texts(request: OperationRequest, key: String): String = when (val value = request.with.fields[key]) {
+        is Datum.Text -> value.value
+        is Datum.Items -> value.items.mapNotNull { (it as? Datum.Text)?.value }.joinToString(" ")
+        else -> ""
+    }
+
+    /**
+     * KP S5.11 T8 (D-384): the nightly's apart part, after its integration run ([integration]) — one run a spec taken out, each
+     * `<module>:<SpecClass>#<issue>` of `with.taken_out`, the spec as the input `tests`; `ok` names the integration run and, in
+     * order, each run apart (`runs`) and its spec (`specs`): what the watch reports each by. A dispatch apart that fails fails the
+     * whole, naming what was dispatched before it.
+     */
+    private fun takenOut(request: OperationRequest, dispatch: WorkflowDispatch, repository: String, workflow: String, ref: String, integration: Map<String, Any>): Performed {
+        val specs = texts(request, TAKEN_OUT_FIELD).split(' ').filter { it.isNotBlank() }
+        val runs = ArrayList<String>()
+        for (spec in specs) {
+            when (val done = dispatch.perform(Dispatch(repository, workflow, ref, mapOf(TESTS to spec.substringBefore('#'))))) {
+                is Performed.Ok -> runs += done.result.getValue(kp.ops.WorkflowDispatch.RUN).toString()
+                is Performed.Failed -> return Performed.Failed("${done.reason} — the integration run ${integration[kp.ops.WorkflowDispatch.RUN]} and ${runs.size} apart were dispatched before it: ${runs.joinToString().ifEmpty { "none" }}")
+            }
+        }
+        return Performed.Ok(integration + mapOf(RUNS to runs.joinToString(" "), SPECS to specs.joinToString(" ")))
     }
 
     /**
@@ -166,7 +247,30 @@ class GitHubOperations private constructor(
         private const val RELEASE_BUILD = "release.build"
         private const val SHA = "sha"
         private const val TAG = "tag"
-        private val PERFORMED = setOf(GIT_MERGE, PR_CLOSE, ISSUE_FILE, TAG_CREATE)
+        /** KP S5.11 T4, T5: the office's gate — the run dispatched, and the status `kp/gate` written. */
+        private const val WORKFLOW_DISPATCH = "workflow.dispatch"
+        private const val GATE_STATUS = "gate.status"
+        private const val ISSUE_COMMENT = "issue.comment"
+        private val THE_GATE = setOf(WORKFLOW_DISPATCH, GATE_STATUS, ISSUE_COMMENT)
+        private val PERFORMED = setOf(GIT_MERGE, PR_CLOSE, ISSUE_FILE, TAG_CREATE) + THE_GATE
+        private const val NIGHTLY_PURPOSE = "nightly"
+        private const val TAKEN_OUT_FIELD = "taken_out"
+        private const val NIGHTLY = "the nightly run"
+        private const val RUNS = "runs"
+        private const val SPECS = "specs"
+        private const val ISSUE = "issue"
+        private const val SPEC = "spec"
+        private const val RUN = "run"
+        private const val OUTCOME = "outcome"
+        private const val REPO = "repo"
+        private const val REF = "ref"
+        private const val WORKFLOW = "workflow"
+        private const val TESTS = "tests"
+        private const val PURPOSE = "purpose"
+        private const val GATE = "gate"
+        private const val STATE = "state"
+        private const val DESCRIPTION = "description"
+        private const val URL = "url"
         private const val STAGE = "stage"
         private const val FOUND = "found"
         private const val FOLLOW_UPS = "follow_ups"
@@ -177,8 +281,8 @@ class GitHubOperations private constructor(
         private val WHITESPACE = Regex("\\s+")
 
         /** The operations on GitHub of [office]; [other] performs the rest; [say] is the journal. */
-        fun of(office: String, other: Operations, api: URI = GitHubApps.GITHUB, say: (String) -> Unit = Journal::say): GitHubOperations =
-            GitHubOperations(office, api, other, say)
+        fun of(office: String, other: Operations, api: URI = GitHubApps.GITHUB, own: java.nio.file.Path? = null, say: (String) -> Unit = Journal::say): GitHubOperations =
+            GitHubOperations(office, api, other, say, own)
 
         /** A performer's answer as the mailroom records it: a text, or a list of numbers, per field of the result. */
         private fun Performed.result(): OperationResult = when (this) {

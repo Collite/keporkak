@@ -310,9 +310,9 @@ class HeroesSpec : FreeSpec({
             // S4.2: T-101 and T-102, a roll and a revert that failed, each beside the roll or revert that ended ok.
             // S4.26: T-104 to T-109, T-111 and T-112, the results of run.keep, office.build and office.swap judged once the stage
             // is exited — T-110, Bora's ruling swap, is a message's and swept. S4.5: T-114 and T-115, the conformance's result.
-            "68 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
+            "70 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
                 "T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-89#1-2, T-86#1-2, T-93#1, T-63#1, T-64#1, T-90#1-2, T-87#1-2, T-94#1, " +
-                "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, T-104#1, T-105#1, T-106#1, T-107#1, T-108#1, T-109#1, T-111#1, T-112#1, T-114#1, T-115#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, SEAT-67#1, " +
+                "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, T-104#1, T-105#1, T-106#1, T-107#1, T-108#1, T-109#1, T-111#1, T-112#1, T-114#1, T-115#1, T-119#1, T-120#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, SEAT-67#1, " +
                 "PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
             "23 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
                 "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55), T-113#9,11 (T-35)",
@@ -325,7 +325,7 @@ class HeroesSpec : FreeSpec({
             "4 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome)",
             "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
             // S5.6 T5: SEAT-68, a late job's hold on its seat, is judged on the fact `job.late`.
-            "3 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: SEAT-68#1, PRESENCE-02#1, PRESENCE-03#1",
+            "9 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, SEAT-68#1, PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
             // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
             "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +

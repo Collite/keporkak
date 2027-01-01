@@ -1,0 +1,83 @@
+# S5.11 T4, T5, T7 (architecture.md §10.8, §10.13; D-443): a stage of a code repository that has the office's gate — kp-toy, a
+# plain rule value until its gauge; never the repository that builds the office (D-450). The coder's hand-off asks QA for the
+# component run on the head, saying that every unit test and lint ran, and the office dispatches the gate's run with the tests
+# the stage names as its gate (T-121). QA reports the component run passed on that head. The TeamLead's `merge` is held back —
+# refused — while `kp/gate` is not green on the head. The run ends green, and `kp-merger` writes `kp/gate` success on the
+# commit it ran on (T-122: kp-daemon's TheRunsWatchedSpec plays it on these rules). The merge goes.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-merge-waits-for-the-offices-gate-on-a-code-repository
+stage: S9.9
+initial: passed
+final: merged
+seats:
+  coder-1: coder
+  qa-1: qa
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: head-2
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  git.stray_changes: 0
+  stage.pin_unannounced: false
+  stage.moves_the_adapter: false
+  stage.office_gate: true
+  pr.gate: none
+steps:
+- id: ask
+  who: coder
+  kind: component-request
+  args:
+    sha: head-2
+    tests: 'lib:ALibrarySpec lib:AContainerSpec'
+    ran: unit-tests-and-lints
+    gate: 'lib:AGateSpec'
+  expect:
+    state: passed
+    transitions:
+    - T-121
+- operation: workflow.dispatch
+  request: ask
+  result: ok
+  expect:
+    state: passed
+- who: qa
+  kind: component-report
+  re: ask
+  args:
+    outcome: pass
+    sha: head-2
+    report: '~/Dev/_scratch/containers/kp-p9-s9.9/m-2.log'
+  expect:
+    state: passed
+- who: teamlead
+  kind: merge
+  args: {}
+  facts:
+    pr.gate: pending
+  expect:
+    refused: true
+    refused_by: merge
+    state: passed
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  facts:
+    pr.gate: green
+  expect:
+    state: passed
+    transitions:
+    - T-35
+- operation: git.merge
+  request: merge
+  result: ok
+  expect:
+    state: merged
+    transitions:
+    - T-36

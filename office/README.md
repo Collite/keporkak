@@ -1888,3 +1888,76 @@ that no rehearsal restarts the office. `stop` ends any daemon it is asked of.
 changed (`kp-cli 3`); a `kp` older than the office says "this kp is older than the office: install it again". On the Mac, a
 `git pull` and `just kp-cli` for the same. Then the Exit: `sudo kp tell --wait teamlead-1 <text>` brings its answer, and
 `sudo kp restart` on the quiet office says what it did.
+
+## 29. The gate and the container run (S5.11)
+
+**What is new (S5.11, D-436 to D-438, D-443, D-450, D-451, D-453, D-384; Amendment 133).** Four things, each in a line:
+
+- **The office's second engine.** Tests that need containers no longer run in a seat, which holds no engine: QA asks the
+  office, and the daemon runs them on a second rootless Docker of yours — not your own `docker.service`, which keeps
+  openproject. Spike 1 showed why it is a second one: through your own engine a container read the secrets folder, your
+  whole home and `/`. The second one's root is built anew by a wrapper (`office/engine/kp-engine-root`): system folders and
+  the engine's own folder under `~/.local/share/keporkak/engine`, nothing else of yours — no home, no `/tmp`, no terminals,
+  no cgroups of yours, no loopback. The wrapper is the arrangement, so it is root's, out of every seat's reach and of
+  yours. Before it starts, the engine checks that nothing it binds is yours or writable by you (`/usr/local` it never binds);
+  if something is, it does not start and its journal (`journalctl --user -u kp-engine`) names the path.
+- **`kp/gate` on a pull request.** On `kp-toy` (never on `keporkak`, whose required check stays GitHub's own, so the office
+  can be mended without the office) the office starts the pull request's gate itself when the coder hands the stage to QA,
+  watches the run, and `kp-merger` writes a commit status named `kp/gate` on the commit the run ran on: green, the gate
+  passed on that commit; red, it failed; none, no gate ran there. GitHub does not count a run the office dispatched for a
+  required check — only that status, from that App, counts. The TeamLead's `merge` waits for it, for QA's component run
+  passed on the head, and for the coder's word that every unit test and lint ran.
+- **A red nightly.** On the clock the office runs `kp-toy`'s integration tests, and apart from them each spec taken out, one
+  run each. A red integration run opens an issue on `kp-toy` ("The nightly run is red") and the TeamLead gets `nightly-red`,
+  class C — you see it in `kp inbox` as a copy; it holds nothing. A spec taken out writes its result as a comment on its own
+  issue, and holds nothing either.
+- **A red master.** After a merge, master's whole check red is a hold on the repository: `kp holds` shows it, its release the
+  TeamLead's, who is woken in the mode `red-master`. It ends by itself when a later whole check of master is green — the
+  merge that mends it runs one. Where nothing is merged and the red was by chance, re-run the check on master on GitHub.
+
+**Your steps — they are yours, and the stage built everything else first.**
+
+1. The engine's root step, on dsk, from the office's checkout, once — then enable it as yourself:
+
+       sudo install -D -o root -g root -m 0755 ~/Dev/keporkak/keporkak/office/engine/kp-engine-root /usr/local/libexec/keporkak/kp-engine-root
+       just install
+       systemctl --user enable --now kp-engine.service
+       systemctl --user status kp-engine.service
+
+   `just install` writes the unit and prints the same root line. The status says `active (running)`; a first line of its
+   journal that begins `kp-engine-root:` and names a path is the check refusing it — make that path root's, then start it.
+   The engine's limits are the unit's (8 GB, 4096 tasks, four CPUs): every container of it shares them.
+
+2. The ruleset on `kp-toy` that requires `kp/gate` from `kp-merger`. On GitHub: `Collite/kp-toy` → Settings → Rules →
+   Rulesets → New branch ruleset: name `kp/gate`, enforcement active, target the default branch, rule "Require status
+   checks to pass", add the check `kp/gate` and set its source to the App `kp-merger`. Or, as yourself:
+
+       gh api -X POST repos/Collite/kp-toy/rulesets --input - <<'JSON'
+       {"name": "kp/gate", "target": "branch", "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+        "rules": [{"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": false,
+          "required_status_checks": [{"context": "kp/gate", "integration_id": 5849229}]}}]}
+       JSON
+
+   `5849229` is `kp-merger`'s App id (`pool/offices.yaml`, `github.apps`). Never make this ruleset on `keporkak`.
+
+3. Found by the stage and not in its list: `kp-merger` today holds Actions: read and no Commit statuses. The gate needs
+   **Actions: write** (to start the run) and **Commit statuses: write** (to write `kp/gate`) on `kp-toy`: GitHub → Settings →
+   Developer settings → GitHub Apps → `kp-merger` → Permissions, then accept the new permissions on the installation.
+
+**The gate is named on no repository yet.** Until your three steps and `kp-toy`'s workflows are made, the rules give the
+office's gate to no repository (`repos: []` in the guard of `merge` and in T-121): a merge on `kp-toy` would otherwise wait
+for a status nothing can write. Once they are, one rule edit turns it on — `repos: [kp-toy]` in those four places of
+`rules/message-kinds.yaml` and `rules/stage-lifecycle.yaml` — through a stage of its own or the gauge of S5.12.
+
+**What is not made yet, and whose it is.** `kp-toy`'s workflows take no tests as input: the gate's run is `gate.yml` with a
+`workflow_dispatch` input `tests`, the nightly's `nightly.yml` with the same input; each runs `just spec <tests>` (the office's
+run with containers runs that recipe too). That is a pull request on `kp-toy`, made by the later stage that turns the gate on. The nightly's
+time is a line of dsk's `schedule` in `pool/offices.yaml`, `nightly: "02:00"`; until it is there the nightly never runs.
+
+**What you will notice.** On `kp-toy` a pull request shows a status `kp/gate` beside GitHub's own checks, written by
+`kp-merger`. `kp holds` may show a hold on `kp-toy` or `keporkak` after a red master, the TeamLead's. A red nightly is a copy in
+your inbox and an issue on `kp-toy`. Nothing of this holds a stage of `keporkak`.
+
+**What not to do.** Do not give the office's gate to `keporkak`, do not point the engine's unit at your own `docker.service` or
+its socket, and do not make the wrapper yours (`chown`): the engine would refuse to start, and rightly.

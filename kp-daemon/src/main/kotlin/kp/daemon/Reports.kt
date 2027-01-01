@@ -49,6 +49,8 @@ class Reports(
     private val quiet: (String) -> Pair<java.time.Duration, String>? = { null },
     /** A fact of the project's world as it reads now, for a stage or none: the project's; a spec counts the reads. */
     private val ask: (FactRef, String?) -> Pair<FactRef, Observation>? = { fact, stage -> project?.observation(fact, stage) },
+    /** KP S5.11: a fact of GitHub's as it reads now — a run the office dispatched, master's whole check; none — nothing is watched. */
+    private val github: (FactRef, String?) -> Observation? = { _, _ -> null },
 ) {
     /** What was last reported, by the fact as read and the stage it was reported for. */
     private val last = HashMap<Pair<FactRef, String?>, Any>()
@@ -208,6 +210,8 @@ class Reports(
         CLOCK_DUE -> office.rules.ruleSet.pool.offices[office.name]?.schedule.orEmpty().keys.mapNotNull { name ->
             read(FactRef(CLOCK_DUE, mapOf(NAME to Datum.Text(name))), ::equal)?.whenTrue(false)
         }
+        GATE_RUN, NIGHTLY_RUN, TAKEN_OUT -> runs(fact)
+        MASTER_CHECK -> masters()
         else -> emptyList()
     }
 
@@ -352,6 +356,64 @@ class Reports(
         }
     }
 
+    /**
+     * KP S5.11 T4, T5, T8 (contracts.md §7 "For S5.11", Amendment 133): the runs the office dispatched — each `workflow.dispatch`
+     * that ended `ok` in the log, its run named there — whose conclusion the log holds no report of: [fact] of each, as GitHub
+     * reads it now, reported once it has ended, `green` or `red`, with the stage the gate's run was for. A run still running is
+     * not reported; a run reported is never asked again, **a start included — the log says it, not a memory of this daemon's**: a
+     * daemon restarted with a run in flight reports that run once. The gate's run is `gate.run`, the nightly's `nightly.run`, and
+     * each spec taken out, run apart by the same dispatch, `nightly.taken_out` with the issue its mark names.
+     */
+    private fun runs(fact: String): List<Reading> {
+        val counted = office.counted()
+        val reported = counted.filterIsInstance<kp.model.Fact>().filter { it.fact == fact && it.value in ENDED }
+            .mapNotNull { record -> (record.params?.get(RUN) as? kotlinx.serialization.json.JsonPrimitive)?.content }.toSet()
+        return counted.filterIsInstance<kp.model.Op>().filter { it.op == DISPATCH && it.phase == OK }.flatMap<kp.model.Op, Triple<Map<String, Datum>, String?, String>> { op ->
+            fun result(key: String) = (op.result?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val repo = result(REPO) ?: return@flatMap emptyList()
+            when (result(PURPOSE)) {
+                GATE -> if (fact != GATE_RUN) emptyList() else listOfNotNull(result(RUN)?.let { run ->
+                    Triple(mapOf(STAGE to Datum.Text(result(STAGE) ?: ""), REPO to Datum.Text(repo), RUN to Datum.Text(run)), result(STAGE), run)
+                })
+                NIGHTLY -> if (fact == NIGHTLY_RUN) listOfNotNull(result(RUN)?.let { run -> Triple(mapOf(REPO to Datum.Text(repo), RUN to Datum.Text(run)), null, run) })
+                    else if (fact != TAKEN_OUT) emptyList() else result(RUNS).orEmpty().split(' ').filter { it.isNotBlank() }
+                    .zip(result(SPECS).orEmpty().split(' ').filter { it.isNotBlank() }).map { (run, spec) ->
+                        Triple(mapOf(REPO to Datum.Text(repo), RUN to Datum.Text(run), SPEC to Datum.Text(spec.substringBefore('#')), ISSUE to Datum.Text(spec.substringAfter('#', ""))), null, run)
+                    }
+                else -> emptyList()
+            }
+        }.filter { (_, _, run) -> run !in reported }.mapNotNull { (params, stage, _) ->
+            val asked = FactRef(fact, params)
+            (github(asked, stage) as? Observation.Value)?.takeIf { it.value in ENDED_VALUES }?.let { Reading(asked, stage, it, null, ::equal) }
+        }
+    }
+
+    /**
+     * KP S5.11 T10: `master.check` of each repository of the office a carried stage was merged into — the log's `git.merge` that
+     * ended `ok` — as GitHub reads it now, reported when it is `green` or `red` and not what was last reported of it, about the
+     * stage whose merge was last: a red one after a merge is the hold `T-124` opens, a green one later what releases it.
+     */
+    private fun masters(): List<Reading> {
+        val log = OfficeLog().also { it.office = office }
+        val merged = LinkedHashMap<String, String>()
+        val counted = office.counted()
+        // The stage a merge is of: its request's `with.stage`, else its cause's — as `worktreeOf` reads a worktree's.
+        val about = HashMap<String, String>()
+        counted.filterIsInstance<kp.model.Message>().forEach { message -> message.stage?.let { about[message.id.value] = it.value } }
+        counted.filterIsInstance<kp.model.Op>().filter { it.op == MERGE }.forEach { op ->
+            if (op.phase == REQUESTED) (op.with?.get(STAGE) as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { about[op.cause] = it }
+            if (op.phase != OK) return@forEach
+            val stage = about[op.cause] ?: return@forEach
+            val repo = runCatching { log.worktree(stage)?.repository }.getOrNull() ?: return@forEach
+            merged.remove(repo)
+            merged[repo] = stage
+        }
+        return merged.mapNotNull { (repo, stage) ->
+            val asked = FactRef(MASTER_CHECK, mapOf(REPO to Datum.Text(repo)))
+            (github(asked, stage) as? Observation.Value)?.takeIf { it.value in ENDED_VALUES }?.let { Reading(asked, stage, it, null, ::equal) }
+        }
+    }
+
     private fun slots(): List<Reading> = DIMENSIONS.mapNotNull { dimension -> read(FactRef(SLOTS_OVER, mapOf(DIMENSION to Datum.Text(dimension))), ::equal) }
 
     private fun consumptions(): List<Reading> = subscriptions().mapNotNull { subscription ->
@@ -400,6 +462,27 @@ class Reports(
         const val JOB_DONE = "seat.job_done"
         const val CLOCK_DUE = "clock.due"
         const val NAME = "name"
+        /** KP S5.11: the runs the office dispatched, by their purpose, and master's whole check. */
+        const val GATE_RUN = "gate.run"
+        const val NIGHTLY_RUN = "nightly.run"
+        const val TAKEN_OUT = "nightly.taken_out"
+        const val MASTER_CHECK = "master.check"
+        const val DISPATCH = "workflow.dispatch"
+        const val MERGE = "git.merge"
+        const val OK = "ok"
+        const val REQUESTED = "requested"
+        const val REPO = "repo"
+        const val RUN = "run"
+        const val RUNS = "runs"
+        const val SPEC = "spec"
+        const val SPECS = "specs"
+        const val ISSUE = "issue"
+        const val PURPOSE = "purpose"
+        const val GATE = "gate"
+        const val NIGHTLY = "nightly"
+        /** A run's conclusion once it ended, as the log holds it and as a reading reads it. */
+        val ENDED = setOf(kotlinx.serialization.json.JsonPrimitive("green"), kotlinx.serialization.json.JsonPrimitive("red"))
+        val ENDED_VALUES = setOf("green", "red")
         const val EFFORT = "effort"
         /** The facts reported for each stage in an active state: forgotten for a stage that is no longer one. */
         val BY_STAGE = setOf(STRAY, QUIET_FOR, FOUND_STUCK)
@@ -429,6 +512,12 @@ class Reports(
             // S5.17: read at each watch — the list changes in the checkout, and the time since a wake passes on the clock.
             FOUND_STUCK to When(setOf(Moment.WATCH)),
             UNPROPOSED to When(setOf(Moment.WATCH)),
+            // KP S5.11: the runs the office dispatched, at a start once the seats are up and at each watch — each reported once, when it
+            // ended; master's whole check, at the same moments, when it changed.
+            GATE_RUN to When(setOf(Moment.SEATED, Moment.WATCH)),
+            NIGHTLY_RUN to When(setOf(Moment.SEATED, Moment.WATCH)),
+            TAKEN_OUT to When(setOf(Moment.SEATED, Moment.WATCH)),
+            MASTER_CHECK to When(setOf(Moment.SEATED, Moment.WATCH)),
         )
         /** The facts reported, at these moments, whenever they read true (Amendment 119): `pool.scheduled_owed` while work waits. */
         val ALWAYS_WHEN_TRUE: Map<String, Set<Moment>> = mapOf(OWED to setOf(Moment.SEATED, Moment.WATCH))

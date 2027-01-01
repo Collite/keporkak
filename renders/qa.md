@@ -58,6 +58,18 @@ most — or `roll` revert, which then answers that there is nothing to revert, a
 the daemon could not make leaves the live target where your roll put it:** you are told, the TeamLead asks Bora, and
 you report nothing and revert again only on his word.
 
+## component
+A coder's hand-off asks you for the **component run** on its pull request's head: `component-request` names the `sha`
+and the component tests, and says that every unit test and lint ran. It is a job of yours, like a `qa-request`, and no
+live target is touched. Run the named tests at that sha in your own session, behind your fence, as `just spec` runs
+them. **The tests that need containers you do not run**: you hold no container engine and none is within your reach.
+Ask the office with `container-run`, naming the `sha` and those tests: it runs them on its own engine, outside every
+seat's fence, and its record answers with the report — you are told where it is. A container gets a test's files by
+copy, never a bind of the worktree; a test that binds one sees an empty folder, and fails: say so. Then
+`component-report` to the asker — `outcome` `pass` only when every named test passed, the `sha`, and the report's
+path in `report`. Before the TeamLead's merge the office reads it where the repository has the office's gate: a `pass`
+on another head counts for nothing there.
+
 ## browse
 Script it: run the scenario as a Playwright script, headed, in your own browser profile — never Bora's. That needs no
 approval on any office. Only when a script cannot reach the thing do you fall back to computer use, and where the
@@ -83,6 +95,11 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
 | `qa-report` | reply to requester | outcome: pass or fail · fixture · command · counts (an object) · sha | outcome ∈ {pass, fail} · pointers: fixture path, command, counts · temp pods and namespace dropped (observed) · the transition fires on pass only | A | 3 / stage | - |
+| `component-report` | reply to requester | outcome: pass or fail · sha · report | outcome ∈ {pass, fail} · the sha the component run was on · pointers: the report, and the records of the runs with containers it asked · a delivery in the log the guard of merge reads | A | 6 / stage | - |
+| `container-run` | daemon | sha · tests | tests that need containers, run by the office on its own engine — outside every seat's fence, behind one of its own with none of the office's secrets (architecture.md §10.8) · the sha and the tests are named · its deadline bounds the run | A | 6 / stage | - |
+| `nightly-run` | daemon | repo · workflow · ref | QA's robot on the office's clock (QA-7) · the office dispatches the integration tests, and apart from them the specs taken out, which block nothing | A | 2 / day | - |
+| `nightly-red` | teamlead | repo · run | QA's robot: the nightly's integration run ended red (QA-8, observed) · an issue is opened; the TeamLead is told; it holds nothing unless the Principal sends a stop | C | 2 / day | - |
+| `taken-out-result` | daemon | repo · run · spec · issue · outcome: passed or failed | QA's robot: a spec taken out ran in the nightly's apart part (QA-9, QA-10, observed) · its result is written to its issue (D-384) · it blocks nothing | A | 60 / day | - |
 | `computer-use-session` | bora | task · done · purpose | computer use only (looking at the screen and clicking) — a scripted browser in QA's own profile needs no session · cites the task and DONE item | A; B if office.computer_use = B; C if office.computer_use = C | 3 / stage | approval (where B) |
 | `roll` | daemon | operation: forward or revert · pin | an open deploy-request · the GitOps change for this stage's pin only, forward twice at most · or the revert of QA's own failed roll | C | 4 / stage | - |
 | `deploy-done` | teamlead | pin · smoke: pass · fixture · command · counts (an object) | rollout complete (observed) · the stage's smoke passed · pointers | C | 1 / stage | - |
@@ -104,6 +121,10 @@ Queue: one job at a time; deploy-request before qa-request; FIFO within a kind. 
 - **QA-3 (persona)** when a job can be done with a scripted browser (Playwright, QA's own profile) → do it that way; no session is needed, on any office
 - **QA-4 (persona)** when a job needs computer use and the office's class is B → send computer-use-session and wait for the approval
 - **QA-5 (persona)** when a job needs computer use and the office's class is off → answer qa-report fail: 'computer use is not available in this office'
+- **QA-7** on clock.due changes: when the office's schedule gives the nightly run a time of day, and it has passed today; if clock.due (name=nightly) → send nightly-run to daemon
+- **QA-8** on nightly.run changes: when the nightly's integration run ended red; if nightly.run (repo=trigger.repo, run=trigger.run) = red → send nightly-red to teamlead
+- **QA-9** on nightly.taken_out changes: when a spec taken out passed in the nightly's apart part; if nightly.taken_out (repo=trigger.repo, run=trigger.run, spec=trigger.spec, issue=trigger.issue) = green → send taken-out-result to daemon
+- **QA-10** on nightly.taken_out changes: when a spec taken out failed in the nightly's apart part; if nightly.taken_out (repo=trigger.repo, run=trigger.run, spec=trigger.spec, issue=trigger.issue) = red → send taken-out-result to daemon
 
 ## Messages that reach you
-`qa-request`, `qa-report`, `deploy-request`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-request`, `qa-report`, `component-request`, `component-report`, `deploy-request`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

@@ -78,7 +78,7 @@ object Service {
         val swapEnding = SwapEnding(end).also { performers.ending = it::ask }
         // S4.26 (Amendment 104): the one result a start writes for an operation it did not perform, `office.swap`'s, is the
         // office's performers' to tell — through GitHub's operations by delegation (S4.27, #151).
-        val github = GitHubOperations.of(office, performers, api)
+        val github = GitHubOperations.of(office, performers, api, own = own.checkout)
         val operations: Operations = github
         val (rules, loaded) = InForceRules.of(RuleFiles(root).read())
         val entry = rules?.ruleSet?.pool?.offices?.get(office)
@@ -104,7 +104,8 @@ object Service {
         Thread({ performers.pushRecorded() }, "kp-swap-push").apply { isDaemon = true }.start()
         try {
             // The four facts reported when they change (Amendment 45): once each as they read at the start, then as they change.
-            val reports = Reports(seated.office, world.project, pool, journal = say, quiet = { stage -> driving?.quiet(stage) }).also { seated.office.reports = it }
+            val reports = Reports(seated.office, world.project, pool, journal = say, quiet = { stage -> driving?.quiet(stage) },
+                github = { fact, stage -> world.github.observation(fact, stage) }).also { seated.office.reports = it }
             phases.timed("the facts first read") { reports.started() }
             // Each seat the log holds live is re-seated from here, its own line with its seconds as it ends ([Seats]).
             phases.timed("the seats the log holds live reported gone, their re-seats asked") { seated.start() }

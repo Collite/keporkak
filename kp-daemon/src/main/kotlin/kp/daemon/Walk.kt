@@ -203,7 +203,7 @@ class TableFacts(initial: Map<String, Datum> = emptyMap()) : FactSource {
     override fun observe(fact: FactRef, stage: String?): Datum? = lookup(table[fact.name], fact)
 
     companion object {
-        private val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer")
+        private val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name")
 
         /** [value] as [fact] reads it: plain, or keyed by the first of its parameters the walker keys by. */
         fun lookup(value: Datum?, fact: FactRef): Datum? {
