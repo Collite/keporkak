@@ -2,6 +2,7 @@ package kp.daemon
 
 import kp.mailroom.RuleTexts
 import kp.rules.COMPANY_SETTINGS
+import kp.rules.DELEGATIONS
 import kp.rules.Loaded
 import kp.rules.PROJECT_SETTINGS
 import kp.rules.RuleSet
@@ -32,8 +33,7 @@ class RuleFiles(private val root: Path, private val office: String? = null) : Ru
 
     override fun read(settings: Map<String, String>): Map<String, String> {
         val texts = product()
-        val read = settings.mapNotNull { (scope, commit) -> SCOPES[scope]?.let { name -> places(texts)?.file(scope)?.let { name to it.at(commit) } } }.toMap()
-        return ReadTexts(texts + read, root, commitOf(root), dirty(root, texts.keys), settings.filterKeys { it in SCOPES }).also { lastRead = it }
+        return ReadTexts(texts + settingsAt(settings, texts), root, commitOf(root), dirty(root, texts.keys), settings.filterKeys { it in SCOPES }).also { lastRead = it }
     }
 
     /** KP S5.8 T7: the settings file of [scope] — `company` or `project` — where the office's pool puts it; null where it names none. */
@@ -43,9 +43,18 @@ class RuleFiles(private val root: Path, private val office: String? = null) : Ru
      * KP S5.8 T6: the settings' texts alone, each under the name the rule set takes it by, as the commits [settings] names hold them —
      * what the check of a log reads a stretch's settings at; a scope whose place the office's pool does not name gives none.
      */
-    fun settingsAt(settings: Map<String, String>): Map<String, String> {
-        val places = places(product()) ?: return emptyMap()
-        return settings.mapNotNull { (scope, commit) -> SCOPES[scope]?.let { name -> places.file(scope)?.let { name to it.at(commit) } } }.toMap()
+    fun settingsAt(settings: Map<String, String>): Map<String, String> = settingsAt(settings, product())
+
+    /**
+     * The settings' texts at [settings]' commits, the pool of [texts] naming where; KP S5.10 T1: and each delegation the company's
+     * commit holds in its folder's `delegations/`, under `settings/delegations/<id>.yaml` — read at that commit, never the working file.
+     */
+    private fun settingsAt(settings: Map<String, String>, texts: Map<String, String>): Map<String, String> {
+        val places = places(texts) ?: return emptyMap()
+        val files = settings.mapNotNull { (scope, commit) -> SCOPES[scope]?.let { name -> places.file(scope)?.let { name to it.at(commit) } } }.toMap()
+        val delegations = settings[COMPANY]?.let { commit -> places.file(COMPANY)?.delegationsAt(commit) }.orEmpty()
+            .mapKeys { (id, _) -> "$DELEGATIONS$id.yaml" }
+        return files + delegations
     }
 
     /**
@@ -139,7 +148,23 @@ class SettingsFile(val path: Path) {
      * office whose log names a commit its checkout does not hold does not go on with other settings in force (T2).
      */
     fun at(commit: String): String = atOrNull(commit) ?: "# the commit $commit holds no $path\n"
+
+    /**
+     * KP S5.10 T1, T3: the folder of the company's delegations, `delegations/` beside the file, and each one [commit] holds there —
+     * its id (the file's name without `.yaml`) to its text. None where the commit holds no such folder.
+     */
+    val delegations: Path get() = path.resolveSibling(DELEGATIONS_FOLDER)
+
+    fun delegationsAt(commit: String): Map<String, String> {
+        val top = repository ?: return emptyMap()
+        val folder = inRepository?.let { Path.of(it).resolveSibling(DELEGATIONS_FOLDER).toString() } ?: return emptyMap()
+        val names = git(top, "ls-tree", "--name-only", commit, "--", "$folder/")?.lines()?.filter { it.endsWith(".yaml") }.orEmpty()
+        return names.mapNotNull { name -> git(top, "show", "$commit:$name", trim = false)?.let { Path.of(name).fileName.toString().removeSuffix(".yaml") to it } }.toMap()
+    }
 }
+
+/** KP S5.10 T1: the company's folder of delegations, beside its `settings.yaml`. */
+const val DELEGATIONS_FOLDER = "delegations"
 
 /** KP S5.8 T2: a stray change — the working [path] of a [scope]'s settings differs from [commit]'s, the one in force — and the line that [undo]es it. */
 data class Stray(val scope: String, val path: Path, val commit: String?, val undo: String) {

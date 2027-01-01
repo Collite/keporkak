@@ -30,8 +30,11 @@ internal fun readRobot(doc: Doc, node: Node): Robot? {
         doc.literal(value, file, "threshold $name")?.let { name to it }
     }?.toMap() ?: emptyMap()
     val limits = fields["limits"]?.let { doc.texts(it, file, "limits") } ?: emptyList()
+    // KP S5.10 T4: while what the robot intercepts is held — its own requirement beside active_when; none, while it is active.
+    val interceptWhen = fields["intercept_when"]?.let(forms::single)
+    if (interceptWhen != null && intercepts.isEmpty()) doc.problem(file, "intercept_when: the robot intercepts nothing")
     fields.close()
-    return Robot(file, role, order ?: Robot.UNORDERED, activeWhen, intercepts, rules, queue, thresholds, limits)
+    return Robot(file, role, order ?: Robot.UNORDERED, activeWhen, intercepts, rules, queue, thresholds, limits, interceptWhen)
 }
 
 private fun robotRule(doc: Doc, node: Node): RobotRule? {

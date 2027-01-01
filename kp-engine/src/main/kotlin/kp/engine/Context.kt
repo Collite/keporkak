@@ -5,6 +5,8 @@ package kp.engine
 internal data class View(
     val id: String, val kind: String, val from: String, val to: String, val by: String, val stage: String?, val thread: String,
     val re: String?, val args: Datum.Fields, val body: String?, val signed: Boolean,
+    /** KP S5.10 T5: the delegation the message names — the Deputy's act for the Admin is under it. */
+    val under: String? = null,
 )
 
 /**
@@ -74,7 +76,7 @@ internal data class Context(
             val message = trigger.message
             val view = View(
                 message.id.value, message.kind, message.from.value, message.to.value, message.by, message.stage?.value, message.thread.value,
-                message.re?.value, Datum.of(message.plainArgs) as Datum.Fields, message.body, message.signed,
+                message.re?.value, Datum.of(message.plainArgs) as Datum.Fields, message.body, message.signed, message.under,
             )
             val re = message.re?.value
             val delivered = re?.let(state.delivered::get)
@@ -101,13 +103,13 @@ internal data class Context(
     }
 }
 
-internal fun Delivery.view() = View(id, kind, from, to, by, stage, thread, re, args, null, signed)
+internal fun Delivery.view() = View(id, kind, from, to, by, stage, thread, re, args, null, signed, under)
 
 /** A message a robot holds, as a `{re: …}` reads it: written, held, not delivered — so no class yet. */
 internal fun State.heldView(id: String): Delivery? {
     val keeping = held[id] ?: return null
     val message = pending[id] ?: return null
-    return Delivery(id, message.kind, message.from, message.to, message.stage, message.thread, message.re, message.by, message.args, "", keeping.since, message.signed)
+    return Delivery(id, message.kind, message.from, message.to, message.stage, message.thread, message.re, message.by, message.args, "", keeping.since, message.signed, message.under)
 }
 
 private const val SEAT = "seat"

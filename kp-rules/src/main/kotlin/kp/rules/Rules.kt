@@ -21,11 +21,12 @@ object Rules {
     /**
      * [files] maps a path relative to the repository to its text: the four `rules/` files of contracts.md §4, every
      * `robots/<name>.yaml` (§8), the three `pool/` files (§9), and each `agents/<role>/AGENT.md` whose modes a robot may wake —
-     * and (KP S5.8 T1) the company's settings and the project's, [COMPANY_SETTINGS] and [PROJECT_SETTINGS], where there are any.
+     * and (KP S5.8 T1) the company's settings and the project's, [COMPANY_SETTINGS] and [PROJECT_SETTINGS], where there are any;
+     * and (KP S5.10 T1) each delegation of the company's, `settings/delegations/<id>.yaml`.
      */
     fun load(files: Map<String, String>): Loaded {
         val report = Report()
-        files.keys.filterNot { it in required || it in SETTINGS_FILES || robotFile.matches(it) || personaFile.matches(it) }.sorted()
+        files.keys.filterNot { it in required || it in SETTINGS_FILES || delegationFile.matches(it) || robotFile.matches(it) || personaFile.matches(it) }.sorted()
             .forEach { report.add(it, null, "not a file of the rule set") }
         required.filterNot { it in files }.forEach { report.add(it, null, "missing") }
         fun parsed(path: String): Node? = files[path]?.let { YamlText.parse(path, it, report) }
@@ -60,7 +61,14 @@ object Rules {
             parsed(COMPANY_SETTINGS)?.let { readSettings(Doc(COMPANY_SETTINGS, report), it, company = true, engagement.gauges, engagement.budgets) },
             parsed(PROJECT_SETTINGS)?.let { readSettings(Doc(PROJECT_SETTINGS, report), it, company = false, engagement.gauges, engagement.budgets) },
         ) }
-        if (lifecycle == null || kinds == null || engagement == null || vocabulary == null || roster == null || offices == null || budgets == null || settings == null) {
+        // KP S5.10 T1, T2: each delegation of the company's, read against the kinds and their reserved mark.
+        val delegations = kinds?.let { known -> files.keys.mapNotNull { path -> delegationFile.matchEntire(path)?.groupValues?.get(1)?.let { path to it } }.sortedBy { it.second }
+            .mapNotNull { (path, id) -> parsed(path)?.let { readDelegation(Doc(path, report), it, id, known) } }.associateBy { it.id } }
+        // KP S5.10 T11: the company's `delegable` names kinds reserved per repository, and no other.
+        if (kinds != null) settings?.company?.delegable?.keys?.forEach { kind ->
+            if (kinds[kind]?.reserved != Reserved.PER_REPOSITORY) report.add(COMPANY_SETTINGS, null, "delegable: '$kind' is no kind reserved per repository")
+        }
+        if (lifecycle == null || kinds == null || engagement == null || vocabulary == null || roster == null || offices == null || budgets == null || settings == null || delegations == null) {
             return Loaded.Invalid(report.problems)
         }
 
@@ -80,7 +88,7 @@ object Rules {
         val problems = report.problems
         return if (problems.isNotEmpty()) Loaded.Invalid(problems)
         else Loaded.Valid(RuleSet(lifecycle, kinds, engagement, vocabulary, robots, Pool(roster, offices, budgets, values, github,
-            mapOf(ROSTER to lines(rosterNode), OFFICES to lines(officesNode), BUDGETS to lines(budgetsNode))), personaModes, settings))
+            mapOf(ROSTER to lines(rosterNode), OFFICES to lines(officesNode), BUDGETS to lines(budgetsNode))), personaModes, settings, delegations))
     }
 
     /**

@@ -598,7 +598,8 @@ private class Sweeper(private val root: Path) {
         is Requirement.Holds -> rules.engagement.blocks[requirement.block].orEmpty().let { block ->
             if (holds) block.fold(listOf(world)) { worlds, item -> worlds.flatMap { make(item, true, it).take(1) } } else block.flatMap { make(it, false, world) }
         }
-        is Requirement.Operation, is Requirement.Always -> emptyList()
+        // KP S5.10: `{item: …}` stands only in a delegation's pattern, never in a rule the sweep makes hold or fail.
+        is Requirement.Operation, is Requirement.Always, is Requirement.Item -> emptyList()
     }
 
     private fun fact(requirement: Requirement.Fact, holds: Boolean, world: World): List<World> {

@@ -43,6 +43,11 @@ class Message private constructor(override val json: JsonObject) : Envelope {
      */
     val signed get() = (json["signed"]?.jsonPrimitive?.boolean ?: false) && from.value == BORA_PARTY
     val by get() = json.string("by")
+    /**
+     * KP S5.10 T5 (D-432): the delegation a message names — the Deputy's act for the Admin is "under" it; null on any other message.
+     * The guard of `engagement.yaml:for_the_admin` judges it; the words of the message never do.
+     */
+    val under get() = json.optionalString("under")
     companion object {
         /**
          * A message as a sender's input made it, or as the office's writer writes it: a field §2.1 does not name is refused.

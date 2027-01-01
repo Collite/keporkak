@@ -113,6 +113,8 @@ data class Refusals(val day: String, val count: Long)
 data class Pending(
     val kind: String, val from: String, val to: String, val stage: String?, val thread: String, val re: String?, val deadline: String?,
     val by: String = "", val args: Datum.Fields = Datum.Fields(emptyMap()), val signed: Boolean = false,
+    /** KP S5.10 T5: the delegation the message names; null on any but the Deputy's act for the Admin. */
+    val under: String? = null,
 )
 
 /**
@@ -122,6 +124,8 @@ data class Pending(
 data class Delivery(
     val id: String, val kind: String, val from: String, val to: String, val stage: String?, val thread: String, val re: String?,
     val by: String, val args: Datum.Fields, val messageClass: String, val at: String, val signed: Boolean = false,
+    /** KP S5.10 T5, T8: the delegation the message named — the Deputy's act or advice under it; the ledger reads it. */
+    val under: String? = null,
 )
 
 /**
@@ -262,7 +266,7 @@ private class Folding(state: State) {
         when (line) {
             is Message -> {
                 val args = Datum.of(line.plainArgs) as Datum.Fields
-                s = s.copy(pending = s.pending + (line.id.value to Pending(line.kind, line.from.value, line.to.value, line.stage?.value, line.thread.value, line.re?.value, line.deadline?.value, line.by, args, line.signed)))
+                s = s.copy(pending = s.pending + (line.id.value to Pending(line.kind, line.from.value, line.to.value, line.stage?.value, line.thread.value, line.re?.value, line.deadline?.value, line.by, args, line.signed, line.under)))
             }
             is Transition -> {
                 val before = s.machine(line.machine, line.subject)
@@ -276,7 +280,7 @@ private class Folding(state: State) {
                 message?.stage?.let { count(it, line.counted) }
                 raise(line.ticket, line.id, line.event, at)
                 if (message != null) {
-                    val delivery = Delivery(line.id, message.kind, message.from, message.to, message.stage, message.thread, message.re, message.by, message.args, line.deliveryClass, at, message.signed)
+                    val delivery = Delivery(line.id, message.kind, message.from, message.to, message.stage, message.thread, message.re, message.by, message.args, line.deliveryClass, at, message.signed, message.under)
                     s = s.copy(delivered = s.delivered + (line.id to delivery))
                     wait(line.id, message, if (line.carriesDeadline) Carried(line.deadline?.value) else null)
                     if (countsAsHop(message.from)) s = s.copy(hops = s.hops + (message.thread to s.hops(message.thread).inc()))

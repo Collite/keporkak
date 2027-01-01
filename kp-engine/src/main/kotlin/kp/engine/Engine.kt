@@ -314,6 +314,14 @@ private const val MAX_FIRES_DEFAULT = "max_fires_default"
 internal const val ROBOT_BY = "robot:"
 
 private const val MAILROOM = "mailroom"
+/** KP S5.10 T5: the rule a refusal of the Deputy's act for the Admin names — the block of `engagement.yaml` that judged it. */
+private const val FOR_THE_ADMIN = "for_the_admin"
+private const val DELEGATION_LEFT = "delegation.left"
+/** KP S5.10: the facts that read a delegation's end or the item's repository, and that fact with its parameter. */
+private val ITEM_READERS = setOf("delegation.in_force", "delegation.admits", "delegation.left", "kind.reserved")
+private const val STAGE_REPOSITORY = "stage.repository"
+private const val STAGE_PARAM = "stage"
+private const val BUDGET_PARAM = "budget"
 
 /** The `by` of an emit the rules declare: a transition's effect, a kind's expiry (contracts.md §2.1). */
 private val DECLARED = listOf("effect:", "expiry:")
@@ -348,8 +356,25 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     fun admission(): Decision? {
         val message = context.message!!
         val kind = rules.kinds[message.kind] ?: return refuse(message.kind, "kinds: no '${message.kind}'")
+        forTheAdmin(kind, message)?.let { return it }
         everyKind(kind, message)?.let { (requirement, failed) -> return refuse(kind.name, requirement, failed) }
         answeredTicket(message)?.let { ticket -> return refuse(kind.name, "ticket #$ticket: answered once") }
+        return null
+    }
+
+    /**
+     * KP S5.10 T5 (D-432, D-433; architecture.md §10.6): a message that names a delegation (`under`). Only a seat of the role
+     * `engagement.yaml:for_the_admin` names may name one. Of a kind the Admin sends it is that seat's act for him: the block's
+     * requirements are judged first, and the first that fails refuses it, named; when all hold it stands over "who may send" and over
+     * `{signed: bora}` — and the judgement goes on as for any message. A kind of the seat's own (its advice) is judged as its own.
+     */
+    private fun forTheAdmin(kind: Kind, message: View): Decision? {
+        message.under ?: return null
+        val block = rules.engagement.forTheAdmin
+        if (block == null || !roleOwns(block.role, message.from)) return refuse(kind.name, "under: only ${block?.role ?: "no role"}'s seat names a delegation")
+        if (BORA !in kind.from) return null
+        evaluation.firstFailure(block.require)?.let { return refuse(FOR_THE_ADMIN, render(it), it) }
+        evaluation.forTheAdmin = true
         return null
     }
 
@@ -374,11 +399,23 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val deadline = kind.deadline?.let { duration -> now()?.let { plus(it, duration) } ?: return refuse(kind.name, "deadline: $duration") }
         // KP S5.5 T3: what its delivery does to a budget — after what its arrows did; it changes nothing of the outcome.
         effects(kind.effects, kind.name)
+        // KP S5.10 T7 (D-370): an act under a delegation with no budget of its own spends one unit of the Deputy's day budget — the one
+        // `for_the_admin` reads with `delegation.left`.
+        if (evaluation.forTheAdmin && message.under?.let(rules.delegations::get)?.budget == null) deputyBudget()?.let { name ->
+            rules.engagement.budgets[name]?.let { subjectOf(it, message.stage, message.from) }?.let { subject -> budgeting.spend(name, subject, 1, FOR_THE_ADMIN) }
+        }
         return Decision.create(
             Outcome.DELIVER, rule = fired.rule(), unsupplied = evaluation.unsupplied.toList(), moves = fired.moves, counted = evaluation.moved.toMap(),
             effects = fired.effects, messageClass = messageClass, waitsForBora = messageClass == MessageClass.B && message.from != BORA, deadline = deadline,
-            observed = evaluation.observed.toMap(), attested = evaluation.attested(), answers = answers(kind, message), budgets = spentNow(),
+            observed = evaluation.observed.toMap(), attested = evaluation.attested(),
+            // KP S5.10 T5: the Deputy's act for the Admin answers the item it names, as his own signed answer would.
+            answers = if (evaluation.forTheAdmin) message.re else answers(kind, message), budgets = spentNow(),
         )
+    }
+
+    /** KP S5.10 T7: the budget `for_the_admin`'s `delegation.left` names — the Deputy's day budget; null where it names none. */
+    private fun deputyBudget(): String? = rules.engagement.forTheAdmin?.require?.firstNotNullOfOrNull { requirement ->
+        ((requirement as? Requirement.Fact)?.fact?.takeIf { it.name == DELEGATION_LEFT }?.params?.get(BUDGET_PARAM) as? Value.Constant)?.literal?.let { (it as? Literal.Text)?.value }
     }
 
     /**
@@ -403,7 +440,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
      * one: an emit the rules declare is addressed by the rule that declares it. A refusal quotes the rule file's field.
      */
     private fun everyKind(kind: Kind, message: View): Pair<String, Requirement?>? {
-        if (kind.from.none { roleOwns(it, message.from) }) return "from: ${kind.from.joinToString(" | ")}" to null
+        // KP S5.10 T5: the Deputy's act for the Admin, admitted by `for_the_admin`, stands over "who may send".
+        if (!evaluation.forTheAdmin && kind.from.none { roleOwns(it, message.from) }) return "from: ${kind.from.joinToString(" | ")}" to null
         arguments(kind, message.args)?.let { return it to null }
         val bodyLines = cap(BODY_LINES)
         if (bodyLines != null && lines(message.body).toBigDecimal() > bodyLines) return "caps.$BODY_LINES: ${bodyLines.toPlainString()}" to null
@@ -772,6 +810,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
         needs += Need(NOW, emptyMap())
         val kind = context.kind?.let(rules.kinds::get)
         if (context.event == Event.MESSAGE && kind != null) {
+            // KP S5.10 T5: a message naming a delegation is judged by `for_the_admin` first — what it reads is asked.
+            if (context.message?.under != null) rules.engagement.forTheAdmin?.require?.forEach(::requirement)
             kind.require.forEach(::requirement)
             classCases(kind)
             heldClass()
@@ -850,6 +890,13 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
         call.params.values.forEach(::value)
         // KP S5.8 T11: what is left of a budget is read on the company's day.
         if (call.name == BUDGET_LEFT) needs += Need(CLOCK_ZONE, emptyMap())
+        // KP S5.10: a delegation's end and budget are read on the company's day, and its pattern and the reserved mark read the
+        // repository of the item's stage — the item the message answers, else the message a robot hears.
+        if (call.name in ITEM_READERS) {
+            needs += Need(CLOCK_ZONE, emptyMap())
+            val stage = context.message?.re?.let { state.delivered[it] ?: state.heldView(it) }?.stage ?: context.message?.stage
+            stage?.let { needs += Need(STAGE_REPOSITORY, mapOf(STAGE_PARAM to Need.Param.Known(Datum.Text(it)))) }
+        }
         if (evaluation.answeredByEngine(call.name)) return null
         val params = call.params.mapValues { (_, param) ->
             when (param) {

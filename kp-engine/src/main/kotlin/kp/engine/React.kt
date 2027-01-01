@@ -189,9 +189,10 @@ internal class Reacting(
                     is Intercept.ClassTo -> intercept.messageClass == messageClass && intercept.to == message.to
                 }
             }
-            if (!intercepted) return@forEach
+            // KP S5.10 T4: a robot always active intercepts only while its `intercept_when` holds.
+            if (!intercepted || (robot.interceptWhen != null && !evaluation.holds(robot.intercepting).also { observed.putAll(evaluation.observed) })) return@forEach
             val answer = sends.firstOrNull { it.role == robot.role && rules.kinds[it.kind]?.to is Destination.Reply } ?: return@forEach
-            return RobotHold(ROBOT + answer.rule, releasedBy(robot.activeWhen), ticket = true, messageClass, robot.role)
+            return RobotHold(ROBOT + answer.rule, releasedBy(robot.intercepting), ticket = true, messageClass, robot.role)
         }
         return null
     }
@@ -211,7 +212,8 @@ internal class Reacting(
         val held = state.held.filterValues { it.by in ruleIds || it.by in queueIds }
         val intercepted = held.filterValues { it.by in ruleIds }.keys.toList()
         val released = ArrayList<String>()
-        if (intercepted.isNotEmpty() && !evaluation.active(robot)) released += intercepted
+        // KP S5.10 T4: let go once what keeps it — `intercept_when`, else `active_when` — no longer holds.
+        if (intercepted.isNotEmpty() && !evaluation.holds(robot.intercepting).also { observed.putAll(evaluation.observed) }) released += intercepted
         val queue = robot.queue
         val waiting = held.filterValues { it.by in queueIds }.keys.toList()
         if (queue != null && waiting.isNotEmpty()) {
@@ -269,6 +271,7 @@ internal class RobotNeeds(private val rules: RuleSet, private val state: State, 
         rules.robots.values.forEach { robot ->
             val reading = Needs(rules, state, context, robot)
             reading.requirement(robot.activeWhen)
+            robot.interceptWhen?.let(reading::requirement)
             when (trigger) {
                 // A queue's next_when is asked of the last job it handed over, and not before it has handed one over (S4.18 T5).
                 is Trigger.Release -> robot.queue?.takeIf { trigger.job != null }?.let { reading.requirement(it.nextWhen) }

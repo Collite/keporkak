@@ -1,8 +1,15 @@
-# The Deputy's robot half (D-28, D-33, D-35). Its LLM half only writes shadow rulings (agents/deputy/AGENT.md).
-# Deputy robot — absent-mode interception and declared sends only.
+# The Deputy's robot half (D-28, D-33, D-35; S5.10: D-431, D-432). It is active whether the Admin is there or not (T4), and
+# only wakes its seat: an item for the Admin that a delegation in force admits wakes the Deputy's seat once, fresh, with the item,
+# the delegation's words and his earlier rulings on the kind (DEP-16 to DEP-22); the seat acts for him under the delegation, or
+# advises (agents/deputy/AGENT.md), and the guard of engagement.yaml:for_the_admin holds it, not the model. An item no delegation
+# admits reaches the Admin as before. What the robot did by itself while he was away — hold what waits for him and wake its seat
+# for a shadow ruling, a queued stage's yes, an anomaly's stop, the digest — it still does, and only then (`bora.present` false in
+# each rule's `if`).
 role: deputy
 order: 1
 active_when:
+  always: true
+intercept_when:  # S5.10 T4: what it intercepts it holds while the Admin is away, and lets go when he returns
   fact: bora.present
   eq: false
 intercepts:  # while absent the mailroom routes these here instead of to their addressee (a declared effect)
@@ -14,10 +21,18 @@ intercepts:  # while absent the mailroom routes these here instead of to their a
 rules:
 - id: DEP-1
   when: a class-B kind addressed to Bora arrives
-  note: send hold to the asker · wake the LLM half for a shadow-ruling
+  note: send hold to the asker · wake the LLM half for a shadow-ruling (S5.10 — an item a delegation admits is not held)
   'on':
     arrives: assignment-proposal
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
+  - not:  # S5.10 T4: an item a delegation admits is not held — the Deputy's seat is woken for it (DEP-16 to DEP-22)
+      fact: delegation.admits
+      kind: reverse
+      signed_by: delegate
+      ends:
+        engagement: delegations.reversals_to_end
   - msg: to
     eq: bora
   - any:
@@ -43,10 +58,18 @@ rules:
   - wake: shadow
 - id: DEP-9
   when: a class-B kind addressed to Bora arrives
-  note: send hold to the asker · wake the LLM half for a shadow-ruling
+  note: send hold to the asker · wake the LLM half for a shadow-ruling (S5.10 — an item a delegation admits is not held)
   'on':
     arrives: classify-request
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
+  - not:  # S5.10 T4: an item a delegation admits is not held — the Deputy's seat is woken for it (DEP-16 to DEP-22)
+      fact: delegation.admits
+      kind: reverse
+      signed_by: delegate
+      ends:
+        engagement: delegations.reversals_to_end
   - msg: to
     eq: bora
   then:
@@ -57,10 +80,18 @@ rules:
   - wake: shadow
 - id: DEP-10
   when: a class-B kind addressed to Bora arrives
-  note: send hold to the asker · wake the LLM half for a shadow-ruling
+  note: send hold to the asker · wake the LLM half for a shadow-ruling (S5.10 — an item a delegation admits is not held)
   'on':
     arrives: ruling-request
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
+  - not:  # S5.10 T4: an item a delegation admits is not held — the Deputy's seat is woken for it (DEP-16 to DEP-22)
+      fact: delegation.admits
+      kind: reverse
+      signed_by: delegate
+      ends:
+        engagement: delegations.reversals_to_end
   - msg: to
     eq: bora
   then:
@@ -71,10 +102,18 @@ rules:
   - wake: shadow
 - id: DEP-11
   when: a class-B kind addressed to Bora arrives
-  note: send hold to the asker · wake the LLM half for a shadow-ruling
+  note: send hold to the asker · wake the LLM half for a shadow-ruling (S5.10 — an item a delegation admits is not held)
   'on':
     arrives: phase-exit-request
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
+  - not:  # S5.10 T4: an item a delegation admits is not held — the Deputy's seat is woken for it (DEP-16 to DEP-22)
+      fact: delegation.admits
+      kind: reverse
+      signed_by: delegate
+      ends:
+        engagement: delegations.reversals_to_end
   - msg: to
     eq: bora
   then:
@@ -85,10 +124,18 @@ rules:
   - wake: shadow
 - id: DEP-12
   when: a class-B kind addressed to Bora arrives
-  note: send hold to the asker · wake the LLM half for a shadow-ruling
+  note: send hold to the asker · wake the LLM half for a shadow-ruling (S5.10 — an item a delegation admits is not held)
   'on':
     arrives: recut-notice
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
+  - not:  # S5.10 T4: an item a delegation admits is not held — the Deputy's seat is woken for it (DEP-16 to DEP-22)
+      fact: delegation.admits
+      kind: reverse
+      signed_by: delegate
+      ends:
+        engagement: delegations.reversals_to_end
   - msg: to
     eq: bora
   then:
@@ -99,10 +146,18 @@ rules:
   - wake: shadow
 - id: DEP-13
   when: a class-B kind addressed to Bora arrives
-  note: send hold to the asker · wake the LLM half for a shadow-ruling
+  note: send hold to the asker · wake the LLM half for a shadow-ruling (S5.10 — an item a delegation admits is not held)
   'on':
     arrives: computer-use-session
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
+  - not:  # S5.10 T4: an item a delegation admits is not held — the Deputy's seat is woken for it (DEP-16 to DEP-22)
+      fact: delegation.admits
+      kind: reverse
+      signed_by: delegate
+      ends:
+        engagement: delegations.reversals_to_end
   - msg: to
     eq: bora
   - fact: office.computer_use
@@ -120,6 +175,8 @@ rules:
   'on':
     arrives: assignment-proposal
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   - fact: queue.names
   - fact: stage.cut_at
     lte:
@@ -140,7 +197,9 @@ rules:
   note: send hold to the TeamLead — the tail waits for Bora's return
   'on':
     arrives: merge
-  if: []
+  if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   then:
   - send: hold
     to: teamlead
@@ -151,7 +210,9 @@ rules:
   note: send hold to the TeamLead — the tail waits for Bora's return
   'on':
     arrives: release
-  if: []
+  if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   then:
   - send: hold
     to: teamlead
@@ -162,7 +223,9 @@ rules:
   note: send hold to the TeamLead — the tail waits for Bora's return
   'on':
     arrives: deploy-request
-  if: []
+  if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   then:
   - send: hold
     to: teamlead
@@ -174,6 +237,8 @@ rules:
   'on':
     delivered: re-verdict
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   - arg: verdict
     eq: FIX FIRST
   - counter: fix_rounds  # S5.8: through the gauge (gauges.fix_rounds)
@@ -194,6 +259,8 @@ rules:
   'on':
     delivered: seat-gone
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   - fact: log.count
     kind: seat-gone
     scope: seat
@@ -215,6 +282,8 @@ rules:
   'on':
     fact: budget.vs_daily_median
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   - fact: budget.vs_daily_median
     subscription:
       trigger: subscription
@@ -232,6 +301,8 @@ rules:
   'on':
     fact: git.stray_changes
   if:
+  - fact: bora.present  # S5.10 T4: while the Admin is away, as before
+    eq: false
   - fact: git.stray_changes
     gt: 0
   then:
@@ -253,9 +324,143 @@ rules:
   - send: digest
     to: bora
     args: {}
+- id: DEP-16
+  when: the Admin reverses an act of the Deputy's, and the reversals under its delegation reach the number that ends one
+  note: 'send delegation-ended to the Admin — the delegation acts no more; its file is not edited, and he signs it again to give it
+    back (S5.10, T9)'
+  'on':
+    delivered: reverse
+  if:
+  - fact: delegation.reversals
+    kind: reverse
+    signed_by: delegate
+    eq:
+      engagement: delegations.reversals_to_end
+  then:
+  - send: delegation-ended
+    to: bora
+    args:
+      delegation:
+        fact: delegation.of_act
+      reversals:
+        engagement: delegations.reversals_to_end
+- id: DEP-17
+  when: an item for the Admin that a delegation in force admits is delivered to him
+  note: 'wake the Deputy''s seat once, fresh, with the item, the delegation''s words and his earlier rulings on the kind; it acts
+    for him under the delegation, or advises — the robot acts on nothing itself (S5.10, D-431). The pattern is read again at the act'
+  'on':
+    delivered: ruling-request
+  if:
+  - msg: to
+    eq: bora
+  - fact: delegation.admits
+    kind: reverse
+    signed_by: delegate
+    ends:
+      engagement: delegations.reversals_to_end
+  then:
+  - wake: act
+- id: DEP-18
+  when: an item for the Admin that a delegation in force admits is delivered to him
+  note: 'wake the Deputy''s seat once, fresh, with the item, the delegation''s words and his earlier rulings on the kind; it acts
+    for him under the delegation, or advises — the robot acts on nothing itself (S5.10, D-431). The pattern is read again at the act'
+  'on':
+    delivered: assignment-proposal
+  if:
+  - msg: to
+    eq: bora
+  - fact: delegation.admits
+    kind: reverse
+    signed_by: delegate
+    ends:
+      engagement: delegations.reversals_to_end
+  then:
+  - wake: act
+- id: DEP-19
+  when: an item for the Admin that a delegation in force admits is delivered to him
+  note: 'wake the Deputy''s seat once, fresh, with the item, the delegation''s words and his earlier rulings on the kind; it acts
+    for him under the delegation, or advises — the robot acts on nothing itself (S5.10, D-431). The pattern is read again at the act'
+  'on':
+    delivered: classify-request
+  if:
+  - msg: to
+    eq: bora
+  - fact: delegation.admits
+    kind: reverse
+    signed_by: delegate
+    ends:
+      engagement: delegations.reversals_to_end
+  then:
+  - wake: act
+- id: DEP-20
+  when: an item for the Admin that a delegation in force admits is delivered to him
+  note: 'wake the Deputy''s seat once, fresh, with the item, the delegation''s words and his earlier rulings on the kind; it acts
+    for him under the delegation, or advises — the robot acts on nothing itself (S5.10, D-431). The pattern is read again at the act'
+  'on':
+    delivered: recut-notice
+  if:
+  - msg: to
+    eq: bora
+  - fact: delegation.admits
+    kind: reverse
+    signed_by: delegate
+    ends:
+      engagement: delegations.reversals_to_end
+  then:
+  - wake: act
+- id: DEP-21
+  when: an item for the Admin that a delegation in force admits is delivered to him
+  note: 'wake the Deputy''s seat once, fresh, with the item, the delegation''s words and his earlier rulings on the kind; it acts
+    for him under the delegation, or advises — the robot acts on nothing itself (S5.10, D-431). The pattern is read again at the act'
+  'on':
+    delivered: phase-exit-request
+  if:
+  - msg: to
+    eq: bora
+  - fact: delegation.admits
+    kind: reverse
+    signed_by: delegate
+    ends:
+      engagement: delegations.reversals_to_end
+  then:
+  - wake: act
+- id: DEP-22
+  when: an item for the Admin that a delegation in force admits is delivered to him
+  note: 'wake the Deputy''s seat once, fresh, with the item, the delegation''s words and his earlier rulings on the kind; it acts
+    for him under the delegation, or advises — the robot acts on nothing itself (S5.10, D-431). The pattern is read again at the act'
+  'on':
+    delivered: computer-use-session
+  if:
+  - msg: to
+    eq: bora
+  - fact: delegation.admits
+    kind: reverse
+    signed_by: delegate
+    ends:
+      engagement: delegations.reversals_to_end
+  then:
+  - wake: act
+- id: DEP-23
+  when: an item for the Admin that a delegation in force admits is delivered to him
+  note: 'wake the Deputy''s seat once, fresh, with the item, the delegation''s words and his earlier rulings on the kind; it acts
+    for him under the delegation, or advises — the robot acts on nothing itself (S5.10, D-431). The pattern is read again at the act'
+  'on':
+    delivered: budget-light
+  if:
+  - msg: to
+    eq: bora
+  - fact: delegation.admits
+    kind: reverse
+    signed_by: delegate
+    ends:
+      engagement: delegations.reversals_to_end
+  then:
+  - wake: act
 limits:
 - never a queued-approval for a stage cut after Bora left (pin stages included)
-- never anything but hold for approval, ruling, reverse, phase-exit-request
+- never anything but hold for approval, ruling, reverse, phase-exit-request — by the robot itself; the seat acts only under a
+  delegation, through the guard of engagement.yaml:for_the_admin (S5.10)
+- never an act of a kind reserved to the Admin's own signature, whatever a delegation's words say (D-433)
 - a 'serious' reverse from Bora switches DEP-2 off until his next signed queue-approval switches it on again
 thresholds:
   flap_events: 2
