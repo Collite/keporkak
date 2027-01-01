@@ -53,6 +53,8 @@ class GitHubOffice(
     made: Boolean = true,
     /** S6.6 T4: the office's performers; each operation ends `ok` by default. */
     operations: Operations = Operations { _, done -> done(OperationResult.Ok()) },
+    /** S6.6 T5: records of the log written after the seeded states, in one judgement — a log that stands as another's did. */
+    records: List<String> = emptyList(),
 ) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "github-")
     val project: Path = repository(folder.resolve("project")).also { project ->
@@ -60,6 +62,11 @@ class GitHubOffice(
         git(project, "add", "-A")
         git(project, "commit", "--quiet", "-m", "cut S0.1")
         seed(project, states)
+        if (records.isNotEmpty()) kp.log.LogWriter.open(project, kp.model.OfficeId("panda")).use { log ->
+            val judgement = log.judgement()
+            records.forEach { judgement.add(json(it), kp.model.StageId(TOY_STAGE)) }
+            judgement.close("2026-11-20T08:00:00Z")
+        }
         // The stage's worktree was made on the list's branch in kp-toy: what its repository and branch are read from (S3.11).
         if (made) placed(project, TOY_STAGE, "kp-toy", TOY_BRANCH)
     }
@@ -86,6 +93,9 @@ class GitHubOffice(
     }
 
     fun send(seat: String, input: String): Answer = office.submit(Sender.Seat(seat), json(input)).answered()
+
+    /** S6.6 T5: the Admin's message, signed as the Admin's client under sudo signs it, or not. */
+    fun admin(input: String, signed: Boolean = true): Answer = office.submit(Sender.Bora(signed = signed), json(input)).answered()
 
     /** [fact] with [params], as a judgement about the toy's stage asks it. */
     fun observe(fact: String, vararg params: Pair<String, kp.engine.Datum>) = world.observe(FactRef(fact, params.toMap()), TOY_STAGE)

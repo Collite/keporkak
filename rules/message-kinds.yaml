@@ -1618,7 +1618,8 @@ kinds:
     quiet:
     - coder
     - reviewer
-    fires: merged|released|deployed→exited
+    fires: 'merged|released|deployed→exited | in passed or taking_master, a pull request the Admin merged by hand:
+      his word first, sudo kp rule <a message id of the stage> merged commit=<the merge''s commit> (S6.6, T-126, T-127)'
     guard: STATUS per R4.9 · REGISTER rebuilt · project committed and pushed (D-27 m) · Found all triaged
     class:
       default: A
@@ -1911,8 +1912,9 @@ kinds:
     to:
       re: from
     fires: 'flag thread: ruled | ruling_pending→fix_round_4 | recut | tail_failed→merged | recut | frozen→passed
-      | recut'
-    guard: signed by Bora's CLI
+      | recut | passed→merged | taking_master→merged'
+    guard: 'signed by Bora''s CLI · S6.6: outcome merged, with the merge''s commit in commit, records a merge done by his
+      hand (T-126, T-127) — refused while the stage''s pull request is not observed merged'
     class:
       default: B
       cases: []
@@ -1935,9 +1937,17 @@ kinds:
         type: string
       cause:
         type: string
+      commit:
+        type: string
     window: stage
     require:
     - signed: bora
+    # S6.6 T5: judged before any machine, so that the ruling's thread (FLAG_THREAD-01) does not deliver what the stage refuses.
+    - any:
+      - not:
+          arg: outcome
+          eq: merged
+      - fact: pr.merged
     expiry: []
   reverse:
     from: bora

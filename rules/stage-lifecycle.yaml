@@ -837,6 +837,36 @@ transitions:
     eq: green
   effects: []
 - from: passed
+  to: merged
+  kind: ruling
+  guard: 'S6.6 (Amendment 135): a merge done by the Admin''s hand — his signed word, outcome merged, the merge''s commit in
+    commit, and the stage''s pull request observed merged; a pull request open, or closed and not merged, is refused · no seat
+    sends it · the exit then goes as any other'
+  id: T-126
+  'on': message
+  require:
+  - signed: bora
+  - arg: outcome
+    eq: merged
+  - arg: commit
+  - fact: pr.merged
+  effects: []
+- from: taking_master
+  to: merged
+  kind: ruling
+  guard: 'S6.6 (Amendment 135): a merge done by the Admin''s hand — his signed word, outcome merged, the merge''s commit in
+    commit, and the stage''s pull request observed merged; a pull request open, or closed and not merged, is refused · no seat
+    sends it · the exit then goes as any other'
+  id: T-127
+  'on': message
+  require:
+  - signed: bora
+  - arg: outcome
+    eq: merged
+  - arg: commit
+  - fact: pr.merged
+  effects: []
+- from: passed
   to: passed
   kind: merge
   guard: 'while Bora is absent the Deputy holds it (DEP-3) · second key: different reviewer seat · reviewer rank ≥ coder rank
