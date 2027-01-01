@@ -209,6 +209,10 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("office.keeps_runs", emptyList()),
             Fact("office.install_owed", emptyList(), readsTheLog = true),
             Fact("stage.builds_the_office", listOf("stage"), readsTheLog = true),
+            // KP S5.11 T6, T7: the office's gate on a stage's repository — never the one that builds the office (D-450).
+            Fact("stage.office_gate", listOf("stage", "repos"), readsTheLog = true),
+            // KP S5.11 T8, T11: the specs a repository's checkout takes a case of out, by its mark naming its issue.
+            Fact("specs.taken_out", listOf("repo")),
             // S4.34 (Amendment 121): the swap a kept daemon is owed. `office.work_in_flight` is the engine's (its source is L alone);
             // so is S5.6's `office.operations_in_flight` (Amendment 130), the swap's other `wait:`.
             Fact("office.swap_owed", emptyList(), readsTheLog = true, judged = true),
@@ -262,6 +266,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "office.keeps_runs" to Reading::keepsRuns,
             "office.install_owed" to Reading::installOwed,
             "stage.builds_the_office" to Reading::buildsTheOffice,
+            "stage.office_gate" to Reading::officeGate,
+            "specs.taken_out" to Reading::specsTakenOut,
             "office.swap_owed" to Reading::swapOwed,
             "list.moves_pin" to Reading::movesPin,
             "stage.moves_the_adapter" to Reading::movesTheAdapter,

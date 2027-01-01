@@ -1,0 +1,43 @@
+# S5.11 T10 (architecture.md §10.2 — the hold's fourth source, which S5.6 left out for this stage; §10.13): a stage merged into
+# kp-toy, and master's whole check is red after it. The daemon reports it, about the stage whose merge made master's head: a
+# hold on the repository whose release is the TeamLead's (T-124), and its robot wakes it in the mode red-master (TL-5). The
+# merge that mends it runs master's check again, green: the hold is released — a consequence, no act of the daemon's.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-red-master-is-a-hold-until-a-green-check
+stage: S9.9
+initial: merged
+final: merged
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  master.check: green
+steps:
+- who: daemon
+  event:
+    fact: master.check
+  trigger:
+    stage: S9.9
+    repo: kp-toy
+  facts:
+    master.check: red
+  expect:
+    state: merged
+    transitions:
+    - T-124
+    rules:
+    - TL-5
+    wakes:
+    - red-master
+- who: daemon
+  event:
+    fact: master.check
+  trigger:
+    stage: S9.9
+    repo: kp-toy
+  facts:
+    master.check: green
+  expect:
+    state: merged
+    transitions:
+    - T-125

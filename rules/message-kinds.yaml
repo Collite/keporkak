@@ -493,10 +493,11 @@ kinds:
   component-request:
     from: coder
     to: qa
-    fires: '-'
+    fires: '*active→* (T-121)'
     guard: 'the hand-off asks QA for the component run on the pull request''s head (architecture.md §10.13) · the sha is the
       head (observed) · names the component tests · `ran` says that every unit test and lint ran (attested) · a job of QA''s,
-      closed by its component-report'
+      closed by its component-report · where the repository has the office''s gate, the office dispatches the gate''s run
+      with the tests `gate` names (T-121)'
     class:
       default: A
       cases: []
@@ -529,6 +530,8 @@ kinds:
         enum:
         - unit-tests-and-lints
         required: true
+      gate:
+        type: string
     window: stage
     require:
     - fact: pr.head
@@ -614,6 +617,113 @@ kinds:
     require:
     - arg: sha
     - arg: tests
+    expiry: []
+  # ---- the nightly run (S5.11; architecture.md §10.13, D-384): sent by QA's robot, never by its seat
+  nightly-run:
+    from: qa
+    to: daemon
+    fires: 'flag thread: *→* (FLAG_THREAD-09)'
+    guard: 'QA''s robot on the office''s clock (QA-7) · the office dispatches the integration tests, and apart from them the
+      specs taken out, which block nothing'
+    class:
+      default: A
+      cases: []
+    max_fires: 2
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      repo:
+        type: string
+        required: true
+      workflow:
+        type: string
+        required: true
+      ref:
+        type: string
+        required: true
+    window: day
+    require: []
+    expiry: []
+  nightly-red:
+    from: qa
+    to: teamlead
+    cc:
+    - bora
+    fires: 'flag thread: *→* (FLAG_THREAD-10)'
+    guard: 'QA''s robot: the nightly''s integration run ended red (QA-8, observed) · an issue is opened; the TeamLead is told;
+      it holds nothing unless the Principal sends a stop'
+    class:
+      default: C
+      cases: []
+    max_fires: 2
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      repo:
+        type: string
+        required: true
+      run:
+        type: string
+        required: true
+    window: day
+    require: []
+    expiry: []
+  taken-out-result:
+    from: qa
+    to: daemon
+    fires: 'flag thread: *→* (FLAG_THREAD-11)'
+    guard: 'QA''s robot: a spec taken out ran in the nightly''s apart part (QA-9, QA-10, observed) · its result is written to
+      its issue (D-384) · it blocks nothing'
+    class:
+      default: A
+      cases: []
+    max_fires: 60
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      repo:
+        type: string
+        required: true
+      run:
+        type: string
+        required: true
+      spec:
+        type: string
+        required: true
+      issue:
+        type: string
+        required: true
+      outcome:
+        enum:
+        - passed
+        - failed
+        required: true
+    window: day
+    require: []
     expiry: []
   computer-use-session:
     from: qa
@@ -1205,7 +1315,9 @@ kinds:
     - bora
     fires: passed→merged | frozen | tail_failed
     guard: 'Bora present (deadman) · second key (different reviewer seat, rank ≥ coder, model ≥ review floor; D-45)
-      else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed)'
+      else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) ·
+      where the repository has the office''s gate (S5.11): kp/gate green on the head, QA''s component run passed on it, the
+      coder''s word that every unit test and lint ran'
     class:
       default: C
       cases:
@@ -1246,6 +1358,42 @@ kinds:
       eq: 0
     - fact: list.found_untriaged
       eq: 0
+    # S5.11 (architecture.md §10.13, D-443): where the stage's repository has the office's gate — the repositories named here, a
+    # plain rule value until its gauge (S5.12); never the one that builds the office (D-450) — three more: the gate green on the
+    # head (observed: kp-merger's status kp/gate), QA's component run passed on that head (a delivery in the log), and the
+    # coder's word that every unit test and lint ran (attested: the component-request on that head, with `ran`).
+    - any:
+      - not:
+          fact: stage.office_gate
+          repos: [kp-toy]
+      - fact: pr.gate
+        sha:
+          fact: pr.head
+        eq: green
+    - any:
+      - not:
+          fact: stage.office_gate
+          repos: [kp-toy]
+      - fact: log.count
+        kind: component-report
+        scope: stage
+        where:
+          outcome: pass
+          sha:
+            fact: pr.head
+        gt: 0
+    - any:
+      - not:
+          fact: stage.office_gate
+          repos: [kp-toy]
+      - fact: log.count
+        kind: component-request
+        scope: stage
+        where:
+          ran: unit-tests-and-lints
+          sha:
+            fact: pr.head
+        gt: 0
     expiry:
     - transition: T-77
   release:

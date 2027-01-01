@@ -2008,6 +2008,122 @@ transitions:
     args:
       rule: T-120
       failed_guard: "the run with containers could not be run — the operation's record says why (the engine not up, a worktree, the fence, its time): report the component run fail with that reason, or ask again once it is mended"
+- id: T-121
+  from: '*active'
+  to: '*'
+  kind: component-request
+  guard: 'the hand-off asks QA for the component run (S5.11) · where the stage''s repository has the office''s gate, the gate''s
+    run is dispatched with the tests `gate` names — never on the repository that builds the office (D-450) · the stage stays
+    where it is'
+  'on': message
+  require: []
+  effects:
+  - do: workflow.dispatch
+    with:
+      stage:
+        msg: stage
+      workflow: gate.yml
+      tests:
+        arg: gate
+      purpose: gate
+    if:
+      fact: stage.office_gate
+      repos: [kp-toy]
+- id: T-122
+  from: '*'
+  to: '*'
+  guard: 'the gate''s run the office dispatched ended green (observed: the run''s conclusion and the commit it ran on) ·
+    kp-merger writes kp/gate success on that commit (D-443); written twice, it is the same status'
+  'on': fact
+  require:
+  - fact: gate.run
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: green
+  - fact: run.commit
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+  effects:
+  - do: gate.status
+    with:
+      stage:
+        trigger: stage
+      sha:
+        fact: run.commit
+        repo:
+          trigger: repo
+        run:
+          trigger: run
+      state: success
+      description: the office's gate passed
+- id: T-123
+  from: '*'
+  to: '*'
+  guard: 'the gate''s run the office dispatched ended red (observed: the run''s conclusion and the commit it ran on) ·
+    kp-merger writes kp/gate failure on that commit (D-443)'
+  'on': fact
+  require:
+  - fact: gate.run
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: red
+  - fact: run.commit
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+  effects:
+  - do: gate.status
+    with:
+      stage:
+        trigger: stage
+      sha:
+        fact: run.commit
+        repo:
+          trigger: repo
+        run:
+          trigger: run
+      state: failure
+      description: the office's gate failed
+- id: T-124
+  from: '*'
+  to: '*'
+  guard: 'master''s whole check is red after a merge (observed, S5.11; architecture.md §10.2, the source S5.6 left out) · a
+    hold on the repository whose release is the TeamLead''s; its robot wakes it (TL-5) · it ends when a later whole check is
+    green: the merge that mends it runs one; where none runs, a re-run of the check on master does (docs/wow/30-execution.md)'
+  'on': fact
+  require:
+  - fact: master.check
+    repo:
+      trigger: repo
+    eq: red
+  effects:
+  - hold:
+      trigger: repo
+    release: teamlead
+    until:
+      fact: master.check
+      repo:
+        trigger: subject
+      eq: green
+- id: T-125
+  from: '*'
+  to: '*'
+  guard: 'master''s whole check is green again (observed, S5.11) · a hold T-124 opened on the repository is released by it — a
+    consequence, no act of the daemon''s (architecture.md §10.2) · nothing else moves'
+  'on': fact
+  require:
+  - fact: master.check
+    repo:
+      trigger: repo
+    eq: green
+  effects: []
 - id: T-74
   from: ready_for_review
   to: ready_for_review
@@ -2314,6 +2430,64 @@ flag_thread:
     - fact: bora.present
     - fact: thread.open
     effects: []
+  - from: '*'
+    to: '*'
+    kind: nightly-run
+    guard: 'the nightly run (S5.11, D-384): one dispatch — the integration tests on the repository QA''s robot names, and apart
+      from them the specs it takes out (observed), one run each — never on the repository that builds the office (D-450)'
+    id: FLAG_THREAD-09
+    'on': message
+    require: []
+    effects:
+    - do: workflow.dispatch
+      with:
+        repo:
+          arg: repo
+        workflow:
+          arg: workflow
+        ref:
+          arg: ref
+        tests: integration
+        purpose: nightly
+        taken_out:
+          fact: specs.taken_out
+          repo:
+            arg: repo
+  - from: '*'
+    to: '*'
+    kind: nightly-red
+    guard: 'a red nightly opens an issue and tells the TeamLead (class C); it holds nothing (S5.11, architecture.md §10.13)'
+    id: FLAG_THREAD-10
+    'on': message
+    require: []
+    effects:
+    - do: issue.file
+      with:
+        repo:
+          arg: repo
+        run:
+          arg: run
+        found: 'The nightly run is red: its integration tests failed on the default branch'
+  - from: '*'
+    to: '*'
+    kind: taken-out-result
+    guard: 'a spec taken out ran apart in the nightly: its result is written to its issue (D-384); it blocks nothing'
+    id: FLAG_THREAD-11
+    'on': message
+    require: []
+    effects:
+    - do: issue.comment
+      with:
+        repo:
+          arg: repo
+        issue:
+          arg: issue
+        spec:
+          arg: spec
+        run:
+          arg: run
+        outcome:
+          arg: outcome
 seat:
   states:
   - provisioned

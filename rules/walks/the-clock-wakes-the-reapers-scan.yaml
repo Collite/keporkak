@@ -17,7 +17,10 @@ steps:
   trigger:
     name: reaper-scan
   facts:
-    clock.due: true
+    # S5.11: by its name — the nightly's is not due (QA-7 reads `clock.due` of `nightly`).
+    clock.due:
+      reaper-scan: true
+      nightly: false
   expect:
     rules:
     - REAP-1

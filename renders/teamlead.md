@@ -61,11 +61,24 @@ that seat has retired, ask the Pool Manager for a reviewer seat first and name i
 only, and answers the reviewer with `master-taken`; the reviewer's `re-verdict` brings the stage back to `passed` —
 send `merge` again — or to a fix round. No fix round is counted for the merge. Twice a stage; the third `take-master`
 is refused: then a `ruling-request`.
+**Where the stage's repository has the office's gate** (today `kp-toy`; never the repository that builds the office),
+`merge` asks three things more: `kp/gate` green on the head — the office dispatched the gate's run when the coder asked QA
+for the component run, and wrote the status when it ended; QA's `component-report` passed on that head; and the coder's
+word, in its ask to QA on that head, that every unit test and lint ran. A refusal names which one lacked: a gate red or
+still running is waited on or mended, never argued.
 
 ## stuck
 Your robot wakes you in this mode when a coder of yours writes a Found line that begins `STUCK:`: it cannot go on, and
 the line says why and what it holds. Read it in the stage's list. It is no discovery to triage and holds no merge: act
 on what it asks — the merge, a `take-master`, a seat — or ask Bora with a `ruling-request`.
+
+## red-master
+Your robot wakes you in this mode when master's whole check of a repository is red after a merge: the office holds it
+as a hold whose release is yours, on the repository. Find the merge that broke it — the last one the hold's stage names,
+or the runs of master on GitHub — and have it mended: a stage of its own, or a `take-master` on the stage in flight. The
+hold is released when a later whole check of master is green; a merge that mends it runs one. Where nothing is merged and
+the red was by chance, re-run the check on master, or ask Bora with a `ruling-request`. A red nightly is not this: it
+comes to you as `nightly-red`, with an issue opened, and it holds nothing.
 
 ## exit
 Write the STATUS entry yourself — five lines at most: the PR, the merge sha, the CI run, the counts — and **roll
@@ -124,7 +137,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `qa-request` | qa | task · done · verify | cites the stage, a task id and a DONE item that exist in the list (observed) · stage live: ≠ none · names what to verify, never a command (P-5) | A | 3 / stage | qa-report |
 | `review-bind` | reviewer | reviewer | reviewer seat ≠ coder seat · rank(reviewer) ≥ rank(coder) (roster) · reviewer model ≥ review floor (D-45) | A | 2 / stage | verdict |
 | `take-master` | coder | nothing | S5.17: the stage passed and its merge was refused for a conflict with master or a stale head · at most twice a stage; the third time is a ruling-request to Bora | A | 2 / stage | master-taken |
-| `merge` | daemon | nothing | Bora present (deadman) · second key (different reviewer seat, rank ≥ coder, model ≥ review floor; D-45) else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) | C; B if not (engagement.second_key holds) | 2 / stage | - |
+| `merge` | daemon | nothing | Bora present (deadman) · second key (different reviewer seat, rank ≥ coder, model ≥ review floor; D-45) else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) · where the repository has the office's gate (S5.11): kp/gate green on the head, QA's component run passed on it, the coder's word that every unit test and lint ran | C; B if not (engagement.second_key holds) | 2 / stage | - |
 | `release` | daemon | nothing | stage rolls: ≠ none · build green · tag | C | 2 / stage | - |
 | `deploy-request` | qa | pin · smoke | stage released · live: target named · Bora present (deadman) | C | 2 / stage | deploy-done \| deploy-failed |
 | `stage-exit` | principal | optional: office (a list of strings), origin (a list of strings) | STATUS per R4.9 · REGISTER rebuilt · project committed and pushed (D-27 m) · Found all triaged | A | 3 / stage | - |
@@ -151,8 +164,9 @@ Named thresholds: propose_again = 10m · propose_given_up = 40m · propose_told 
 - **TL-2** on list.found_stuck changes: when a Found line of a stage's list begins STUCK:, where it held none or fewer; if not (list.found_stuck (stage=trigger.stage) = ) → wake your stuck mode; one unit of the budget stuck
 - **TL-3** on plan.unproposed_for changes: when a wake to propose led to no proposal of its effort, ten, twenty and thirty minutes after it, and the plan still holds a stage that can be proposed; if plan.unproposed_for (effort=trigger.effort) ≥ robot.propose_again and plan.unproposed_for (effort=trigger.effort) < robot.propose_given_up and plan.proposable (effort=trigger.effort) > 0 and not (office.install_owed) → wake your propose mode
 - **TL-4** on plan.unproposed_for changes: when three wakes to propose again led to no proposal of the effort; if plan.unproposed_for (effort=trigger.effort) ≥ robot.propose_given_up and plan.unproposed_for (effort=trigger.effort) < robot.propose_told and plan.proposable (effort=trigger.effort) > 0 → send status-report to bora
+- **TL-5** on master.check changes: when master's whole check of a repository is red after a merge; if master.check (repo=trigger.repo) = red → wake your red-master mode
 
 ## Messages that reach you
-`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `component-report`, `review-request`, `verdict`, `master-taken`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`, `budget-light`
+`queue-approval`, `approval`, `queued-approval`, `decline`, `started`, `stop`, `triage`, `qa-report`, `component-report`, `nightly-red`, `review-request`, `verdict`, `master-taken`, `re-verdict`, `grant`, `deploy-done`, `deploy-failed`, `settle`, `parallelism`, `pin-stage`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `anomaly-stop`, `session-report`, `seat-gone`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `budget-warning`, `nudge`, `budget-light`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `stop`, `seat-gone`, `re-seated`, `pause`, `resume`, `kill`, `retire`, `budget-warning`.
