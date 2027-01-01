@@ -307,7 +307,9 @@ rules:
   note: 'send digest to Bora: held items · anomaly stops · shadow rulings · ledger proposals; release what was held'
   'on':
     presence: present
-  if: []
+  if:
+  - fact: bora.present  # S5.10 T4: read before the edge — a return from away, as before; a present Admin's reload sends none
+    eq: false
   then:
   - send: digest
     to: bora

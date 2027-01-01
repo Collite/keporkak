@@ -66,7 +66,7 @@ class TheBudgetsAtTheCommandLineSpec : FreeSpec({
 
             val reset = office.office.lines().map { it.entry }.filterIsInstance<BudgetRecord>().filter { it.reset }
             reset.map { listOf(it.budget, it.subject, it.left, it.ceiling) } shouldBe
-                listOf(listOf("status_reports", "teamlead", 6L, 6L), listOf("retro_wakes", "office", 6L, 6L), listOf("reaper_wakes", "office", 3L, 3L))
+                listOf(listOf("status_reports", "teamlead", 6L, 6L), listOf("retro_wakes", "office", 6L, 6L), listOf("reaper_wakes", "office", 3L, 3L), listOf("deputy_acts", "office", 10L, 10L))
         }
     }
 })

@@ -28,6 +28,7 @@ class TheCompanysDaySpec : StringSpec({
             listOf("status_reports", "2027-01-01", true, 6L),
             listOf("retro_wakes", "2027-01-01", true, 6L),
             listOf("reaper_wakes", "2027-01-01", true, 3L),
+            listOf("deputy_acts", "2027-01-01", true, 10L),  // KP S5.10: the Deputy's day budget
         )
     }
 
