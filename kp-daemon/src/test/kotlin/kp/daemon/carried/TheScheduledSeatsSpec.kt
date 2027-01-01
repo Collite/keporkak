@@ -259,7 +259,10 @@ class TheScheduledSeatsSpec : StringSpec({
     }
 
     // review-076 B2: [REAP-1's wake given · the session dies in its turn · Seats.died keeps the wake again · SEAT-06 · POOL-24 · SEAT-46 · POOL-23 · SEAT-66 · the wake given again]
-    "a scheduled seat that dies in a robot's wake is gone, retired and started fresh, and the same wake is given to its new session; its attack-plan is sent once".config(timeout = 15.minutes) {
+    // Taken out on Bora's standing word (D-312; KP S6.7 T9): it fails by chance in CI — run 53162240085 on 57f1c7e saw three sessions
+    // of reaper-1 where two are asserted (#214 saw the same), while the same main code passed on 449355f (run 53193203546) and alone
+    // on a seat. Collite/keporkak#182 names it and what puts it back; the office's nightly runs it apart (specs.taken_out, D-384).
+    "a scheduled seat that dies in a robot's wake is gone, retired and started fresh, and the same wake is given to its new session; its attack-plan is sent once".config(enabled = false, timeout = 15.minutes) {
         val office = FixtureOffice(standing = true, scheduled = LINGER, schedule = "00:00")
         val markers = office.folder.resolve("markers").createDirectories()
         val hangs = office.folder.resolve("reaper-1-hangs")
