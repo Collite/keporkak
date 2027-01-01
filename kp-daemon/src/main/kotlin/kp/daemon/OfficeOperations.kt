@@ -82,6 +82,8 @@ class OfficeOperations(
     private val environment: Map<String, String> = System.getenv(),
     /** S4.26: how long `office.swap` waits for nothing else in flight and no stage in an active state or `paused` — an hour. */
     private val swapWait: java.time.Duration = OfficeSwap.WAIT,
+    /** S5.11: the office's container engine `tests.containers` hands its socket of — the office user's, by default. */
+    private val engine: ContainerEngine = ContainerEngine.of(Path.of(System.getProperty("user.home"))),
     private val say: (String) -> Unit = Journal::say,
 ) : Operations {
     @Volatile private var reading: Office? = null
@@ -589,7 +591,7 @@ class OfficeOperations(
         val tests = (request.with.fields[TESTS] as? Datum.Text)?.value.orEmpty().split(' ').filter { it.isNotBlank() }
         val asked = ContainersAsked(stage, placed.worktree.main, roots.worktrees.resolve("${placed.repository}-$name-containers"), (request.with.fields[SHA] as? Datum.Text)?.value,
             tests, roots.scratch.resolve("containers").resolve(name).resolve("${request.cause}.log"), entry.seatPath.map(Seats::home), limit, fenceOf(entry, environment))
-        return ContainerRun(ContainerEngine.of(Path.of(System.getProperty("user.home"))), git, environment).perform(asked)
+        return ContainerRun(engine, git, environment).perform(asked)
             .also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 

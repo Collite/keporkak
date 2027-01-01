@@ -35,6 +35,9 @@ import kotlin.time.Duration.Companion.minutes
  * the office's `seat_path` that notes every run. `release.build`, `gitops.roll` and `office.build` each fail, saying the fence
  * was refused, and no recipe is run. The mutant: the three calls that hand the entry's fence to the performers handing none.
  * S4.5 (review-075 B2): `office.conformance`'s install of the adapter the same, its head the `pr.head` its cause observed.
+ * S5.11 (review-094 B2): `tests.containers` the same — refused, nothing runs; and behind a `bwrap` that notes its arguments and
+ * runs what it is given, `just spec` runs behind the office's fence: the home an empty folder of its own, and of the office's
+ * engine only its socket handed in. The mutant: `contained()` handing the performer no fence.
  */
 class TheFenceOnTheOfficeSpec : StringSpec({
     "on an office that names a fence and whose bwrap refuses, release.build, gitops.roll and office.build each fail saying so, and no recipe runs".config(timeout = 5.minutes) {
@@ -57,6 +60,28 @@ class TheFenceOnTheOfficeSpec : StringSpec({
             f.ran() shouldBe ""
         }
     }
+
+    "on the same office, tests.containers is refused by the fence it is handed: it fails saying so, and just spec never runs (S5.11, review-094 B2)".config(timeout = 5.minutes) {
+        Fenced().use { f ->
+            val reason = (f.containers() as? OperationResult.Failed)?.reason ?: error("tests.containers was not failed")
+            reason shouldStartWith "the fence refused the run: "
+            reason shouldContain "refused it, exit 1: bwrap: setting up uid map: Permission denied — nothing was run"
+            f.ran() shouldBe ""
+        }
+    }
+
+    "on the same office, tests.containers runs just spec behind the office's fence: the home hidden, of the engine its socket alone handed in (S5.11, review-094 B2)".config(timeout = 5.minutes) {
+        Fenced(bwrap = Fenced.NOTING).use { f ->
+            val answer = f.containers()
+            (answer as? OperationResult.Ok)?.result?.fields?.get("exit") shouldBe Datum.Text("9")
+            f.ran().trim() shouldBe "just spec kp-toy:AToySpec"
+            val run = f.fenced().last()
+            run.windowed(2).any { it == listOf("--tmpfs", System.getProperty("user.home")) } shouldBe true
+            // What is shown read by name, not by the pool's words (`--ro-bind-try`): the checkout and the engine's socket, nothing else.
+            run.indices.filter { run[it] == "--ro-bind" && run[it + 1] != "/" }.map { run[it + 1] } shouldBe listOf(f.main().toString(), f.socket.toString())
+            run.none { it.startsWith(f.engineHome.toString()) && it != f.socket.toString() } shouldBe true
+        }
+    }
 })
 
 private const val AT = "2026-12-15T12:00:00Z"
@@ -66,7 +91,7 @@ private const val AT = "2026-12-15T12:00:00Z"
  * fence; the fixture's own office closed once the stage's merge is on its log, and a second one started on the same project
  * whose performers are [operations] — the fake `bwrap` first on their path, the office's own install the keporkak checkout.
  */
-private class Fenced : AutoCloseable {
+private class Fenced(bwrap: String = REFUSING) : AutoCloseable {
     val disk = OfficeOnDisk(mapOf(OFFICE_STAGE to "released"), worktree = true, performs = false, gitops = true, edit = { root ->
         val offices = root.resolve("pool/offices.yaml")
         offices.writeText(offices.readText().replaceFirst("\n    gitops: {bp-dsk: {repo: olymp, branch: deploy}}\n",
@@ -75,12 +100,16 @@ private class Fenced : AutoCloseable {
     private val base: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "fenced-office-")
     private val bin: Path = base.resolve("bin").createDirectories()
     private val noted: Path = disk.tools.resolve("ran")
+    private val bwrapNoted: Path = base.resolve("bwrap.argv")
+    /** S5.11: the office's engine, its socket a file of the spec's — the performer only asks that it is there. */
+    val engineHome: Path = base.resolve("engine")
+    val socket: Path = engineHome.resolve("run/engine.sock").also { it.parent.createDirectories(); it.writeText("") }
     val operations: OfficeOperations
     val office: Office
 
     init {
         check("fence: {writes: [~/.gradle]}" in disk.root.resolve("pool/offices.yaml").readText()) { "panda names no fence" }
-        bin.resolve("bwrap").apply { writeText("#!/bin/sh\necho 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n"); toFile().setExecutable(true) }
+        bin.resolve("bwrap").apply { writeText(bwrap.replace("NOTED", bwrapNoted.toString())); toFile().setExecutable(true) }
         disk.tools.resolve("just").apply { writeText("#!/bin/sh\necho \"just \$*\" >> '$noted'\nexit 9\n"); toFile().setExecutable(true) }
         disk.office.close()
         // S4.5: the head office.conformance tries holds the adapter's two lock files and a roster, as a pin stage's does.
@@ -88,7 +117,7 @@ private class Fenced : AutoCloseable {
         merged(disk.project, git(disk.keporkak, "rev-parse", "HEAD"), observedHead = disk.keporkakRemote.head())
         // S4.31: the fixture's remotes are folders, not the pool's addresses: a git that judges their keys alone.
         operations = OfficeOperations(disk.root, "panda", disk.project, git = kp.ops.GitCommand(), api = disk.apps.api, own = OwnInstall(disk.keporkak, base.resolve("data")),
-            environment = System.getenv() + ("PATH" to "$bin:${System.getenv("PATH")}")) { disk.journal += it }
+            environment = System.getenv() + ("PATH" to "$bin:${System.getenv("PATH")}"), engine = kp.ops.ContainerEngine(engineHome)) { disk.journal += it }
         office = Office.start("panda", disk.project, disk.root, FactSource { _, _ -> null }, operations, NoSeats, Clock { Instant.parse(AT) }) { operations.reading(it) }
     }
 
@@ -98,6 +127,20 @@ private class Fenced : AutoCloseable {
         operations.perform(OperationRequest(operation, "m-panda-900300", Datum.Fields(mapOf("stage" to Datum.Text(OFFICE_STAGE), "pin" to Datum.Text("v0.2.0"))))) { answered.complete(it) }
         return answered.get(120, TimeUnit.SECONDS)
     }
+
+    /** S5.11: `tests.containers` for [OFFICE_STAGE] at the head of keporkak's remote, one test named, to its answer. */
+    fun containers(): OperationResult {
+        val answered = CompletableFuture<OperationResult>()
+        operations.perform(OperationRequest("tests.containers", "m-panda-900300", Datum.Fields(mapOf("stage" to Datum.Text(OFFICE_STAGE),
+            "sha" to Datum.Text(disk.keporkakRemote.head()), "tests" to Datum.Text("kp-toy:AToySpec"))))) { answered.complete(it) }
+        return answered.get(120, TimeUnit.SECONDS)
+    }
+
+    /** The repository's main checkout the run's worktree is made of. */
+    fun main(): Path = disk.keporkak
+
+    /** The arguments the noting `bwrap` was started with, a run each — the fence's probe and the recipe. */
+    fun fenced(): List<List<String>> = if (bwrapNoted.exists()) bwrapNoted.readText().split("\u0000\n").filter { it.isNotEmpty() }.map { it.split("\u0000") } else emptyList()
 
     /** What the office's `just` noted: every run of a recipe. */
     fun ran(): String = if (noted.exists()) noted.readText() else ""
@@ -109,6 +152,13 @@ private class Fenced : AutoCloseable {
     }
 
     companion object {
+        /** A `bwrap` that refuses, as one without user namespaces does. */
+        const val REFUSING = "#!/bin/sh\necho 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n"
+
+        /** A `bwrap` that notes its arguments, NUL apart and a run a line, and then runs the command after `--` unfenced. */
+        const val NOTING = "#!/bin/sh\nfor a in \"\$@\"; do printf '%s\\000' \"\$a\" >> 'NOTED'; done\nprintf '\\n' >> 'NOTED'\n" +
+            "while [ \"\$1\" != -- ]; do shift; done\nshift\nexec \"\$@\"\n"
+
         /**
          * [OFFICE_STAGE]'s `git.merge`, requested and ended `ok` at [sha], on the log; and the `merge` that is every
          * operation's cause here, delivered with [observedHead] as the `pr.head` its judgement observed (S4.5).

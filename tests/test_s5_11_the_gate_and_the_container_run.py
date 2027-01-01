@@ -123,5 +123,52 @@ class JustInstallPrintsTheEnginesRootStep(unittest.TestCase):
         self.assertEqual(install.ENGINE_WRAPPER_TARGET, re.search(r"DOCKERD=(\S+)", UNIT.read_text()).group(1))
 
 
+
+_slow = importlib.util.spec_from_file_location("slow_for_s5_11", ROOT / "tests/test_s5_11_a_container_reads_no_secret.py")
+slow = importlib.util.module_from_spec(_slow)
+_slow.loader.exec_module(slow)
+
+
+class AContainerThatDidNotRunProvesNothing(unittest.TestCase):
+    """Review-094 B1: the slow case's judgement, against a `docker` of the test's — no engine needed."""
+
+    def engine(self, *answers):
+        """A `docker` that answers each `docker run` in turn with (exit, printed), and notes what it was asked."""
+        asked, queue = [], list(answers)
+
+        def docker(socket, *args, timeout=300):
+            asked.append(args)
+            code, printed = queue.pop(0)
+            return subprocess.CompletedProcess(args, code, stdout=printed, stderr="" if code == 0 else "OCI runtime create failed")
+
+        original = slow.docker
+        slow.docker = docker
+        self.addCleanup(setattr, slow, "docker", original)
+        return asked
+
+    def test_a_run_that_fails_fails_the_case_with_its_stderr(self):
+        self.engine((0, "12\n"), (1, ""), (0, "3\n"))
+        with self.assertRaises(AssertionError) as failed:
+            slow.office_engine_reads(Path("/office/engine.sock"), home=Path("/home/o"), secrets=Path("/home/o/.config/keporkak/secrets"))
+        self.assertIn("did not run (exit 1): OCI runtime create failed", str(failed.exception))
+
+    def test_a_control_that_does_not_run_fails_the_case_before_any_probe(self):
+        asked = self.engine((125, ""))
+        with self.assertRaises(AssertionError):
+            slow.office_engine_reads(Path("/office/engine.sock"))
+        self.assertEqual(len(asked), 1, "no probe runs after a control that did not")
+
+    def test_a_control_that_lists_nothing_fails_the_case(self):
+        self.engine((0, "0\n"))
+        with self.assertRaisesRegex(AssertionError, "listed nothing of its own /etc"):
+            slow.office_engine_reads(Path("/office/engine.sock"))
+
+    def test_runs_that_end_0_are_counted_an_empty_source_as_0(self):
+        asked = self.engine((0, "12\n"), (0, "0\n"), (0, "3\n"))
+        self.assertEqual(slow.office_engine_reads(Path("/office/engine.sock"), home=Path("/home/o"), secrets=Path("/home/o/s")), (0, 3))
+        self.assertEqual([a[0] for a in asked], ["run", "run", "run"])
+        self.assertIn("/home/o/s:/s:ro", asked[1])
+
+
 if __name__ == "__main__":
     unittest.main()

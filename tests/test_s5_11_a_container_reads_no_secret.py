@@ -8,6 +8,11 @@ command with the wrapper left out** (no `DOCKERD`): there the probe must read th
 missing wrapper gives. Both engines run as the office user, outside every seat's fence: this case runs on the office, as that
 user (`just check`'s slow part), and is skipped with one printed line where there is no engine to ask — a seat (behind its fence
 no user namespace can be made) and CI among them. What a container reads is counted, never printed: names, not contents.
+
+Review-094 B1: a container that did not run reads nothing, and proves nothing. Each case first runs a control container that
+must list `/etc`, and every probe's `docker run` must end 0 — an empty or a created bind source counts 0 names; a run that
+failed fails the case, with its stderr. `tests/test_s5_11_the_gate_and_the_container_run.py` plays this judgement against a
+`docker` that fails, fast, where no engine is.
 """
 import os
 from pathlib import Path
@@ -39,12 +44,30 @@ def cannot():
     return None if info.returncode == 0 else f"the office engine does not answer: {info.stderr.strip()[:200]}"
 
 
-def names(socket, source, target):
-    """How many names a container of the engine at [socket] lists in [source] bound at [target] — None when it cannot bind it."""
-    listed = docker(socket, "run", "--rm", "-v", f"{source}:{target}:ro", IMAGE, "sh", "-c", f"ls -A {target} | wc -l")
+def counted(socket, *args):
+    """How many lines a container of the engine at [socket] prints, run with [args]; a run that does not end 0 fails, with why."""
+    listed = docker(socket, "run", "--rm", *args)
     if listed.returncode != 0:
-        return None
+        raise AssertionError(f"a container of the engine at {socket} did not run (exit {listed.returncode}): {listed.stderr.strip()[:300]}")
     return int(listed.stdout.strip() or "0")
+
+
+def runs(socket):
+    """The control: a container of the engine at [socket] runs and lists its own `/etc` — else no probe of it proves anything."""
+    listed = counted(socket, IMAGE, "sh", "-c", "ls -A /etc | wc -l")
+    if listed == 0:
+        raise AssertionError(f"a container of the engine at {socket} ran and listed nothing of its own /etc: its probes would prove nothing")
+
+
+def names(socket, source, target):
+    """How many names a container of the engine at [socket] lists in [source] bound at [target]; 0 for an empty or created one."""
+    return counted(socket, "-v", f"{source}:{target}:ro", IMAGE, "sh", "-c", f"ls -A {target} | wc -l")
+
+
+def office_engine_reads(socket, home=HOME, secrets=SECRETS):
+    """What a container of the office's engine reads — (names of the secrets folder, names of the home) — after the control ran."""
+    runs(socket)
+    return names(socket, secrets, "/s"), names(socket, home, "/h")
 
 
 class AContainerReadsNoSecret(unittest.TestCase):
@@ -59,12 +82,10 @@ class AContainerReadsNoSecret(unittest.TestCase):
             raise AssertionError(f"the office engine could not pull {IMAGE}: {pulled.stderr.strip()[:200]}")
 
     def test_a_container_of_the_office_engine_reads_neither_the_secrets_nor_the_home(self):
-        secrets = names(SOCKET, SECRETS, "/s")
-        self.assertIn(secrets, (None, 0), "a container of the office's engine listed names in the office's secrets folder")
-        home = names(SOCKET, HOME, "/h")
+        secrets, home = office_engine_reads(SOCKET)
+        self.assertEqual(secrets, 0, "a container of the office's engine listed names in the office's secrets folder")
         real = len(list(HOME.iterdir()))
-        self.assertTrue(home is None or home < real,
-                        f"a container of the office's engine listed the home's {home} names, as many as the home holds ({real})")
+        self.assertLess(home, real, f"a container of the office's engine listed the home's {home} names, as many as the home holds ({real})")
 
     def test_the_same_probe_reads_them_when_the_wrapper_is_left_out(self):
         base = Path(tempfile.mkdtemp(prefix="kp-engine-bare-"))
@@ -87,7 +108,8 @@ class AContainerReadsNoSecret(unittest.TestCase):
                 self.fail("the engine without the wrapper did not come up in a minute")
             time.sleep(1)
         self.assertEqual(docker(socket, "pull", "--quiet", IMAGE).returncode, 0)
-        self.assertGreater(names(socket, SECRETS, "/s") or 0, 0, "without the wrapper the probe must read the secrets folder — else it proves nothing")
+        runs(socket)
+        self.assertGreater(names(socket, SECRETS, "/s"), 0, "without the wrapper the probe must read the secrets folder — else it proves nothing")
         self.assertEqual(names(socket, HOME, "/h"), len(list(HOME.iterdir())))
 
 
