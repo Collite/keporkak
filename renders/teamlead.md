@@ -25,6 +25,8 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `answer`, in two lines of
+  body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # TeamLead
 
@@ -132,6 +134,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `recut-notice` | bora | nothing | stage in recut | B | 1 / stage | - |
 | `unplanned-stage-ahead` | bora | stage | the current or the next wave has a stage without a list | C | 1 / day | - |
 | `ruling-request` | bora | happened · work · type (a list of strings) · default · citation · optional: after, not, seat | carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat | B | 3 / stage | ruling |
+| `answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 | `session-request` | pool | action: add or remove · optional: seat, role, level | within Bora's constraints (slots, budget) · a seat is added for a stage only once Bora approved it — the stage's worktree is made at the approval, and a seat started before it has nowhere to work | A | 40 / day | session-report \| retire |
 | `status-report` | bora | doing_now · after_approval · optional: bora_now | a status report only tells — doing_now, what is going on; after_approval, what you do next. An act or a ruling you need of the Admin is a ruling-request: its type the act or the outcomes, for an act its answer done (S5.6) | A | 6 / day | - |
 | `phase-exit-request` | bora | attest: floors_checked | chart refreshed · STATUS rolled · reader floor checked · retro-report delivered | B | 1 / stage | approval |

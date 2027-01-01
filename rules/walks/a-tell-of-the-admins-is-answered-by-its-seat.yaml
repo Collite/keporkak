@@ -1,0 +1,42 @@
+# S5.7 T1 (D-426): the Admin could tell a seat something and got no answer back. A `tell` now has a reply, `answer`, and a
+# deadline: the seat answers in reply to it, the answer is a message to the Admin — no ticket, told to him in `kp inbox`
+# and through kp-notify — and the thread of the tell is `answered`. Only a reply to a tell is an answer: one in reply to
+# nothing is refused. The tell's deadline passing with no answer is a hold of the Admin's; the walker plays no
+# expiry, so kp-mailroom's ATellWithNoAnswerIsAHoldSpec lets it pass on the daemon's clock.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-tell-of-the-admins-is-answered-by-its-seat
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+seats_start: ready
+facts:
+  refusals.today: 0
+  bora.present: true
+steps:
+- id: tell-1
+  who: bora
+  kind: tell
+  signed: bora
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - SEAT-48
+- operation: seat.wake
+  request: tell-1
+- who: coder
+  kind: answer
+  re: tell-1
+  expect:
+    state: building
+    transitions:
+    - FLAG_THREAD-10
+- who: coder
+  kind: answer
+  expect:
+    refused: true
+    refused_by: answer
+    state: building

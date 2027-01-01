@@ -23,3 +23,5 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `answer`, in two lines of
+  body — what you did or will do, and what he will see — in your first turn after reading it, before other work.

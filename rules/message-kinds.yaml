@@ -1728,16 +1728,18 @@ kinds:
   tell:
     from: bora
     to: a seat
-    fires: '-'
+    fires: 'flag thread: asked→held at its deadline'
     guard: signed by Bora's CLI · names a seat
     class:
       default: B
       cases: []
     max_fires: 1000000
-    deadline: null
-    on_expiry: '-'
-    reply: '-'
-    note: his text, delivered to the seat as his word; an idle seat is woken with it, a seat in a turn reads it when the turn ends (D-295)
+    deadline: 2h  # S5.7 (D-426): the seat's answer is awaited this long; none by then is a hold of the Admin's (FLAG_THREAD-09)
+    on_expiry: 'a hold of the Admin''s on the thread: released by the seat''s answer, or by his ruling done (sudo kp rule <id> done)'
+    reply: answer
+    replies:
+    - answer
+    note: his text, delivered to the seat as his word; an idle seat is woken with it, a seat in a turn reads it when the turn ends (D-295); the seat answers with answer (S5.7)
     args:
       attest:
         type: array
@@ -1753,6 +1755,32 @@ kinds:
     require:
     - signed: bora
     - arg: seat
+    expiry: []
+  answer:  # S5.7 (D-426): a seat's answer to the Admin's tell — told to him in kp inbox, through kp-notify, printed by kp tell --wait
+    from: principal | teamlead | pool | coder | reviewer | qa | deputy | retro | reaper
+    to: bora
+    fires: 'flag thread: asked | held→answered'
+    guard: in reply to a tell of the Admin's (re) · what the seat did or will do, in its body
+    class:
+      default: A
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: 'no ticket: a message told to the Admin; it closes the tell''s wait and releases its hold (S5.7)'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+    window: stage
+    require:
+    - re: kind
+      eq: tell
     expiry: []
   break:
     from: bora

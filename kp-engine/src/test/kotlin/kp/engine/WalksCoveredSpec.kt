@@ -29,6 +29,7 @@ class WalksCoveredSpec : StringSpec({
         // S5.17: six — a seat is asked for only after the approval, a seat whose start failed is told to the TeamLead, and T4's four:
         // a passed stage takes master in and is merged, twice and then asks Bora, a merge of master that changed more, a retired reviewer.
         // S5.5: three — a stage's fix rounds and its stops, a day's status reports: each a budget of the first set beside its cap.
+        // S5.7: one — a tell of the Admin's answered by its seat.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap", "a-days-status-reports-turn-at-the-companys-midnight",
             "a-stages-stops-are-a-budget-that-agrees-with-its-cap",
@@ -47,6 +48,6 @@ class WalksCoveredSpec : StringSpec({
             "a-stage-takes-master-in-twice-and-then-asks-bora", "a-merge-of-master-that-changed-more-goes-to-a-fix-round",
             "a-passed-stage-whose-reviewer-retired-gets-one-to-confirm-master",
             "a-seat-that-never-worked-is-retired", "a-teamlead-asks-eleven-times-in-a-day", "approval-create-failure", "body-lines-cap",
-            "bora-answers-a-seat-four-times-in-a-stage", "the-reaper-sends-the-attack-plan", "a-stage-of-the-current-wave-without-a-list-is-told", "H-3", "H-3-rollback", "no-roll-live-D-42", "reserved-model")
+            "bora-answers-a-seat-four-times-in-a-stage", "a-tell-of-the-admins-is-answered-by-its-seat", "the-reaper-sends-the-attack-plan", "a-stage-of-the-current-wave-without-a-list-is-told", "H-3", "H-3-rollback", "no-roll-live-D-42", "reserved-model")
     }
 })
