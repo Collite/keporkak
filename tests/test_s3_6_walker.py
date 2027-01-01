@@ -451,7 +451,8 @@ def copy_of_the_rules(test, edit=None):
     elif edit == "a-thread-held-before-the-report":
         lifecycle = copy / "rules/stage-lifecycle.yaml"
         text = lifecycle.read_text()
-        anchor = "flag_thread:\n  states:\n  - asked\n  - held\n  - ruled\n  - expired\n  transitions:\n"
+        # S5.7: the state `answered`, a tell's thread answered by its seat, stands after `expired`.
+        anchor = "flag_thread:\n  states:\n  - asked\n  - held\n  - ruled\n  - expired\n  - answered  # S5.7: a tell of the Admin's answered by its seat\n  transitions:\n"
         assert anchor in text
         lifecycle.write_text(text.replace(anchor, anchor + A_THREAD_HELD, 1))
     elif edit == "a-fact-moves-the-stage":

@@ -202,6 +202,17 @@ class SeveralOfficesSpec : FunSpec({
         five.types(":seats").drawn().lines.subList(2, 5) shouldBe listOf("dsk · seats · 1", "> dsk · seat coder-12: idle · KT/P3/S3.2", "  mac · not heard yet")
     }
 
+    test("an office's inbox in the overview is its kind of that name, wherever its first screen has it; without one it says so (D-22)") {
+        fun first(kinds: String) = listOf(DSK_OF_TWO[0].replace(""""first": ["inbox", "holds", "stages"]""", """"first": [$kinds]""")) + DSK_OF_TWO.drop(1)
+        fun overview(dsk: List<String>) = started(listOf("mac.local", "dsk"), Size(180, 12)).hears(1, dsk).hears(0, MAC_OF_TWO).drawn().lines.subList(2, 5)
+        val both = listOf("dsk · inbox · 1   mac · inbox · 1", "> dsk · #4127 · B · ruling-request · KP/P5/S5.9 · from principal", "  mac · m-0031 · status-report · TOY/P1/S1.2 · from teamlead-1")
+        overview(DSK_OF_TWO) shouldBe both
+        overview(first(""""plan", "inbox"""")) shouldBe both
+        overview(first("")) shouldBe both
+        val none = first("").map { it.replace(""""kinds": ["inbox", """, """"kinds": [""") }.filter { """"name": "inbox"""" !in it }
+        overview(none).take(2) shouldBe listOf("mac · inbox · 1", "  dsk · no kind inbox")
+    }
+
     test("with one office none of it shows: no overview, no column, no numbers") {
         val one = heard(FIRST_SCREEN)
         for (digit in listOf("0", "1", "2")) one.presses(Key.Typed(digit)) shouldBe one

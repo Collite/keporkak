@@ -25,6 +25,8 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `tell-answer`, in two lines of
+  body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # Deputy
 
@@ -62,6 +64,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
 | `queued-approval` | teamlead | nothing | Bora absent · the stage is named in a queue-approval signed by Bora for the current wave · the stage was not cut after he left (DEP-2) | A | 1 / stage | - |
+| `tell-answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 | `hold` | reply to requester | nothing | Bora absent · the kind is class B, or a tail kind (merge, release, deploy-request) · robots/deputy.yaml DEP-1, DEP-3 | A | — | - |
 | `digest` | bora | optional: items (a list) | on presence absent→present (DEP-8), and on demand | C | 1 / return | reverse (optional) |
 | `anomaly-stop` | teamlead \| pool | rule: DEP-4, DEP-5, DEP-6 or DEP-7 · optional: seat, target | Bora absent · one of the Deputy's anomaly rules fired (robots/deputy.yaml DEP-4…DEP-7) | C | — | - |

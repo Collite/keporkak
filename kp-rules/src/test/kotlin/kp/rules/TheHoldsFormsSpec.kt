@@ -21,11 +21,11 @@ class TheHoldsFormsSpec : StringSpec({
         }
     }
 
-    "the rules in force use the forms since S5.6 — waits on the swap, holds on a late job and an ask for an act — and (KP S5.8) the robots' wakes of the first set wait on their budgets" {
+    "the rules in force use the forms since S5.6 — waits on the swap, holds on a late job, an ask for an act and (S5.7) a tell unanswered — and (KP S5.8) the robots' wakes of the first set wait on their budgets" {
         val master = (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet
         val transitions = master.lifecycle.machines.values.flatMap { it.transitions }
         transitions.filter { transition -> transition.effects.any { it.wait.isNotEmpty() } }.map { it.id } shouldBe listOf("T-106", "T-110")
-        transitions.filter { transition -> transition.effects.any { it is Effect.Hold } }.map { it.id } shouldBe listOf("FLAG_THREAD-07", "SEAT-68")
+        transitions.filter { transition -> transition.effects.any { it is Effect.Hold } }.map { it.id } shouldBe listOf("FLAG_THREAD-07", "FLAG_THREAD-09", "SEAT-68")
         master.robots.values.flatMap { it.rules }.filter { it.wait.isNotEmpty() }.map { it.id } shouldBe listOf("RET-1", "RET-2", "RET-3", "TL-2", "REAP-1")
     }
 

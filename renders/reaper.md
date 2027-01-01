@@ -25,6 +25,8 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `tell-answer`, in two lines of
+  body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # Reaper
 
@@ -68,6 +70,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
+| `tell-answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 | `attack-plan` | bora | attention_budget · items (a list) | Bora's attention-budget shape | C | 1 / day | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)

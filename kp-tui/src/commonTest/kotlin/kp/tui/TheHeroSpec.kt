@@ -38,9 +38,9 @@ class TheHeroSpec : FunSpec({
             <enter> open   <:> kind   </> narrow   <?> keys
         """
 
-        // The TeamLead tops the budget up: the hold leaves the band, and stands under what was solved.
+        // The TeamLead tops the budget up: the hold stands under what was solved. With no open one above that line the band shows it too (D-22).
         val released = stands.hears(0, listOf(head(315, "09:20"), view("holds", "holds · 0", "no hold is open", solved)))
-        released.drawn().lines.subList(5, 7) shouldBe listOf("holds · 0", "  no hold is open")
+        released.drawn().lines.subList(5, 8) shouldBe listOf("holds · 0", "  solved in the last day", "  reviewer-5 stuck ← budget refusals spent · solved by teamlead")
         released.types(":holds").drawn().lines.subList(2, 5) shouldBe
             listOf("holds · 0", "  solved in the last day", "> reviewer-5 stuck ← budget refusals spent · solved by teamlead")
 

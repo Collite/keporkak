@@ -70,6 +70,11 @@ sealed interface Sender {
      * the message is from that role, `by: script:<walk>`, and judged like any sender's.
      */
     data class Script(val role: String, val walk: String) : Sender
+    /**
+     * S5.7 T4 (D-425): the Admin speaking for [role] — after his signed `as`, which carries his reason: the message is from that role,
+     * `by: bora-cli`, signed, and judged as the role's own. Only its sender's right is his; every other guard reads the role.
+     */
+    data class As(val role: String) : Sender
 }
 
 /** The status of a submitted message (contracts.md §5). */
@@ -118,6 +123,7 @@ private fun Sender.author(): Author = when (this) {
     is Sender.Seat -> Author(name, "seat:$name", false)
     is Sender.Bora -> Author(BORA, BORA_CLI, signed)
     is Sender.Script -> Author(role, "script:$walk", false)
+    is Sender.As -> Author(role, BORA_CLI, true)
 }
 
 /**
@@ -239,6 +245,7 @@ class Mailroom private constructor(
     fun submit(sender: Sender, input: JsonObject): Offer {
         malformed(input)?.let { return it }
         if (sender is Sender.Bora) command(sender.signed)
+        if (sender is Sender.As) command(true)
         return Offer.Answered(judged { arrive(sender.author(), input) }.also { drain() })
     }
 
@@ -712,7 +719,10 @@ class Mailroom private constructor(
         // What is told to Bora (contracts.md §2.2, Amendment 62): a message to him that is no ticket asks `notify.bora` too, its item
         // the message — its cause `#<id>`, as a ticket's is `#<ticket>`: the result of an operation caused by the message itself would
         // close the message's wait (§2.2, Amendment 8).
-        if (message.to.value == BORA && ticket == null) request(NOTIFY_BORA, "#$id", Datum.Fields(mapOf(ITEM to Datum.Text(id))), now)
+        // S5.7 T3: Bora's own message gets neither (§2.2) — his ruling on his own tell goes back to him, `to: {re: from}`: it is read by him
+        // as it is delivered, and told to nobody.
+        if (message.to.value == BORA && message.from.value == BORA) write(line(now, EVENT to text("read"), SEAT to text(BORA), IDS to texts(listOf(id))))
+        else if (message.to.value == BORA && ticket == null) request(NOTIFY_BORA, "#$id", Datum.Fields(mapOf(ITEM to Datum.Text(id))), now)
         // A wake is an operation of its own (contracts.md §4.4, Amendment 22) — unless the rules' effects already ask it.
         woke.filterNot { seat -> decision.effects.any { it is Requested.Do && it.operation == SEAT_WAKE && (it.with[SEAT] as? Datum.Text)?.value == seat } }
             .forEach { seat -> request(SEAT_WAKE, id, Datum.Fields(mapOf(SEAT to Datum.Text(seat))), now) }
@@ -805,8 +815,9 @@ class Mailroom private constructor(
         val kind = rules.kinds[message.kind]
         val addressee = addressees.firstOrNull()?.takeIf { it !in PARTIES }
         kind?.opens?.let { opens -> addressee?.let { seat -> ask(seat, id, deadline ?: promisedFrom(now, opens.promised), null, now) } }
+        // S5.7 T1: the tell's deadline is how long the Admin waits for its answer; the job it asks of a scheduled seat promises the seat's time, as before.
         if (message.kind == TELL && message.from.value == BORA) scheduled().firstOrNull { it.seat == addressee }?.let { seat ->
-            ask(seat.seat, id, deadline ?: promisedFrom(now, seat.job?.promised?.let(::duration)), seat.job?.notes, now)
+            ask(seat.seat, id, promisedFrom(now, seat.job?.promised?.let(::duration)) ?: deadline, seat.job?.notes, now)
         }
         if (!message.by.startsWith(SEAT_BY)) return
         folded.openJobs(message.from.value).firstOrNull { job -> message.kind in closes(job) }?.let { job -> close(job, id, now) }
@@ -1074,8 +1085,11 @@ class Mailroom private constructor(
         // S5.6 T11: an ask for an act names the act — the first line Bora is to type — and its sender.
         val ask = messages[cause]?.takeIf { it.kind == RULING_REQUEST }
         val act = ask?.args?.get(TYPE_ARG)?.let { (it as? kotlinx.serialization.json.JsonArray)?.firstOrNull() ?: it }?.jsonPrimitive?.contentOrNull
+        // S5.7 T3 (D-426): a tell of the Admin's with no answer by its deadline names the seat whose answer it waits for.
+        val told = messages[cause]?.takeIf { it.kind == TELL && it.from.value == BORA }
         val what = folded.openJobs(subject).firstOrNull { it.late }?.let { job -> "the job ${job.id} of $subject, past its promised time" }
-            ?: ask?.let { "an act ${it.from.value} asks of the Admin" + (act?.let { line -> ": $line" }.orEmpty()) } ?: subject
+            ?: ask?.let { "an act ${it.from.value} asks of the Admin" + (act?.let { line -> ": $line" }.orEmpty()) }
+            ?: told?.let { "the answer of ${it.args?.get(SEAT)?.jsonPrimitive?.contentOrNull ?: it.to.value} to the Admin's tell" } ?: subject
         // S5.6 T6: the chain — a seat whose wake the mailroom keeps cannot do its job: what waits on the seat stands behind that wake.
         val behind = folded.holds.values.firstOrNull { it.id == subject && it.source == KEPT && it.by == MAILROOM }?.key
         write(line(now, EVENT to text("held"), ID to text(subject), BY to text(waits.rule), UNTIL to text(waits.until), WHAT to text(what), SOURCE to text(EFFECT),

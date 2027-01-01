@@ -25,6 +25,8 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `tell-answer`, in two lines of
+  body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # Principal
 
@@ -98,6 +100,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `parallelism` | teamlead | stages (a list of strings) · wave | names stages and a desired wave | A | 4 / day | - |
 | `pin-stage` | teamlead | stage · reason | a new stage list in the owning plan (R4.7) | C | 2 / day | - |
 | `ruling-request` | bora | happened · work · type (a list of strings) · default · citation · optional: after, not, seat | carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat | B | 3 / stage | ruling |
+| `tell-answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 | `status-report` | bora | doing_now · after_approval · optional: bora_now | a status report only tells — doing_now, what is going on; after_approval, what you do next. An act or a ruling you need of the Admin is a ruling-request: its type the act or the outcomes, for an act its answer done (S5.6) | A | 6 (gauge status_reports) / day | - |
 | `top-up` | mailroom | budget · units (a number) · optional: seat | the sender may top up the budget — the Admin any, another a budget whose tops_up names its role — and, but the Admin, has as many units left of the budget it gives from: units are moved, never made, but by the Admin (S5.5) | A | 12 / day | none |
 

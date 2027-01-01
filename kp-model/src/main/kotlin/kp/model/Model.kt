@@ -35,8 +35,13 @@ class Message private constructor(override val json: JsonObject) : Envelope {
     /** Whether the line carries `deadline`, null included: a wait's deadline is the last one a line carries (§2.2). */
     val carriesDeadline get() = "deadline" in json
     val created get() = Timestamp(json.string("created"))
-    /** Set by the mailroom: the message came from `kp` over a root peer (§2.1, §6). Absent is false. */
-    val signed get() = json["signed"]?.jsonPrimitive?.boolean ?: false
+    /**
+     * Set by the mailroom: the message came from `kp` over a root peer (§2.1, §6) — the Admin's signature on his own message. Absent is
+     * false. S5.7 (review-093 B1): a role's message the Admin sent by `kp as` carries `signed: true` on its line, as the contract asks,
+     * but it is the role's, judged as the role's own: it is no answer of his to a ticket, no queue of his, no sign of his presence. So
+     * a message is read signed only when it is from `bora` — every reader of a signature reads it here.
+     */
+    val signed get() = (json["signed"]?.jsonPrimitive?.boolean ?: false) && from.value == BORA_PARTY
     val by get() = json.string("by")
     companion object {
         /**
@@ -275,3 +280,6 @@ class Voided internal constructor(value: JsonObject) : Record(value) {
     val first get() = json.number("first")!!.longValueExact()
     val last get() = json.number("last")!!.longValueExact()
 }
+
+/** The Admin, as a message names its sender (contracts.md §2.1): whose signature `signed` is. */
+private const val BORA_PARTY = "bora"

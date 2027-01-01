@@ -3,36 +3,66 @@
 
 It sends one JSON line {v, cmd, args, tty} to the office daemon's control socket and prints the `text` of each answer
 line until {done, code}; it exits with that code. A `frame` line it prints as one line of JSON, the object under `frame`,
-compact, as received (Amendment 126); a kind of line it does not know it passes over. The linked program of `kp-cli` does
-the same; this file is its fall-back, and the client of a machine with no linked program. `kp inbox --follow` is the same exchange, left open: the daemon keeps
-writing lines until kp is interrupted. The only thing kp does to a command is make the paths `kp check` names absolute,
-since the daemon cannot see kp's working folder.
+compact, as received (Amendment 126). The linked program of `kp-cli` does the same, line for line; this file is its
+fall-back, and the client of a machine with no linked program. `kp inbox --follow` is the same exchange, left open: the
+daemon keeps writing lines until kp is interrupted. `kp feed` and `kp transcript … --follow` end when kp's input ends
+(KB's contract §3): the writing side of the connection is closed, and the daemon ends the answer. The only thing kp does to
+a command is make the paths `kp check` names absolute, since the daemon cannot see kp's working folder.
+
+S5.7 (contracts.md §6 "For S5.7", Amendment 134): a line of a kind kp does not know — none of `text`, `frame`, `done` — is an
+office newer than this kp: it says "this kp is older than the office: install it again" and the line to type, and ends
+there, the connection closed. When no daemon answers, kp reads what is beside the socket: a stop's mark (`stopped.json`) —
+"the office is stopped since …"; a daemon's own (`running.json`) with no stop's — it ended on its own; neither — no office
+ran there since the machine started. `kp start` with no daemon answering starts the service itself — `systemctl --user
+start`, as the calling user under sudo — and waits for the socket to answer; with a daemon answering it is the daemon's.
 
 A state-changing command is signed by running it under sudo: the daemon reads from the socket itself that its peer is
 root (contracts.md §6). Installed root-owned at /usr/local/bin/kp; it runs the system's Python in isolated mode and
 imports nothing outside the standard library.
 
 The socket: $KP_SOCKET, else <the office user's runtime folder>/keporkak/kp.sock — the runtime folder is
-$XDG_RUNTIME_DIR, or /run/user/<uid>; under sudo the uid is the caller's ($SUDO_UID), not root's.
-Exit codes: the daemon's (0 done · 1 refused or not found · 2 not a command · 3 the daemon failed); 4 when no daemon
-answers or the connection ends without a code; 130 on Ctrl-C.
+$XDG_RUNTIME_DIR, or /run/user/<uid>; under sudo the uid is the caller's ($SUDO_UID), not root's. The unit `kp start`
+starts: $KP_UNIT, else keporkak.service.
+Exit codes: the daemon's (0 done · 1 refused or not found · 2 not a command · 3 the daemon failed); 3 when systemd did not
+start the service; 4 when no daemon answers, the connection ends without a code, or the office is newer than this kp;
+130 on Ctrl-C.
 """
 import json
 import os
+import pwd
 import socket
+import subprocess
 import sys
+import threading
+import time
 
 NO_DAEMON = 4
+NOT_STARTED = 3
+# S5.7 T6: how long `kp start` waits for the daemon it started to answer — tries, half a second apart.
+START_TRIES = 120
+START_PAUSE = 0.5
+OLDER = ("kp: this kp is older than the office: install it again — `just install` in the office's checkout prints the one "
+         "sudo line that puts the new kp in place")
+
+
+def caller():
+    """The uid of the office user kp acts for: the caller's — under sudo $SUDO_UID, not root's."""
+    uid = os.getuid()
+    if uid == 0 and os.environ.get("SUDO_UID", "").isdigit():
+        uid = int(os.environ["SUDO_UID"])
+    return uid
 
 
 def socket_path():
     if os.environ.get("KP_SOCKET"):
         return os.environ["KP_SOCKET"]
-    uid = os.getuid()
-    if uid == 0 and os.environ.get("SUDO_UID", "").isdigit():
-        uid = int(os.environ["SUDO_UID"])
+    uid = caller()
     runtime = os.environ.get("XDG_RUNTIME_DIR") if uid == os.getuid() else None
     return os.path.join(runtime or f"/run/user/{uid}", "keporkak", "kp.sock")
+
+
+def unit():
+    return os.environ.get("KP_UNIT") or "keporkak.service"
 
 
 def request(argv):
@@ -42,19 +72,111 @@ def request(argv):
     return {"v": 1, "cmd": cmd, "args": args, "tty": sys.stdout.isatty()}
 
 
+def ends_with_input(argv):
+    """S5.16 T10: an answer that lives until kp's input ends: `kp feed`, `kp transcript … --follow`."""
+    return bool(argv) and (argv[0] == "feed" or (argv[0] == "transcript" and "--follow" in argv[1:]))
+
+
+def watch_input(connection):
+    """S5.7 T9 (KB's contract §3): reads kp's input and throws it away; at its end, closes the writing side of [connection]."""
+    def watch():
+        try:
+            while os.read(0, 4096):
+                pass
+        except OSError:
+            pass
+        try:
+            connection.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def mark(folder, name):
+    """A mark left beside the socket (S5.7 T6): its fields at, by, how, detail as text; None for none, or one not of that form."""
+    try:
+        with open(os.path.join(folder, name), encoding="utf-8") as file:
+            fields = json.load(file)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(fields, dict) or not isinstance(fields.get("at"), str):
+        return None
+    return {key: fields[key] if isinstance(fields.get(key), str) else None for key in ("at", "by", "how", "detail")}
+
+
+def unanswered(path, error):
+    """What kp says when no daemon answers at [path] (S5.7 T6): the stop it left, a daemon that ended on its own, or no office."""
+    folder = os.path.dirname(path)
+    stopped = mark(folder, "stopped.json")
+    running = mark(folder, "running.json")
+    if stopped is not None:
+        detail = f", {stopped['detail']}" if stopped["detail"] else ""
+        return f"kp: the office is stopped since {stopped['at']} — {stopped['how'] or '?'} by {stopped['by'] or '?'}{detail}; sudo kp start starts it"
+    if running is not None:
+        return (f"kp: the office's daemon ended with no stop — it started at {running['at']} and crashed or was killed; "
+                f"journalctl --user -u {unit()} says why, sudo kp start starts it")
+    return f"kp: no daemon answers at {path} ({error}) — start it with `just run`, or rehearse a walk with `just rehearse <walk>`"
+
+
+def connect(path):
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        connection.connect(path)
+    except OSError:
+        connection.close()
+        raise
+    return connection
+
+
+def start(path):
+    """S5.7 T6: `kp start` with no daemon answering — the service started through systemd as the office user, then its socket awaited."""
+    stopped = mark(os.path.dirname(path), "stopped.json")
+    uid = caller()
+    if os.getuid() == 0 and uid != 0:
+        command = ["systemctl", "--user", "-M", f"{pwd.getpwuid(uid).pw_name}@", "start", unit()]
+    else:
+        command = ["systemctl", "--user", "start", unit()]
+    print(f"starting the office: {' '.join(command)}", flush=True)
+    try:
+        exit_code = subprocess.run(command, stdin=subprocess.DEVNULL).returncode
+    except OSError:
+        exit_code = 127
+    if exit_code != 0:
+        print(f"kp: systemctl exited {exit_code}: the office is not started", file=sys.stderr)
+        return NOT_STARTED
+    for _ in range(START_TRIES):
+        try:
+            connect(path).close()
+        except OSError:
+            time.sleep(START_PAUSE)
+            continue
+        since = f" — it was stopped since {stopped['at']} ({stopped['how'] or '?'} by {stopped['by'] or '?'}); its start records it" if stopped else ""
+        print(f"the office answers again{since}", flush=True)
+        return 0
+    print(f"kp: {unit()} was started, but no daemon answers at {path} after {int(START_TRIES * START_PAUSE)} s — "
+          f"journalctl --user -u {unit()} says why", file=sys.stderr)
+    return NO_DAEMON
+
+
 def main(argv):
     path = socket_path()
     try:
-        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        connection.connect(path)
+        connection = connect(path)
     except OSError as error:
-        print(f"kp: no daemon answers at {path} ({error.strerror or error}) — start it with `just run`, or rehearse a walk with `just rehearse <walk>`", file=sys.stderr)
+        if argv == ["start"]:
+            return start(path)
+        print(unanswered(path, error.strerror or error), file=sys.stderr)
         return NO_DAEMON
     with connection:
         connection.sendall((json.dumps(request(argv)) + "\n").encode())
+        if ends_with_input(argv):
+            watch_input(connection)
         with connection.makefile("r", encoding="utf-8") as answer:
             for line in answer:
                 message = json.loads(line)
+                if isinstance(message, dict) and not ({"text", "frame", "done"} & message.keys()):
+                    print(OLDER, file=sys.stderr)
+                    return NO_DAEMON
                 if "text" in message:
                     print(message["text"], flush=True)
                 if "frame" in message:

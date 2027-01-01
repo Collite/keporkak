@@ -33,6 +33,14 @@ class ReadingSpec : FunSpec({
         state.hears(0, FIRST_SCREEN).copy(size = Size(120, 13)).drawn() shouldBe heard(FIRST_SCREEN).drawn()
     }
 
+    test("a view whose name is empty, with rows and then with none, does not end the program") {
+        val hello = """{"hello": {"feed": 1, "office": "dsk", "beat": "5s", "kinds": ["", "inbox"], "first": ["", "inbox"]}}"""
+        fun nameless(rows: String) = """{"view": {"name": "", "seq": 1, "title": "t", "empty": "none", "rows": [$rows]}}"""
+        val state = heard(listOf(hello, FIRST_SCREEN[1], nameless("""{"key": "a", "line": "a"}""")))
+        state.drawn().lines.subList(2, 4) shouldBe listOf("t", "> a")
+        state.hears(0, listOf(nameless(""))).drawn().lines.subList(2, 4) shouldBe listOf("t", "  none")
+    }
+
     test("a hello of another feed that names no office is shown under the word it was started with") {
         heard(listOf("""{"hello": {"feed": 7}}""")).drawn().lines.first() shouldBe "dsk speaks feed 7; this kp-tui reads feed 1"
     }

@@ -18,6 +18,12 @@ kp-daemon/src/test/kotlin/kp/daemon/seats/SeatsWorkSpec.kt:
     reason: >-
       asserts the refusal's rule, SEAT-01, on this line and what failed (roster.model_allowed) on the next; kp-daemon's
       specs have no refusedBy matcher — S2.4's spec, listed when S2.7 took in master, whose CI this line had turned red
+kp-daemon/src/test/kotlin/kp/daemon/TheAdminSpeaksForARoleSpec.kt:
+  - line: '(own as kp.mailroom.Offer.Answered).answer.let { listOf(it.status, it.rule, it.requirement) } shouldBe listOf(Status.REFUSED, "status-report", "from: principal | teamlead | pool")'
+    reason: >-
+      asserts the refusal's rule, status-report, and what it failed — who may send, in the rules' words — on this line,
+      from the answer the mailroom gave (S5.7 T4: the Admin's own status-report, which `kp as teamlead` then sends);
+      kp-daemon's specs have no refusedBy matcher
 kp-mailroom/src/test/kotlin/kp/mailroom/HoldsSpec.kt:
   - line: 'whileAway.records<kp.model.Refused>() shouldBe emptyList()'
     reason: asserts that nothing was refused; there is no rule to name

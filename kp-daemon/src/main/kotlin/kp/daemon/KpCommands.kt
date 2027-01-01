@@ -27,6 +27,8 @@ class KpCommands(
     /** S5.16 T9: the feed's beat, and how often at most it writes a view of a kind again. */
     private val beat: java.time.Duration = Feed.BEAT,
     private val pace: java.time.Duration = Feed.PACE,
+    /** S5.7 T6–T8: the Admin's hands on the service — none where no daemon runs the office, as in a spec's. */
+    private val hands: ServiceHands? = null,
 ) : Commands {
     private val transcripts = transcripts
     private val views = Views(office, world, transcripts, zone = zone)
@@ -52,6 +54,7 @@ class KpCommands(
             GAUGE_COMMAND -> gauge(args, peer, out)
             SETTINGS -> if (args.isNotEmpty()) usage(out, "kp settings") else print(out, table.view(Views.SETTINGS)!!.text())
             MESSAGES -> messages(args, out)
+            LOG -> log(args, out)
             TRANSCRIPT -> transcript(args, out)
             VIEW -> view(args, out)
             FEED -> feed(args, out)
@@ -76,6 +79,8 @@ class KpCommands(
                 else submit(out, peer, input(QUEUE_APPROVAL, args = mapOf(STAGES to JsonArray(args.map(::JsonPrimitive)))))
             "away" -> if (args.isNotEmpty()) usage(out, "kp away") else submit(out, peer, input(AWAY))
             in HANDS -> hand(request.cmd, args, peer, out)
+            AS -> speakFor(args, peer, out)
+            in SERVICE -> service(request.cmd, args, peer, out)
             else -> usage(out, "no command '${request.cmd}' — kp help")
         }
     }
@@ -250,6 +255,53 @@ class KpCommands(
     }
 
     /**
+     * S5.7 T5 (contracts.md §6 "For S5.7", Amendment 134): `kp log [--stage <stage>] [--seat <seat>] [--kind <kind>] [--since <duration>]
+     * [--follow]` — the log's messages that match every word given, newest first, one line each as the view `messages` prints a row; a
+     * seat matches as sender, addressee, copy or the seat its args name; `--since` as `kp status` takes it, counted back from the office's
+     * clock. `--follow` then each message that matches as it is written, until `kp` has gone. Unsigned: it writes nothing.
+     */
+    private fun log(args: List<String>, out: Out): Int {
+        val words = HashMap<String, String>()
+        var follow = false
+        val each = args.iterator()
+        while (each.hasNext()) when (val word = each.next()) {
+            FOLLOW -> if (follow) return usage(out, LOG_FORM) else follow = true
+            in LOG_WORDS -> if (word in words || !each.hasNext()) return usage(out, LOG_FORM) else words[word] = each.next()
+            else -> return usage(out, LOG_FORM)
+        }
+        val since = words[SINCE]?.let { if (DURATION.matches(it)) kp.rules.duration(it) else return usage(out, LOG_FORM) }
+        val from = since?.let { office.clock.now().minusSeconds(it.inWholeSeconds) }
+        fun matches(message: kp.model.Message): Boolean {
+            val seat = words[SEAT_FLAG]
+            return (words[STAGE_FLAG] == null || message.stage?.value == words[STAGE_FLAG]) && (words[KIND_FLAG] == null || message.kind == words[KIND_FLAG]) &&
+                (seat == null || seat == message.from.value || seat == message.to.value || message.cc.orEmpty().any { it.value == seat } ||
+                    (message.args?.get(SEAT) as? JsonPrimitive)?.content == seat) &&
+                (from == null || !java.time.Instant.parse(message.at.value).isBefore(from))
+        }
+        fun line(message: kp.model.Message): String = listOf(views.time(message.at.value), message.id.value, message.kind, "${message.from.value} → ${message.to.value}",
+            message.stage?.value ?: "no stage", message.subject).joinToString(" · ") { printable(it) }
+        var version = office.changes.version()
+        var all = office.counted().filterIsInstance<kp.model.Message>()
+        val found = all.filter(::matches)
+        if (found.isEmpty()) out.line("no message on the log matches " + (args.filter { it != FOLLOW }.joinToString(" ").ifEmpty { "— the log holds none" }))
+        found.asReversed().forEach { out.line(line(it)) }
+        if (!follow) return OK
+        return following {
+            var seen = all.size
+            // A second between looks at whether `kp` is still there (T10: no place kept for a client that has gone); the log read only when it changed.
+            while (out.open && !office.closed) {
+                val before = version
+                version = office.changes.await(version, GONE_MILLIS)
+                if (version == before) continue
+                all = office.counted().filterIsInstance<kp.model.Message>()
+                all.drop(seen).filter(::matches).forEach { out.line(line(it)) }
+                seen = all.size
+            }
+            OK
+        } ?: refusedFollower(out)
+    }
+
+    /**
      * S5.16 T8: `kp view <name> [<word>…]` — one `view` frame and the end: the five kinds; `item <key>` — what `kp inbox` prints under
      * the item, then `kp show`, as `lines`; `message <id>` — `kp show`'s lines; `messages --before`/`--match` as `kp messages` takes
      * them. No such view or key: exit 1 with one text line.
@@ -380,8 +432,11 @@ class KpCommands(
      * the office does not hold sends nothing, and the answer says so. Delivered, the answer says what the seat's operation
      * gave ([outcome]).
      */
-    private fun hand(command: String, args: List<String>, peer: Peer, out: Out): Int {
-        val form = "sudo kp $command <seat> " + if (command == TELL) "<text…>" else "[text…]"
+    private fun hand(command: String, words: List<String>, peer: Peer, out: Out): Int {
+        // S5.7 T2: `tell --wait` prints the seat's answer when it comes — `--wait` the first word after `tell`, so that no text loses one.
+        val wait = command == TELL && words.firstOrNull() == WAIT
+        val args = if (wait) words.drop(1) else words
+        val form = "sudo kp $command " + if (command == TELL) "[--wait] <seat> <text…>" else "<seat> [text…]"
         if (!peer.root) return REFUSED.also {
             say("${(listOf("kp", command) + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is sent")
             out.line("kp: $command is Bora's hand on a seat and counts only under sudo — sudo kp $command …")
@@ -409,7 +464,114 @@ class KpCommands(
         if (answer.status != Status.DELIVERED) return REFUSED
         outcome(answer.id, version, effect(command)).forEach { out.line("   $it") }
         if (command == TELL && office.state.machine(SEAT, seat)?.state == RETIRED) out.line("   $seat is retired: it cannot read this — the message is on the log, its wake failed")
-        return OK
+        return if (wait) awaitAnswer(answer.id, seat, out) else OK
+    }
+
+    /**
+     * S5.7 T2 (D-426): what `kp tell --wait` waits for after the tell [id] to [seat] is delivered — read from the log as it changes, never
+     * from a clock: the seat's `tell-answer` in reply to it, printed with its body, exit 0; or the tell's deadline passed with none — the hold
+     * of the Admin's its expiry wrote (FLAG_THREAD-09), else the wait gone — "no answer" and the hold's line, exit 1. It ends too when
+     * `kp` has gone or the office closes. One of the places a feed takes ([FOLLOWERS]).
+     */
+    private fun awaitAnswer(id: String, seat: String, out: Out): Int = following {
+        // Its deadline as its delivery wrote it: the wait itself may be closed already by an answer that came first.
+        val deadline = office.counted().filterIsInstance<kp.model.Delivered>().lastOrNull { it.json["id"]?.let { at -> (at as? JsonPrimitive)?.content } == id }?.deadline?.value
+        out.line("   waiting for $seat's answer" + (deadline?.let { " until ${views.fullTime(it)}" }.orEmpty()) + " — Ctrl-C ends the wait, not the tell")
+        var version = office.changes.version()
+        while (out.open && !office.closed) {
+            val state = office.state
+            state.delivered.values.firstOrNull { it.kind == ANSWER && it.re == id }?.let { answered ->
+                out.line("answer ${answered.id} from ${answered.from} · ${views.time(answered.at)}")
+                // Its body, as `kp show` prints it: each line `   | …`, escaped.
+                views.show(answered.id)?.let { shown -> shown.drop(shown.indexOf(BODY_HEADING) + 1).takeWhile { it != POINTERS_HEADING } }?.forEach { out.line(it) }
+                return@following OK
+            }
+            val hold = state.holds.values.firstOrNull { it.id == id && it.source == EFFECT_SOURCE }
+            if (hold != null || id !in state.deadlines) {
+                out.line("no answer from $seat by ${deadline?.let(views::fullTime) ?: "the tell's deadline"}")
+                hold?.let { standing -> views.holdsView(state).rows.associateBy { it.key }[HOLD_KEY + standing.key]?.let { out.line("   ${it.key} · ${it.line}") } }
+                out.line("   the seat may still answer: kp inbox shows it; sudo kp rule $id done ends the wait")
+                return@following REFUSED
+            }
+            version = office.changes.await(version, HAND_POLL_MILLIS)
+        }
+        OK
+    } ?: refusedFollower(out)
+
+    /**
+     * S5.7 T4 (D-425; contracts.md §4 "For S5.7", Amendment 134): `sudo kp as <role> <kind> [--stage <stage>] [--re <id>] [--to <addressee>]
+     * [--body <text>] [key=value …] --reason <text…>` — the Admin speaks for a role. First his own `as`, signed, naming the role and the
+     * kind, his reason its body; delivered, then the role's message: from the role, by `bora-cli`, signed, its pointer his `as`, its subject
+     * naming both — judged as the role's own, so that every guard but who may send reads the role. Unsigned, it is refused to its caller
+     * and sends nothing; a role the rules do not name sends nothing. A value that begins `[` or `{` is read as JSON, any other as text.
+     */
+    private fun speakFor(args: List<String>, peer: Peer, out: Out): Int {
+        if (!peer.root) return REFUSED.also {
+            say("${(listOf("kp", AS) + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is sent")
+            out.line("kp: as is the Admin speaking for a role and counts only under sudo — sudo kp as …")
+        }
+        // The words before `--reason`: the role, the kind and what the message carries; after it, the reason — none, the usage line.
+        val head = args.takeWhile { it != REASON }
+        val role = head.getOrNull(0) ?: return usage(out, AS_FORM)
+        val kind = head.getOrNull(1) ?: return usage(out, AS_FORM)
+        val reason = args.drop(head.size + 1).joinToString(" ").takeIf { it.isNotBlank() } ?: return usage(out, AS_FORM)
+        var stage: String? = null
+        var re: String? = null
+        var to: String? = null
+        var body: String? = null
+        val fields = LinkedHashMap<String, JsonElement>()
+        val each = head.drop(2).iterator()
+        while (each.hasNext()) {
+            val word = each.next()
+            fun value(): String = if (each.hasNext()) each.next() else ""
+            when {
+                word == STAGE_FLAG -> stage = value().ifEmpty { return usage(out, AS_FORM) }
+                word == RE_FLAG -> re = value().ifEmpty { return usage(out, AS_FORM) }
+                word == TO_FLAG -> to = value().ifEmpty { return usage(out, AS_FORM) }
+                word == BODY_FLAG -> body = value().ifEmpty { return usage(out, AS_FORM) }
+                KEY_VALUE.matches(word) -> fields[word.substringBefore('=')] = word.substringAfter('=').let { text ->
+                    if (text.startsWith("[") || text.startsWith("{")) runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) }.getOrNull()
+                        ?: return usage(out, AS_FORM) else JsonPrimitive(text)
+                }
+                else -> return usage(out, AS_FORM)
+            }
+        }
+        office.rules.ruleSet.engagement.roles[role] ?: return NOT_FOUND.also {
+            out.line("kp: the rules name no role ${printable(role)}; nothing is sent — the roles are ${office.rules.ruleSet.engagement.roles.keys.joinToString(", ")}")
+        }
+        val speaking = input(AS_ROLE, stage = stage, args = mapOf(ROLE_ARG to JsonPrimitive(role), KIND to JsonPrimitive(kind)), body = reason)
+        val first = (office.submit(Sender.Bora(signed = true), JsonObject(speaking + (SUBJECT to JsonPrimitive("as $role: $kind")))) as? Offer.Answered)?.answer
+            ?: error("kp built input that is no message: $speaking")
+        out.line("${said(first)} (the Admin's as-role, his reason)")
+        if (first.status != Status.DELIVERED) return REFUSED
+        val message = JsonObject(listOfNotNull(KIND to JsonPrimitive(kind), re?.let { RE to JsonPrimitive(it) }, stage?.let { STAGE to JsonPrimitive(it) },
+            to?.let { TO_FIELD to JsonPrimitive(it) }, SUBJECT to JsonPrimitive("$kind — the Admin as $role"), body?.let { BODY to JsonPrimitive(it) },
+            POINTERS to JsonArray(listOf(JsonPrimitive("mail:${first.id}"))), fields.takeIf { it.isNotEmpty() }?.let { ARGS to JsonObject(it) }).toMap())
+        val offer = office.submit(kp.mailroom.Sender.As(role), message)
+        val answer = (offer as? Offer.Answered)?.answer ?: return REFUSED.also { out.line("kp: the message for $role is no message — ${printable(offer.toString())}; nothing of it is sent") }
+        out.line("${said(answer)} (from $role, by the Admin)")
+        return if (answer.status == Status.REFUSED) REFUSED else OK
+    }
+
+    /**
+     * S5.7 T6–T8 (D-423, D-424, D-444): `sudo kp stop`, `sudo kp restart [--now]`, `sudo kp swap-back` — acts on the service itself, the
+     * Admin's alone: unsigned, refused to its caller as `seen` is, and nothing is done. `kp start` asked of a daemon that answers says it
+     * runs: a stopped one answers no socket, and `kp` starts it itself. A daemon with no hands — a spec's office — says so.
+     */
+    private fun service(command: String, args: List<String>, peer: Peer, out: Out): Int {
+        val form = "sudo kp $command" + if (command == RESTART) " [--now]" else ""
+        if (command == START) return if (args.isNotEmpty()) usage(out, form) else hands?.running(out) ?: OK.also { out.line("the office ${office.name} runs — nothing to start") }
+        if (!peer.root) return REFUSED.also {
+            say("${(listOf("kp", command) + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is done")
+            out.line("kp: $command is the Admin's hand on the service and counts only under sudo — sudo kp $command")
+        }
+        if (args.isNotEmpty() && !(command == RESTART && args == listOf(NOW))) return usage(out, form)
+        val acting = hands ?: return REFUSED.also { out.line("kp: this daemon runs no service of the office's — nothing is done") }
+        return when (command) {
+            STOP -> acting.stop(ADMIN, out)
+            RESTART -> acting.restart(ADMIN, NOW in args, out)
+            else -> acting.swapBack(ADMIN, out)
+        }
     }
 
     /**
@@ -541,6 +703,42 @@ class KpCommands(
         const val AWAY = "away"
         /** Bora's hand on a seat (Amendment 111): his four kinds, each a command of the same name. */
         const val TELL = "tell"
+        /** S5.7 T6–T8: the Admin's hands on the service. */
+        const val STOP = "stop"
+        const val START = "start"
+        const val RESTART = "restart"
+        const val SWAP_BACK = "swap-back"
+        const val NOW = "--now"
+        val SERVICE = setOf(STOP, START, RESTART, SWAP_BACK)
+        /** Who a signed hand on the service is by: a root peer is the Admin (contracts.md §6). */
+        const val ADMIN = "the Admin"
+        /** S5.7 T5: `kp log` and its words. */
+        const val LOG = "log"
+        /** How often a followed log looks whether `kp` has gone. */
+        const val GONE_MILLIS = 1_000L
+        const val SEAT_FLAG = "--seat"
+        const val KIND_FLAG = "--kind"
+        val LOG_WORDS = setOf("--stage", SEAT_FLAG, KIND_FLAG, "--since")
+        const val LOG_FORM = "kp log [--stage <stage>] [--seat <seat>] [--kind <kind>] [--since <duration>] [--follow] — a duration is a whole number and m, h or d"
+        /** S5.7 T4: the Admin speaking for a role — the command, his kind, and its words. */
+        const val AS = "as"
+        const val AS_ROLE = "as-role"
+        const val REASON = "--reason"
+        const val STAGE_FLAG = "--stage"
+        const val RE_FLAG = "--re"
+        const val TO_FLAG = "--to"
+        const val BODY_FLAG = "--body"
+        const val ROLE_ARG = "role"
+        const val TO_FIELD = "to"
+        const val POINTERS = "pointers"
+        const val AS_FORM = "sudo kp as <role> <kind> [--stage <stage>] [--re <id>] [--to <addressee>] [--body <text>] [key=value …] --reason <text…>"
+        /** S5.7 T2: `kp tell --wait`; the seat's reply kind; a hold a rule declared (FLAG_THREAD-09); a hold's key in `kp holds`. */
+        const val WAIT = "--wait"
+        const val ANSWER = "tell-answer"
+        const val EFFECT_SOURCE = "effect"
+        const val HOLD_KEY = "h-"
+        const val BODY_HEADING = "body:"
+        const val POINTERS_HEADING = "pointers:"
         val HANDS = setOf(TELL, "break", "reseat", "remove")
         const val SEAT = "seat"
         const val RETIRED = "retired"
@@ -622,7 +820,7 @@ class KpCommands(
         const val GAUGE_FORM = "kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now] [--dry]"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
-        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS)
+        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS, LOG)
         const val TAIL = "--tail"
         /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
         const val FOLLOWERS = 8
@@ -643,6 +841,8 @@ class KpCommands(
             "kp seats                           the seats in use: state, stage, what each does",
             "kp messages [--before <key>] [--match <text>]",
             "                                   the newest 200 messages of the log, newest first",
+            "kp log [--stage <stage>] [--seat <seat>] [--kind <kind>] [--since <duration>] [--follow]",
+            "                                   the log's messages that match, newest first, a line each; --follow then each as it comes",
             "kp plan                            each effort's phases and stages, with their state",
             "kp holds                           what waits on what, whose the release is, since when; what was solved in the last day",
             "kp budgets                         each budget spent from: whose it is, what is left, its light, when its window ends",
@@ -666,10 +866,17 @@ class KpCommands(
             "sudo kp reverse <digest item> minor|serious",
             "sudo kp queue <stage>…             queue-approval for the current wave",
             "sudo kp away",
-            "sudo kp tell <seat> <text…>        Bora's word to a seat: an idle one reads it now, one in a turn when it ends",
+            "sudo kp tell [--wait] <seat> <text…>   Bora's word to a seat: an idle one reads it now, one in a turn when it ends;",
+            "                                   --wait prints its answer when it comes, or at its deadline \"no answer\" and the hold",
             "sudo kp break <seat> [text…]       the seat's turn in flight cancelled now; the seat stays",
+            "sudo kp as <role> <kind> [--stage <stage>] [--re <id>] [--to <addressee>] [--body <text>] [key=value …] --reason <text…>",
+            "                                   the Admin speaks for a role, with his reason: judged as the role's own but for who may send",
             "sudo kp reseat <seat> [text…]      the seat's session ended, and the seat re-seated",
             "sudo kp remove <seat> [text…]      the seat's session ended and the seat retired; its home is kept",
+            "sudo kp stop                       the service stopped: the daemon ends; kp then says since when",
+            "sudo kp start                      the service started (kp itself, through systemd): the start records the stop",
+            "sudo kp restart [--now]            a stop and a start; refused while a stage is in flight, which it names, unless --now",
+            "sudo kp swap-back                  back to the daemon kept before the last swap, once it proves it reads today's log",
         )
     }
 }

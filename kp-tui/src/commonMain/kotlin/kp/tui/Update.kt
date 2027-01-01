@@ -5,18 +5,35 @@ import kp.cli.Row
 /** The next state after [event], and what is to be done. */
 fun update(state: State, event: Event): Next = when (event) {
     is Event.Heard -> Next(state.hearing(event))
+    is Event.TooLong -> Next(state.copy(said = "${state.offices[event.office].name}: a line longer than a megabyte is left out"))
     is Event.Sized -> Next(state.copy(size = event.size))
-    is Event.Pressed -> pressed(state, event.key)
+    is Event.Pressed -> pressed(state, event.key).let { it.copy(effects = it.effects + (state.reads - it.state.reads)) }
+    is Event.Written -> Next(state.written(event))
     is Event.Brought -> Next(state.brought(event))
-    // When an office is stale, and when its feed is started again, is the rule of the stage that runs a feed (KB S1.2).
-    is Event.Ended, Event.Tick -> Next(state)
+    is Event.Ended -> Next(state.office(event.office) { it.ending(event, state.now) })
+    is Event.Tick -> Next(
+        state.copy(now = event.at, offices = state.offices.map { it.waiting(event.at) }),
+        state.offices.indices.filter { state.offices[it].due(event.at) }.map { Effect.StartFeed(it) },
+    )
 }
 
+/** With the office [at] this place changed; a place with no office changes nothing. */
+private fun State.office(at: Int, change: (Office) -> Office): State =
+    if (at !in offices.indices) this else copy(offices = offices.toMutableList().also { it[at] = change(it[at]) })
+
 private fun State.hearing(event: Event.Heard): State {
-    val office = offices.getOrNull(event.office) ?: return this
-    val heard = told(event.line)?.let(office::hearing) ?: return this
-    return copy(offices = offices.toMutableList().also { it[event.office] = heard }).settled()
+    val told = told(event.line) ?: return this
+    val next = office(event.office) { it.hearing(told, now) }
+    if (told !is Told.Shown || told.view.name != MESSAGES) return next.settled()
+    val held = offices.getOrNull(event.office)?.views?.get(MESSAGES)
+    return next.copy(stack = stack.map { it.sliding(event.office, held, told.view) }).settled()
 }
+
+/** What the screens wait for: when a key takes one of them away, its child is ended. */
+private val State.reads: Set<Effect.End> get() = stack.flatMap { it.reads }.toSet()
+
+/** Whether the office is asked this already: the same question twice is one child. */
+internal fun State.waitsFor(office: Int, words: List<String>): Boolean = Effect.End(office, words) in reads
 
 /** Every screen's cursor held on its row's key, after the rows may have changed. */
 internal fun State.settled(): State = copy(stack = stack.map { it.copy(cursor = held(it.cursor, stops(it))) })
@@ -27,7 +44,7 @@ internal fun State.settled(): State = copy(stack = stack.map { it.copy(cursor = 
  * On an office's row of the overview it is held only when a key has brought it there: those rows stand before any office is heard.
  */
 internal fun held(cursor: Cursor, stops: List<RowId?>): Cursor {
-    if (!cursor.moved && cursor.id?.view == OFFICES && stops.first() != cursor.id) return held(Cursor(), stops)
+    if (!cursor.moved && cursor.id?.view == OFFICES && stops.firstOrNull() != cursor.id) return held(Cursor(), stops)
     if (stops.isEmpty()) return cursor.copy(id = null)
     if (cursor.id != null && stops.getOrNull(cursor.place) == cursor.id) return cursor
     val found = if (cursor.id == null) -1 else stops.indexOf(cursor.id)
@@ -41,9 +58,10 @@ private fun pressed(state: State, key: Key): Next {
     now.typing?.let { return typed(now, it, key) }
     return when (key) {
         Key.Up, Key.Typed("k") -> Next(now.moved(-1))
-        Key.Down, Key.Typed("j") -> Next(now.moved(1))
+        Key.Down, Key.Typed("j") -> now.down(1)
         Key.PageUp -> Next(now.moved(-now.page))
-        Key.PageDown -> Next(now.moved(now.page))
+        Key.PageDown -> now.down(now.page)
+        Key.End -> Next(now.moved(now.stops(now.here).size))
         Key.Enter -> now.open()
         Key.Esc -> Next(now.back())
         Key.Typed(":") -> Next(now.copy(typing = Typing(':', "")))
@@ -70,7 +88,7 @@ private fun State.open(): Next {
     }
 }
 
-private const val VIEW = "view"
+internal const val VIEW = "view"
 private const val RUN = "run"
 private const val TRANSCRIPT = "transcript"
 
@@ -79,7 +97,12 @@ internal fun Row?.leads(): List<String>? = this?.enter?.takeIf { it.size > 1 && 
 
 /** A screen that waits for what the office is asked once. */
 private fun State.ask(office: Int, words: List<String>, effect: (Int, List<String>) -> Effect, from: RowId? = null): Next =
-    Next(to(On.Asked(office, words, from = from)), listOf(effect(office, words)))
+    if (!words.all(::sendable)) Next(copy(said = "nothing is asked: a word of this row holds a control character"))
+    else effect(office, words).let { asked ->
+        // A transcript comes in pieces: a second screen of one that runs begins with what has come already.
+        val came = stack.map { it.on }.filterIsInstance<On.Asked>().firstOrNull { it.runs && it.office == office && it.words == words }?.lines
+        Next(to(On.Asked(office, words, came, from = from, runs = asked is Effect.Follow)), if (waitsFor(office, words)) emptyList() else listOf(asked))
+    }
 
 private fun State.follow(office: Int, seat: String): Next = ask(office, listOf(TRANSCRIPT, seat, "--follow"), Effect::Follow)
 
@@ -89,9 +112,37 @@ private fun State.brought(event: Event.Brought): State {
     val lines = if (view != null) null else event.lines.ifEmpty { listOf("it printed nothing and ended with ${event.code}") }
     return copy(stack = stack.map { place ->
         val on = place.on
-        if (on !is On.Asked || on.office != event.office || on.words != event.words || !on.waits) place
-        else place.copy(on = on.copy(lines = lines, view = view)).let { it.copy(cursor = Cursor(place = stops(it).indexOfFirst { id -> id != null }.coerceAtLeast(0))) }
+        when {
+            on !is On.Asked -> place.answered(event, view)
+            on.office != event.office || on.words != event.words -> place
+            on.runs -> place.with(on.copy(lines = on.lines?.plus(event.lines) ?: lines, runs = false, ended = event.code))
+            on.waits -> place.copy(on = on.copy(lines = lines, view = view)).let { it.copy(cursor = Cursor(place = begins(it))) }
+            else -> place
+        }
     }).settled()
+}
+
+/** One more line of a transcript, on every screen that follows it. */
+private fun State.written(event: Event.Written): State = copy(stack = stack.map { place ->
+    val on = place.on
+    if (on !is On.Asked || !on.runs || on.office != event.office || on.words != event.words) place
+    else {
+        val lines = on.lines.orEmpty() + event.line
+        // A transcript that is followed for days is not kept whole; the line in sight stays where it is.
+        if (lines.size <= KEPT) place.with(on.copy(lines = lines))
+        else place.copy(cursor = place.cursor.copy(place = (place.cursor.place - 1).coerceAtLeast(0))).with(on.copy(lines = lines.drop(1)))
+    }
+})
+
+private const val KEPT = 10_000
+
+/** The screen with this transcript on it: its last line is in sight while it is followed. */
+private fun Place.with(on: On.Asked): Place = copy(on = on, cursor = if (on.follows) Cursor(place = on.lines.orEmpty().size) else cursor)
+
+/** Where a page that has come is opened: at its beginning, and where all of it is in sight, on its first row. */
+private fun State.begins(page: Place): Int {
+    val stops = stops(page)
+    return if (stops.size > top(page).room) 0 else stops.indexOfFirst { it != null }.coerceAtLeast(0)
 }
 
 /** Esc: a narrowing ends first; then one screen back; at the first screen nothing. */
@@ -101,7 +152,7 @@ private fun State.back(): State = when {
     else -> this
 }
 
-private fun State.narrowed(by: String?): State = top(here.copy(narrow = by?.ifEmpty { null })).settled()
+private fun State.narrowed(by: String?): State = top(here.copy(narrow = by?.ifEmpty { null }, match = null, older = null)).settled()
 
 /** What a hand says in a stage that signs in to nothing: the office's reason where it gives no sitting, else that this is not built. */
 private fun State.answered(): String {
@@ -120,41 +171,57 @@ private fun State.numbered(digit: String): State {
     }
 }
 
-/** The lines there are for the body at the least: the terminal's height without the top, the empty line under it and the foot. */
-private val State.room: Int get() = size.height - topAtMost - 3
+/** The lines there are for the body: the terminal's height without the top, the empty line under it and the foot. */
+private val State.room: Int get() = (size.height - topLines - 3).coerceAtLeast(0)
 
 /** How far a page is: one line of the last stays in sight. */
 private val State.page: Int get() = (room - 1).coerceAtLeast(1)
 
 private fun State.moved(by: Int): State {
     val stops = stops(here).ifEmpty { return this }
-    // A page of text has no cursor: its place is the first line shown, and the last of them leaves the page full.
-    val last = if (stops.all { it == null }) (stops.size - room).coerceIn(stops.indices) else stops.lastIndex
-    val place = (here.cursor.place + by).coerceIn(0, last)
-    return top(here.copy(cursor = Cursor(stops[place], place, moved = true)))
+    val place = if (here.on.page) scrolled(stops, by) else (here.cursor.place + by).coerceIn(stops.indices)
+    val moved = here.copy(cursor = Cursor(stops[place], place, moved = true))
+    val on = here.on
+    // Whoever scrolls back in a transcript reads there; at its end it is followed again.
+    return top(if (on is On.Asked && on.runs) moved.with(on.copy(follows = place >= stops.size - room)) else moved)
+}
+
+/** Down, and at the last row of an office's messages the question for older ones. */
+private fun State.down(by: Int): Next = moved(by).let { if (it.here.cursor.place == here.cursor.place) older() else Next(it) }
+
+/**
+ * The place on a page: the first line that is shown, down to the one that leaves the page full, and below it the rows alone. So each
+ * step scrolls the page or moves the mark, and on a page that is all in sight there is only the mark.
+ */
+private fun State.scrolled(stops: List<RowId?>, by: Int): Int {
+    val full = (stops.size - room).coerceAtLeast(0)
+    val places = stops.indices.filter { stops[it] != null || full > 0 && it <= full }.ifEmpty { return 0 }
+    val from = here.cursor.place.let { if (stops[it] == null) minOf(it, full) else it }
+    return if (by > 0) places.firstOrNull { it >= from + by } ?: places.last() else places.lastOrNull { it <= from + by } ?: places.first()
 }
 
 /** The screen shown is this one now. */
 internal fun State.top(place: Place): State = copy(stack = stack.dropLast(1) + place)
 
 /** One screen further; on the screen that is shown already nothing changes. */
-internal fun State.to(on: On): State = if (here.on == on) this else copy(stack = stack + Place(on)).settled()
+internal fun State.to(on: On): State =
+    if (here.on == on) this else copy(stack = stack + Place(on).let { if (on is On.Asked) it.with(on) else it }).settled()
 
 /** A key while a word is typed after `:`, or a text after `/`, which narrows as it is typed. */
-private fun typed(state: State, typing: Typing, key: Key): Next = if (typing.sign == '/') Next(state.narrowing(typing, key)) else when (key) {
+private fun typed(state: State, typing: Typing, key: Key): Next = if (typing.sign == '/') state.narrowing(typing, key) else when (key) {
     Key.Esc -> Next(state.copy(typing = null))
     Key.Enter -> state.copy(typing = null).let { if (typing.text == QUIT) Next(it, listOf(Effect.Leave(0))) else Next(it.kind(typing.text)) }
     is Key.Typed -> Next(state.copy(typing = typing.copy(text = typing.text.with(key))))
     else -> Next(state)
 }
 
-private fun State.narrowing(typing: Typing, key: Key): State = when (key) {
-    Key.Esc -> copy(typing = null).narrowed(null)
-    Key.Enter -> copy(typing = null)
-    Key.Up -> moved(-1)
-    Key.Down -> moved(1)
-    is Key.Typed -> typing.text.with(key).let { copy(typing = typing.copy(text = it)).narrowed(it) }
-    else -> this
+private fun State.narrowing(typing: Typing, key: Key): Next = when (key) {
+    Key.Esc -> Next(copy(typing = null).narrowed(null))
+    Key.Enter -> copy(typing = null).matching(typing.text)
+    Key.Up -> Next(moved(-1))
+    Key.Down -> Next(moved(1))
+    is Key.Typed -> Next(typing.text.with(key).let { copy(typing = typing.copy(text = it)).narrowed(it) })
+    else -> Next(this)
 }
 
 private const val QUIT = "q"

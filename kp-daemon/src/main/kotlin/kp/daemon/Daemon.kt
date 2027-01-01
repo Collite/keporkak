@@ -14,6 +14,8 @@ import java.time.Duration
 class Daemon private constructor(
     val office: Office, private val socket: ControlSocket, private val timers: Thread, private val beside: List<AutoCloseable>,
     private val say: (String) -> Unit, private val end: (Int) -> Unit,
+    /** S5.7 T6: the Admin's hands on the service, and what records its stop and its start. */
+    private val hands: ServiceHands,
 ) : AutoCloseable {
     @Volatile private var stopped = false
 
@@ -49,6 +51,9 @@ class Daemon private constructor(
     override fun close() {
         if (stopped) return
         stopped = true
+        // S5.7 T6 (D-424): a clean stop leaves its mark beside the socket before the socket goes — a hand's, else the service's. A writer
+        // that is spent ([ending]) leaves none: the next start finds the daemon ended with no stop asked.
+        if (!ending) hands.stopping()
         socket.close()
         timers.interrupt()
         timers.join(JOIN_MILLIS)
@@ -75,19 +80,30 @@ class Daemon private constructor(
         fun start(
             office: Office, world: FactSource, socketPath: Path, peers: PeerReader, beside: List<AutoCloseable> = emptyList(), say: (String) -> Unit = Journal::say,
             transcripts: Path? = null, end: (Int) -> Unit = { Runtime.getRuntime().halt(it) },
+            /** S5.7 T8: the office's own install — what `swap-back` goes back to; the working folder's, as `kp-daemon run` reads its rules. */
+            own: kp.facts.OwnInstall? = null,
+            /** S5.7 T7, T8: the environment `restart` and `swap-back` ask systemd in: the process's own. */
+            environment: Map<String, String> = System.getenv(),
         ): Daemon {
+            val hands = ServiceHands(office, socketPath.toAbsolutePath().parent, own ?: kp.facts.OwnInstall.of(Path.of("").toAbsolutePath(), environment), environment)
             val timers = Thread.ofPlatform().name("kp-timers").daemon(true).unstarted { timers(office) }
             timers.start()
             val socket = try {
-                ControlSocket.open(socketPath, peers, KpCommands(office, world, say, transcripts))
+                ControlSocket.open(socketPath, peers, KpCommands(office, world, say, transcripts, hands = hands))
             } catch (error: Exception) {
                 timers.interrupt()
                 beside.forEach { runCatching(it::close) }
                 office.close()
                 throw error
             }
+            // S5.7 T6 (D-424): the start records how the service last ended, and that it started.
+            runCatching(hands::started).onFailure { error -> Journal.say("start: the service's stop and start not recorded — ${error.message ?: error.javaClass.simpleName}") }
             Journal.say("started: office ${office.name} · project ${office.project} · rules ${office.rules.hash} · socket $socketPath")
-            return Daemon(office, socket, timers, beside, say, end).also { daemon -> office.spent = daemon::spent }
+            return Daemon(office, socket, timers, beside, say, end, hands).also { daemon ->
+                office.spent = daemon::spent
+                // A hand that stops the daemon ends it as a stop does: closed, then exit 0, which the unit does not start again.
+                hands.ending = { daemon.close(); end(0) }
+            }
         }
 
         /** Fires each deadline when the clock passes it, and puts changed rule texts to the mailroom, until interrupted. */

@@ -1,4 +1,4 @@
-# 95 — Gauges and settings
+# 96 — Gauges and settings
 
 > The shape is ruled (D-406, D-418 to D-422, D-457); the numbers in each column are the Admin's to set at the review of S5.8.
 
