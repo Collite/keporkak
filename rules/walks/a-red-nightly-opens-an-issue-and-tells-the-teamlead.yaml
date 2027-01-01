@@ -3,6 +3,8 @@
 # takes out — one run each (FLAG_THREAD-09). The integration run ends red: QA's robot tells the TeamLead, class C, and an issue is opened
 # (QA-8, FLAG_THREAD-10); nothing is held. The spec taken out passed: its result is written to its issue (QA-9, FLAG_THREAD-11),
 # and it blocks nothing. No stage moves.
+# A run's id and an issue's number are written with a word before them: the daemon's player reads an all-digit scalar as a
+# number, quoted or not, where the office's facts hand them as text.
 # Supplied observations and fake operation results; this walk never runs external actions.
 name: a-red-nightly-opens-an-issue-and-tells-the-teamlead
 stage: S9.9
@@ -53,7 +55,7 @@ steps:
     fact: nightly.run
   trigger:
     repo: kp-toy
-    run: '19920'
+    run: 'run-19920'
   facts:
     nightly.run: red
   expect:
@@ -67,7 +69,7 @@ steps:
   kind: nightly-red
   args:
     repo: kp-toy
-    run: '19920'
+    run: 'run-19920'
   expect:
     state: building
     class: C
@@ -83,9 +85,9 @@ steps:
     fact: nightly.taken_out
   trigger:
     repo: kp-toy
-    run: '19921'
+    run: 'run-19921'
     spec: 'lib:AClockSpec'
-    issue: '7'
+    issue: 'issue-7'
   facts:
     nightly.taken_out: green
   expect:
@@ -99,9 +101,9 @@ steps:
   kind: taken-out-result
   args:
     repo: kp-toy
-    run: '19921'
+    run: 'run-19921'
     spec: 'lib:AClockSpec'
-    issue: '7'
+    issue: 'issue-7'
     outcome: passed
   expect:
     state: building
