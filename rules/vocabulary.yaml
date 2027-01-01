@@ -138,6 +138,12 @@ facts:
     params: stage
     returns: bool
     source: O
+  pr.merge_commit:
+    params: stage
+    returns: sha — the commit GitHub merged the stage's pull request as; unknown while it is not merged. What the exit's build and
+      the retro's page read of a merge the office did not perform — the Admin's by hand (T-126, T-127), one whose answer was lost
+      (ADMIN_MERGE-02) — as of one it did (S5.10)
+    source: O
   pr.head:
     params: stage
     returns: sha
@@ -562,7 +568,8 @@ facts:
     source: L
   delegation.item_open:
     params: none — the item the judged message answers (`re`)
-    returns: bool · the item still waits for the Admin, an open ticket of his; false once he answered it · his word stands (S5.10)
+    returns: bool · the item still waits for the Admin, a message to him with an open ticket; one that raises none (a budget's
+      light), while neither he nor an act for him has answered it; false once he answered · his word stands (S5.10)
     source: L
   kind.reserved:
     params: none — the judged message's kind
@@ -620,7 +627,7 @@ operations:
     identity: —
     results: ok · failed
   git.merge:
-    requested_by: '`merge` · `admin-merge` (ADMIN-MERGE-01, S5.10: with what it passed over)'
+    requested_by: '`merge` · `admin-merge` (ADMIN_MERGE-01, S5.10: with what it passed over)'
     identity: '`kp-merger`'
     results: ok(sha) · failed(conflict · stale-ci · refused)
   release.build:

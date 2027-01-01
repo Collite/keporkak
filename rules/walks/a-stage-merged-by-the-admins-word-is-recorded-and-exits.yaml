@@ -1,0 +1,79 @@
+# KP S5.10 T11 (D-379, D-462; contracts.md §4 "For S5.10", Amendment 137): the Admin's merge, done and recorded by the office.
+# A stage in passed whose checks are red, whose review never came and whose list has unticked tasks. `kp admin-merge` is his
+# word: unsigned it is refused; signed, the office asks GitHub to merge the pull request and records what it passed over — the
+# review, the checks, the unticked tasks, as observed (ADMIN_MERGE-01); GitHub's merge moves the stage to merged (ADMIN_MERGE-03),
+# and its exit goes as after any merge. A merge by hand stays the line of a-stage-merged-by-the-admins-hand-is-recorded-and-exits.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-stage-merged-by-the-admins-word-is-recorded-and-exits
+stage: S9.9
+initial: passed
+final: exited
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  pr.head: head-1
+  pr.commits_since: 0
+  ci.state: red
+  pr.review_on: none
+  list.tasks_open: 2
+  pr.merged: false
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: false
+  stage.builds_the_office: false
+  office.swap_owed: false
+  seat.name:
+    coder: coder-1
+    reviewer: reviewer-1
+steps:
+- who: bora
+  kind: admin-merge
+  args:
+    reason: the review stalled; I read the diff myself
+  expect:
+    refused: true
+    refused_by: admin-merge
+    state: passed
+- id: word
+  who: bora
+  kind: admin-merge
+  signed: bora
+  args:
+    reason: the review stalled; I read the diff myself
+  expect:
+    state: passed
+    transitions:
+    - ADMIN_MERGE-01
+- operation: git.merge
+  request: word
+  result: ok
+  expect:
+    state: merged
+    transitions:
+    - ADMIN_MERGE-03
+- id: exit
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect:
+    state: merged
+    transitions:
+    - T-44
+- operation: worktree.remove
+  request: exit
+- operation: register.rebuild
+  request: exit
+- operation: project.commit_push
+  request: exit
+  expect:
+    state: exited
+    transitions:
+    - T-45

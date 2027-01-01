@@ -30,11 +30,24 @@ internal class Delegating(private val evaluation: Evaluation) {
             "delegation.admits" -> admits(ref, under)
             "delegation.left" -> under?.let(rules.delegations::get)?.let { left(it, param(BUDGET)) }
             "delegation.reversals" -> (under ?: reversedUnder())?.let { delegation -> param(KIND)?.let { Datum.of(reversals(delegation, it, param(SIGNED_BY))) } }
-            "delegation.item_open" -> Datum.Bool(context.message?.re?.let { item -> Engine(rules).tickets(state).values.any { it.item == item } } == true)
+            "delegation.item_open" -> Datum.Bool(itemOpen())
             "kind.reserved" -> reserved()
             "ledger.agreements_in_a_row" -> param(KIND)?.let { agreements(it, ref) }?.let { Datum.of(it) }
             else -> null
         }
+    }
+
+    /**
+     * The item still waits for the Admin: a message to him — delivered or held — with a ticket still open; or, one that raises no
+     * ticket (a budget's light told to him), one neither he nor an act for him has answered. His answer first: his word stands.
+     */
+    private fun itemOpen(): Boolean {
+        val item = item() ?: return false
+        if (item.to != BORA) return false
+        val tickets = state.tickets.values.filter { it.item == item.id }
+        if (tickets.isNotEmpty()) return Engine(rules).tickets(state).values.any { it.item == item.id }
+        val answered = state.delivered.values.any { it.re == item.id && it.id != context.message?.id && (it.signed || (it.under != null && rules.kinds[it.kind]?.from?.contains(BORA) == true)) }
+        return !answered
     }
 
     /** The delegation of the act the judged message answers: what a reversal of it counts under. */

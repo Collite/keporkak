@@ -3356,7 +3356,7 @@ kinds:
     from: bora
     to: daemon
     reserved: per-repository  # S5.10 T2, T11: reserved, but for the repositories the company's delegable names — none at the merge
-    fires: 'a stage with its pull request → merged (ADMIN-MERGE-01 to -04)'
+    fires: 'a stage with its pull request → merged (ADMIN_MERGE-01 to -04)'
     guard: 'signed by the Admin''s CLI — the office merges the stage''s pull request by his word and records what it passed over:
       the review, the checks'' state, the unticked tasks, each as observed. It does not pass over a conflict, GitHub''s own
       refusal, or a stage whose pull request is not found: those fail, and the stage stays. A pull request already observed

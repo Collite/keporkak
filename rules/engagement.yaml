@@ -271,10 +271,9 @@ for_the_admin:
   - fact: delegation.left
     budget: deputy_acts  # its own budget where it has one; else the Deputy's day budget
     gt: 0
-delegations:  # S5.10: the numbers of the delegations (D-369, D-370)
+delegations:  # S5.10: the numbers of the delegations (D-369, D-370). No item waits on the Deputy's seat: it is the Admin's from its delivery (T6)
   reversals_to_end: 2  # two reversals under one delegation end it; signed again, it is given back (T9)
   agreements_to_propose: 10  # after ten agreements in a row on one kind the Deputy may propose a delegation (T10)
-  answer_within: 15m  # the Deputy's seat answers an item within this, or the item is the Admin's alone — it never waits on both (T6)
 # S5.8 (D-418, D-419, D-457; architecture.md §10.4): a gauge is a table, position to values; the Admin chooses a position with one
 # signed line — `sudo kp gauge <name> <position>` — for the company, the project or a phase, and it is in force at the next judgement.
 # A gauge only chooses among the values written here: it adds no arrow and no kind. Every table builds two columns, the presets:

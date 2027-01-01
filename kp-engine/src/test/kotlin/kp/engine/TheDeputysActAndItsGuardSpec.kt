@@ -115,6 +115,61 @@ class TheDeputysActAndItsGuardSpec : StringSpec({
         decision.budgets.map { it.budget to it.subject } shouldBe listOf("deputy_acts" to "office")
     }
 
+    "T7 (D-456): a budget that is the Admin's to top up — the Retro's — is topped up by the Deputy under a delegation, one a seat a day" {
+        val topups = "version: 1\nid: topups\nwords: |\n  One top-up a seat a day.\npattern:\n- item: kind\n  eq: budget-light\n- item: seat\n  eq: pool\n" +
+            "budget: {units: 1, per: seat}\n"
+        val set = ruleSet(mapOf("${DELEGATIONS}topups.yaml" to topups))
+        fun light(id: String) = arrayOf(
+            """{"id":"$id","thread":"$id","from":"pool","to":"bora","kind":"budget-light","subject":"the light","created":"$NOW","by":"robot:POOL-25",""" +
+                """"args":{"budget":"retro_wakes","subject":"office","left":0,"ceiling":2,"type":"sudo kp budget retro_wakes +1"}}""",
+            """{"event":"delivered","id":"$id","to":["bora"],"class":"A"}""",
+        )
+        fun topUp(id: String, re: String) = parseLine(
+            """{"v":1,"seq":1,"at":"$NOW","id":"$id","thread":"$re","re":"$re","from":"deputy-1","to":"mailroom","kind":"top-up","subject":"a top-up",""" +
+                """"created":"$NOW","by":"seat:deputy-1","under":"topups","args":{"budget":"retro_wakes","units":1}}""",
+        ) as Message
+        val lit = folded(log(*light("m-panda-000050")))
+        val sameDay = table("now" to "2026-11-14T10:00:00Z", "clock.zone" to "UTC")
+        val first = supervised(set).judge(lit, Arrival(topUp("m-panda-000051", "m-panda-000050")), sameDay)
+        first.outcome shouldBe Outcome.DELIVER
+        // The Admin's top-up, done in his name: the units come from no budget of the Deputy's.
+        first.budgets.filter { it.budget == "retro_wakes" }.map { it.moved } shouldBe listOf(1L)
+        first.budgets.none { it.with != null } shouldBe true
+        val done = lit.recorded(topUp("m-panda-000051", "m-panda-000050"), first)
+        // Once answered, the light is no item of his any more: a second act on it is refused, quietly.
+        supervised(set).judge(done, Arrival(topUp("m-panda-000052", "m-panda-000050")), sameDay) should refusedBy("for_the_admin", "{fact: delegation.item_open}")
+        // A second light the day of the first act (its record stands on NOW), from the same seat: the one unit is spent — the item stays the Admin's.
+        val again = folded(after(done, *light("m-panda-000060")), done)
+        supervised(set).judge(again, Arrival(topUp("m-panda-000061", "m-panda-000060")), facts) should refusedBy("for_the_admin", "{fact: delegation.left, budget: deputy_acts, gt: 0}")
+    }
+
+    "T10 (D-369): ten agreements in a row on one kind, and the Deputy may propose a delegation — once; a reversal starts the count again" {
+        fun round(n: Int, reversed: Boolean = false): Array<String> {
+            val item = "m-panda-%06d".format(100 + 3 * n)
+            val act = "m-panda-%06d".format(101 + 3 * n)
+            return listOfNotNull(*item(id = item, ticket = 100 + 3 * n),
+                """{"id":"$act","thread":"$item","re":"$item","from":"deputy-1","to":"teamlead-1","kind":"reseat","subject":"a","created":"$NOW","by":"seat:deputy-1","under":"first","args":{"seat":"teamlead-1"}}""",
+                """{"event":"delivered","id":"$act","to":["teamlead-1"],"class":"B","answers":"$item"}""",
+                """{"id":"m-panda-%06d","thread":"$act","re":"$act","from":"bora","to":"deputy-1","kind":"reverse","subject":"r","created":"$NOW","by":"bora-cli","signed":true,"args":{"digest_item":"$act","severity":"minor"}}""".format(102 + 3 * n).takeIf { reversed },
+                """{"event":"delivered","id":"m-panda-%06d","to":["deputy-1"],"class":"B"}""".format(102 + 3 * n).takeIf { reversed },
+            ).toTypedArray()
+        }
+        fun proposal(id: String = "m-panda-000900") = parseLine(
+            """{"v":1,"seq":1,"at":"$NOW","id":"$id","thread":"$id","from":"deputy-1","to":"bora","kind":"delegation-proposal","subject":"p","created":"$NOW","by":"seat:deputy-1",""" +
+                """"args":{"kind":"ruling-request","text":"version: 1","line":"sudo kp delegate first.yaml"}}""",
+        ) as Message
+        val ten = folded(log(gone, *(0 until 10).flatMap { round(it).toList() }.toTypedArray()))
+        supervised(rules()).judge(ten, Arrival(proposal()), facts).outcome shouldBe Outcome.DELIVER
+        val nine = folded(log(gone, *(0 until 9).flatMap { round(it).toList() }.toTypedArray()))
+        supervised(rules()).judge(nine, Arrival(proposal()), facts) should refusedBy("delegation-proposal",
+            "{fact: ledger.agreements_in_a_row, kind: {arg: kind}, reversed_by: reverse, advised_by: advice, proposal: delegation-proposal, gte: {engagement: delegations.agreements_to_propose}}")
+        val broken = folded(log(gone, *(0 until 11).flatMap { round(it, reversed = it == 1).toList() }.toTypedArray()))
+        supervised(rules()).judge(broken, Arrival(proposal()), facts).outcome shouldBe Outcome.REFUSE
+        // Once proposed, the count starts again: no second proposal on the same ten.
+        val proposed = ten.recorded(proposal(), supervised(rules()).judge(ten, Arrival(proposal()), facts))
+        supervised(rules()).judge(proposed, Arrival(proposal("m-panda-000901")), facts).outcome shouldBe Outcome.REFUSE
+    }
+
     "the Admin's merge is reserved per repository: the Deputy's only where the company's delegable names the stage's repository" {
         val staged = first.replace("- item: kind\n  eq: ruling-request\n", "- item: kind\n  eq: ruling-request\n- item: stage\n  eq: $STAGE\n")
         val onStage = folded(log(gone, *item().let { (line, delivered) -> arrayOf(line.replace("\"subject\"", "\"stage\":\"$STAGE\",\"subject\""), delivered) }))
