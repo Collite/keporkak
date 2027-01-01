@@ -35,6 +35,9 @@ def wrapper_binding(test, folders):
     edited = re.sub(r'^SYSTEM=".*"$', f'SYSTEM="{" ".join(str(f) for f in folders)}"', text, count=1, flags=re.M)
     test.assertNotEqual(edited, text, "the wrapper names its system folders on one line SYSTEM=\"…\"")
     edited = re.sub(r'^LINKS=".*"$', 'LINKS=""', edited, count=1, flags=re.M)
+    resolver = "    [ -d /run/systemd/resolve ] && echo /run/systemd/resolve\n"
+    test.assertIn(resolver, edited, "the wrapper binds the resolver on one line")
+    edited = edited.replace(resolver, "")
     copy.write_text(edited)
     copy.chmod(0o755)
     return copy
@@ -79,8 +82,9 @@ class TheEngineDoesNotStartOnWhatTheUserOwns(unittest.TestCase):
         self.assertIn("the engine does not start", checked.stderr)
 
     def test_a_wrapper_the_office_user_could_change_is_refused(self):
-        # Nothing of the user's under the folder the copy binds: the check goes on to the wrapper itself, which is the user's.
-        copy = wrapper_binding(self, ["/usr/share/zoneinfo"])
+        # The copy binds nothing — a machine's system folder may be the user's, as on CI's runner — so the check goes on to the
+        # wrapper itself, which is the user's.
+        copy = wrapper_binding(self, [])
         checked = run(copy, "--check")
         self.assertEqual(checked.returncode, 1, checked.stdout)
         self.assertIn(f"{copy} belongs to the office's user", checked.stderr)
