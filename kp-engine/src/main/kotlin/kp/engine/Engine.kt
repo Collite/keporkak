@@ -427,7 +427,9 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         }
         return Decision.create(
             Outcome.DELIVER, rule = fired.rule(), unsupplied = evaluation.unsupplied.toList(), moves = fired.moves, counted = evaluation.moved.toMap(),
-            effects = fired.effects, messageClass = messageClass, waitsForBora = messageClass == MessageClass.B && message.from != BORA, deadline = deadline,
+            effects = fired.effects, messageClass = messageClass,
+            // KP S5.10 T5: the Deputy's act for the Admin is his, done: it waits for no one, as his own message does not.
+            waitsForBora = messageClass == MessageClass.B && message.from != BORA && !evaluation.forTheAdmin, deadline = deadline,
             observed = evaluation.observed.toMap(), attested = evaluation.attested(),
             // KP S5.10 T5: the Deputy's act for the Admin answers the item it names, as his own signed answer would.
             answers = if (evaluation.forTheAdmin) message.re else answers(kind, message), budgets = spentNow(),

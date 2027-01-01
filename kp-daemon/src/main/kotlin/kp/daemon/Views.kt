@@ -1184,7 +1184,7 @@ internal class DeputyViews(private val office: Office, private val world: FactSo
 
     /** T8: the acts of the day — the company's day of [now] — each with the line that reverses it: a group of `kp inbox` that asks nothing. */
     fun actsOfTheDay(state: State, day: (String) -> String): List<Row> {
-        val today = day(java.time.Instant.now().toString())
+        val today = day(office.clock.now().toString())
         return Engine(office.rules.ruleSet).ledger(state).filter { it.acted && day(it.at) == today }.map { entry ->
             Row("act ${entry.id}", "${time(entry.at)} · act ${entry.id} · the Deputy, for you, under ${entry.delegation}: ${entry.did} re ${entry.item?.let { describe(state, it) } ?: "—"}" +
                 (entry.answer?.let { " · reversed by $it" } ?: ""),
@@ -1210,7 +1210,7 @@ internal class DeputyViews(private val office: Office, private val world: FactSo
             world.observe(ref, stage.value)?.let { ref to it }
         })
 
-    private fun clock(): Facts = Facts(listOfNotNull(FactRef(NOW, emptyMap()) to Datum.Text(java.time.Instant.now().toString()),
+    private fun clock(): Facts = Facts(listOfNotNull(FactRef(NOW, emptyMap()) to Datum.Text(office.clock.now().toString()),
         office.rules.ruleSet.settings.company?.zone?.let { FactRef(ZONE, emptyMap()) to Datum.Text(it) }).toMap())
 
     companion object {
