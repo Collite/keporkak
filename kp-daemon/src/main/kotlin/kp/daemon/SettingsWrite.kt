@@ -17,7 +17,7 @@ import java.time.temporal.ChronoUnit
 
 /**
  * KP S5.8 T7, T8, T10 (D-406, D-422, D-449; architecture.md §10.1, §10.4; contracts.md §4 "For S5.8", Amendment 132): the operation
- * `settings.write` — the Admin's signed `gauge` or `budget-set` carried out. The settings file of the scope is the one the commit in
+ * `settings.write` — the Admin's signed `gauge-move` or `budget-set` carried out. The settings file of the scope is the one the commit in
  * force holds with the move made: a gauge's position at the company, the project or a phase — with who moved it, when, and whether
  * it was said `--now` — or a budget's starting allotment; the company's zone stays as it is, the machine's when none is written.
  *

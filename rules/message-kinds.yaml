@@ -2748,7 +2748,7 @@ kinds:
     require:
     - signed: bora
     expiry: []
-  gauge:  # S5.8 (D-418, D-420, D-422, D-455): the Admin moves a gauge — `sudo kp gauge <name> <position> [--project | --phase <phase>] [--now]`
+  gauge-move:  # S5.8 (D-418, D-420, D-422, D-455): the Admin moves a gauge — `sudo kp gauge <name> <position> [--project | --phase <phase>] [--now]`
     from: bora
     to: mailroom
     fires: '-'

@@ -3198,7 +3198,7 @@ presence:
     effects: []
   - from: '*'
     to: '*'
-    kind: gauge
+    kind: gauge-move
     guard: 'S5.8 (D-422): the Admin''s signed move of a gauge — the office writes the settings file, commits, pushes and reads the rules again'
     id: PRESENCE-04
     'on': message

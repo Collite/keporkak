@@ -162,7 +162,7 @@ class KpCommands(
 
     /**
      * KP S5.8 T7, T8, T9 (D-420, D-422, D-455): `kp gauge <name> <position> [--project | --phase <phase>] [--now] [--dry]` — with
-     * `--dry`, what the move would change, and nothing sent; without it the kind `gauge`, signed under sudo, for the company's settings,
+     * `--dry`, what the move would change, and nothing sent; without it the kind `gauge-move`, signed under sudo, for the company's settings,
      * the project's, or a phase's in the project's; `--now` reaches a running phase. The mailroom judges it as any message, and its
      * answer is followed by what its `settings.write` gave — the commit in force, or why nothing was written. kp decides nothing.
      */
@@ -190,7 +190,7 @@ class KpCommands(
     }
 
     /**
-     * KP S5.8 T7, T10: submits [input] — a `gauge` or a `budget-set` — in Bora's name, signed under sudo, and answers with the mailroom's
+     * KP S5.8 T7, T10: submits [input] — a `gauge-move` or a `budget-set` — in Bora's name, signed under sudo, and answers with the mailroom's
      * answer and, delivered, with what its `settings.write` gave: the scope and the commit in force, and whether it was pushed; or why
      * nothing was written — the loader's words. It waits for the result at most as long as a hand on a seat does.
      */
@@ -591,7 +591,7 @@ class KpCommands(
         /** KP S5.8 T7, T9, T10, T13: the commands of the settings, their kinds and their words. */
         const val GAUGE_COMMAND = "gauge"
         const val SETTINGS = Views.SETTINGS
-        const val GAUGE_KIND = "gauge"
+        const val GAUGE_KIND = "gauge-move"
         const val BUDGET_SET = "budget-set"
         const val SETTINGS_WRITE = "settings.write"
         const val SET_WORD = "set"
