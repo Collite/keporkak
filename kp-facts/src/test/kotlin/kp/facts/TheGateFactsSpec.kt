@@ -96,6 +96,12 @@ class TheGateFactsSpec : FreeSpec({
         office.observe("specs.taken_out", "repo" to "kp-toy").value shouldBe listOf("lib:AClockSpec#7", "lib:ASwapSpec#12")
     }
 
+    "`specs.taken_out` of this repository names S5.6's swap spec, taken out by its mark with #182 (T11), beside the specs D-312 took out" {
+        val found = takenOut(java.nio.file.Path.of(System.getProperty("kp.root")))
+        found.contains("kp-daemon:AStageHoldsTheSwapSpec#182") shouldBe true
+        found.contains("kp-daemon:GoingOnAfterAStopSpec#182") shouldBe true
+    }
+
     "`stage.office_gate` is true for a stage whose repository the rules name, false for another and for the one the office is installed from, whatever the rules name (D-450)" {
         Toy(tempdir()).use { toy ->
             val facts = ProjectFacts(toy.office.checkouts, toy.office.log, Git(System.getenv("PATH")))

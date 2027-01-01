@@ -45,7 +45,10 @@ class AStageHoldsTheSwapSpec : StringSpec({
         }
     }
 
-    "tried again once the stage has left that state, the swap goes on: the request left, the unit started, the daemon told to end".config(timeout = 5.minutes) {
+    // Taken out on Bora's word (D-312; KP S5.11 T11, the first-look's choice 7): it fails by timing — its two seconds of
+    // `Thread.sleep` stand for "nothing was started" (build-support/allowed-waits.txt). Collite/keporkak#182 names it and what
+    // puts it back; the office's nightly runs it apart, and writes its result there (specs.taken_out, D-384).
+    "tried again once the stage has left that state, the swap goes on: the request left, the unit started, the daemon told to end".config(enabled = false, timeout = 5.minutes) {
         Swapping("paused").use { held ->
             Swapping("exited").use { left ->
                 val swap = held.operations(Duration.ofMinutes(60))
