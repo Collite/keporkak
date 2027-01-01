@@ -219,7 +219,7 @@ class KpCommands(
                 val fields = result.result.orEmpty().mapValues { (it.value as? JsonPrimitive)?.content }
                 return if (result.phase == OK_PHASE) OK.also {
                     out.line("   settings.write: the ${fields[SCOPE_ARG]}'s settings at ${fields[COMMIT]?.take(SHA_SHOWN)}, in force from now")
-                    if (fields[PUSHED] != "true") out.line("   its push was refused: ${printable(fields[REASON].orEmpty())} — the commit is in force here, and the office's next push of the project takes it")
+                    if (fields[PUSHED] != "true") out.line("   its push was refused: ${printable(fields[REASON_FIELD].orEmpty())} — the commit is in force here, and the office's next push of the project takes it")
                 } else REFUSED.also { out.line("   settings.write: failed — ${printable(result.reason.orEmpty())}; the set in force stays") }
             }
             if (office.closed || System.nanoTime() > until) return OK.also { out.line("   settings.write: no result yet — still in flight; kp settings says what is in force") }
@@ -815,7 +815,7 @@ class KpCommands(
         const val NOW_ARG = "now"
         const val COMMIT = "commit"
         const val PUSHED = "pushed"
-        const val REASON = "reason"
+        const val REASON_FIELD = "reason"
         const val SHA_SHOWN = 12
         const val GAUGE_FORM = "kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now] [--dry]"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
