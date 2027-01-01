@@ -18,23 +18,43 @@ data class Office(
     val otherFeed: Int? = null,
     /** It cannot be told that this is the office's latest; since when is the last head's time. */
     val stale: Boolean = false,
-    /** Why the office cannot be reached, when it cannot. */
-    val unreached: String? = null,
+    /** How its feed ended last; null again with the next head. */
+    val ended: Event.Ended? = null,
+    /** When its feed is to be started, by [State.now]; null while it runs. */
+    val starts: Long? = 0,
+    /** When its last head came, by [State.now]. */
+    private val came: Long = 0,
     /** This program may send the Admin's answers to it. */
     val signedIn: Boolean = false,
     /** The name an office of another feed gave. */
     private val said: String? = null,
 ) {
-    val name: String get() = said ?: hello?.office ?: word
+    val name: String get() = said ?: hello?.office ?: if (here(word)) "this machine" else word
 
-    internal fun hearing(told: Told): Office = when (told) {
+    /** The office's beat in milliseconds; before its `hello`, and for a beat this program cannot read, [BEAT]. */
+    internal val beat: Long get() = hello?.beat?.removeSuffix("s")?.takeIf { it != hello.beat }?.toIntOrNull()?.takeIf { it > 0 }?.times(1000L) ?: BEAT
+
+    /** Its feed ended at [now]: it is started again a beat later, as often as it ends. */
+    internal fun ending(ended: Event.Ended, now: Long): Office = copy(stale = true, ended = ended, starts = now + beat)
+
+    /** Whether its feed is to be started [now]. */
+    internal fun due(now: Long): Boolean = starts != null && now >= starts
+
+    /** It is [now]: a feed that is due runs, and an office with no head for two beats is stale (`kb/contracts.md` §3). */
+    internal fun waiting(now: Long): Office =
+        copy(starts = starts.takeIf { !due(now) }, stale = stale || starts == null && head != null && now - came >= 2 * beat)
+
+    internal fun hearing(told: Told, now: Long): Office = when (told) {
         // A new hello begins a new feed: every view comes again, and one the office no longer has is not kept.
         is Told.Greeting -> copy(hello = told.hello, said = null, otherFeed = null, views = views.filterKeys { it in told.hello.kinds || it in told.hello.first })
-        is Told.OtherFeed -> Office(word, otherFeed = told.feed, said = told.office)
-        is Told.Position -> if (otherFeed != null) this else copy(head = told.head, unreached = null)
+        is Told.OtherFeed -> Office(word, otherFeed = told.feed, starts = starts, said = told.office)
+        is Told.Position -> if (otherFeed != null) this else copy(head = told.head, stale = false, ended = null, came = now)
         is Told.Shown -> if (otherFeed != null) this else copy(views = views + (told.view.name to told.view))
     }
 }
+
+/** Five seconds: the beat of an office that has not said its own. The one number of time that is this program's. */
+private const val BEAT = 5_000L
 
 /** Which row of the screens a row is, the same from frame to frame: its office, its view and the office's own key. */
 data class RowId(val office: Int, val view: String, val key: String)
@@ -42,8 +62,11 @@ data class RowId(val office: Int, val view: String, val key: String)
 /** Where the cursor is: on the row [id], which was last at [place] among those it can rest on; [moved] when a key has brought it there. */
 data class Cursor(val id: RowId? = null, val place: Int = 0, val moved: Boolean = false)
 
-/** One screen of the stack, with its own cursor and, after `/`, the text its rows are narrowed by. */
-data class Place(val on: On, val cursor: Cursor = Cursor(), val narrow: String? = null)
+/**
+ * One screen of the stack, with its own cursor and, after `/`, the text its rows are narrowed by. On an office's messages, what it was
+ * asked for besides: those that [match] the text, and [older] ones.
+ */
+data class Place(val on: On, val cursor: Cursor = Cursor(), val narrow: String? = null, val match: Match? = null, val older: Older? = null)
 
 /** What a screen is of. An office of null is all offices. */
 sealed interface On {
@@ -53,8 +76,14 @@ sealed interface On {
     /** A kind's own screen. */
     data class Kind(val name: String, val office: Int?) : On
 
-    /** What the office was asked once: [words] is the command. [lines] is null while it is waited for. [from] is the row it was opened on. */
-    data class Asked(val office: Int, val words: List<String>, val lines: List<String>? = null, val view: View? = null, val from: RowId? = null) : On {
+    /**
+     * What the office was asked once: [words] is the command. [lines] is null while it is waited for. [from] is the row it was opened on.
+     * Of a transcript, [runs] while more of it may come, [follows] while its end is kept in sight, and then the exit it [ended] with.
+     */
+    data class Asked(
+        val office: Int, val words: List<String>, val lines: List<String>? = null, val view: View? = null, val from: RowId? = null,
+        val runs: Boolean = false, val follows: Boolean = runs, val ended: Int? = null,
+    ) : On {
         val waits: Boolean get() = lines == null && view == null
     }
 
@@ -75,6 +104,10 @@ data class State(
     val typing: Typing? = null,
     /** One line the program has to say; the next key takes it away. */
     val said: String? = null,
+    /** The time since the program's start, as the last tick gave it, in milliseconds. */
+    val now: Long = 0,
+    /** How the terminal cuts a text: a key that turns a page must know how many lines the top takes there. */
+    val cut: Cut = plainCut,
 ) {
     val here: Place get() = stack.last()
 
@@ -89,5 +122,5 @@ data class State(
 }
 
 /** The program's state at its start: the offices as they were named, in that order. */
-fun started(offices: List<String>, size: Size): State =
-    State(offices.map { Office(it) }, size, listOf(Place(On.First(if (offices.size == 1) 0 else null))))
+fun started(offices: List<String>, size: Size, cut: Cut = plainCut): State =
+    State(offices.map { Office(it) }, size, listOf(Place(On.First(if (offices.size == 1) 0 else null))), cut = cut)

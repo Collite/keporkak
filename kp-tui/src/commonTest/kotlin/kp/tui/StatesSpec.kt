@@ -4,7 +4,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 
-/** The states of design §4.6 that need no clock, and what no office can write to the terminal (architecture §4.3). */
+/** The states of design §4.6 but those of time (LiveSpec), and what no office can write to the terminal (architecture §4.3). */
 class StatesSpec : FunSpec({
     test("an office that has not been heard yet is one line, and the program can be left") {
         started(listOf("dsk"), Size(60, 5)) shows """
@@ -19,7 +19,7 @@ class StatesSpec : FunSpec({
     }
 
     test("an office that cannot be reached is one line with the reason") {
-        started(listOf("dsk"), Size(80, 5)).with { copy(unreached = "ssh: no route to host") } shows """
+        started(listOf("dsk"), Size(80, 5)).ends(255, "ssh: no route to host") shows """
             dsk cannot be reached: ssh: no route to host — it is tried again
 
 
@@ -29,7 +29,7 @@ class StatesSpec : FunSpec({
     }
 
     test("one that was heard and cannot be reached now keeps its last screen, stale") {
-        heard(FIRST_SCREEN, Size(120, 13)).with { copy(unreached = "ssh: no route to host", stale = true) } shows """
+        heard(FIRST_SCREEN, Size(120, 13)).ends(255, "ssh: no route to host") shows """
             office dsk · rules 278b46af6c93 · log at seq 48211 · stale — last heard 14:02:07        Bora: present · not signed in
 
             inbox · 2
@@ -102,7 +102,7 @@ class StatesSpec : FunSpec({
             state, state.types(":x"), state.presses(Key.Typed("R")), asked,
             update(asked, Event.Brought(0, listOf(foul), listOf(foul), 0)).state,
             state.copy(stack = listOf(Place(On.Asked(0, listOf("view", "p"), view = (told(page) as Told.Shown).view)))),
-            started(listOf(foul), Size(400, 5)), started(listOf("dsk"), Size(400, 5)).with { copy(unreached = foul) },
+            started(listOf(foul), Size(400, 5)), started(listOf("dsk"), Size(400, 5)).ends(255, foul),
             heard(listOf("""{"hello": {"feed": 2, "office": "$json"}}"""), Size(400, 5)),
             started(listOf(foul, "b"), Size(400, 20)).hears(0, listOf(hello, head, inbox, nothing)),
         )
