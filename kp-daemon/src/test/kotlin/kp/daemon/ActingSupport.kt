@@ -48,6 +48,8 @@ class ActingOffice(
     private val fromProject: Set<String> = emptySet(),
     private val profiles: Path? = null,
     private val beside: Operations = Operations { _, done -> done(OperationResult.Ok()) },
+    /** KP S5.11: the Apps as the case has them — `kp-merger` with the gate's permissions (Actions, Commit statuses: write). */
+    apps: List<kp.ops.FakeApp> = THE_APPS,
 ) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "acting-")
     val project: Path = repository(folder.resolve("project")).also { project ->
@@ -61,7 +63,7 @@ class ActingOffice(
     private val secrets: Path = folder.resolve("secrets").createDirectories()
     private val server = RecordedGitHub.local()
     val github = RecordedGitHub(server)
-    val apps = FakeApps(server, secrets.resolve("apps")).also { apps -> THE_APPS.forEach(apps::add) }
+    val apps = FakeApps(server, secrets.resolve("apps")).also { fakes -> apps.forEach(fakes::add) }
     private val root: Path = TestOffice.copyOfTheRules().also { root ->
         val offices = root.resolve("pool/offices.yaml")
         offices.writeText(offices.readText()
@@ -72,7 +74,7 @@ class ActingOffice(
     private val walk = TableFacts(Walk.read(checkout.resolve("rules/walks/h1-prime.yaml")).facts).also { walk ->
         walk.set(mapOf("list.tasks_open" to Datum.of(0), "list.found_untriaged" to Datum.of(0)) + table)
     }
-    private val world = GitHubWorld.of("panda", project, github.api, root = profiles) { journal += it }
+    val world = GitHubWorld.of("panda", project, github.api, root = profiles) { journal += it }
     private val projectWorld = ProjectWorld.of(InForceRules.of(RuleFiles(root).read()).first!!, "panda", project) { journal += it }
     private val facts = FactSource { fact, stage ->
         when (fact.name) {
