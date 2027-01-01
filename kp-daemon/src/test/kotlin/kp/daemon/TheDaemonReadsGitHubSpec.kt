@@ -79,7 +79,8 @@ class TheDaemonReadsGitHubSpec : FreeSpec({
             office.send("coder-1", """{"kind": "review-request", "stage": "$TOY_STAGE", "subject": "review", "args": {"attest": ["done_lines_hold"]}}""") should
                 refusedBy("review-request", """{"fact":"pr.ready"}""")
 
-            office.observedOf("review-request")["pr.ready"] shouldBe NOT_SUPPLIED
+            // KP S6.7 T1: asked and not read — its cause beside "unknown", where "not supplied" stood before.
+            office.observedOf("review-request").getValue("pr.ready") shouldContain """{"unknown":"could not be read","cause":"no token to read Collite/kp-toy: """
             office.journal.joinToString("\n") shouldContain "facts: pr.ready for $TOY_STAGE is unknown — no token to read Collite/kp-toy: GitHub did not answer POST /app/installations/184045472/access_tokens"
             office.endsWithAJudgedLine() shouldBe true
         }
