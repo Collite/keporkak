@@ -73,6 +73,7 @@ class KpCommands(
                 else submit(out, peer, input(QUEUE_APPROVAL, args = mapOf(STAGES to JsonArray(args.map(::JsonPrimitive)))))
             "away" -> if (args.isNotEmpty()) usage(out, "kp away") else submit(out, peer, input(AWAY))
             in HANDS -> hand(request.cmd, args, peer, out)
+            AS -> speakFor(args, peer, out)
             else -> usage(out, "no command '${request.cmd}' — kp help")
         }
     }
@@ -376,6 +377,60 @@ class KpCommands(
     } ?: refusedFollower(out)
 
     /**
+     * S5.7 T4 (D-425; contracts.md §4 "For S5.7", Amendment 134): `sudo kp as <role> <kind> [--stage <stage>] [--re <id>] [--to <addressee>]
+     * [--body <text>] [key=value …] --reason <text…>` — the Admin speaks for a role. First his own `as`, signed, naming the role and the
+     * kind, his reason its body; delivered, then the role's message: from the role, by `bora-cli`, signed, its pointer his `as`, its subject
+     * naming both — judged as the role's own, so that every guard but who may send reads the role. Unsigned, it is refused to its caller
+     * and sends nothing; a role the rules do not name sends nothing. A value that begins `[` or `{` is read as JSON, any other as text.
+     */
+    private fun speakFor(args: List<String>, peer: Peer, out: Out): Int {
+        if (!peer.root) return REFUSED.also {
+            say("${(listOf("kp", AS) + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is sent")
+            out.line("kp: as is the Admin speaking for a role and counts only under sudo — sudo kp as …")
+        }
+        val reasonAt = args.indexOf(REASON)
+        if (args.size < 2 || reasonAt < 2 || args.drop(reasonAt + 1).all { it.isBlank() }) return usage(out, AS_FORM)
+        val (role, kind) = args
+        val reason = args.drop(reasonAt + 1).joinToString(" ")
+        var stage: String? = null
+        var re: String? = null
+        var to: String? = null
+        var body: String? = null
+        val fields = LinkedHashMap<String, JsonElement>()
+        val each = args.subList(2, reasonAt).iterator()
+        while (each.hasNext()) {
+            val word = each.next()
+            fun value(): String = if (each.hasNext()) each.next() else ""
+            when {
+                word == STAGE_FLAG -> stage = value().ifEmpty { return usage(out, AS_FORM) }
+                word == RE_FLAG -> re = value().ifEmpty { return usage(out, AS_FORM) }
+                word == TO_FLAG -> to = value().ifEmpty { return usage(out, AS_FORM) }
+                word == BODY_FLAG -> body = value().ifEmpty { return usage(out, AS_FORM) }
+                KEY_VALUE.matches(word) -> fields[word.substringBefore('=')] = word.substringAfter('=').let { text ->
+                    if (text.startsWith("[") || text.startsWith("{")) runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) }.getOrNull()
+                        ?: return usage(out, AS_FORM) else JsonPrimitive(text)
+                }
+                else -> return usage(out, AS_FORM)
+            }
+        }
+        if (role !in office.rules.ruleSet.engagement.roles) return NOT_FOUND.also {
+            out.line("kp: the rules name no role ${printable(role)}; nothing is sent — the roles are ${office.rules.ruleSet.engagement.roles.keys.joinToString(", ")}")
+        }
+        val speaking = input(AS, stage = stage, args = mapOf(ROLE_ARG to JsonPrimitive(role), KIND to JsonPrimitive(kind)), body = reason)
+        val first = (office.submit(Sender.Bora(signed = true), JsonObject(speaking + (SUBJECT to JsonPrimitive("as $role: $kind")))) as? Offer.Answered)?.answer
+            ?: error("kp built input that is no message: $speaking")
+        out.line("${said(first)} (the Admin's as, his reason)")
+        if (first.status != Status.DELIVERED) return REFUSED
+        val message = JsonObject(listOfNotNull(KIND to JsonPrimitive(kind), re?.let { RE to JsonPrimitive(it) }, stage?.let { STAGE to JsonPrimitive(it) },
+            to?.let { TO_FIELD to JsonPrimitive(it) }, SUBJECT to JsonPrimitive("$kind — the Admin as $role"), body?.let { BODY to JsonPrimitive(it) },
+            POINTERS to JsonArray(listOf(JsonPrimitive("mail:${first.id}"))), fields.takeIf { it.isNotEmpty() }?.let { ARGS to JsonObject(it) }).toMap())
+        val offer = office.submit(kp.mailroom.Sender.As(role), message)
+        val answer = (offer as? Offer.Answered)?.answer ?: return REFUSED.also { out.line("kp: the message for $role is no message — ${printable(offer.toString())}; nothing of it is sent") }
+        out.line("${said(answer)} (from $role, by the Admin)")
+        return if (answer.status == Status.REFUSED) REFUSED else OK
+    }
+
+    /**
      * The operations [kind]'s arrows ask (the seat machine's `seat.*` effects of its transitions, read from the rules in force):
      * what Bora is answered with — not a wake the mailroom adds of itself.
      */
@@ -504,6 +559,17 @@ class KpCommands(
         const val AWAY = "away"
         /** Bora's hand on a seat (Amendment 111): his four kinds, each a command of the same name. */
         const val TELL = "tell"
+        /** S5.7 T4: the Admin speaking for a role — the command, his kind, and its words. */
+        const val AS = "as"
+        const val REASON = "--reason"
+        const val STAGE_FLAG = "--stage"
+        const val RE_FLAG = "--re"
+        const val TO_FLAG = "--to"
+        const val BODY_FLAG = "--body"
+        const val ROLE_ARG = "role"
+        const val TO_FIELD = "to"
+        const val POINTERS = "pointers"
+        const val AS_FORM = "sudo kp as <role> <kind> [--stage <stage>] [--re <id>] [--to <addressee>] [--body <text>] [key=value …] --reason <text…>"
         /** S5.7 T2: `kp tell --wait`; the seat's reply kind; a hold a rule declared (FLAG_THREAD-09); a hold's key in `kp holds`. */
         const val WAIT = "--wait"
         const val ANSWER = "answer"
@@ -608,6 +674,8 @@ class KpCommands(
             "sudo kp tell [--wait] <seat> <text…>   Bora's word to a seat: an idle one reads it now, one in a turn when it ends;",
             "                                   --wait prints its answer when it comes, or at its deadline \"no answer\" and the hold",
             "sudo kp break <seat> [text…]       the seat's turn in flight cancelled now; the seat stays",
+            "sudo kp as <role> <kind> [--stage <stage>] [--re <id>] [--to <addressee>] [--body <text>] [key=value …] --reason <text…>",
+            "                                   the Admin speaks for a role, with his reason: judged as the role's own but for who may send",
             "sudo kp reseat <seat> [text…]      the seat's session ended, and the seat re-seated",
             "sudo kp remove <seat> [text…]      the seat's session ended and the seat retired; its home is kept",
         )

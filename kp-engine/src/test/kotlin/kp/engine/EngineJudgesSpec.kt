@@ -100,6 +100,8 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("bora-answers-a-seat-four-times-in-a-stage") shouldBe walkerTrace("bora-answers-a-seat-four-times-in-a-stage")
         // S5.7 T1: a tell of the Admin's answered by its seat (FLAG_THREAD-10); an answer in reply to nothing refused.
         engineTrace("a-tell-of-the-admins-is-answered-by-its-seat") shouldBe walkerTrace("a-tell-of-the-admins-is-answered-by-its-seat")
+        // S5.7 T4: the Admin speaks for the TeamLead — a kind he may not send himself delivered as its own, its guard still refusing.
+        engineTrace("the-admin-speaks-for-the-teamlead") shouldBe walkerTrace("the-admin-speaks-for-the-teamlead")
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")

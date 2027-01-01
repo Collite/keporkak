@@ -70,6 +70,11 @@ sealed interface Sender {
      * the message is from that role, `by: script:<walk>`, and judged like any sender's.
      */
     data class Script(val role: String, val walk: String) : Sender
+    /**
+     * S5.7 T4 (D-425): the Admin speaking for [role] — after his signed `as`, which carries his reason: the message is from that role,
+     * `by: bora-cli`, signed, and judged as the role's own. Only its sender's right is his; every other guard reads the role.
+     */
+    data class As(val role: String) : Sender
 }
 
 /** The status of a submitted message (contracts.md §5). */
@@ -118,6 +123,7 @@ private fun Sender.author(): Author = when (this) {
     is Sender.Seat -> Author(name, "seat:$name", false)
     is Sender.Bora -> Author(BORA, BORA_CLI, signed)
     is Sender.Script -> Author(role, "script:$walk", false)
+    is Sender.As -> Author(role, BORA_CLI, true)
 }
 
 /**
@@ -228,6 +234,7 @@ class Mailroom private constructor(
     fun submit(sender: Sender, input: JsonObject): Offer {
         malformed(input)?.let { return it }
         if (sender is Sender.Bora) command(sender.signed)
+        if (sender is Sender.As) command(true)
         return Offer.Answered(judged { arrive(sender.author(), input) }.also { drain() })
     }
 

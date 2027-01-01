@@ -1,0 +1,73 @@
+# S5.7 T4 (D-425): the Admin could not speak for a role. `sudo kp as <role> <kind> … --reason <text>` sends his own signed `as` —
+# the role and the kind, his reason its body — and then the role's message, from the role, by bora-cli, judged as the role's own.
+# It stands over "who may send" and nothing else: a status-report is the TeamLead's, the Admin's own is refused; sent as the
+# TeamLead's it is delivered; and its guard — a status report only tells, no bora_now — refuses it as it would the TeamLead's.
+# kp-daemon's TheAdminSpeaksForARoleSpec sends the same through `kp as`, with the pointer and the subject that name both.
+# Supplied observations; this walk never runs external actions.
+name: the-admin-speaks-for-the-teamlead
+stage: S9.9
+initial: building
+final: building
+seats:
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  refusals.today: 0
+  bora.present: true
+steps:
+- who: bora
+  kind: status-report
+  signed: bora
+  args:
+    doing_now: the wave is quiet
+    after_approval: nothing
+  expect:
+    refused: true
+    refused_by: status-report
+    state: building
+- id: as-1
+  who: bora
+  kind: as
+  signed: bora
+  args:
+    role: teamlead
+    kind: status-report
+  expect:
+    state: building
+- who: teamlead
+  by: bora-cli
+  kind: status-report
+  args:
+    doing_now: the wave is quiet
+    after_approval: nothing
+  expect:
+    state: building
+- id: as-2
+  who: bora
+  kind: as
+  signed: bora
+  args:
+    role: teamlead
+    kind: status-report
+  expect:
+    state: building
+- who: teamlead
+  by: bora-cli
+  kind: status-report
+  args:
+    doing_now: the wave is quiet
+    after_approval: nothing
+    bora_now: you must look
+  expect:
+    refused: true
+    refused_by: status-report
+    state: building
+- who: bora
+  kind: as
+  args:
+    role: teamlead
+    kind: status-report
+  expect:
+    refused: true
+    refused_by: as
+    state: building

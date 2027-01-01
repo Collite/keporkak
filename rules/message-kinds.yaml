@@ -1782,6 +1782,39 @@ kinds:
     - re: kind
       eq: tell
     expiry: []
+  as:  # S5.7 (D-425): the Admin speaks for a role — this message carries his reason; the role's own message follows it
+    from: bora
+    to: mailroom
+    fires: '-'
+    guard: 'signed by Bora''s CLI · names the role and the kind it sends; his reason is its body. The role''s message follows: from that role, by bora-cli, signed, its pointer this message — it stands over "who may send" and nothing else: every other guard judges it as the role''s own'
+    class:
+      default: A
+      cases: []
+    max_fires: 1000000
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    note: 'sudo kp as <role> <kind> … --reason <text>; the log and kp show name both: the role as from, the Admin as by and in the subject (S5.7)'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      role:
+        type: string
+        required: true
+      kind:
+        type: string
+        required: true
+    window: stage
+    require:
+    - signed: bora
+    - arg: role
+    - arg: kind
+    expiry: []
   break:
     from: bora
     to: a seat
