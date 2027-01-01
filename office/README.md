@@ -236,8 +236,8 @@ out, and a line to add to it — `kp budgets`, `kp budget <name>`, `sudo kp budg
 What each is, whose, and what the light says: `docs/wow/90-budgets.md` (BU-5 to BU-8). The caps still rule. `kp messages`
 and the view `messages` list the newest first since S5.5.
 
-**Going back after the swap (S5.6).** If the new daemon misbehaves, the daemon before it can be put back (`kp swap-back`,
-D-444, comes with S5.7). It reads this daemon's log — `just fold-check` with it passes over the record `released` and the
+**Going back after the swap (S5.6).** If the new daemon misbehaves, the daemon before it can be put back (`sudo kp swap-back`,
+D-444, since S5.7 — §28). It reads this daemon's log — `just fold-check` with it passes over the record `released` and the
 new fields of `held`, one generation back (S5.2) — and `kp status` reads as it did before S5.6, with its lines `held:` and
 `waiting:` and no `kp holds`. It knows `held` but not `released`: its line `held:` lists each hold this daemon wrote, the
 solved ones too, until the id is delivered or refused again. It decides nothing on them — none is a robot's (`by: robot:…`)
@@ -263,7 +263,7 @@ Each of `seats`, `messages` and `plan` prints its view's title, then each row's 
 none; `kp inbox` and `kp status` print the same rows' lines as they did. **How the board is fed:** the Admin's board on
 the Mac runs `ssh dsk kp feed` and draws what comes; every row, title and count is the office's. `kp feed` and
 `kp transcript --follow` end when their input ends — the far side of a fallen ssh — and `kp --client` says `kp-cli 2`
-from this stage. The office serves at most **8** feeds and followed transcripts at once; a ninth is refused in one line
+from this stage (`kp-cli 3` since S5.7, §28). The office serves at most **8** feeds and followed transcripts at once; a ninth is refused in one line
 (`kp: the office serves 8 feeds …`), exit 1. A reader that stops reading for a minute has its connection closed by the
 daemon, and blocks no other command.
 
@@ -1419,7 +1419,7 @@ the pilot to take the steering back"). Four commands that name a seat and need n
 
 | command | what it does to the seat | to a seat in a turn |
 |---|---|---|
-| `sudo kp tell <seat> <text…>` | your text, delivered as your word: what the seat reads says first that it is your word and outranks what it was doing; an idle seat is woken with it at once | kept: read when the turn ends, before any other mail kept for it; several in the order sent |
+| `sudo kp tell [--wait] <seat> <text…>` | since S5.7 the seat answers, `tell-answer`, told to you; `--wait` prints it (§28) — your text, delivered as your word: what the seat reads says first that it is your word and outranks what it was doing; an idle seat is woken with it at once | kept: read when the turn ends, before any other mail kept for it; several in the order sent |
 | `sudo kp break <seat> [text…]` | the turn in flight cancelled now; the seat stays, idle | cancelled now; what it held unread is not handed to it by the break |
 | `sudo kp reseat <seat> [text…]` | its session ended; the end is reported and the seat re-seated as any seat that is gone, with its home, and told once what happened | ended now |
 | `sudo kp remove <seat> [text…]` | its session ended and the seat retired; its home kept, its stage not moved | ended now |
@@ -1789,8 +1789,8 @@ later stage's daemon wrote it stops at the first new record. Back across this bo
 
 **`just fold-check <project>`** — `kp-daemon fold --check`: folds the office's log of a project checkout as a start would, with
 no socket, no seat and no write, and prints the last `seq`, the rules in force and what it passed over, exit 0; on the first
-line it cannot read, that line's place and why, exit 1. Run it **before a swap back** (`kp swap-back` will run the kept daemon's
-own, S5.8) and **after a hand edit of a log**. `--office NAME` reads another office's files. Try it on a copy of a log.
+line it cannot read, that line's place and why, exit 1. Run it **after a hand edit of a log**; `sudo kp swap-back` runs the kept
+daemon's own before a swap back (S5.7, §28). `--office NAME` reads another office's files. Try it on a copy of a log.
 
 **One validator.** `just rules` (and so `just lint`) asks kp-rules' loader first: a field, a block or a form the daemon would
 refuse at its load fails the lint too — the five disagreements of spike 2 are `rules/fixtures/one-validator.yaml`. It builds
@@ -1858,3 +1858,33 @@ writes it again.
 
 **What not to do.** Do not move STATUS entries by hand, do not merge a passed pull request by hand when master moved, and do
 not edit `pool/budgets.yaml` to let a seat through: each has its step now.
+
+## 28. The hands in `kp` (S5.7, Amendment 134)
+
+Each hand in one line, with what you see; when to use `restart` and when `swap-back`: `docs/wow/95-the-admins-hands.md`
+(HA-1 to HA-6). `kp help` lists the same.
+
+    sudo kp tell --wait <seat> <text>     # your word, then the seat's answer when it comes; at two hours "no answer" and the hold
+    sudo kp as <role> <kind> … --reason <text>   # the role's message, by you, with your reason; judged as the role's own but for who may send
+    kp log --stage KP/P5/S5.7 --since 2h  # the log's messages that match, newest first; --seat, --kind, --follow
+    sudo kp stop                          # the daemon ends; kp then says "the office is stopped since …", by whom, how
+    sudo kp start                         # kp starts the service through systemd, and says when it answers again
+    sudo kp restart                       # refused while a stage is in flight, which it names; --now all the same
+    sudo kp swap-back                     # back to the daemon kept before the last swap, once its own fold reads today's log
+
+**A seat answers your tell.** Every seat's `CLAUDE.md` says so in two lines (`agents/_common.md`): it replies with
+`tell-answer`, which comes to you as a message told to you, in `kp inbox` and through `kp-notify`. A tell unanswered after two
+hours is a hold of yours (`kp holds`): the seat's answer lets it go, or `sudo kp rule <the tell's id> done`.
+
+**What the office records of the service.** The daemon's next start writes how the service last ended — `stop`, `restart` or
+`swap-back` by you, `service` (`just stop`, systemctl, a swap), or `unasked` (it crashed or was killed) — and that it started:
+the facts `office.stopped` and `office.started`, which `kp log` does not list (they are no messages) and nothing reads. What a
+stop leaves is `stopped.json` beside the socket, and every start leaves `running.json`: `kp` reads them when no daemon answers.
+
+**Only the service's own daemon restarts or swaps back.** A daemon systemd did not start — a rehearsal's — refuses both, so
+that no rehearsal restarts the office. `stop` ends any daemon it is asked of.
+
+**What you still do.** After the wave's swap: `just install`, then the one `sudo` line it prints — `scripts/kp` and `kp-cli`
+changed (`kp-cli 3`); a `kp` older than the office says "this kp is older than the office: install it again". On the Mac, a
+`git pull` and `just kp-cli` for the same. Then the Exit: `sudo kp tell --wait teamlead-1 <text>` brings its answer, and
+`sudo kp restart` on the quiet office says what it did.
