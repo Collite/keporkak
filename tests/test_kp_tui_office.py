@@ -84,7 +84,7 @@ class EveryKind(unittest.TestCase):
     """The one rule that binds the printers (contracts §4): a view's title and lines are what the kind's own `kp` command prints."""
 
     # The commands that print a view and nothing else; and those that print its lines without its title, with others: which are its own.
-    ALONE = ("seats", "messages", "plan", "holds")
+    ALONE = ("seats", "messages", "plan", "holds", "budgets")
     AMONG = {"inbox": ("inbox", lambda line: line and not line.startswith("   ")), "stages": ("status", lambda line: line.startswith("stage "))}
 
     def printed(self, *words):
