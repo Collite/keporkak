@@ -50,6 +50,7 @@ class AStageTakesMasterInSpec : FreeSpec({
             at(ONE_BACK)
 
             office.send("teamlead-1", """{"kind": "merge", "stage": "$TOY_STAGE", "subject": "merge", "args": {}}""").delivered()
+            until("the failed merge judged") { office.office.counted().any { it is kp.model.Op && it.op == "git.merge" && it.phase == "failed" } }
             office.state(TOY_STAGE) shouldBe "passed"
 
             val take = office.send("teamlead-1", """{"kind": "take-master", "to": "coder-1", "stage": "$TOY_STAGE", "subject": "take master in", "args": {}}""").delivered()
@@ -68,7 +69,8 @@ class AStageTakesMasterInSpec : FreeSpec({
             office.state(TOY_STAGE) shouldBe "passed"
 
             office.send("teamlead-1", """{"kind": "merge", "stage": "$TOY_STAGE", "subject": "merge", "args": {}}""").delivered()
-            office.state(TOY_STAGE) shouldBe "merged"
+            // The merge's result is judged when the performer answers, after the message's own judgement.
+            until("the stage merged") { office.state(TOY_STAGE) == "merged" }
             merges.get() shouldBe 2
         }
     }
@@ -76,3 +78,12 @@ class AStageTakesMasterInSpec : FreeSpec({
 
 /** The answer, delivered: a refusal fails the case with its rule and what failed. */
 private fun Answer.delivered(): Answer = also { withClue("$this") { status shouldBe Status.DELIVERED } }
+
+/** Waits, at most 30 seconds, until [holds]; then fails naming [what]. */
+private fun until(what: String, holds: () -> Boolean) {
+    val end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)
+    while (!holds()) {
+        check(System.nanoTime() < end) { "$what: not within 30 s" }
+        Thread.sleep(50)
+    }
+}
