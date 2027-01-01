@@ -2,6 +2,7 @@ package kp.daemon
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FreeSpec
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
@@ -45,19 +46,18 @@ class AHandMergeIsRecordedSpec : FreeSpec({
             // taking_master no arrow of it leads on — the refusal is the kind's own words, with the line the Admin types.
             office.project.resolve("toy/STATUS.md").writeText("# TOY\n\n- **2026-11-21 — S0.1 The skeleton** merged by the Admin's hand.\n")
             val exit = office.send("teamlead-1", """{"kind": "stage-exit", "stage": "$TOY_STAGE", "subject": "exit", "args": {}}""")
-            exit.status shouldBe Status.REFUSED
-            exit.rule shouldBe "stage-exit"
+            exit should refusedBy("stage-exit", EXIT_WORDS)
             exit.requirement!! shouldStartWith "merged|released|deployed→exited | "
             exit.requirement!! shouldContain "in passed or taking_master, a pull request the Admin merged by hand: his word first, sudo kp rule " +
                 "<a message id of the stage> merged commit=<the merge's commit>"
 
             val word = """{"kind": "ruling", "re": "$TAKE", "stage": "$TOY_STAGE", "subject": "ruling re $TAKE", "args": {"outcome": "merged", "commit": "$MERGE"}}"""
             // No seat sends it.
-            office.send("teamlead-1", word).let { it.status shouldBe Status.REFUSED; it.rule shouldBe "ruling" }
+            office.send("teamlead-1", word) should refusedBy("ruling", "from: bora")
             // Unsigned, it is no word of the Admin's.
-            office.admin(word, signed = false).status shouldBe Status.REFUSED
+            office.admin(word, signed = false) should refusedBy("ruling", """{"signed":"bora"}""")
             // Signed, but the pull request was closed and not merged: refused, what was observed on its record.
-            office.admin(word).let { it.status shouldBe Status.REFUSED; it.rule shouldBe "ruling" }
+            office.admin(word) should refusedBy("ruling", NOT_MERGED)
             office.observedOf("ruling")["pr.merged"] shouldBe "false"
             office.state(TOY_STAGE) shouldBe "taking_master"
 
@@ -90,7 +90,7 @@ class AHandMergeIsRecordedSpec : FreeSpec({
 
             val word = """{"kind": "ruling", "re": "${merge.id}", "stage": "$TOY_STAGE", "subject": "ruling re ${merge.id}", "args": {"outcome": "merged", "commit": "$MERGE"}}"""
             // Still open: refused.
-            office.admin(word).let { it.status shouldBe Status.REFUSED; it.rule shouldBe "ruling" }
+            office.admin(word) should refusedBy("ruling", NOT_MERGED)
             office.state(TOY_STAGE) shouldBe "passed"
 
             office.github.toyPullRequests(pull("state" to "closed", "closed_at" to "2026-11-21T08:40:00Z", "merged_at" to "2026-11-21T08:40:00Z", "merged" to true, "head.sha" to ONE_BACK))
@@ -102,6 +102,13 @@ class AHandMergeIsRecordedSpec : FreeSpec({
 
 /** The merge's commit the Admin names: S5.8's, `57f1c7e`, in the toy's stead. */
 private const val MERGE = "57f1c7e3a9c1d2b4e5f60718293a4b5c6d7e8f90"
+
+/** What the kind `ruling` asks of outcome merged, as its refusal names it (S6.6 T5). */
+private const val NOT_MERGED = """{"any":[{"not":{"arg":"outcome","eq":"merged"}},{"fact":"pr.merged"}]}"""
+
+/** `stage-exit`'s words, which its refusal prints in a state no arrow of it leaves: the line the Admin types. */
+private const val EXIT_WORDS = "merged|released|deployed→exited | in passed or taking_master, a pull request the Admin merged by hand: his word first, " +
+    "sudo kp rule <a message id of the stage> merged commit=<the merge's commit> (S6.6, T-126, T-127)"
 
 /** The take-master S5.8's log holds, delivered by T-116 with nothing observed (record 36687). */
 private const val TAKE = "m-panda-900116"
