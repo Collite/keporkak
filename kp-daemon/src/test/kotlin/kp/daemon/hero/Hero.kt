@@ -153,6 +153,15 @@ class Hero(
                         put("subject", kotlinx.serialization.json.JsonPrimitive(ask.kind))
                         put("args", kotlinx.serialization.json.Json.parseToJsonElement(ask.args.json()))
                     }).toString())
+                // KP S5.8 T11: the Admin's top-up is `kp budget <name> +<n> [<stage | seat>]` — the seat the step names, else the
+                // walk's stage for a budget of a stage; one of the office names none.
+                "top-up" -> {
+                    val budget = (args.getValue("budget") as Datum.Text).value
+                    val units = (args.getValue("units") as Datum.Number).value.toLong()
+                    val per = office.rules.ruleSet.engagement.budgets[budget]?.per
+                    val subject = (args["seat"] as? Datum.Text)?.value ?: ask.stage.takeIf { per == kp.rules.BudgetScope.STAGE }
+                    kp(*listOfNotNull("budget", budget, "+$units", subject).toTypedArray(), root = ask.signed)
+                }
                 else -> throw WalkFailure("step ${ask.number}: Bora has no command for ${ask.kind}")
             }
             said += "kp ${ask.kind}: ${ran.text.trim()}"
