@@ -104,9 +104,10 @@ class TheSettingsFilesAtTheirCommitSpec : StringSpec({
         loaded.problems.map { it.file } shouldContain PROJECT_SETTINGS
     }
 
-    fun writer(root: Path, pushRefused: Boolean = false, clock: Instant = Instant.parse("2027-01-02T09:00:00Z")): SettingsWrite {
+    /** [inForce]: the commits the log names for the settings in force — none, or the last write's. */
+    fun writer(root: Path, pushRefused: Boolean = false, clock: Instant = Instant.parse("2027-01-02T09:00:00Z"), inForce: Map<String, String> = emptyMap()): SettingsWrite {
         val files = RuleFiles(root, "dsk")
-        return SettingsWrite({ InForceRules.of(files.read(emptyMap())).first }, files, { cause ->
+        return SettingsWrite({ InForceRules.of(files.read(inForce)).first }, files, { cause ->
             val project = files.settingsFile("project")!!.repository!!
             git(project, "add", "--all")
             runCatching { git(project, "commit", "--quiet", "-m", "project: $cause") }
@@ -139,6 +140,26 @@ class TheSettingsFilesAtTheirCommitSpec : StringSpec({
         project.resolve("settings.yaml").readText() shouldContain "phases:\n  KP/P5:\n    stops: {position: 'careful', by: 'bora', at: '2027-01-02T09:00:00Z', now: true}"
         (writer(root).perform(request("budget" to "stuck", "units" to 4)) as OperationResult.Ok).result.fields["scope"] shouldBe Datum.Text("company")
         project.resolve("company/settings.yaml").readText() shouldContain "allotments:\n  stuck: {units: 4, by: 'bora', at: '2027-01-02T09:00:00Z'}"
+    }
+
+    "review-095 B1 (D-455, T8): a phase's move said without --now waits for the hand-over — the phase's position said --now stays in force; a later --now move takes the waiting one's place" {
+        val project = project()
+        val root = keporkakFor(project)
+        fun commitOf(result: OperationResult) = ((result as OperationResult.Ok).result.fields["commit"] as Datum.Text).value
+        fun seen(commit: String) = kp.engine.positionOf(InForceRules.of(RuleFiles(root, "dsk").read(mapOf("project" to commit))).first!!.ruleSet, "stops", "KP/P5").toString()
+        val first = commitOf(writer(root).perform(request("gauge" to "stops", "position" to "careful", "scope" to "phase", "phase" to "KP/P5", "now" to true)))
+        seen(first) shouldBe "careful (phase KP/P5)"
+
+        val second = commitOf(writer(root, inForce = mapOf("project" to first)).perform(request("gauge" to "stops", "position" to "bora", "scope" to "phase", "phase" to "KP/P5")))
+
+        seen(second) shouldBe "careful (phase KP/P5)"
+        val settings = InForceRules.of(RuleFiles(root, "dsk").read(mapOf("project" to second))).first!!.ruleSet.settings.project!!
+        settings.waiting["KP/P5"]!!["stops"]!!.position shouldBe "bora"
+        git(project, "show", "$second:settings.yaml") shouldContain "waiting:\n  KP/P5:\n    stops: {position: 'bora', by: 'bora', at: '2027-01-02T09:00:00Z'}"
+
+        val third = commitOf(writer(root, inForce = mapOf("project" to second)).perform(request("gauge" to "stops", "position" to "bora", "scope" to "phase", "phase" to "KP/P5", "now" to true)))
+        seen(third) shouldBe "bora (phase KP/P5)"
+        InForceRules.of(RuleFiles(root, "dsk").read(mapOf("project" to third))).first!!.ruleSet.settings.project!!.waiting shouldBe emptyMap()
     }
 
     "T4, T7: a position not built is refused by the loader — nothing is written, nothing committed; a budget only counted too" {

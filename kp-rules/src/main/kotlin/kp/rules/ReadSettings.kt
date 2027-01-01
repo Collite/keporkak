@@ -15,7 +15,8 @@ val SETTINGS_FILES: List<String> = listOf(COMPANY_SETTINGS, PROJECT_SETTINGS)
 
 /**
  * KP S5.8 T1, T4, T8, T10, T12: one settings file, read against the engagement's [gauges] and [budgets]. The company's holds
- * `gauges`, `zone` and `allotments`; the project's `gauges` and `phases`. A gauge's position is one its table builds — a position
+ * `gauges`, `zone` and `allotments`; the project's `gauges`, `phases` and `waiting` — a phase's moves said without `--now`, kept for its
+ * next hand-over (review-095 B1). A gauge's position is one its table builds — a position
  * named and not built is refused (D-457) — and a phase is `<effort>/P<n>`.
  */
 internal fun readSettings(doc: Doc, node: Node, company: Boolean, gauges: Map<String, Gauge>, budgets: Map<String, Budget>): ScopeSettings? {
@@ -28,12 +29,14 @@ internal fun readSettings(doc: Doc, node: Node, company: Boolean, gauges: Map<St
     val allotments = if (!company) emptyMap() else doc.mapping(fields["allotments"], null, "allotments")?.entries?.mapNotNull { (budget, value) ->
         allotted(doc, budget, value, budgets)?.let { budget to it }
     }?.toMap().orEmpty()
-    val phases = if (company) emptyMap() else doc.mapping(fields["phases"], null, "phases")?.entries?.mapNotNull { (phase, value) ->
-        if (!PHASE.matches(phase)) null.also { doc.problem(null, "phases: '$phase' is no phase (KP/P5)") }
-        else positions(doc, value, "phases.$phase", gauges)?.let { phase to it }
+    fun byPhase(key: String): Map<String, Map<String, Moved>> = if (company) emptyMap() else doc.mapping(fields[key], null, key)?.entries?.mapNotNull { (phase, value) ->
+        if (!PHASE.matches(phase)) null.also { doc.problem(null, "$key: '$phase' is no phase (KP/P5)") }
+        else positions(doc, value, "$key.$phase", gauges)?.let { phase to it }
     }?.toMap().orEmpty()
+    val phases = byPhase("phases")
+    val waiting = byPhase("waiting")
     fields.close()
-    return ScopeSettings(positions, zone, allotments, phases)
+    return ScopeSettings(positions, zone, allotments, phases, waiting)
 }
 
 /** The positions of one block, gauge by gauge: `{position, by, at, now}`, the position a built one of the gauge's table. */

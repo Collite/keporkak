@@ -498,10 +498,12 @@ internal class Views(
             val company = settings.company?.gauges?.get(gauge.name)
             val project = settings.project?.gauges?.get(gauge.name)
             val phases = settings.project?.phases.orEmpty().mapNotNull { (phase, moved) -> moved[gauge.name]?.let { phase to it } }
+            val waiting = settings.project?.waiting.orEmpty().mapNotNull { (phase, moved) -> moved[gauge.name]?.let { phase to it } }
             val inForce = kp.engine.positionOf(rules.ruleSet, gauge.name, null)
             val line = "${gauge.name} · ${preset(inForce.position, presets)} (${inForce.scope})" +
                 " · company: ${company?.let(::moved) ?: "—"} · project: ${project?.let(::moved) ?: "—"}" +
-                phases.joinToString("") { (phase, moved) -> " · phase $phase: ${moved(moved)}${if (moved.now) "" else " — waits for its hand-over"}" }
+                phases.joinToString("") { (phase, moved) -> " · phase $phase: ${moved(moved)}" } +
+                waiting.joinToString("") { (phase, moved) -> " · phase $phase next: ${moved(moved)} — waits for its hand-over" }
             Row(gauge.name, line, under = gauge.what?.let(::listOf).orEmpty())
         }
         val allotments = settings.company?.allotments.orEmpty().map { (budget, allotted) ->

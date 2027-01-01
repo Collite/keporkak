@@ -302,6 +302,11 @@ data class ScopeSettings(
     val zone: String? = null,
     val allotments: Map<String, Allotted> = emptyMap(),
     val phases: Map<String, Map<String, Moved>> = emptyMap(),
+    /**
+     * KP S5.8 T8, review-095 B1 (D-455): a phase's moves said without `--now`, by phase and gauge — each waits for the phase's next
+     * hand-over (S5.9), and the phase's position in force ([phases]) stays as it is until then.
+     */
+    val waiting: Map<String, Map<String, Moved>> = emptyMap(),
 )
 
 /** KP S5.8 T7, T8, T13: a gauge's position as its move wrote it: who moved it and when, and whether it was said `--now`. */

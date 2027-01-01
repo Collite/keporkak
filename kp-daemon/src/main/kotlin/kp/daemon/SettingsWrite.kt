@@ -64,7 +64,12 @@ internal class SettingsWrite(
                 when (text(SCOPE)) {
                     PHASE -> {
                         val phase = text(PHASE) ?: return OperationResult.Failed("phase: the phase a phase's position is for, KP/P5")
-                        before.copy(phases = before.phases + (phase to (before.phases[phase].orEmpty() + (gauge to moved))))
+                        // review-095 B1 (D-455): a move said --now is the phase's position in force, and takes the place of one that waited;
+                        // one said without it waits for the phase's next hand-over, and the position in force stays.
+                        val waited = before.waiting[phase].orEmpty() - gauge
+                        if (moved.now) before.copy(phases = before.phases + (phase to (before.phases[phase].orEmpty() + (gauge to moved))),
+                            waiting = if (waited.isEmpty()) before.waiting - phase else before.waiting + (phase to waited))
+                        else before.copy(waiting = before.waiting + (phase to (waited + (gauge to moved))))
                     }
                     else -> before.copy(gauges = before.gauges + (gauge to moved))
                 }
@@ -112,9 +117,10 @@ internal class SettingsWrite(
                     append("  $budget: {units: ${allotted.units}${allotted.by?.let { ", by: ${quoted(it)}" }.orEmpty()}${allotted.at?.let { ", at: ${quoted(it)}" }.orEmpty()}}\n")
                 }
             }
-            if (settings.phases.isNotEmpty()) {
-                append("phases:\n")
-                settings.phases.toSortedMap().forEach { (phase, gauges) ->
+            for ((key, byPhase) in listOf("phases" to settings.phases, "waiting" to settings.waiting)) if (byPhase.isNotEmpty()) {
+                if (key == "waiting") append("# a phase's moves said without --now: each waits for the phase's next hand-over (D-455)\n")
+                append("$key:\n")
+                byPhase.toSortedMap().forEach { (phase, gauges) ->
                     append("  $phase:\n")
                     gauges.toSortedMap().forEach { (gauge, moved) -> append("    $gauge: ${moved(moved)}\n") }
                 }
