@@ -342,7 +342,9 @@ private class Sweeper(private val root: Path) {
         val transition = owned.transition
         // The kind's `require` holds for every transition of the kind (contracts.md §4.2), and the engine judges it before the
         // candidates: a transition's copy of one of its requirements breaks with it, and the refusal names the kind.
-        if (decision.outcome == Outcome.REFUSE && transition != null && decision.rule == transition.kind && decision.failed == owned.form)
+        // S6.6 T5: or one of its `any`'s items — the kind `ruling` asks `pr.merged` for outcome merged, and T-126 and T-127 ask it too.
+        val ofTheKind = decision.failed == owned.form || ((decision.failed as? Datum.Fields)?.fields?.get("any") as? Datum.Items)?.items?.contains(owned.form) == true
+        if (decision.outcome == Outcome.REFUSE && transition != null && decision.rule == transition.kind && ofTheKind)
             return "written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind" to transition.kind
         if (decision.outcome == Outcome.REFUSE && transition != null) {
             val first = candidates(broken, owned.machine!!, transition.kind!!).firstOrNull()

@@ -291,14 +291,15 @@ class HeroesSpec : FreeSpec({
         sweep.onMaster shouldBe requirements.size
         sweep.swept shouldBe (requirements - sweep.exceptions.map { it.requirement }.toSet()).size
         sweep.reasons() shouldBe listOf(
-            "96 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
+            "100 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
                 "T-01#1-6 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
                 "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-96#4-5 (qa-report), T-97#4-5 (qa-report), T-98#4-5 (qa-report), " +
                 "T-99#4-5 (qa-report), T-100#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
-                "T-30#1 (ruling), T-31#1 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1-2 (stage-exit), T-47#1 (deploy-done), T-48#1-2 (stage-exit), " +
+                "T-30#1 (ruling), T-31#1 (ruling), T-126#1,4 (ruling), T-127#1,4 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1-2 (stage-exit), T-47#1 (deploy-done), T-48#1-2 (stage-exit), " +
                 "T-50#3 (deploy-failed), T-51#1-2 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), " +
                 "T-60#1 (re-seated), T-113#1-7 (merge), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-3 (seat-gone), " +
                 "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-4 (phase-exit-request), PHASE-02#1 (approval), PRESENCE-04#1 (gauge-move), PRESENCE-05#1 (budget-set)",
+            // S6.6 T5: T-126 and T-127, a merge by the Admin's hand — #1 his signature, #4 the pull request merged, which the kind asks in an `any`.
             // KP S5.8 T7, T10: PRESENCE-04 and -05 ask settings.write on the Admin's signed gauge-move and budget-set, each signed as its kind is.
             // S5.17: part A takes the count of STATUS entries out of T-44, T-48, T-51 and PHASE-01; SEAT-67 is judged on seat.start's result.
             // S4.5: T-113, the adapter's merge, beside T-35: #1-7 under the kind, #8 and #10 tell it from T-38 and T-35, #9 and

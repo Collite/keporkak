@@ -849,7 +849,7 @@ transitions:
   - arg: outcome
     eq: merged
   - arg: commit
-  - fact: pr.merged
+  - fact: pr.merged  # the kind ruling asks it too, judged first, for outcome merged (S6.6 T5)
   effects: []
 - from: taking_master
   to: merged
@@ -864,7 +864,7 @@ transitions:
   - arg: outcome
     eq: merged
   - arg: commit
-  - fact: pr.merged
+  - fact: pr.merged  # the kind ruling asks it too, judged first, for outcome merged (S6.6 T5)
   effects: []
 - from: passed
   to: passed
