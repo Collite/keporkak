@@ -1,0 +1,140 @@
+# S5.8 T11 (D-457): the gauge `retro_wakes` in Bora's column (the preset): the budget decides. The last stages of six phases
+# exit on one day, each exit waking the Retro (RET-3; RET-2 too at the fifth exit since a stage retro); when its six wakes are
+# spent the Admin adds one unit to the office's budget, and the sixth exit wakes it — the budget's ceiling is seven. Its pair
+# holds at another count.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-topped-up-retro-wake-in-boras-column
+stage: S9.1
+initial: merged
+stages:
+  S9.2:
+    initial: merged
+  S9.3:
+    initial: merged
+  S9.4:
+    initial: merged
+  S9.5:
+    initial: merged
+  S9.6:
+    initial: merged
+final:
+  S9.1: exited
+  S9.2: exited
+  S9.3: exited
+  S9.4: exited
+  S9.5: exited
+  S9.6: exited
+seats:
+  teamlead-1: teamlead
+  retro-1: retro
+seats_start: ready
+facts:
+  clock.zone: Europe/Prague
+  status.entry_present: true
+  status.entries: 5
+  list.found_untriaged: 0
+  stage.rolls: none
+  stage.live: none
+  project.push_conflict: false
+  project.push_settled: false
+  office.keeps_runs: false
+  stage.builds_the_office: false
+  plan.last_stage_exited: true
+  plan.open_ended: false
+steps:
+- id: exit-1
+  stage: S9.1
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect: {state: merged}
+- {operation: worktree.remove, request: exit-1, stage: S9.1}
+- {operation: register.rebuild, request: exit-1, stage: S9.1}
+- operation: project.commit_push
+  request: exit-1
+  stage: S9.1
+  expect:
+    state: exited
+    rules: [RET-3]
+    wakes: [phase-retro]
+- id: exit-2
+  stage: S9.2
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect: {state: merged}
+- {operation: worktree.remove, request: exit-2, stage: S9.2}
+- {operation: register.rebuild, request: exit-2, stage: S9.2}
+- operation: project.commit_push
+  request: exit-2
+  stage: S9.2
+  expect:
+    state: exited
+    rules: [RET-3]
+    wakes: [phase-retro]
+- id: exit-3
+  stage: S9.3
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect: {state: merged}
+- {operation: worktree.remove, request: exit-3, stage: S9.3}
+- {operation: register.rebuild, request: exit-3, stage: S9.3}
+- operation: project.commit_push
+  request: exit-3
+  stage: S9.3
+  expect:
+    state: exited
+    rules: [RET-3]
+    wakes: [phase-retro]
+- id: exit-4
+  stage: S9.4
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect: {state: merged}
+- {operation: worktree.remove, request: exit-4, stage: S9.4}
+- {operation: register.rebuild, request: exit-4, stage: S9.4}
+- operation: project.commit_push
+  request: exit-4
+  stage: S9.4
+  expect:
+    state: exited
+    rules: [RET-3]
+    wakes: [phase-retro]
+- id: exit-5
+  stage: S9.5
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect: {state: merged}
+- {operation: worktree.remove, request: exit-5, stage: S9.5}
+- {operation: register.rebuild, request: exit-5, stage: S9.5}
+- operation: project.commit_push
+  request: exit-5
+  stage: S9.5
+  expect:
+    state: exited
+    rules: [RET-2, RET-3]
+    wakes: [stage-retro, phase-retro]
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: retro_wakes, units: 1}
+  expect: {state: merged}
+  stage: S9.6
+- id: exit-6
+  stage: S9.6
+  who: teamlead
+  kind: stage-exit
+  args: {}
+  expect: {state: merged}
+- {operation: worktree.remove, request: exit-6, stage: S9.6}
+- {operation: register.rebuild, request: exit-6, stage: S9.6}
+- operation: project.commit_push
+  request: exit-6
+  stage: S9.6
+  expect:
+    state: exited
+    rules: [RET-3]
+    wakes: [phase-retro]

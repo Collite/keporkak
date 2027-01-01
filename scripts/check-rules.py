@@ -1327,6 +1327,14 @@ class Walk:
         if name=="stage.state":return self.state("stage")
         if name=="phase.state":return self.state("phase")
         if name=="budget.left":return self.budget_left(params.get("budget"))
+        # KP S5.8 T11: whether the sender may add to the budget, as kp-engine's Answers says it — the Admin any the rules name; another
+        # sender when its role is one the budget's tops_up names (`reports_to`: the manager of the budget's first role).
+        if name=="budget.may_top_up":
+            budget=E.get("budgets",{}).get(params.get("budget"))
+            if budget is None:return False
+            if params.get("sender")=="bora":return True
+            manager=(E.get("roles",{}).get((budget.get("roles") or [None])[0]) or {}).get("reports_to")
+            return self.ctx.get("role") in [manager if role=="reports_to" else role for role in budget.get("tops_up") or []]
         if name=="bora.present":return self.state("presence")=="present"
         if name=="thread.state":return self.state("flag_thread")
         # The seat machine answers a seat's state, as the engine answers it from the log (D-81): the state of the seat asked about.
@@ -1563,7 +1571,8 @@ class Walk:
                 actual={key:actual[key]+edge[key] for key in ("rules","sends","wakes")}
             self.fired=fired
             # An event whose order the world does not fix may find nothing to do: the order before it did it (T3).
-            if not actual["rules"] and not fired and not self.in_group:raise WalkError("observation has no robot or lifecycle arrow")
+            # KP S5.8 T11: a robot's rule its wait: kept back is what the observation did — a hold.
+            if not actual["rules"] and not fired and not self.in_group and not self.held_now:raise WalkError("observation has no robot or lifecycle arrow")
             self.observed=self.observed_add(self.observed,actual)
             self.try_again()
             self.check_expectation(step,{**actual,"transitions":self.fired,"held":bool(self.held_now)})

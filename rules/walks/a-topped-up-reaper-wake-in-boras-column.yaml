@@ -1,0 +1,48 @@
+# S5.8 T11 (D-457): the gauge `reaper_wakes` in Bora's column (the preset): the budget decides. The clock wakes the Reaper's
+# scan three times in a day (REAP-1); the Admin adds one unit to the office's budget; the fourth wakes it — the budget's
+# ceiling is four. Its pair holds at another count.
+# Supplied observations; this walk never runs external actions.
+name: a-topped-up-reaper-wake-in-boras-column
+stage: S9.9
+initial: planned
+final: planned
+seats:
+  reaper-1: reaper
+seats_start: retired
+facts:
+  clock.zone: Europe/Prague
+  clock.due: false
+steps:
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: true}
+  expect:
+    rules: [REAP-1]
+    wakes: [scan]
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: true}
+  expect:
+    rules: [REAP-1]
+    wakes: [scan]
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: true}
+  expect:
+    rules: [REAP-1]
+    wakes: [scan]
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: reaper_wakes, units: 1}
+  expect: {state: planned}
+- who: daemon
+  event: {fact: clock.due}
+  trigger: {name: reaper-scan}
+  facts: {clock.due: true}
+  expect:
+    rules: [REAP-1]
+    wakes: [scan]
