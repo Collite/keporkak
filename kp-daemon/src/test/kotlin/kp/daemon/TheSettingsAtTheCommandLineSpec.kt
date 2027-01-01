@@ -36,13 +36,17 @@ class TheSettingsAtTheCommandLineSpec : FreeSpec({
         return out.trim()
     }
 
-    /** A test office whose pool puts panda's project and company's folder in a throwaway repository, and whose settings.write is real. */
-    class SettingsOffice : AutoCloseable {
+    /**
+     * A test office whose pool puts panda's project and company's folder in a throwaway repository, and whose settings.write is real;
+     * [committed]: its rule files a git checkout of their own, committed once — a product checkout, whose `rules` records name a commit.
+     */
+    class SettingsOffice(committed: Boolean = false) : AutoCloseable {
         val repository: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "settings-repo-")
         private val root: Path = TestOffice.copyOfTheRules().also { root ->
             val offices = root.resolve("pool/offices.yaml")
             offices.writeText(offices.readText().replace("project: {checkout: ~/Dev/keporkak/project, efforts: {KP: \".\", TOY: toy}}",
                 "project: {checkout: $repository, efforts: {KP: \".\", TOY: toy}}\n    company: ${repository.resolve("company")}"))
+            if (committed) { git(root, "init", "--quiet"); git(root, "add", "--all"); git(root, "commit", "--quiet", "-m", "the rules") }
         }
         private var held: TestOffice? = null
         private val files = RuleFiles(root, "panda")
@@ -135,6 +139,22 @@ class TheSettingsAtTheCommandLineSpec : FreeSpec({
             office.kp("status").text shouldContain "stray: the company's settings"
             office.kp("status").text shouldContain "restore --source="
             office.test.office.lines().map { it.entry }.filterIsInstance<Op>().last { it.op == "notify.bora" && it.phase == "requested" }.with!!.toString() shouldContain "a stray change"
+        }
+    }
+
+    "Where it breaks, T6: kp check replays each judgement under the position of its own time — the careful column's refusal, though the gauge is back at Bora's" {
+        SettingsOffice(committed = true).use { office ->
+            office.kp("budget", "status_reports", "+2", "teamlead", peer = ROOT).code shouldBe 0
+            repeat(7) { office.test.send("teamlead", REPORT).status shouldBe kp.mailroom.Status.DELIVERED }
+            office.kp("gauge", "status_reports", "careful", "--now", peer = ROOT).code shouldBe 0
+            office.test.send("teamlead", REPORT).status shouldBe kp.mailroom.Status.REFUSED
+            office.kp("gauge", "status_reports", "bora", "--now", peer = ROOT).code shouldBe 0
+            office.test.office.lines().map { it.entry }.filterIsInstance<kp.model.Rules>().map { it.settings }.distinct().size shouldBe 3
+
+            val check = office.kp("check", office.test.office.project.resolve("mail").toString())
+
+            check.text.lines() shouldContain "12 messages re-judged: every recorded outcome is reproduced"
+            check.code shouldBe 0
         }
     }
 
