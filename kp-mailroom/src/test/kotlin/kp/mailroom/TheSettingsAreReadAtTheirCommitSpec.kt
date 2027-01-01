@@ -2,6 +2,7 @@ package kp.mailroom
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kp.engine.Datum
@@ -75,7 +76,7 @@ class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
 
     "T7: a move to a phase needs the phase it is for" {
         val office = Office(seed = "building")
-        office.bora("""{"kind": "gauge", "subject": "a phase", "args": {"gauge": "stops", "position": "careful", "scope": "phase"}}""").status shouldBe Status.REFUSED
+        office.bora("""{"kind": "gauge", "subject": "a phase", "args": {"gauge": "stops", "position": "careful", "scope": "phase"}}""") should refusedBy("gauge", "{any: [{not: {arg: scope, eq: phase}}, {arg: phase}]}")
         office.bora("""{"kind": "gauge", "subject": "a phase", "args": {"gauge": "stops", "position": "careful", "scope": "phase", "phase": "KP/P5", "now": true}}""").status shouldBe Status.DELIVERED
     }
 
@@ -85,8 +86,7 @@ class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
         office.facts.set("ci.state", "green")
         val report = office.send("teamlead", """{"kind": "status-report", "subject": "the day", "args": {"doing_now": "a", "after_approval": "b"}}""")
 
-        val observed = office.readBack().records<Delivered>().singleOrNull { it.id == report.id }?.observed
-            ?: office.readBack().records<kp.model.Refused>().single { it.id == report.id }.observed
+        val observed = office.readBack().records<Delivered>().single { it.id == report.id }.observed
         observed!!["clock.zone"].toString() shouldBe "\"Europe/Prague\""
         // 23:30 UTC is half past midnight in Prague: the company's day is the next one.
         observed["clock.today"].toString() shouldBe "\"2026-11-16\""

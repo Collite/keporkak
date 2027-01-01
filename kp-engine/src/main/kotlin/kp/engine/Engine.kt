@@ -26,8 +26,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * The mailroom's guard (architecture.md §1): the rule set applied to a trigger. Pure — it reads no file, no clock
- * and no world; "now" is a fact like any other. The autonomy profile in force is the rule set's (`engagement.yaml:
- * profile`, contracts.md §4.3).
+ * and no world; "now" is a fact like any other. The class a kind goes under where its cases say none is read through the
+ * gauge `approves`, at the position the rule set's settings put in force (KP S5.8 T4, T6; contracts.md §4.3).
  */
 class Engine(private val rules: RuleSet) {
     /**
