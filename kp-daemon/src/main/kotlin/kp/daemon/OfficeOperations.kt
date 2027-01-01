@@ -26,6 +26,9 @@ import kp.facts.noWorktreeRecord
 import kp.ops.OfficeBuild
 import kp.ops.OfficeConformance
 import kp.ops.Conformed
+import kp.ops.ContainerEngine
+import kp.ops.ContainerRun
+import kp.ops.ContainersAsked
 import kp.ops.OfficeLauncher
 import kp.ops.OfficeSwap
 import kp.ops.Swap
@@ -125,6 +128,7 @@ class OfficeOperations(
             RUN_KEEP -> kept(request)
             OFFICE_BUILD -> launched(request)
             OFFICE_CONFORMANCE -> conformed(request)
+            TESTS_CONTAINERS -> contained(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
     }
@@ -255,7 +259,7 @@ class OfficeOperations(
             runCatching {
                 when (request.operation) {
                     GITOPS_ROLL, GITOPS_REVERT -> gitops(it).main
-                    WORKTREE_REMOVE, RELEASE_BUILD, OFFICE_CONFORMANCE -> recorded(it)?.worktree?.main
+                    WORKTREE_REMOVE, RELEASE_BUILD, OFFICE_CONFORMANCE, TESTS_CONTAINERS -> recorded(it)?.worktree?.main
                     OFFICE_BUILD, OFFICE_SWAP -> own.checkout
                     else -> place(it).worktree.main
                 }
@@ -561,6 +565,34 @@ class OfficeOperations(
         return OfficeConformance(git, environment).perform(tried).also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
     }
 
+    /**
+     * `tests.containers` (KP S5.11 T2; contracts.md §7 "For S5.11", Amendment 133): the tests the request names (`with.tests`, a
+     * text of names apart by spaces) at its commit (`with.sha`), in a detached worktree of the stage's repository's main checkout,
+     * `<roots.worktrees>/<repository>-<the stage's worktree name>-containers`, run by [ContainerRun] outside every seat's fence —
+     * behind the office's own, handed the office's engine's socket and nothing of its secrets — within the `container-run` kind's
+     * `deadline`; the whole output kept at `<roots.scratch>/containers/<the stage's worktree name>/<cause>.log`, which its record
+     * names. Its failure's reason in the journal.
+     */
+    private fun contained(request: OperationRequest): OperationResult {
+        val stage = stageOf(request) ?: return OperationResult.Failed("${request.operation} names no stage")
+        val office = reading ?: return OperationResult.Failed("the daemon has not read its log yet")
+        val entry = entry() ?: return OperationResult.Failed(noOffice())
+        val placed = try {
+            recorded(stage)
+        } catch (missing: Missing) {
+            return OperationResult.Failed(missing.message)
+        } ?: return OperationResult.Failed("${noWorktreeRecord(stage)}: the repository to run the tests of is not known — nothing was run")
+        val name = Seats.worktree(stage) ?: return OperationResult.Failed("$stage is no stage id")
+        val limit = office.rules.ruleSet.kinds[CONTAINER_RUN]?.deadline?.toJavaDuration()
+            ?: return OperationResult.Failed("the rules in force give the kind $CONTAINER_RUN no deadline: a run would have no end — nothing was run")
+        val roots = Roots.of(entry.roots)
+        val tests = (request.with.fields[TESTS] as? Datum.Text)?.value.orEmpty().split(' ').filter { it.isNotBlank() }
+        val asked = ContainersAsked(stage, placed.worktree.main, roots.worktrees.resolve("${placed.repository}-$name-containers"), (request.with.fields[SHA] as? Datum.Text)?.value,
+            tests, roots.scratch.resolve("containers").resolve(name).resolve("${request.cause}.log"), entry.seatPath.map(Seats::home), limit, fenceOf(entry, environment))
+        return ContainerRun(ContainerEngine.of(Path.of(System.getProperty("user.home"))), git, environment).perform(asked)
+            .also { if (it is Performed.Failed) say("${request.operation} for ${request.cause} failed — ${it.reason}") }.answer()
+    }
+
     /** Where [stage]'s `office.build` builds: `<roots.worktrees>/<the own checkout's folder name>-<the stage's worktree name>-office`. */
     private fun officeWorktree(stage: String): Path {
         val entry = entry() ?: throw Missing(noOffice())
@@ -730,6 +762,10 @@ class OfficeOperations(
         private const val OFFICE_BUILD = "office.build"
         private const val OFFICE_SWAP = "office.swap"
         private const val OFFICE_CONFORMANCE = "office.conformance"
+        /** KP S5.11 T2: the run with containers QA asks by `container-run`, whose deadline bounds it. */
+        private const val TESTS_CONTAINERS = "tests.containers"
+        private const val CONTAINER_RUN = "container-run"
+        private const val TESTS = "tests"
         private const val SEAT_WAKE = "seat.wake"
         private const val SEAT = "seat"
         private const val ROLE = "role"
@@ -764,7 +800,7 @@ class OfficeOperations(
          * the project checkout. Null: no checkout another operation works on.
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
-            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP, OFFICE_CONFORMANCE -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
+            WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP, OFFICE_CONFORMANCE, TESTS_CONTAINERS -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
             PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP -> "the project checkout"
             else -> null
         }

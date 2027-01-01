@@ -574,6 +574,10 @@ operations:
     requested_by: effect of any class-B delivery or hold
     identity: —
     results: ok
+  tests.containers:
+    requested_by: effect of QA's `container-run` (S5.11, architecture.md §10.8)
+    identity: office user, outside every seat's fence, behind a fence of its own; the office's container engine (D-451)
+    results: ok(outcome, exit, report) · failed
 attestations:
   done_lines_hold: DONE lines ticked (attested), review-request
   introduced_by_fix: a new finding only with introduced_by_fix (attested, logged), re-verdict
