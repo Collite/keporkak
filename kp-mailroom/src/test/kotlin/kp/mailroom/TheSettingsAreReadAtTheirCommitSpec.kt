@@ -84,7 +84,7 @@ class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
         val office = Office(seed = "building")
         for (scope in listOf("company", "project"))
             office.bora("""{"kind": "gauge-move", "subject": "not now", "args": {"gauge": "stops", "position": "careful", "scope": "$scope"}}""") should
-                refusedBy("gauge-move", "{any: [{arg: scope, eq: phase}, {arg: now, eq: true}]}")
+                refusedBy("gauge-move", "{any: [{arg: now, eq: true}, {arg: scope, eq: phase}]}")
         office.readBack().records<Op>().none { it.op == "settings.write" } shouldBe true
         office.bora("""{"kind": "gauge-move", "subject": "a phase, at its hand-over", "args": {"gauge": "stops", "position": "careful", "scope": "phase", "phase": "KP/P5"}}""").status shouldBe Status.DELIVERED
     }

@@ -2853,10 +2853,10 @@ kinds:
           eq: phase
       - arg: phase
     - any:  # S5.8 (the Admin's ruling m-dsk-036048): until S5.9's hand-over record, a company's or a project's move is said --now
-      - arg: scope
-        eq: phase
       - arg: now
         eq: true
+      - arg: scope
+        eq: phase
     expiry: []
   budget-set:  # S5.8 (D-406, D-415): the Admin sets a budget's starting allotment — `sudo kp budget set <name> <n>`
     from: bora

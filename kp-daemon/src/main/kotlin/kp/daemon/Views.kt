@@ -508,8 +508,12 @@ internal class Views(
             Row("allotment $budget", "allotment $budget · ${allotted.units} from its next window · ${allotted.by ?: "—"}${allotted.at?.let { " ${time(it)}" }.orEmpty()}")
         }
         val strays = office.strays.map { Row(null, "stray: ${it.line}") }
-        return ViewOf(SETTINGS, state.seq, "settings · $read", NO_GAUGE, gauges + allotments + strays, lines = listOf(zoneLine))
+        // The zone is a row of the view, as every line `kp settings` prints is: a view is what its own command prints (contracts §4).
+        return ViewOf(SETTINGS, state.seq, "settings · $read", NO_GAUGE, listOf(Row(ZONE_KEY, zoneLine)) + gauges + allotments + strays)
     }
+
+    /** KP S5.8 T13: the key of the view settings' row that names the company's zone. */
+    private val ZONE_KEY = "zone"
 
     /** KP S5.8 T13: a position as the Admin reads it — its name, and whose preset it is: Bora's, the careful one's. */
     private fun preset(position: String, presets: List<String>): String = when {
