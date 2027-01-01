@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * KP/P5/S5.7 T1, T3 — a `tell` has a reply and a deadline (contracts.md §4 "For S5.7", Amendment 134; D-426): the seat's `answer`, in
+ * KP/P5/S5.7 T1, T3 — a `tell` has a reply and a deadline (contracts.md §4 "For S5.7", Amendment 134; D-426): the seat's `tell-answer`, in
  * reply to it, is a message to the Admin — no ticket, told to him (`notify.bora`, its item the answer) — and closes the tell's wait. No
  * answer by the deadline is a hold of the Admin's on the tell's thread (FLAG_THREAD-09, S5.6's effect `hold`), released by the seat's
  * answer (FLAG_THREAD-11) or by his ruling `done` (FLAG_THREAD-03). The walker plays no expiry: this is where the deadline passes.
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.minutes
 class ATellHasAnAnswerSpec : StringSpec({
     afterTest { Office.checkAndCloseAll() }
     fun Office.tell(): Answer = bora("""{"kind": "tell", "to": "coder-1", "subject": "a word", "args": {"seat": "coder-1"}, "body": "where are you?"}""")
-    fun Office.answer(re: String): Answer = send("coder-1", """{"kind": "answer", "re": "$re", "subject": "an answer", "body": "at T4, the specs are red\nI mend them next"}""")
+    fun Office.answer(re: String): Answer = send("coder-1", """{"kind": "tell-answer", "re": "$re", "subject": "an answer", "body": "at T4, the specs are red\nI mend them next"}""")
     fun Office.waits(): List<String> = mailroom.open("coder-1")
     fun Office.delivered(id: String): Record = readBack().lines.filterIsInstance<Record>().single { it.event == "delivered" && it.plain()["id"] == id }
 

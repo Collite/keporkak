@@ -426,6 +426,15 @@ facts:
     returns: bool — an operation is in flight on this office, but `office.swap` and a robot's wake of a role kept
       for a seat of it that is not live (it cannot be given; the start after the swap finds it again); never unknown
     source: L
+  office.stopped:  # S5.7 (D-424): the record of a service's stop — a fact the daemon's next start records once; no rule reads it
+    params: —
+    returns: 'text — how the service last ended: stop, restart or swap-back (the Admin''s hand), service (its unit stopped: just stop,
+      systemctl, a swap), or unasked (no stop left its mark: crashed or killed); its evidence when and by whom'
+    source: O
+  office.started:  # S5.7 (D-424): the record of a service's start — a fact each start records once; no rule reads it
+    params: —
+    returns: 'time — when the daemon started; its evidence what it started after and the commit it runs'
+    source: O
   office.swap_owed:
     params: —
     returns: bool — a daemon built at a stage's exit (`office.build` ended `ok`) is kept, the office does not run

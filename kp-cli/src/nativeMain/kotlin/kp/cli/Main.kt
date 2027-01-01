@@ -9,7 +9,21 @@ import kotlinx.cinterop.toKString
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.pointed
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
+import kotlinx.cinterop.set
 import platform.posix.EINTR
+import platform.posix.O_RDONLY
+import platform.posix.execvp
+import platform.posix.fork
+import platform.posix.getpwuid
+import platform.posix.open
+import platform.posix.usleep
+import platform.posix.waitpid
 import platform.posix.SHUT_WR
 import platform.posix.close
 import platform.posix.shutdown
@@ -90,6 +104,58 @@ object NativeMachine : Machine {
             link.endInput()
         }
     }
+
+    /** S5.7 T6: the whole file, read with the platform's own calls; null when it cannot be opened or read, or is no UTF-8. */
+    override fun readFile(path: String): String? {
+        val fd = open(path, O_RDONLY)
+        if (fd < 0) return null
+        try {
+            val bytes = ArrayList<Byte>()
+            val buffer = ByteArray(INPUT_BUFFER)
+            while (true) {
+                val count = buffer.usePinned { read(fd, it.addressOf(0), buffer.size.convert()) }
+                if (count < 0L && errno == EINTR) continue
+                if (count < 0L) return null
+                if (count == 0L) break
+                for (at in 0 until count.toInt()) bytes.add(buffer[at])
+            }
+            return try {
+                bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+            } catch (failure: CharacterCodingException) {
+                null
+            }
+        } finally {
+            close(fd)
+        }
+    }
+
+    /**
+     * S5.7 T6: [words] run in a child — `fork`, then `execvp`, which finds the command on the PATH — with this process's input, output
+     * and errors; its exit, as the shell gives it. A child that cannot run its command exits 127, as the shell's does.
+     */
+    override fun run(words: List<String>): Int = memScoped {
+        val argv = allocArray<kotlinx.cinterop.CPointerVar<ByteVar>>(words.size + 1)
+        words.forEachIndexed { at, word -> argv[at] = word.cstr.ptr }
+        argv[words.size] = null
+        val child = fork()
+        if (child < 0) return@memScoped 127
+        if (child == 0) {
+            execvp(words.first(), argv)
+            _exit(127)
+        }
+        val status = alloc<IntVar>()
+        while (waitpid(child, status.ptr, 0) < 0) {
+            if (errno != EINTR) return@memScoped 127
+        }
+        val raw = status.value
+        if (raw and 0x7f == 0) (raw shr 8) and 0xff else 128 + (raw and 0x7f)
+    }
+
+    override fun pause(millis: Long) {
+        usleep((millis * 1000).toUInt())
+    }
+
+    override fun userName(uid: Long): String? = getpwuid(uid.toUInt())?.pointed?.pw_name?.toKString()
 
     private const val INPUT_BUFFER = 4096
 }

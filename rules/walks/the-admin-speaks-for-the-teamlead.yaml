@@ -1,4 +1,4 @@
-# S5.7 T4 (D-425): the Admin could not speak for a role. `sudo kp as <role> <kind> … --reason <text>` sends his own signed `as` —
+# S5.7 T4 (D-425): the Admin could not speak for a role. `sudo kp as <role> <kind> … --reason <text>` sends his own signed `as-role` —
 # the role and the kind, his reason its body — and then the role's message, from the role, by bora-cli, judged as the role's own.
 # It stands over "who may send" and nothing else: a status-report is the TeamLead's, the Admin's own is refused; sent as the
 # TeamLead's it is delivered; and its guard — a status report only tells, no bora_now — refuses it as it would the TeamLead's.
@@ -27,7 +27,7 @@ steps:
     state: building
 - id: as-1
   who: bora
-  kind: as
+  kind: as-role
   signed: bora
   args:
     role: teamlead
@@ -44,7 +44,7 @@ steps:
     state: building
 - id: as-2
   who: bora
-  kind: as
+  kind: as-role
   signed: bora
   args:
     role: teamlead
@@ -63,11 +63,11 @@ steps:
     refused_by: status-report
     state: building
 - who: bora
-  kind: as
+  kind: as-role
   args:
     role: teamlead
     kind: status-report
   expect:
     refused: true
-    refused_by: as
+    refused_by: as-role
     state: building

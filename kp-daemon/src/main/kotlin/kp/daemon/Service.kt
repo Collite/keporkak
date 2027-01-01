@@ -124,7 +124,8 @@ object Service {
         // fails says one line and leaves the start as it was. It is closed before the seats, as what runs beside the mailroom.
         val shown = boardOf(seated.office, world.view, transcripts, own.keporkak.resolve("board"), board ?: environment[BOARD_LISTEN] ?: entry.listen["board"], say, boardRunning,
             bound = { seat -> driving?.binding(seat)?.let { it.model to it.effort } }, reports = { driving?.reports().orEmpty() })
-        val daemon = phases.timed("the socket open") { Daemon.start(seated.office, world.view, socket, peers, beside = shown + listOf(seated), say = say, transcripts = transcripts, end = end) }
+        val daemon = phases.timed("the socket open") { Daemon.start(seated.office, world.view, socket, peers, beside = shown + listOf(seated), say = say, transcripts = transcripts, end = end,
+            own = own, environment = environment) }
         phases.done()
         return Running(daemon, seated).also(swapEnding::started)
     }

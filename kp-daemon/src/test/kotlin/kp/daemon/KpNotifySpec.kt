@@ -63,11 +63,11 @@ class KpNotifySpec : StringSpec({
 
                 // S5.7 T1 (D-426): a seat's answer to the Admin's tell is a message told to him — in kp inbox, raised by kp-notify.
                 val tell = (hero.office.submit(Sender.Bora(signed = true), json("""{"kind": "tell", "stage": "$stage", "subject": "a word", "args": {"seat": "reviewer-1"}, "body": "where are you?"}""")) as kp.mailroom.Offer.Answered).answer.id
-                val answer = (hero.office.submit(Sender.Seat("reviewer-1"), json("""{"kind": "answer", "stage": "$stage", "re": "$tell", "subject": "an answer", "body": "reviewing"}""")) as kp.mailroom.Offer.Answered).answer.id
+                val answer = (hero.office.submit(Sender.Seat("reviewer-1"), json("""{"kind": "tell-answer", "stage": "$stage", "re": "$tell", "subject": "an answer", "body": "reviewing"}""")) as kp.mailroom.Offer.Answered).answer.id
                 // The signed tell is Bora back: the Deputy's digest is told to him before it (DEP-8).
                 fakes.until("the answer raised") { fakes.notifications().any { answer in it } }
-                inbox().any { it.startsWith("$answer · answer · $stage · from reviewer-1") } shouldBe true
-                fakes.notifications().filter { answer in it } shouldBe listOf("$answer answer|$stage|rolls: none")
+                inbox().any { it.startsWith("$answer · tell-answer · $stage · from reviewer-1") } shouldBe true
+                fakes.notifications().filter { answer in it } shouldBe listOf("$answer tell-answer|$stage|rolls: none")
             } finally {
                 started.destroy()
                 started.waitFor(10, TimeUnit.SECONDS)

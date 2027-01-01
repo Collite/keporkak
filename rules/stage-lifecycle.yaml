@@ -2270,7 +2270,7 @@ flag_thread:
     effects: []
   - from: asked
     to: answered
-    kind: answer
+    kind: tell-answer
     guard: 'the seat answers the Admin''s tell before its deadline (S5.7, D-426) · told to him, nothing more'
     id: FLAG_THREAD-10
     'on': message
@@ -2299,7 +2299,7 @@ flag_thread:
           eq: ruled
   - from: held
     to: answered
-    kind: answer
+    kind: tell-answer
     guard: 'the seat answers the Admin''s tell after its deadline (S5.7) · the hold on the thread is released'
     id: FLAG_THREAD-11
     'on': message

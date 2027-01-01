@@ -25,7 +25,7 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
-- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `answer`, in two lines of
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `tell-answer`, in two lines of
   body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # Coder
@@ -102,7 +102,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `review-request` | teamlead | attest: done_lines_hold · optional: found (a list) | PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried (fan-out found-batch) | A | 3 / stage | review-bind |
 | `repair-done` | reviewer | verdict | new commits since the verdict · CI green · per open blocker a line of your comment on the PR that begins with its id, or with a list marker and the id (all observed) | A | 4 / stage | re-verdict |
 | `master-taken` | reviewer | take | new commits since the take-master it names in take (observed) · CI green on the head (observed) · the merge of origin/master, conflicts resolved and nothing else changed | A | 2 / stage | re-verdict |
-| `answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
+| `tell-answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git, gh (own PR), just, the repo's build and test tools

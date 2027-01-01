@@ -1736,10 +1736,10 @@ kinds:
     max_fires: 1000000
     deadline: 2h  # S5.7 (D-426): the seat's answer is awaited this long; none by then is a hold of the Admin's (FLAG_THREAD-09)
     on_expiry: 'a hold of the Admin''s on the thread: released by the seat''s answer, or by his ruling done (sudo kp rule <id> done)'
-    reply: answer
+    reply: tell-answer
     replies:
-    - answer
-    note: his text, delivered to the seat as his word; an idle seat is woken with it, a seat in a turn reads it when the turn ends (D-295); the seat answers with answer (S5.7)
+    - tell-answer
+    note: his text, delivered to the seat as his word; an idle seat is woken with it, a seat in a turn reads it when the turn ends (D-295); the seat answers with tell-answer (S5.7)
     args:
       attest:
         type: array
@@ -1756,7 +1756,7 @@ kinds:
     - signed: bora
     - arg: seat
     expiry: []
-  answer:  # S5.7 (D-426): a seat's answer to the Admin's tell — told to him in kp inbox, through kp-notify, printed by kp tell --wait
+  tell-answer:  # S5.7 (D-426): a seat's answer to the Admin's tell — told to him in kp inbox, through kp-notify, printed by kp tell --wait
     from: principal | teamlead | pool | coder | reviewer | qa | deputy | retro | reaper
     to: bora
     fires: 'flag thread: asked | held→answered'
@@ -1782,7 +1782,7 @@ kinds:
     - re: kind
       eq: tell
     expiry: []
-  as:  # S5.7 (D-425): the Admin speaks for a role — this message carries his reason; the role's own message follows it
+  as-role:  # S5.7 (D-425): the Admin speaks for a role — this message carries his reason; the role's own message follows it
     from: bora
     to: mailroom
     fires: '-'

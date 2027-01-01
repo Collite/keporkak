@@ -46,7 +46,7 @@ class ATellWaitsForItsAnswerSpec : StringSpec({
             val tell = office.id("tell")
             ran.isDone shouldBe false
 
-            val answer = office.send("teamlead-1", """{"kind": "answer", "re": "$tell", "subject": "an answer", "body": "at T4, the specs are red\nI mend them next"}""")
+            val answer = office.send("teamlead-1", """{"kind": "tell-answer", "re": "$tell", "subject": "an answer", "body": "at T4, the specs are red\nI mend them next"}""")
 
             val said = ran.get(20, TimeUnit.SECONDS)
             said.code shouldBe 0

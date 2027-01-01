@@ -25,7 +25,7 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
-- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `answer`, in two lines of
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `tell-answer`, in two lines of
   body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # Pool Manager
@@ -77,7 +77,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | kind | to | must carry in args | allowed when | class | cap / window | you then get |
 |---|---|---|---|---|---|---|
 | `ruling-request` | bora | happened · work · type (a list of strings) · default · citation · optional: after, not, seat | carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat | B | 3 / stage | ruling |
-| `answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
+| `tell-answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 | `session-report` | teamlead | seat · role | - | A | 12 / stage | - |
 | `seat-gone` | board | seat | pid/pty gone or protocol closed (observed) · an open in_progress tool call is busy, not gone | A | 30 / stage | - |
 | `re-seated` | board | seat | inbox replayed · ≤ 3 events per stage | A; C if seat_gone_events > cap.reseats_before_cc | 30 / stage | - |

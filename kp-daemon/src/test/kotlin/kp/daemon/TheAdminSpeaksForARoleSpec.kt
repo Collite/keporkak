@@ -30,12 +30,12 @@ class TheAdminSpeaksForARoleSpec : StringSpec({
     "as teamlead: a kind the Admin may not send himself is delivered as the TeamLead's — from teamlead, by bora-cli, signed, with his reason" {
         TestOffice().use { office ->
             val own = office.office.submit(Sender.Bora(signed = true), json("""{"kind": "status-report", "subject": "mine", "args": {"doing_now": "x", "after_approval": "y"}}"""))
-            (own as kp.mailroom.Offer.Answered).answer.status shouldBe Status.REFUSED
+            (own as kp.mailroom.Offer.Answered).answer.let { listOf(it.status, it.rule, it.requirement) } shouldBe listOf(Status.REFUSED, "status-report", "from: principal | teamlead | pool")
 
             val said = office.kp(*report, "--reason", "teamlead-1", "is", "gone", "and", "the", "board", "must", "say", "so", peer = ROOT)
 
             said.code shouldBe 0
-            val speaking = office.messages().single { it.kind == "as" }
+            val speaking = office.messages().single { it.kind == "as-role" }
             val spoken = office.messages().single { it.kind == "status-report" && it.from.value == "teamlead" }
             listOf(speaking.from.value, speaking.by, speaking.signed, speaking.body, speaking.plainArgs) shouldBe
                 listOf("bora", "bora-cli", true, "teamlead-1 is gone and the board must say so", mapOf("role" to "teamlead", "kind" to "status-report"))

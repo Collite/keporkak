@@ -531,6 +531,46 @@ exceptions:
     code: const val FOLLOW_MILLIS = 30_000L
     line: const val FOLLOW_MILLIS = 30_000L
     reason: '`kp` following the log: how long it waits for the next change before it looks again'
+  - shape: timer
+    in: KpCommands.log
+    code: 'minusSeconds(it.inWholeSeconds)'
+    line: 'val from = since?.let { office.clock.now().minusSeconds(it.inWholeSeconds) }'
+    reason: 'S5.7 T5 (contracts.md §6 "For S5.7", Amendment 134): `kp log --since <duration>` — the time the Admin typed, counted back from the office''s clock, as `kp status --since` counts it: which messages of the log are printed; a read, nothing judged, written or told'
+  - shape: comparison
+    in: KpCommands.log
+    code: 'isBefore(from)'
+    line: 'return (words[STAGE_FLAG] == null || message.stage?.value == words[STAGE_FLAG]) && (words[KIND_FLAG] == null || message.kind == words[KIND_FLAG]) && (seat == null || seat == message.from.value || seat == message.to.value || message.cc.orEmpty().any { it.value == seat } || (message.args?.get(SEAT) as? JsonPrimitive)?.content == seat) && (from == null || !java.time.Instant.parse(message.at.value).isBefore(from))'
+    reason: 'S5.7 T5: `kp log` prints a message of the log only when it was written at or after the time `--since` names, and matches the stage, seat and kind the Admin typed — a filter of a read, the Admin''s own words; nothing is judged, written or told of it'
+  - shape: timer
+    in: KpCommands.log
+    code: 'await(version, GONE_MILLIS)'
+    line: 'version = office.changes.await(version, GONE_MILLIS)'
+    reason: 'S5.7 T5, T10: `kp log --follow` waits for the office''s next change, and at most a second, to look whether `kp` is still there — so that no place of the followers is kept for a client that has gone; a wait for a change, no judgement'
+  - shape: timer
+    in: KpCommands.awaitAnswer
+    code: 'await(version, HAND_POLL_MILLIS)'
+    line: 'version = office.changes.await(version, HAND_POLL_MILLIS)'
+    reason: 'S5.7 T2 (D-426): `kp tell --wait` waits for the office''s next change, at most HAND_POLL_MILLIS, to read the log again for the seat''s answer or the hold its tell''s expiry wrote — the rules'' outcomes, read; it decides nothing and ends when `kp` has gone'
+  - shape: kind
+    in: KpCommands.Companion.STOP
+    code: '"stop"'
+    line: 'const val STOP = "stop"'
+    reason: 'S5.7 T6 (D-423, D-424): the word of the command `kp stop`, the Admin''s hand on the service — a command''s name, as `kp seen` is; no message of the kind stop is built or judged by it'
+  - shape: timer
+    in: KpCommands.Companion.GONE_MILLIS
+    code: 'const val GONE_MILLIS = 1_000L'
+    line: 'const val GONE_MILLIS = 1_000L'
+    reason: 'S5.7 T5, T10: how often a followed log looks whether `kp` has gone — a second; a wait for a reader, nothing of the office turns on it'
+  - shape: kind
+    in: KpCommands.Companion.AS_ROLE
+    code: '"as-role"'
+    line: 'const val AS_ROLE = "as-role"'
+    reason: 'S5.7 T4 (D-425): the kind `as-role` of rules/message-kinds.yaml that `kp as` builds in the Admin''s name, as `kp` builds every kind of his (TELL, HANDS); the mailroom judges it, kp only sends it'
+  - shape: kind
+    in: KpCommands.Companion.ANSWER
+    code: '"tell-answer"'
+    line: 'const val ANSWER = "tell-answer"'
+    reason: 'S5.7 T2 (D-426): `kp tell --wait` prints the message of the seat''s reply kind, `tell-answer` (rules/message-kinds.yaml, the tell''s replies), once the mailroom has delivered it — it reads the log for the kind the rules name; it judges nothing'
   kp-daemon/src/main/kotlin/kp/daemon/Main.kt:
   - shape: comparison
     in: main
@@ -1184,6 +1224,57 @@ exceptions:
     code: const val POLL_MILLIS = 1_000L
     line: const val POLL_MILLIS = 1_000L
     reason: the walk player's waits for what a step expects
+  kp-daemon/src/main/kotlin/kp/daemon/ServiceHands.kt:
+  - shape: timer
+    in: ServiceHands.Run.Companion.PROCESS
+    code: 'waitFor(within.toMillis(), TimeUnit.MILLISECONDS)'
+    line: 'if (!process.waitFor(within.toMillis(), TimeUnit.MILLISECONDS)) {'
+    reason: 'S5.7 T7, T8: a command of the service''s hands — systemctl, systemd-run, git, the kept daemon''s fold — is waited for at most the time its call gives, then ended; what it said is printed to the Admin, nothing judged'
+  - shape: timer
+    in: ServiceHands.Run.Companion.PROCESS
+    code: 'get(1, TimeUnit.SECONDS)'
+    line: 'null to runCatching { output.get(1, TimeUnit.SECONDS) }.getOrDefault(emptyList())'
+    reason: 'S5.7 T7, T8: the output of a command ended for its time, taken for a second more — printed to the Admin as the command''s words; nothing turns on it'
+  - shape: timer
+    in: ServiceHands.Run.Companion.PROCESS
+    code: 'get(10, TimeUnit.SECONDS)'
+    line: '} else process.exitValue() to output.get(10, TimeUnit.SECONDS)'
+    reason: 'S5.7 T7, T8: the output of a command that ended, read to its end — printed to the Admin; a wait for a pipe, no judgement'
+  - shape: kind
+    in: ServiceHands.prove
+    code: '"remove"'
+    line: 'run.run(listOf(GIT, "-C", own.checkout.toString(), "worktree", "remove", "--force", tree.toString()), null, GIT_TIME, environment)'
+    reason: 'S5.7 T8: git''s own subcommand, `git worktree remove`, taking away the worktree the swap-back''s proof read the kept daemon''s rules from — git''s word, no kind of the rules'
+  - shape: timer
+    in: ServiceHands.end
+    code: 'sleep(ANSWERED_MILLIS)'
+    line: 'Thread.sleep(ANSWERED_MILLIS)'
+    reason: 'S5.7 T6: `kp stop` ends the daemon half a second after its answer is given, so that the Admin reads what it did before the socket goes — a wait for a write, no judgement'
+  - shape: kind
+    in: ServiceHands.Companion.STOP_HOW
+    code: '"stop"'
+    line: 'const val STOP_HOW = "stop"'
+    reason: 'S5.7 T6 (D-424): how a stop left its mark — `stop`, the Admin''s `kp stop` — written beside the socket and recorded by the next start as the fact office.stopped; a word of the record, no kind of the rules'
+  - shape: timer
+    in: ServiceHands.Companion.SYSTEMCTL_TIME
+    code: 'Duration.ofSeconds(30)'
+    line: 'private val SYSTEMCTL_TIME: Duration = Duration.ofSeconds(30)'
+    reason: 'S5.7 T7, T8: how long `systemctl --user restart --no-block` and `systemd-run --no-block` may take — they only queue a job of systemd''s; past it the Admin is told what it answered and nothing is restarted'
+  - shape: timer
+    in: ServiceHands.Companion.GIT_TIME
+    code: 'Duration.ofMinutes(2)'
+    line: 'private val GIT_TIME: Duration = Duration.ofMinutes(2)'
+    reason: 'S5.7 T8: how long git may take to add or remove the detached worktree the swap-back''s proof reads its rules from; past it the proof is said to have failed and nothing is swapped'
+  - shape: timer
+    in: ServiceHands.Companion.PROOF_TIME
+    code: 'Duration.ofMinutes(10)'
+    line: 'private val PROOF_TIME: Duration = Duration.ofMinutes(10)'
+    reason: 'S5.7 T8 (D-444): how long the kept daemon''s fold of today''s log may take; past it the proof has not passed and nothing is swapped — what the kept daemon said is printed to the Admin'
+  - shape: timer
+    in: ServiceHands.Companion.ANSWERED_MILLIS
+    code: 'private const val ANSWERED_MILLIS = 500L'
+    line: 'private const val ANSWERED_MILLIS = 500L'
+    reason: 'S5.7 T6: how long the daemon waits after `kp stop`''s answer before it ends — half a second for the answer to reach `kp`; no rule reads it'
   kp-daemon/src/main/kotlin/kp/daemon/Views.kt:
   - shape: timer
     in: Views.budgetLine

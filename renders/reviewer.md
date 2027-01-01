@@ -25,7 +25,7 @@ stage and the message kinds you may send.
   `ruling-request`.
 - A `budget-light` tells you a budget you own — a cap with an owner — is at its last quarter. It asks no reply: let it
   run out, or give units from a budget of yours as its line says. The caps still rule; a budget refuses nothing.
-- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `answer`, in two lines of
+- A `tell` is Bora's word to you, and he waits for your answer: `reply` to it with the kind `tell-answer`, in two lines of
   body — what you did or will do, and what he will see — in your first turn after reading it, before other work.
 
 # Reviewer
@@ -81,7 +81,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `re-verdict` | coder | verdict: PASS, PASS-FU or FIX FIRST · sha · blockers (a list of objects, each with id) · reviewed (a list of strings) · attest: introduced_by_fix, when it gives new_findings · optional: new_findings (a list), follow_ups (a list) | reviewed: the ids of the blockers open before it, as strings · blockers: only those still open, each an object with an id, so a pass carries blockers [] · a new finding only with introduced_by_fix (attested, logged) | A; C if not ((not (arg.verdict = FIX FIRST) or not (fix_rounds ≥ cap.fix_rounds_autonomous))) | 4 / stage | - |
 | `contract-flag` | principal | citation · optional: default | cites contracts.md § or a D-n | C | 2 / stage | - |
 | `classify-request` | bora | question · default | blocker-vs-follow-up question only (R5.4) | B | 3 / stage | ruling |
-| `answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
+| `tell-answer` | bora | nothing | in reply to a tell of the Admin's (re) · what the seat did or will do, in its body | A | 1000000 / stage | - |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git, gh (read the PR, post the review), just, the repo's test tools
