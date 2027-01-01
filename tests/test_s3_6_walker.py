@@ -15,7 +15,9 @@ It leaves out, each with its reason in the walker (`LEAVES`): of the walk, `defi
 `current`, `ctx`, `robot`, `subject`, `fired`, `observed` (S4.16: the last step's robots, which the trace prints),
 `first_candidate`, `in_group`, `group_sent`, `first_moved`, `used_operations`, `thread_hops`, `held_now` (S5.6: what the last step
 kept back, which the trace prints; what still waits is held), `released_now` (S5.6: what the last step let go, which the trace
-prints; what it did is held) and `history's order`; of a stage's machines, `seat` and `found_item`; of a record,
+prints; what it did is held), `settings` (S5.8: the walk's settings as written, the same in every order), `books` (S5.8: each
+budget's ceiling and what is left of it; what they decided is in the states, refusals and holds the end holds) and
+`history's order`; of a stage's machines, `seat` and `found_item`; of a record,
 `id`, `re`, `by` and `rule`.
 """
 import json
