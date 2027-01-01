@@ -86,4 +86,4 @@ Named thresholds: stage_exit_cadence = 5
 - **RET-3** on project.commit_push is ok: when the last stage of a phase exits — not on a phase whose plan row says open-ended, a lane every exit of which is no last one (S5.6); if stage.state = exited and plan.last_stage_exited and not (plan.open_ended) → wake your phase-retro mode; one unit of the budget retro_wakes
 
 ## Messages that reach you
-`qa-report`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `component-report`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

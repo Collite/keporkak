@@ -81,4 +81,4 @@ Executable rules run under your name. Rules marked persona are your instructions
 - **REAP-1** on clock.due changes: when the office's schedule gives the Reaper's scan a time of day, and it has passed today; if clock.due (name=reaper-scan) → wake your scan mode; one unit of the budget reaper_wakes
 
 ## Messages that reach you
-`qa-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`qa-report`, `component-report`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`

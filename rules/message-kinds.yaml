@@ -489,6 +489,132 @@ kinds:
       stage:
         msg: stage
     expiry: []
+  # ---- the component run and the run with containers (S5.11; architecture.md §10.8, §10.13)
+  component-request:
+    from: coder
+    to: qa
+    fires: '-'
+    guard: 'the hand-off asks QA for the component run on the pull request''s head (architecture.md §10.13) · the sha is the
+      head (observed) · names the component tests · `ran` says that every unit test and lint ran (attested) · a job of QA''s,
+      closed by its component-report'
+    class:
+      default: A
+      cases: []
+    max_fires: 3
+    deadline: 2h
+    on_expiry: nudge the asker
+    reply: component-report
+    opens:
+      job:
+        closes: [component-report]
+    replies:
+    - component-report
+    note: 'QA runs the component tests behind its own fence, and asks container-run for those that need containers; its
+      component-report is a delivery in the log, which the guard of merge reads where the repository has the office''s gate'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      sha:
+        type: string
+        required: true
+      tests:
+        type: string
+        required: true
+      ran:
+        enum:
+        - unit-tests-and-lints
+        required: true
+    window: stage
+    require:
+    - fact: pr.head
+      eq:
+        arg: sha
+    - arg: tests
+    expiry:
+    - emit: nudge
+      to:
+        re: from
+      args:
+        rule: component-request-expiry
+        failed_guard: 'QA has not reported the component run within two hours: ask once more on the head, or tell the TeamLead'
+  component-report:
+    from: qa
+    to:
+      re: from
+    cc:
+    - teamlead
+    fires: '-'
+    guard: 'outcome ∈ {pass, fail} · the sha the component run was on · pointers: the report, and the records of the runs
+      with containers it asked · a delivery in the log the guard of merge reads'
+    class:
+      default: A
+      cases: []
+    max_fires: 6
+    deadline: null
+    on_expiry: '-'
+    reply: '-'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      outcome:
+        enum:
+        - pass
+        - fail
+        required: true
+      sha:
+        type: string
+        required: true
+      report:
+        type: string
+        required: true
+    window: stage
+    require:
+    - arg: report
+    expiry: []
+  container-run:
+    from: qa
+    to: daemon
+    fires: '*active→* (T-118)'
+    guard: 'tests that need containers, run by the office on its own engine — outside every seat''s fence, behind one of
+      its own with none of the office''s secrets (architecture.md §10.8) · the sha and the tests are named · its deadline
+      bounds the run'
+    class:
+      default: A
+      cases: []
+    max_fires: 6
+    deadline: 60m
+    on_expiry: '-'
+    reply: '-'
+    note: 'answered by the operation''s record and a nudge to QA (T-119, T-120); the report is the run''s whole output'
+    args:
+      attest:
+        type: array
+        items:
+          enum:
+          - done_lines_hold
+          - introduced_by_fix
+          - floors_checked
+      sha:
+        type: string
+        required: true
+      tests:
+        type: string
+        required: true
+    window: stage
+    require:
+    - arg: sha
+    - arg: tests
+    expiry: []
   computer-use-session:
     from: qa
     to: bora
