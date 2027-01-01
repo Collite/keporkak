@@ -812,10 +812,12 @@ transitions:
   to: taking_master
   kind: take-master
   guard: 'S5.17 (P5 retro item 13): the merge was refused for a conflict with master or a stale head — the TeamLead asks its
-    coder to take master in · at most twice a stage (the kind''s max_fires), then a ruling-request to Bora'
+    coder to take master in · at most twice a stage (the kind''s max_fires), then a ruling-request to Bora · the pull request''s
+    head (observed): what master-taken counts its new commits from (T-117)'
   id: T-116
   'on': message
-  require: []
+  require:
+  - fact: pr.head  # S6.6 T4: observed here, so that T-117's pr.commits_since has a head to count from
   effects: []
 - from: taking_master
   to: re_review

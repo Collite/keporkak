@@ -47,7 +47,13 @@ private val REPOSITORIES get() = listOf("keporkak", "kp-toy", "project")
  * listens on. With [made], the log holds the stage's `worktree.create`, ended `ok` on that branch in `kp-toy` (S3.11).
  * Its world is the service's ([ServiceWorld]), and its journal is kept; the pin facts read this checkout's profiles (S4.5).
  */
-class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"), up: Boolean = true, made: Boolean = true) : AutoCloseable {
+class GitHubOffice(
+    states: Map<String, String> = mapOf(TOY_STAGE to "building"),
+    up: Boolean = true,
+    made: Boolean = true,
+    /** S6.6 T4: the office's performers; each operation ends `ok` by default. */
+    operations: Operations = Operations { _, done -> done(OperationResult.Ok()) },
+) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "github-")
     val project: Path = repository(folder.resolve("project")).also { project ->
         write(project, "toy/tasks-p0-s0.1-skeleton.md", LIST)
@@ -72,7 +78,7 @@ class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"),
     // Rules that do not load stop the office here with their problems, each naming its line (S3.12).
     private val rules = InForceRules.of(RuleFiles(root).read()).let { (rules, load) -> rules ?: error("the rules do not load: ${load.problems.joinToString("; ")}") }
     val world = ServiceWorld(ProjectWorld.of(rules, "panda", project) { journal += it }, GitHubWorld.of("panda", project, api, root = checkout) { journal += it })
-    val office: Office = Office.start("panda", project, root, world, Operations { _, done -> done(OperationResult.Ok()) }, NoSeats, Clock { Instant.parse("2026-11-21T09:00:00Z") })
+    val office: Office = Office.start("panda", project, root, world, operations, NoSeats, Clock { Instant.parse("2026-11-21T09:00:00Z") })
         .also(world::reading)
 
     init {
@@ -91,6 +97,9 @@ class GitHubOffice(states: Map<String, String> = mapOf(TOY_STAGE to "building"),
         val judged = lines.filterIsInstance<kp.model.Record>().first { it.json["id"]?.jsonPrimitive?.content == id && it.json["event"]?.jsonPrimitive?.content in setOf("delivered", "refused") }
         return judged.json["observed"]?.jsonObject.orEmpty().mapValues { (_, value) -> if (value is JsonPrimitive && !value.isString) value.content else value.toString() }
     }
+
+    /** [stage]'s state, as the office's fold holds it (S6.6 T4). */
+    fun state(stage: String): String? = office.state.machine("stage", stage)?.state
 
     fun endsWithAJudgedLine(): Boolean = office.lines().last().entry is kp.model.Judged && Judgements.outsideAJudgement(office.lines().map { it.entry }).isEmpty()
 
