@@ -119,8 +119,13 @@ private fun home(path: String): Path = if (path == "~" || path.startsWith("~/"))
  * commit holds of it is what the office reads; the working file is never read as the settings.
  */
 class SettingsFile(val path: Path) {
-    val repository: Path? by lazy { git(path.parent.takeIf { it.isDirectory() } ?: return@lazy null, "rev-parse", "--show-toplevel")?.let(Path::of) }
-    val inRepository: String? get() = repository?.let { top -> runCatching { top.toRealPath().relativize(path.parent.toRealPath().resolve(path.fileName)).toString() }.getOrNull() }
+    /** The nearest folder of [path] that is there: a company's folder is made at its first write. */
+    private val standing: Path? get() = generateSequence(path.toAbsolutePath().parent) { it.parent }.firstOrNull { it.isDirectory() }
+    val repository: Path? by lazy { git(standing ?: return@lazy null, "rev-parse", "--show-toplevel")?.let(Path::of) }
+    val inRepository: String? get() = repository?.let { top ->
+        val there = standing ?: return@let null
+        runCatching { top.toRealPath().relativize(there.toRealPath().resolve(there.relativize(path.toAbsolutePath()))).toString() }.getOrNull()
+    }
 
     /** The text [commit] holds of the file; null when git does not hold the commit, or the file in it. */
     fun atOrNull(commit: String): String? {

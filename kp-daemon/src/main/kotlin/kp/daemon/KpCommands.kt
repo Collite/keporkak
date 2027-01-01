@@ -48,6 +48,9 @@ class KpCommands(
             // KP S5.5 T10, T7, T8: the budgets; one budget and its last movements; the Admin's top-up and his reset of the day.
             BUDGETS -> if (args.isNotEmpty()) usage(out, "kp budgets") else print(out, table.view(Views.BUDGETS)!!.text())
             Views.BUDGET -> budget(args, peer, out)
+            // KP S5.8 T7, T9, T13: a gauge moved, or a dry move; the settings in force.
+            GAUGE_COMMAND -> gauge(args, peer, out)
+            SETTINGS -> if (args.isNotEmpty()) usage(out, "kp settings") else print(out, table.view(Views.SETTINGS)!!.text())
             MESSAGES -> messages(args, out)
             TRANSCRIPT -> transcript(args, out)
             VIEW -> view(args, out)
@@ -137,6 +140,12 @@ class KpCommands(
     private fun budget(args: List<String>, peer: Peer, out: Out): Int {
         val name = args.firstOrNull() ?: return usage(out, BUDGET_FORM)
         if (name == RESET_DAY) return if (args.drop(1).isEmpty()) submit(out, peer, input(RESET_DAY)) else usage(out, BUDGET_FORM)
+        // KP S5.8 T10: `kp budget set <name> <n>` — the kind `budget-set`, the budget's starting allotment from its next window.
+        if (name == SET_WORD) {
+            val units = args.getOrNull(2)?.takeIf { WHOLE.matches(it) }?.toLong()
+            if (args.size != 3 || units == null) return usage(out, BUDGET_FORM)
+            return written(out, peer, input(BUDGET_SET, args = mapOf(BUDGET_ARG to JsonPrimitive(args[1]), UNITS_ARG to JsonPrimitive(units))))
+        }
         val units = args.getOrNull(1)?.let { UNITS_WORD.matchEntire(it)?.groupValues?.get(1) }
         if (units == null) {
             args.getOrNull(2)?.let { return usage(out, BUDGET_FORM) }
@@ -149,6 +158,62 @@ class KpCommands(
         val seat = subject?.takeUnless { STAGE_ID.matches(it) }
         val words = mapOf(BUDGET_ARG to JsonPrimitive(name), UNITS_ARG to JsonPrimitive(units.toLong())) + listOfNotNull(seat?.let { SEAT_ARG to JsonPrimitive(it) })
         return submit(out, peer, input(TOP_UP, stage = stage, args = words))
+    }
+
+    /**
+     * KP S5.8 T7, T8, T9 (D-420, D-422, D-455): `kp gauge <name> <position> [--project | --phase <phase>] [--now] [--dry]` — with
+     * `--dry`, what the move would change, and nothing sent; without it the kind `gauge`, signed under sudo, for the company's settings,
+     * the project's, or a phase's in the project's; `--now` reaches a running phase. The mailroom judges it as any message, and its
+     * answer is followed by what its `settings.write` gave — the commit in force, or why nothing was written. kp decides nothing.
+     */
+    private fun gauge(args: List<String>, peer: Peer, out: Out): Int {
+        val words = ArrayList<String>()
+        var scope = COMPANY
+        var phase: String? = null
+        var now = false
+        var dry = false
+        val each = args.iterator()
+        while (each.hasNext()) when (val word = each.next()) {
+            PROJECT_FLAG -> if (scope != COMPANY) return usage(out, GAUGE_FORM) else scope = PROJECT
+            PHASE_FLAG -> if (scope != COMPANY || !each.hasNext()) return usage(out, GAUGE_FORM) else { scope = PHASE; phase = each.next() }
+            NOW_FLAG -> if (now) return usage(out, GAUGE_FORM) else now = true
+            DRY_FLAG -> if (dry) return usage(out, GAUGE_FORM) else dry = true
+            else -> words += word
+        }
+        if (words.size != 2 || phase?.let { PHASE_ID.matches(it) } == false) return usage(out, GAUGE_FORM)
+        val (name, position) = words
+        if (dry) return views.gaugeDry(name, position, scope, phase)?.let { print(out, it) }
+            ?: NOT_FOUND.also { out.line("kp: the rules name no gauge ${printable(name)} — kp settings lists them") }
+        val gaugeArgs = listOfNotNull(GAUGE_ARG to JsonPrimitive(name), POSITION_ARG to JsonPrimitive(position), SCOPE_ARG to JsonPrimitive(scope),
+            phase?.let { PHASE_ARG to JsonPrimitive(it) }, if (now) NOW_ARG to JsonPrimitive(true) else null).toMap()
+        return written(out, peer, input(GAUGE_KIND, args = gaugeArgs))
+    }
+
+    /**
+     * KP S5.8 T7, T10: submits [input] — a `gauge` or a `budget-set` — in Bora's name, signed under sudo, and answers with the mailroom's
+     * answer and, delivered, with what its `settings.write` gave: the scope and the commit in force, and whether it was pushed; or why
+     * nothing was written — the loader's words. It waits for the result at most as long as a hand on a seat does.
+     */
+    private fun written(out: Out, peer: Peer, input: JsonObject): Int {
+        val version = office.changes.version()
+        val answer = (office.submit(Sender.Bora(signed = peer.root), input) as? Offer.Answered)?.answer ?: error("kp built input that is no message: $input")
+        out.line(said(answer))
+        if (answer.status == Status.REFUSED && !peer.root) out.line("   (unsigned: a setting is moved only under sudo — sudo kp …)")
+        if (answer.status != Status.DELIVERED) return REFUSED
+        var seen = version
+        val until = System.nanoTime() + handWait.toNanos()
+        while (true) {
+            val result = office.counted().filterIsInstance<kp.model.Op>().lastOrNull { it.cause == answer.id && it.op == SETTINGS_WRITE && it.phase != REQUESTED }
+            if (result != null) {
+                val fields = result.result.orEmpty().mapValues { (it.value as? JsonPrimitive)?.content }
+                return if (result.phase == OK_PHASE) OK.also {
+                    out.line("   settings.write: the ${fields[SCOPE_ARG]}'s settings at ${fields[COMMIT]?.take(SHA_SHOWN)}, in force from now")
+                    if (fields[PUSHED] != "true") out.line("   its push was refused: ${printable(fields[REASON].orEmpty())} — the commit is in force here, and the office's next push of the project takes it")
+                } else REFUSED.also { out.line("   settings.write: failed — ${printable(result.reason.orEmpty())}; the set in force stays") }
+            }
+            if (office.closed || System.nanoTime() > until) return OK.also { out.line("   settings.write: no result yet — still in flight; kp settings says what is in force") }
+            seen = office.changes.await(seen, HAND_POLL_MILLIS)
+        }
     }
 
     /** `--before <key>` and `--match <text>`, each at most once, as `kp messages` and `kp view messages` take them; null: not this form. */
@@ -522,10 +587,36 @@ class KpCommands(
         const val BUDGET_ARG = "budget"
         const val UNITS_ARG = "units"
         const val SEAT_ARG = "seat"
-        const val BUDGET_FORM = "kp budget <name> [<stage | seat>] · kp budget <name> +<n> [<stage | seat>] · kp budget reset-day"
+        const val BUDGET_FORM = "kp budget <name> [<stage | seat>] · kp budget <name> +<n> [<stage | seat>] · kp budget reset-day · kp budget set <name> <n>"
+        /** KP S5.8 T7, T9, T10, T13: the commands of the settings, their kinds and their words. */
+        const val GAUGE_COMMAND = "gauge"
+        const val SETTINGS = Views.SETTINGS
+        const val GAUGE_KIND = "gauge"
+        const val BUDGET_SET = "budget-set"
+        const val SETTINGS_WRITE = "settings.write"
+        const val SET_WORD = "set"
+        val WHOLE = Regex("^[1-9][0-9]{0,5}$")
+        const val PROJECT_FLAG = "--project"
+        const val PHASE_FLAG = "--phase"
+        const val NOW_FLAG = "--now"
+        const val DRY_FLAG = "--dry"
+        val PHASE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+$")
+        const val COMPANY = "company"
+        const val PROJECT = "project"
+        const val PHASE = "phase"
+        const val GAUGE_ARG = "gauge"
+        const val POSITION_ARG = "position"
+        const val SCOPE_ARG = "scope"
+        const val PHASE_ARG = "phase"
+        const val NOW_ARG = "now"
+        const val COMMIT = "commit"
+        const val PUSHED = "pushed"
+        const val REASON = "reason"
+        const val SHA_SHOWN = 12
+        const val GAUGE_FORM = "kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now] [--dry]"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
-        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS)
+        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS)
         const val TAIL = "--tail"
         /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
         const val FOLLOWERS = 8
@@ -534,7 +625,7 @@ class KpCommands(
         /** How often a followed transcript is looked at for lines written since. */
         const val TRANSCRIPT_POLL_MILLIS = 250L
         const val MESSAGES_FORM = "kp messages [--before <key>] [--match <text>]"
-        const val VIEW_FORM = "kp view <inbox | stages | seats | messages [--before <key>] [--match <text>] | plan | holds | budgets | item <key> | message <id> | hold <key> | budget <name> [<subject>]>"
+        const val VIEW_FORM = "kp view <inbox | stages | seats | messages [--before <key>] [--match <text>] | plan | holds | budgets | settings | item <key> | message <id> | hold <key> | budget <name> [<subject>]>"
         /** KP S5.5 T10: a budget's page is named by the budget, and the stage or seat it is kept for when the budget has more than one. */
         val BUDGET_PAGE_WORDS = setOf(1, 2)
         const val TRANSCRIPT_FORM = "kp transcript <seat> [--tail <n>] [--follow]"
@@ -551,6 +642,11 @@ class KpCommands(
             "kp budgets                         each budget spent from: whose it is, what is left, its light, when its window ends",
             "kp budget <name> [<stage | seat>]  one budget and its last movements",
             "sudo kp budget <name> +<n> [<stage | seat>]   adds n units to it · sudo kp budget reset-day: the day's budgets begin anew",
+            "sudo kp budget set <name> <n>      the budget's starting allotment, from its next window — a setting, committed",
+            "kp settings                        each gauge's position by scope, who moved it and when, its preset; the zone; stray changes",
+            "sudo kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now]",
+            "                                   moves a gauge — the company's, the project's or a phase's; --now reaches a running phase",
+            "kp gauge <name> <position> [--project | --phase <p>] --dry   what the move would change; nothing is sent",
             "kp show h-<seq>                    one hold's page: its chain, then each link on a line of its own",
             "kp transcript <seat> [--tail <n>] [--follow]",
             "                                   the seat's transcript; --follow then each line as it is written",
