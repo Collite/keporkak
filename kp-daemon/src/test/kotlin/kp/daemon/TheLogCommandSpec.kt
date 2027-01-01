@@ -39,7 +39,7 @@ class TheLogCommandSpec : StringSpec({
             ids("--stage", "KP/P1/S1.1") shouldBe listOf(first)
             ids("--seat", "reviewer-1") shouldBe listOf(second)
             ids("--seat", "coder-1") shouldBe listOf(second, first)
-            ids("--seat", "teamlead") shouldBe listOf(first) // as the addressee of coder-1's started, and of nothing else
+            ids("--seat", "mailroom") shouldBe listOf(third) // the addressee of the Admin's away, and named nowhere else
             ids("--kind", "away") shouldBe listOf(third)
             ids("--since", "90m") shouldBe listOf(third, second)
             ids("--seat", "coder-1", "--since", "90m") shouldBe listOf(second)
