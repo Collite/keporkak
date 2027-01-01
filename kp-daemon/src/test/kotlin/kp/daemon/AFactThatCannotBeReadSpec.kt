@@ -31,7 +31,7 @@ class AFactThatCannotBeReadSpec : FreeSpec({
             answer.unreadable!! shouldContain "the Planner's to mend"
             // `kp show` of the message says it in a sentence, and `kp status` once.
             office.kp("show", answer.id) shouldContain "refused by assignment-proposal: plan.predecessors_exited could not be read: plan.md#L5: "
-            office.kp("status").lines().filter { it.startsWith("could not read · KP/P3/S3.1 · 1 refusal,") } shouldHaveSize 1
+            office.kp("status").lines().filter { it.startsWith("could not read · KP/P3/S3.1 · refused 1 times,") } shouldHaveSize 1
         }
     }
 
@@ -40,7 +40,7 @@ class AFactThatCannotBeReadSpec : FreeSpec({
             office.edit(office.project, "plan.md") { it.replace("| **S3.1 Facts** | — |", "| **S3.1 Facts** | — (after S3.0's review) |") }
             repeat(3) { office.send("teamlead", proposal("KP/P3/S3.1")) should refusedBy("assignment-proposal", """{"fact":"plan.predecessors_exited"}""") }
             office.office.state.refusalsOn("teamlead", "2026-11-20") shouldBe 0L
-            office.kp("status").lines().filter { it.startsWith("could not read · KP/P3/S3.1 · ") }.single() shouldContain "3 refusals"
+            office.kp("status").lines().filter { it.startsWith("could not read · KP/P3/S3.1 · ") }.single() shouldContain "refused 3 times"
         }
     }
 

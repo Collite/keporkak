@@ -389,7 +389,7 @@ internal class Views(
 
     /**
      * KP S6.7 T1, T2 (contracts.md §2.2, Amendment 138): for the last day's refusals that name a fact that could not be read, each
-     * stage and cause once — `could not read · <stage> · <n> refusals, the last at <time>: <fact> could not be read: <file:line: words>`
+     * stage and cause once — `could not read · <stage> · refused <n> times, the last at <time>: <fact> could not be read: <file:line: words>`
      * — of the stage or effort [filter] names, or all; a seat's filter shows none. The words are the refusal record's; none compared.
      */
     private fun unreadableLines(filter: String?): List<String> {
@@ -401,7 +401,7 @@ internal class Views(
             .filter { refused -> filter == null || stages[refused.id]?.let { it == filter || it.startsWith("$filter/") } == true }
             .groupBy { stages[it.id] to it.unreadable!! }
             .map { (key, all) ->
-                "could not read · ${key.first ?: "no stage"} · ${all.size} refusal${if (all.size == 1) "" else "s"}, the last at ${time(all.last().at.value)}: ${printable(key.second)}"
+                "could not read · ${key.first ?: "no stage"} · refused ${all.size} times, the last at ${time(all.last().at.value)}: ${printable(key.second)}"
             }
     }
 
