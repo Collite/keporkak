@@ -306,6 +306,12 @@ class EveryRobotRuleSpec : StringSpec() {
                 changed("master.check", "red", params = mapOf("repo" to "kp-toy"))
             }
         }
+        rule("TL-6", "the whole check the office started beside the review ended green on a passed stage: the TeamLead's seat woken in land (S6.7)") {
+            night(seed = "passed").apply {
+                facts.set("whole.run", "green")
+                changed("whole.run", "green", stage = STAGE, params = mapOf("stage" to STAGE, "repo" to "keporkak", "run" to "19930"))
+            }
+        }
         rule("RET-1", "a stage exits after a FIX FIRST or a stop: the stage-retro mode woken") {
             night(seed = "merged", counters = """{"fix_rounds": 1}""").apply {
                 facts.set("status.entry_present", true)
