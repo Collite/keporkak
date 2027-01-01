@@ -221,6 +221,9 @@ internal class Views(
      * whether the work is fine, the lines to type (each on its own line, in order), what he will see, what not to do; then its
      * default and its citation, last. None for a message that carries none of the first three: it is printed as before.
      */
+    /** KP S6.7 T5: whether a line to type is the office's own: it begins `kp ` or `sudo kp `. */
+    private fun officeLine(line: String): Boolean = line.trim().let { it.startsWith("kp ") || it.startsWith("sudo kp ") || it == "kp" }
+
     private fun form(message: Message): List<String> {
         val args = message.args ?: return emptyList()
         fun text(name: String) = (args[name] as? kotlinx.serialization.json.JsonPrimitive)?.content
@@ -228,7 +231,8 @@ internal class Views(
             ?: text(FORM_TYPE)?.let(::listOf)
         if (text(FORM_HAPPENED) == null && text(FORM_WORK) == null && lines == null) return emptyList()
         return listOfNotNull(text(FORM_HAPPENED)?.let { "   what happened: ${printable(it)}" }, text(FORM_WORK)?.let { "   the work: ${printable(it)}" }) +
-            (lines?.let { listOf("   type, in this order:") + it.map { line -> "      ${printable(line)}" } } ?: emptyList()) +
+            // KP S6.7 T5: a line that is not `kp`'s is marked — the office does not see what it does.
+            (lines?.let { listOf("   type, in this order:") + it.map { line -> "      ${printable(line)}" + (if (officeLine(line)) "" else NOT_THE_OFFICES) } } ?: emptyList()) +
             listOfNotNull(text(FORM_AFTER)?.let { "   you will see: ${printable(it)}" }, text(FORM_NOT)?.let { "   do not: ${printable(it)}" },
                 text(DEFAULT)?.let { "   default: ${printable(it)}" }, text(FORM_CITATION)?.let { "   citation: ${printable(it)}" })
     }
@@ -942,6 +946,8 @@ internal class Views(
         private const val SHA_SHOWN = 12
         private const val PHASE_WORD = "phase"
         const val BUDGET = "budget"
+        /** KP S6.7 T5: how a ticket marks a line to type that is not `kp`'s. */
+        const val NOT_THE_OFFICES = "   (not the office's: it does not see what this does)"
         private const val NOTHING_SPENT = "no budget has been spent from yet"
         /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */
         val HOLD_PAGE = HOLDS.removeSuffix("s")

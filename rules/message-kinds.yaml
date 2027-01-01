@@ -1849,7 +1849,7 @@ kinds:
     from: principal | teamlead | pool | mailroom
     to: bora
     fires: 'flag thread: asked | ruling_pending'
-    guard: 'carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat'
+    guard: 'carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat · S6.7: each line of type that begins kp is a command of the office''s, a kp rule one with an outcome a rule follows, and no line merges by hand (observed)'
     note: 'a robot''s request carries the texts of its rule, {seat} and {stage} filled in; its own cap, max_fires_by_robots, apart from the seats'' three (S5.17)'
     class:
       default: B
@@ -1897,6 +1897,12 @@ kinds:
     - arg: happened
     - arg: work
     - arg: type
+    # S6.7 T5 (D-496): each line to type that begins kp is a command the office knows, and one that answers the ticket names an
+    # outcome a rule follows; a merge by hand is refused, naming the office's own way; any other line is marked in the ticket.
+    - fact: request.lines_unknown
+      lines:
+        arg: type
+      eq: ''
     - arg: default
     - arg: citation
     expiry:

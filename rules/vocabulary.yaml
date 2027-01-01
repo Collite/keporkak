@@ -395,6 +395,13 @@ facts:
       since (a kind, or {wake: <mode>} — the entity’s last wake in that mode)'
     returns: int — deliveries of that kind
     source: L
+  request.lines_unknown:
+    params: lines, stage
+    returns: text — S6.7 (D-496) — the first of a ruling-request's lines to type that the office does not know, and why —
+      a line that begins kp (or sudo kp) and is no command of the office's, a `kp rule` whose outcome no rule follows from
+      where the stage stands, a merge by hand, with the office's own way; empty when each is known or is no kp line; given
+      by the mailroom as it gives clock.today
+    source: O
   request.open:
     params: stage, kind
     returns: bool — an unanswered request of that kind

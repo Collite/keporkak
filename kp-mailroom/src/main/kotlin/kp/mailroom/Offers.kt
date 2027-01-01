@@ -65,6 +65,8 @@ fun Answer.result(): JsonObject = buildJsonObject {
     ask?.let { put("ask", JsonPrimitive(it)) }
     // KP S6.7 T1: the fact that could not be read, the file, the line and the words — and whose it is to mend.
     unreadable?.let { put("unreadable", JsonPrimitive(it)) }
+    // KP S6.7 T5: the line to type the office does not know, and why.
+    unknownLine?.let { put("unknown_line", JsonPrimitive(it)) }
 }
 
 /** The message's forms (contracts.md §2.1). */

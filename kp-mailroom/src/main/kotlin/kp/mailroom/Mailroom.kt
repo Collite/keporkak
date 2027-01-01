@@ -98,6 +98,8 @@ data class Answer(
      * the file, the line and the words; whose it is to mend where the file says it. Null for any other.
      */
     val unreadable: String? = null,
+    /** KP S6.7 T5: a `ruling-request` refused for a line to type the office does not know — the line and why; null for any other. */
+    val unknownLine: String? = null,
 )
 
 /** A reload's outcome: the new set is in force from the next message, or nothing changed and these are the problems. */
@@ -701,17 +703,21 @@ class Mailroom private constructor(
             val refusals = if (message.by.startsWith(SEAT_BY)) (if (counted) before + 1 else before) else null
             val slots = if (counted) null else slots(message, decision)
             val unreadable = unreadable(decision)
+            // KP S6.7 T5: a ticket refused for a line the office does not know names the line, and why.
+            val unknownLine = decision.failed?.takeIf { reads(it, LINES_UNKNOWN) }?.let {
+                decision.observed.entries.firstOrNull { (fact, _) -> fact.substringBefore('(') == LINES_UNKNOWN }?.value as? Datum.Text
+            }?.value?.takeIf { it.isNotEmpty() }
             // S5.4 T4 (D-350): a refusal names whom to ask — the sender's manager — only while the rules say `refusals: {ask: reports_to}`.
             val ask = rules.engagement.refusals?.let { rules.engagement.managerOf(message.from.value) }
             write(line(now, EVENT to text("refused"), ID to text(id), RULE to text(decision.rule), REQUIREMENT to text(decision.requirement),
                 FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots),
-                ASK to text(ask), UNREADABLE_FIELD to text(unreadable), BUDGET_FIELD to decision.spentCap?.let { capped ->
+                ASK to text(ask), UNREADABLE_FIELD to text(unreadable), UNKNOWN_LINE to text(unknownLine), BUDGET_FIELD to decision.spentCap?.let { capped ->
                     // KP S5.5 T11 (D-460): the budget of the spent cap, and its owner; no hold is written for it.
                     buildJsonObject { put(BUDGET_FIELD, JsonPrimitive(capped.budget)); put(SUBJECT, JsonPrimitive(capped.subject)); put(OWNER, JsonPrimitive(capped.owner)) }
                 }))
             // The one fact a robot triggers on that only the log changes (POOL-4): a seat's refusals today.
             refusals?.takeIf { counted }?.let { fact(FactRef(REFUSALS_TODAY_FACT, mapOf(SEAT to Datum.Text(message.from.value))), Datum.of(it), message.stage?.value, "refused $id") }
-            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots, ask = ask, unreadable = unreadable)
+            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots, ask = ask, unreadable = unreadable, unknownLine = unknownLine)
         }
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
@@ -1667,7 +1673,12 @@ class Mailroom private constructor(
         Facts.read(needs) { fact ->
             (known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else if (fact.name == CLOCK_ZONE) Datum.Text(zone.id)
             // KP S5.8 T12: the company's local day of now, given as now is.
-            else if (fact.name == CLOCK_TODAY) Datum.Text(Engine(rules).day(now, zone.id)) else null)?.let { kp.engine.FactAnswer(it) }
+            else if (fact.name == CLOCK_TODAY) Datum.Text(Engine(rules).day(now, zone.id))
+            // KP S6.7 T5: a ruling-request's lines to type, read against the office's commands and the rules in force.
+            else if (fact.name == LINES_UNKNOWN) Datum.Text(TicketLines(rules, folded).unknown(
+                (fact.params[LINES] as? Datum.Items)?.items.orEmpty().mapNotNull { (it as? Datum.Text)?.value },
+                (fact.params[STAGE] as? Datum.Text)?.value ?: stage))
+            else null)?.let { kp.engine.FactAnswer(it) }
                 // KP S6.7 T1: the world's answer with its cause, when it could not read the fact.
                 ?: if (unaskable(fact, stage)) kp.engine.FactAnswer(null) else facts.read(fact, stage)
         }
@@ -1976,6 +1987,11 @@ private const val EFFECT_OF = "effect:"
 private const val NOW = "now"
 /** KP S5.8 T12 (D-429): the fact of the company's local day of now. */
 private const val CLOCK_TODAY = "clock.today"
+/** KP S6.7 T5: the first line to type of a ruling-request the office does not know, and why — and its parameter, the lines. */
+private const val LINES_UNKNOWN = "request.lines_unknown"
+private const val LINES = "lines"
+/** KP S6.7 T5: the `refused` record's field that names that line. */
+private const val UNKNOWN_LINE = "unknown_line"
 private const val SUBJECT_LIMIT = 120
 
 private const val SEQ = "seq"
