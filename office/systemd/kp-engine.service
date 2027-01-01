@@ -1,0 +1,41 @@
+# Keporkak — the office's container engine (KP S5.11 T1; architecture.md §10.8; D-451): a second rootless engine of the
+# office's user, never its own docker.service, whose root is built anew by the wrapper the Admin installs as root
+# (/usr/local/libexec/keporkak/kp-engine-root, office/engine/kp-engine-root): no container of it sees the office's
+# secrets, its home, its terminals, its processes, its cgroups or its loopback (spike 1, second part).
+# `just install` (scripts/install.py) writes it to ~/.config/systemd/user/ as it stands; it is never enabled: the daemon
+# starts it when `tests.containers` is asked and the engine's socket is not there. Its socket is under the home, which every
+# seat's fence hides; the daemon hands it, by path, to the run with containers and to nothing else.
+
+[Unit]
+Description=Keporkak's container engine — rootless, its root built anew
+Documentation=file://%h/Dev/keporkak/keporkak/office/README.md
+
+[Service]
+Type=simple
+# Before the engine starts: nothing its root binds belongs to the office's user or is writable by it, nor is the wrapper.
+# A failure here and the engine does not start.
+ExecStartPre=/usr/local/libexec/keporkak/kp-engine-root --check
+ExecStartPre=/usr/bin/mkdir -p %h/.local/share/keporkak/engine/data %h/.local/share/keporkak/engine/exec %h/.local/share/keporkak/engine/xdg %h/.local/share/keporkak/engine/run
+# The environment is given whole (`env -i`): nothing of the office user's session — its bus, its Docker, its agents —
+# reaches the engine. DOCKERD is the wrapper; RootlessKit gives the engine its own process and cgroup spaces and keeps it
+# in a network space of its own (spike 1: `--detach-netns` left it in the host's, where a container reached 127.0.0.1).
+# The cgroup driver is cgroupfs: the systemd one would reach the user's bus. Per-container limits are then off, and the
+# unit's limits below bound every container of the engine.
+ExecStart=/usr/bin/env -i HOME=%h USER=%u PATH=/usr/bin:/usr/sbin:/bin:/sbin \
+    XDG_RUNTIME_DIR=%h/.local/share/keporkak/engine/xdg \
+    KP_ENGINE_HOME=%h/.local/share/keporkak/engine \
+    DOCKERD=/usr/local/libexec/keporkak/kp-engine-root \
+    "DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=--pidns --cgroupns" \
+    DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false \
+    /usr/bin/dockerd-rootless.sh \
+    --host unix://%h/.local/share/keporkak/engine/run/engine.sock \
+    --data-root %h/.local/share/keporkak/engine/data \
+    --exec-root %h/.local/share/keporkak/engine/exec \
+    --pidfile %h/.local/share/keporkak/engine/engine.pid \
+    --exec-opt native.cgroupdriver=cgroupfs
+Delegate=yes
+MemoryMax=8G
+TasksMax=4096
+CPUQuota=400%
+KillMode=mixed
+TimeoutStopSec=30s

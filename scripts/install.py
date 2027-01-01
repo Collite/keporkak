@@ -10,7 +10,10 @@
    the swap's helper, keporkak-swap.service (S4.26, Amendment 104: what `office.swap` starts, never enabled);
 5. systemctl --user daemon-reload — `just run`, `just stop` and `just logs` drive it from then on;
 6. prints the one step that is Bora's, with sudo: kp, root-owned, where the sudo rule of office/sudoers.d names it — the
-   linked program of this machine when `just kp-cli` has built it, else scripts/kp (KP S5.15).
+   linked program of this machine when `just kp-cli` has built it, else scripts/kp (KP S5.15);
+7. writes the office's container engine's unit, kp-engine.service, beside the daemon's — never enabled: the daemon starts it
+   for a run with containers — and prints the engine's one root step: its wrapper, root-owned, where the unit names it
+   (KP S5.11 T1; architecture.md §10.8, D-451).
 
 It runs no sudo and writes nothing as root. It installs from the checkout it runs in: the daemon reads that checkout's
 rules, so run it from the office's checkout (pool/offices.yaml: repos.keporkak), again after a pull that changes it.
@@ -27,6 +30,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "office/systemd/keporkak.service"
 SWAP_TEMPLATE = ROOT / "office/systemd/keporkak-swap.service"
+# KP S5.11 T1: the office's container engine — its unit, and its wrapper, which the Admin installs as root where the unit
+# names it: what the wrapper binds every container reaches, so it is out of the office user's reach (D-451).
+ENGINE_TEMPLATE = ROOT / "office/systemd/kp-engine.service"
+ENGINE_WRAPPER = ROOT / "office/engine/kp-engine-root"
+ENGINE_WRAPPER_TARGET = "/usr/local/libexec/keporkak/kp-engine-root"
 KP_TARGET = "/usr/local/bin/kp"
 # The linked kp of this machine (KP S5.15, Amendment 126): `just kp-cli` links it here; a machine with no target of its own
 # has none. Where it is built, it is the file the one root step installs as kp; else scripts/kp, the fall-back, as before.
@@ -123,6 +131,8 @@ def main():
     print(f"ok     the unit: {units / 'keporkak.service'} (the daemon reads the rules of {ROOT})")
     (units / "keporkak-swap.service").write_text(SWAP_TEMPLATE.read_text().replace("@DAEMON_WORKING_DIRECTORY@", str(ROOT)))
     print(f"ok     the swap's unit: {units / 'keporkak-swap.service'} (office.swap starts it; scripts/office-swap.py of {ROOT})")
+    (units / "kp-engine.service").write_text(ENGINE_TEMPLATE.read_text())
+    print(f"ok     the container engine's unit: {units / 'kp-engine.service'} (tests.containers starts it; its wrapper is root's)")
 
     reloaded = subprocess.run(["systemctl", "--user", "daemon-reload"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if reloaded.returncode != 0:
@@ -130,9 +140,16 @@ def main():
         return 1
     print("ok     systemctl --user daemon-reload — `just run` starts the daemon, `just stop` stops it, `just logs` follows it")
 
+    print(engine_step())
     print("Bora's one step, with sudo — kp, root-owned and not writable by the office user, where the sudo rule names it:")
     print(f"  sudo install -o root -g root -m 0755 {kp_source()} {KP_TARGET}")
     return 0
+
+
+def engine_step(wrapper=ENGINE_WRAPPER, target=ENGINE_WRAPPER_TARGET):
+    """The engine's one root step (KP S5.11 T1): its wrapper, root-owned and not writable by the office user, where the unit names it."""
+    return ("The container engine's one step, with sudo — its wrapper, root-owned, where kp-engine.service names it:\n"
+            f"  sudo install -D -o root -g root -m 0755 {wrapper} {target}")
 
 
 if __name__ == "__main__":

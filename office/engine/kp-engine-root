@@ -1,0 +1,111 @@
+#!/bin/sh
+# Keporkak — the wrapper of the office's container engine (KP S5.11 T1; architecture.md §10.8; D-451; spike 1's second
+# part, project/design/40-spike-1-container-run-report.md). The wrapper is the arrangement: what its root binds, every
+# container reaches. So it is root's, out of every seat's reach and of the office user's: the Admin's one root step installs
+# it as /usr/local/libexec/keporkak/kp-engine-root (office/README.md §28), and the unit office/systemd/kp-engine.service
+# names it there.
+#
+# Three modes:
+#   kp-engine-root --binds    prints, one a line, the system folders the new root binds — what --check reads;
+#   kp-engine-root --check    exits 0 when nothing the root binds belongs to the office's user or is writable by it, and the
+#                             wrapper itself is neither; else 1, naming the first such path. The unit runs it before the
+#                             engine starts (ExecStartPre): the engine does not start when it fails;
+#   kp-engine-root <args>     what dockerd-rootless.sh runs as $DOCKERD in RootlessKit's child (its own user, mount, process
+#                             and cgroup spaces, and its own network space: DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false):
+#                             builds a new root of the system folders and the engine's own folder, leaves the old one
+#                             (pivot_root, then a lazy unmount), and runs `dockerd <args>` in it.
+# Mounts made in the engine's user space are never locked — a privileged container can lift any of them — so the new root
+# holds nothing to lift to: the home is not in it but for the engine's folder, nor /tmp, /var, /dev, /sys or /usr/local of
+# the machine. What is left is read as by anyone: /etc and /usr (spike 1, second part, step 4).
+set -eu
+
+# The system folders the root binds, the machine's own. /usr is bound folder by folder, never /usr/local (a program of the
+# office user's on every PATH was there on dsk); no /opt, no /var, no /home.
+SYSTEM="/etc /usr/bin /usr/sbin /usr/lib /usr/lib32 /usr/lib64 /usr/libx32 /usr/libexec /usr/share /usr/include"
+# The links to /usr an Ubuntu root holds; where one is a folder instead, it is bound as a system folder.
+LINKS="/bin /sbin /lib /lib32 /lib64 /libx32"
+# The nodes of a /dev of its own.
+NODES="null zero full random urandom tty"
+
+binds() {
+    for folder in $SYSTEM; do [ -d "$folder" ] && echo "$folder"; done
+    for link in $LINKS; do [ -d "$link" ] && [ ! -L "$link" ] && echo "$link"; done
+    # /run/systemd/resolve: the names the engine's pulls resolve through, and nothing else of /run.
+    [ -d /run/systemd/resolve ] && echo /run/systemd/resolve
+    return 0
+}
+
+# The first path of $1 that belongs to the office's user ($2, a uid), or is a file or a folder writable by the one running
+# this; links left out (a link is read in the new root, where the home it might name is not), and a socket that anyone may
+# connect to — systemd-resolved's — is not changed by a write. Nothing when none.
+owned() {
+    find "$1" -xdev \( -type l -prune \) -o \( -user "$2" -o \( \( -type f -o -type d \) -writable \) \) -print -quit 2>/dev/null || true
+}
+
+check() {
+    uid=$(id -u)
+    for folder in $(binds); do
+        hit=$(owned "$folder" "$uid")
+        if [ -n "$hit" ]; then
+            echo "kp-engine-root: $hit, under $folder which the engine's root binds, belongs to the office's user or is writable by it — a container could change it; the engine does not start" >&2
+            return 1
+        fi
+    done
+    self=$(readlink -f "$0")
+    for path in "$self" "$(dirname "$self")"; do
+        if [ "$(stat -c %u "$path")" = "$uid" ] || [ -w "$path" ]; then
+            echo "kp-engine-root: $path belongs to the office's user or is writable by it — the wrapper is root's (office/README.md §28); the engine does not start" >&2
+            return 1
+        fi
+    done
+    echo "kp-engine-root: nothing the engine's root binds belongs to the office's user or is writable by it"
+}
+
+build() {
+    engine="${KP_ENGINE_HOME:?the engine's folder is not named: KP_ENGINE_HOME}"
+    root=$(mktemp -d /run/kp-engine-root.XXXXXX)
+    mount --make-rprivate /
+    mount -t tmpfs -o mode=0755 kp-engine-root "$root"
+    for folder in $(binds); do
+        mkdir -p "$root$folder"
+        mount --rbind "$folder" "$root$folder"
+    done
+    for link in $LINKS; do
+        [ -L "$link" ] && ln -s "$(readlink "$link")" "$root$link"
+    done
+    # A /dev of its own: the usual nodes, a new devpts, a new shm — none of the user's terminals.
+    mkdir -p "$root/dev"
+    mount -t tmpfs -o mode=0755,nosuid kp-engine-dev "$root/dev"
+    for node in $NODES; do
+        touch "$root/dev/$node"
+        mount --bind "/dev/$node" "$root/dev/$node"
+    done
+    mkdir -p "$root/dev/pts" "$root/dev/shm"
+    mount -t devpts -o newinstance,ptmxmode=0666,mode=0620 devpts "$root/dev/pts"
+    ln -s pts/ptmx "$root/dev/ptmx"
+    mount -t tmpfs -o mode=1777,nosuid,nodev kp-engine-shm "$root/dev/shm"
+    # Its own processes, its own sysfs and its own cgroups: the root of its cgroup view is itself (--cgroupns).
+    mkdir -p "$root/proc" "$root/sys"
+    mount -t proc proc "$root/proc"
+    mount -t sysfs sysfs "$root/sys"
+    mount -t cgroup2 cgroup2 "$root/sys/fs/cgroup"
+    # A fresh /tmp and an empty /var; /run holds the resolver alone (bound above).
+    mkdir -p "$root/tmp" "$root/var"
+    chmod 1777 "$root/tmp"
+    # Of the home, the engine's folder alone: its data, exec root, runtime folder and socket.
+    mkdir -p "$root$engine"
+    mount --rbind "$engine" "$root$engine"
+    cd "$root"
+    mkdir .old
+    pivot_root . .old
+    cd /
+    umount -l /.old
+    rmdir /.old
+    exec dockerd "$@"
+}
+
+case "${1:-}" in
+    --binds) binds ;;
+    --check) check ;;
+    *) build "$@" ;;
+esac
