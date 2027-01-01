@@ -25,7 +25,8 @@ class TheHoldsFormsSpec : StringSpec({
         val master = (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet
         val transitions = master.lifecycle.machines.values.flatMap { it.transitions }
         transitions.filter { transition -> transition.effects.any { it.wait.isNotEmpty() } }.map { it.id } shouldBe listOf("T-106", "T-110")
-        transitions.filter { transition -> transition.effects.any { it is Effect.Hold } }.map { it.id } shouldBe listOf("FLAG_THREAD-07", "FLAG_THREAD-09", "SEAT-68")
+        // S5.11: a red master after a merge is a hold on the repository (T-124), the source S5.6 left out.
+        transitions.filter { transition -> transition.effects.any { it is Effect.Hold } }.map { it.id } shouldBe listOf("T-124", "FLAG_THREAD-07", "FLAG_THREAD-09", "SEAT-68")
         master.robots.values.flatMap { it.rules }.filter { it.wait.isNotEmpty() }.map { it.id } shouldBe listOf("RET-1", "RET-2", "RET-3", "TL-2", "REAP-1")
     }
 

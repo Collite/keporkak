@@ -1,0 +1,85 @@
+# S5.11 T2, T3 (architecture.md §10.8, §10.13): the coder's hand-off asks QA for the component run on the pull request's head
+# by a kind of its own, `component-request` — a job of QA's. QA holds no container engine: for the tests that need containers
+# it asks the office, `container-run`, and the office runs them on its own engine outside every seat's fence (T-118). The
+# record of `tests.containers` answers, and QA is told where its report is (T-119); a run that could not be made is told too
+# (T-120). QA's `component-report` is a delivery in the log, and it closes the job. The stage stays where it is throughout.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-component-run-asks-the-office-for-the-tests-with-containers
+stage: S9.9
+initial: ready_for_review
+final: ready_for_review
+seats:
+  coder-1: coder
+  qa-1: qa
+seats_start: ready
+facts:
+  pr.head: head-1
+steps:
+- id: ask
+  who: coder
+  kind: component-request
+  args:
+    sha: head-1
+    tests: 'lib:ALibrarySpec lib:AContainerSpec'
+    ran: unit-tests-and-lints
+  expect:
+    state: ready_for_review
+- id: run
+  who: qa
+  kind: container-run
+  args:
+    sha: head-1
+    tests: 'lib:AContainerSpec'
+  expect:
+    state: ready_for_review
+    transitions:
+    - T-118
+- operation: tests.containers
+  request: run
+  result: failed
+  expect:
+    state: ready_for_review
+    transitions:
+    - T-120
+- who: mailroom
+  kind: nudge
+  re: run
+  args:
+    rule: T-120
+    failed_guard: "the run with containers could not be run — the operation's record says why (the engine not up, a worktree, the fence, its time): report the component run fail with that reason, or ask again once it is mended"
+  expect:
+    state: ready_for_review
+- id: again
+  who: qa
+  kind: container-run
+  args:
+    sha: head-1
+    tests: 'lib:AContainerSpec'
+  expect:
+    state: ready_for_review
+    transitions:
+    - T-118
+- operation: tests.containers
+  request: again
+  result: ok
+  expect:
+    state: ready_for_review
+    transitions:
+    - T-119
+- who: mailroom
+  kind: nudge
+  re: again
+  args:
+    rule: T-119
+    failed_guard: "the run with containers ended: its outcome, exit and report are in the operation's record — the report is <roots.scratch>/containers/<the stage's worktree>/<your container-run's id>.log; name it in your component-report"
+  expect:
+    state: ready_for_review
+- who: qa
+  kind: component-report
+  re: ask
+  args:
+    outcome: pass
+    sha: head-1
+    report: '~/Dev/_scratch/containers/kp-p9-s9.9/m-3.log'
+  expect:
+    state: ready_for_review

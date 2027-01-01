@@ -110,6 +110,6 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** planning
 
 ## Messages that reach you
-`stop`, `found-batch`, `qa-report`, `review-request`, `re-verdict`, `grant-request`, `contract-flag`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `retro-report`, `nudge`, `budget-light`
+`stop`, `found-batch`, `qa-report`, `component-report`, `review-request`, `re-verdict`, `grant-request`, `contract-flag`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `pause`, `resume`, `compact`, `kill`, `retire`, `retro-report`, `nudge`, `budget-light`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `review-request`, `re-verdict`.

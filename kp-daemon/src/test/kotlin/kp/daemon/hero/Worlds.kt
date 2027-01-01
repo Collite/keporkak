@@ -214,7 +214,7 @@ data class World(
                 val id = when (trigger) {
                     Trigger.Sent -> office.submit(if (sender == BORA) Sender.Bora(signed) else Sender.Seat(sender), input(ids)).let { (it as? kp.mailroom.Offer.Answered)?.answer?.id ?: error("the sweep's input is no message: $it") }
                     is Trigger.Expiry -> ids.getValue(trigger.key).also { office.tick() }
-                    is Trigger.Changed -> null.also { office.changed(kp.engine.FactRef(trigger.fact, trigger.params), trigger.value) }
+                    is Trigger.Changed -> null.also { office.changed(kp.engine.FactRef(trigger.fact, trigger.params), trigger.value, trigger.stage) }
                     Trigger.Acted -> null.also { office.acted() }
                 }
                 // The operations it requested end at once, outside the lock: their results are judged before the outcome is read (Amendment 36).
@@ -233,7 +233,8 @@ data class World(
     sealed interface Trigger {
         data object Sent : Trigger
         data class Expiry(val key: String) : Trigger
-        data class Changed(val fact: String, val value: Datum, val params: Map<String, Datum> = emptyMap()) : Trigger
+        /** KP S5.11: a fact reported about a stage — the gate's run, master's check — names it in [stage]. */
+        data class Changed(val fact: String, val value: Datum, val params: Map<String, Datum> = emptyMap(), val stage: String? = null) : Trigger
         data object Acted : Trigger
     }
 

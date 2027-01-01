@@ -32,6 +32,26 @@ internal fun Reading.buildsTheOffice(): Observation {
 }
 
 /**
+ * KP S5.11 T6, T7 (contracts.md §4 "For S5.11", Amendment 133; D-450): `stage.office_gate(stage, repos)` — the stage's repository, as
+ * its `worktree.create` record names it, is one of [repos], the repositories the rules give the office's gate (a plain rule value
+ * until its gauge, S5.12), and is not the checkout the daemon is installed from: **there the required check stays GitHub's own**,
+ * whatever the rules name — false, saying so. Unknown with no record.
+ */
+internal fun Reading.officeGate(): Observation {
+    val stage = stage()
+    val gated = asked.texts("repos")
+    // Named on no repository — the rules until the Admin's steps are made: false, and no record is read, so never unknown.
+    if (gated.isEmpty()) return Observation.Value(false, "the rules give the office's gate to no repository")
+    val made = made(stage)
+    if (made.repository !in gated) return Observation.Value(false, "${made.record}; the rules give the office's gate to ${gated.joinToString().ifEmpty { "no repository" }}, not ${made.repository}")
+    val own = where.own
+    val checkout = where.repos[made.repository]
+    if (own != null && checkout != null && same(checkout, own.checkout))
+        return Observation.Value(false, "${made.repository} builds the office: its required check stays GitHub's own and the office's gate is never asked there (D-450)")
+    return Observation.Value(true, "${made.record}; the rules give ${made.repository} the office's gate")
+}
+
+/**
  * `office.install_owed` (Amendment 104): true from a carried stage's `git.merge` that ended `ok` on the repository the daemon
  * is installed from — a stage of the effort the pool names under `installs`, where it names one (S4.34, Amendment 121): another
  * effort's merge into the same repository owes nothing — until the office runs that commit — the one `scripts/install.py` wrote, or one it descends from — or that stage's

@@ -493,6 +493,45 @@ facts:
     params: dimension
     returns: int — seats in use above the limit; zero at or under it
     source: L+C
+  stage.office_gate:
+    params: stage, repos
+    returns: bool — the stage's repository, as its worktree.create record names it, is one of `repos` — the repositories the
+      rules give the office's gate, a plain rule value until its gauge (S5.12) — and is not the one the office is installed
+      from, where the required check stays GitHub's own (D-450); unknown with no record (S5.11)
+    source: P+L
+  pr.gate:
+    params: stage, sha
+    returns: green · red · pending · none — the last status `kp/gate` on that commit written by `kp-merger`, the office's gate
+      (D-443); one of that context by anyone else is not read (S5.11)
+    source: O
+  run.commit:
+    params: repo, run
+    returns: sha — the commit a run of the repository ran on, GitHub's head_sha (S5.11)
+    source: O
+  gate.run:
+    params: stage, repo, run
+    returns: pending · green · red — the conclusion of the gate's run the office dispatched for the stage; reported by the daemon
+      once, when it ended, from the log's dispatch and GitHub's run — a start watches again every run with none reported (S5.11)
+    source: O+L
+  nightly.run:
+    params: repo, run
+    returns: pending · green · red — the conclusion of the nightly's integration run; reported once, when it ended (S5.11)
+    source: O+L
+  nightly.taken_out:
+    params: repo, run, spec, issue
+    returns: pending · green · red — the conclusion of the nightly's run of one spec taken out, the issue its mark names;
+      reported once, when it ended (S5.11, D-384)
+    source: O+L
+  master.check:
+    params: repo
+    returns: green · red · pending · none — master's whole check, the check runs of the head of the repository's default branch,
+      as `ci.state` reads a sha's; reported by the daemon when it changes, about the stage whose merge made that head (S5.11)
+    source: O
+  specs.taken_out:
+    params: repo
+    returns: list of `<module>:<SpecClass>#<issue>` — each spec the repository's checkout takes a case of out, by its mark — a
+      comment that begins `Taken out` and names `<organization>/<repo>#<n>` (S5.11, architecture.md §10.13)
+    source: P
 operations:
   worktree.create:
     requested_by: effect of `approval`/`queued-approval` · of `stage-exit`/`close` (§4.5)
@@ -600,6 +639,22 @@ operations:
     requested_by: effect of any class-B delivery or hold
     identity: —
     results: ok
+  tests.containers:
+    requested_by: effect of QA's `container-run` (S5.11, architecture.md §10.8)
+    identity: office user, outside every seat's fence, behind a fence of its own; the office's container engine (D-451)
+    results: ok(outcome, exit, report) · failed
+  workflow.dispatch:
+    requested_by: effect of `component-request` where the repository has the office's gate · of the nightly's `nightly-run` (S5.11)
+    identity: '`kp-merger`'
+    results: ok(run, url, repo, purpose) · failed
+  gate.status:
+    requested_by: effect of the gate's run ended (`gate.run`), on the commit it ran on (S5.11, D-443)
+    identity: '`kp-merger`'
+    results: ok(state, sha) · failed
+  issue.comment:
+    requested_by: effect of `taken-out-result` — a spec taken out ran apart in the nightly (S5.11, D-384)
+    identity: '`kp-merger`'
+    results: ok(comment) · failed
 attestations:
   done_lines_hold: DONE lines ticked (attested), review-request
   introduced_by_fix: a new finding only with introduced_by_fix (attested, logged), re-verdict

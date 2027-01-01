@@ -851,6 +851,37 @@ def check_engagement_budgets():
         ok(f"{len(budgets)} budgets: {', '.join(budgets)}")
 check_engagement_budgets()
 
+# KP S5.11 T6 (contracts.md §7 "For S5.11", Amendment 133; D-450): the office's gate is never named on the repository that
+# builds the office — `repos.keporkak` of the pool, the checkout the daemon's rules are read from and it is installed from.
+# There the required check stays GitHub's own, on its own trigger, so the office can be mended without the office. What names
+# the gate: a `stage.office_gate` fact's `repos` anywhere in the rules, and the repository a robot's `nightly-run` names.
+THE_OFFICES_OWN = "keporkak"
+def check_the_offices_gate():
+    named = []
+    def visit(value, where):
+        if isinstance(value, dict):
+            if value.get("fact") == "stage.office_gate":
+                repos = value.get("repos", [])
+                named.extend((where, repo) for repo in (repos if isinstance(repos, list) else [repos]))
+            for item in value.values(): visit(item, where)
+        elif isinstance(value, list):
+            for item in value: visit(item, where)
+    for name, kind in K.items(): visit(kind, f"rules/message-kinds.yaml: {name}")
+    for machine, block in L.items():
+        if isinstance(block, dict) or isinstance(block, list): visit(block, f"rules/stage-lifecycle.yaml: {machine}")
+    for filename, robot in ROBOTS:
+        for rule in robot.get("rules", []) or []:
+            visit(rule, f"robots/{filename}: {rule.get('id')}")
+            for action in rule.get("then", []) or []:
+                if isinstance(action, dict) and action.get("send") == "nightly-run":
+                    named.append((f"robots/{filename}: {rule.get('id')}", (action.get("args") or {}).get("repo")))
+    refused = [(where, repo) for where, repo in named if repo == THE_OFFICES_OWN]
+    for where, repo in refused:
+        fail(f"{where}: gives the office's gate to {repo}, the repository that builds the office — its required check stays GitHub's own (D-450)")
+    if named and not refused:
+        ok(f"the office's gate names {', '.join(sorted({str(repo) for _, repo in named}))}, never {THE_OFFICES_OWN} (D-450)")
+check_the_offices_gate()
+
 # 1. transitions → kinds (each transition's kind and states are checked above, with its id)
 ok(f"{len(trans)} stage transitions checked against {len(K)} kinds")
 
@@ -1375,7 +1406,7 @@ class Walk:
             if verdicts:return [item["id"] for item in verdicts[-1]["args"].get("blockers",[])]
         observed=self.current["facts"].get(name,MISSING)
         if isinstance(observed,dict):
-            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer") if field in params),None)
+            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer","name") if field in params),None)
             return observed.get(str(key),MISSING)
         return observed
     def value(self,value):

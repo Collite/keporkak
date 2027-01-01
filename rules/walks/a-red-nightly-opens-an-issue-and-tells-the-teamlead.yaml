@@ -1,0 +1,116 @@
+# S5.11 T8, T9 (architecture.md §10.13; D-384): the office's clock names the nightly run; QA's robot asks the office for it
+# (QA-7), and the office dispatches, by one operation, the integration tests and, apart from them, the specs the repository
+# takes out — one run each (FLAG_THREAD-12). The integration run ends red: QA's robot tells the TeamLead, class C, and an issue is opened
+# (QA-8, FLAG_THREAD-13); nothing is held. The spec taken out passed: its result is written to its issue (QA-9, FLAG_THREAD-14),
+# and it blocks nothing. No stage moves.
+# A run's id and an issue's number are written with a word before them: the daemon's player reads an all-digit scalar as a
+# number, quoted or not, where the office's facts hand them as text.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-red-nightly-opens-an-issue-and-tells-the-teamlead
+stage: S9.9
+initial: building
+final: building
+seats:
+  qa-1: qa
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  clock.due: false
+  specs.taken_out:
+  - 'lib:AClockSpec#7'
+steps:
+- who: daemon
+  event:
+    fact: clock.due
+  trigger:
+    name: nightly
+  facts:
+    clock.due:
+      nightly: true
+      reaper-scan: false
+  expect:
+    rules:
+    - QA-7
+    sends:
+    - nightly-run
+- id: nightly
+  who: qa
+  by: robot:QA-7
+  kind: nightly-run
+  args:
+    repo: kp-toy
+    workflow: nightly.yml
+    ref: master
+  expect:
+    state: building
+    transitions:
+    - FLAG_THREAD-12
+- operation: workflow.dispatch
+  request: nightly
+  result: ok
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: nightly.run
+  trigger:
+    repo: kp-toy
+    run: 'run-19920'
+  facts:
+    nightly.run: red
+  expect:
+    rules:
+    - QA-8
+    sends:
+    - nightly-red
+- id: red
+  who: qa
+  by: robot:QA-8
+  kind: nightly-red
+  args:
+    repo: kp-toy
+    run: 'run-19920'
+  expect:
+    state: building
+    class: C
+    transitions:
+    - FLAG_THREAD-13
+- operation: issue.file
+  request: red
+  result: ok
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: nightly.taken_out
+  trigger:
+    repo: kp-toy
+    run: 'run-19921'
+    spec: 'lib:AClockSpec'
+    issue: 'issue-7'
+  facts:
+    nightly.taken_out: green
+  expect:
+    rules:
+    - QA-9
+    sends:
+    - taken-out-result
+- id: result
+  who: qa
+  by: robot:QA-9
+  kind: taken-out-result
+  args:
+    repo: kp-toy
+    run: 'run-19921'
+    spec: 'lib:AClockSpec'
+    issue: 'issue-7'
+    outcome: passed
+  expect:
+    state: building
+    transitions:
+    - FLAG_THREAD-14
+- operation: issue.comment
+  request: result
+  result: ok
+  expect:
+    state: building

@@ -260,7 +260,8 @@ class IssueFile(private val apps: GitHubApps, private val merger: App, api: URI 
             is Minted.Ok -> minted.token
             is Minted.Failed -> return Performed.Failed(minted.reason)
         }
-        val pull = when (val looked = rest.stagePull(where, token)) {
+        // KP S5.11 T9: an issue of a repository and no stage — the nightly's — names no pull request: it has no branch to look for one.
+        val pull = if (where.branch.isEmpty()) "none" else when (val looked = rest.stagePull(where, token)) {
             is Looked.Found -> looked.pull.name
             is Looked.None -> "none"
             is Looked.Failed -> return Performed.Failed("no issue was filed: ${looked.reason}")

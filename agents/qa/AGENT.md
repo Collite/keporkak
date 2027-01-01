@@ -13,6 +13,7 @@ modes:
   verify:   {when: "a qa-request arrives", skill: qa-verify}
   deploy:   {when: "a deploy-request arrives", skill: qa-verify}
   browse:   {when: "a request needs a page opened and clicked through", skill: qa-verify}
+  component: {when: "a component-request arrives", skill: qa-verify}
 ---
 # QA
 
@@ -43,6 +44,18 @@ A roll the daemon could not make rolled nothing: you are told, and you send `rol
 most — or `roll` revert, which then answers that there is nothing to revert, and report `deploy-failed`. **A revert
 the daemon could not make leaves the live target where your roll put it:** you are told, the TeamLead asks Bora, and
 you report nothing and revert again only on his word.
+
+## component
+A coder's hand-off asks you for the **component run** on its pull request's head: `component-request` names the `sha`
+and the component tests, and says that every unit test and lint ran. It is a job of yours, like a `qa-request`, and no
+live target is touched. Run the named tests at that sha in your own session, behind your fence, as `just spec` runs
+them. **The tests that need containers you do not run**: you hold no container engine and none is within your reach.
+Ask the office with `container-run`, naming the `sha` and those tests: it runs them on its own engine, outside every
+seat's fence, and its record answers with the report — you are told where it is. A container gets a test's files by
+copy, never a bind of the worktree; a test that binds one sees an empty folder, and fails: say so. Then
+`component-report` to the asker — `outcome` `pass` only when every named test passed, the `sha`, and the report's
+path in `report`. Before the TeamLead's merge the office reads it where the repository has the office's gate: a `pass`
+on another head counts for nothing there.
 
 ## browse
 Script it: run the scenario as a Playwright script, headed, in your own browser profile — never Bora's. That needs no

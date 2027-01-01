@@ -99,6 +99,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `started` | teamlead | nothing | branch off master exists (observed) | A | 1 / stage | - |
 | `stop` | principal | sc | names a stop-condition id (SC-n) from the fence | C | 2 (gauge stops) / stage | triage |
 | `qa-request` | qa | task · done · verify | cites the stage, a task id and a DONE item that exist in the list (observed) · stage live: ≠ none · names what to verify, never a command (P-5) | A | 3 / stage | qa-report |
+| `component-request` | qa | sha · tests · ran: unit-tests-and-lints · optional: gate | the hand-off asks QA for the component run on the pull request's head (architecture.md §10.13) · the sha is the head (observed) · names the component tests · `ran` says that every unit test and lint ran (attested) · a job of QA's, closed by its component-report · where the repository has the office's gate, the office dispatches the gate's run with the tests `gate` names (T-121) | A | 3 / stage | component-report |
 | `review-request` | teamlead | attest: done_lines_hold · optional: found (a list) | PR ready · CI green on head · every task done <sha> · DONE lines ticked · Found lines carried (fan-out found-batch) | A | 3 / stage | review-bind |
 | `repair-done` | reviewer | verdict | new commits since the verdict · CI green · per open blocker a line of your comment on the PR that begins with its id, or with a list marker and the id (all observed) | A | 4 / stage | re-verdict |
 | `master-taken` | reviewer | take | new commits since the take-master it names in take (observed) · CI green on the head (observed) · the merge of origin/master, conflicts resolved and nothing else changed | A | 2 / stage | re-verdict |
@@ -110,6 +111,6 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** context7-mcp, tdd, diagnosing-bugs, handoff-pr
 
 ## Messages that reach you
-`assign`, `triage`, `qa-report`, `review-bind`, `verdict`, `take-master`, `re-verdict`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`assign`, `triage`, `qa-report`, `component-report`, `review-bind`, `verdict`, `take-master`, `re-verdict`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `review-bind`, `grant-request`, `stage-exit`, `re-seated`.

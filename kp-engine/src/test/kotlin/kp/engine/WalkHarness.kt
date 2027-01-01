@@ -146,7 +146,7 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         if (ref.name == "now") return Datum.Text(now())
         val value = facts.getValue(current)[ref.name] ?: return null
         if (value !is Datum.Fields) return value
-        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer").firstNotNullOfOrNull { ref.params[it] } ?: return null
+        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name").firstNotNullOfOrNull { ref.params[it] } ?: return null
         return value.fields[key.text() ?: key.json()]
     }
 

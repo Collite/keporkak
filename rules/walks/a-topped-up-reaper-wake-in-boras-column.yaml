@@ -16,21 +16,21 @@ steps:
 - who: daemon
   event: {fact: clock.due}
   trigger: {name: reaper-scan}
-  facts: {clock.due: true}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
   expect:
     rules: [REAP-1]
     wakes: [scan]
 - who: daemon
   event: {fact: clock.due}
   trigger: {name: reaper-scan}
-  facts: {clock.due: true}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
   expect:
     rules: [REAP-1]
     wakes: [scan]
 - who: daemon
   event: {fact: clock.due}
   trigger: {name: reaper-scan}
-  facts: {clock.due: true}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
   expect:
     rules: [REAP-1]
     wakes: [scan]
@@ -42,7 +42,7 @@ steps:
 - who: daemon
   event: {fact: clock.due}
   trigger: {name: reaper-scan}
-  facts: {clock.due: true}
+  facts: {clock.due: {reaper-scan: true, nightly: false}}  # S5.11: by its name — the nightly's is not due (QA-7)
   expect:
     rules: [REAP-1]
     wakes: [scan]

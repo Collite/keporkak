@@ -68,6 +68,8 @@ class GitHubFacts(
         val read = READERS.getValue(fact)
         return try {
             val reading = Reading(where, log, Git(null), Asked(params))
+            // KP S5.11: a fact of a repository the rules name — a run's, master's — reads no stage.
+            if (fact in OF_A_REPOSITORY) return GitHubReading(reading, github, access, http, named = Asked(params).text(REPO)).read()
             // A stage with no worktree.create record has no repository: that is what is unknown, first (Amendment 43).
             reading.made(reading.stage())
             GitHubReading(reading, github, access, http).read()
@@ -173,7 +175,20 @@ class GitHubFacts(
             // stage whose pull request it is, as every fact here; stage.pin_unannounced reads the list too.
             Fact("git.pin_files_touched", listOf("stage"), readsTheLog = true),
             Fact(PIN_UNANNOUNCED, listOf("stage"), readsTheLog = true),
+            // KP S5.11 (Amendment 133): the office's gate — a run it dispatched, the status it wrote, master's whole check.
+            // The conclusion of a run the office dispatched, by its purpose — the gate's, the nightly's, a spec's taken out — each
+            // reported by the daemon once it ended; the commit it ran on; kp-merger's status on a commit; master's whole check.
+            Fact("gate.run", listOf("stage", "repo", "run")),
+            Fact("nightly.run", listOf("repo", "run")),
+            Fact("nightly.taken_out", listOf("repo", "run", "spec", "issue")),
+            Fact("run.commit", listOf("repo", "run")),
+            Fact("pr.gate", listOf("stage", "sha"), readsTheLog = true),
+            Fact("master.check", listOf("repo")),
         ).associateBy { it.name }
+
+        /** KP S5.11: the facts of a repository the rules name by its key in `repos:` (`repo`), read without a stage. */
+        private val OF_A_REPOSITORY = setOf("gate.run", "nightly.run", "nightly.taken_out", "run.commit", "master.check")
+        private const val REPO = "repo"
 
         private val READERS: Map<String, GitHubReading.() -> Observation> = mapOf(
             "pr.ready" to GitHubReading::ready,
@@ -186,6 +201,12 @@ class GitHubFacts(
             "pr.evidence_present" to GitHubReading::evidencePresent,
             "ci.state" to GitHubReading::ciState,
             "git.pin_files_touched" to GitHubReading::pinFilesTouched,
+            "gate.run" to GitHubReading::runConclusion,
+            "nightly.run" to GitHubReading::runConclusion,
+            "nightly.taken_out" to GitHubReading::runConclusion,
+            "run.commit" to GitHubReading::runCommit,
+            "pr.gate" to GitHubReading::gateOn,
+            "master.check" to GitHubReading::masterCheck,
         )
 
         /**

@@ -17,6 +17,102 @@ rules:
   for: persona
   when: a job needs computer use and the office's class is off
   note: 'answer qa-report fail: ''computer use is not available in this office'''
+# The nightly run (S5.11; architecture.md §10.13, D-384). The repository, its workflow and its branch are a plain rule value
+# until the nightly's gauge (S5.12): kp-toy. The office's clock names `nightly` in its pool's `schedule`; where it does not,
+# QA-7 never fires.
+- id: QA-7
+  when: the office's schedule gives the nightly run a time of day, and it has passed today
+  note: ask the office for the nightly run — the integration tests, and apart the specs taken out
+  'on':
+    fact: clock.due
+  if:
+  - fact: clock.due
+    name: nightly
+  then:
+  - send: nightly-run
+    to: daemon
+    args:
+      repo: kp-toy
+      workflow: nightly.yml
+      ref: master
+- id: QA-8
+  when: the nightly's integration run ended red
+  note: tell the TeamLead, class C — an issue is opened; it holds nothing
+  'on':
+    fact: nightly.run
+  if:
+  - fact: nightly.run
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: red
+  then:
+  - send: nightly-red
+    to: teamlead
+    args:
+      repo:
+        trigger: repo
+      run:
+        trigger: run
+- id: QA-9
+  when: a spec taken out passed in the nightly's apart part
+  note: its result is written to its issue; it blocks nothing
+  'on':
+    fact: nightly.taken_out
+  if:
+  - fact: nightly.taken_out
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    spec:
+      trigger: spec
+    issue:
+      trigger: issue
+    eq: green
+  then:
+  - send: taken-out-result
+    to: daemon
+    args:
+      repo:
+        trigger: repo
+      run:
+        trigger: run
+      spec:
+        trigger: spec
+      issue:
+        trigger: issue
+      outcome: passed
+- id: QA-10
+  when: a spec taken out failed in the nightly's apart part
+  note: its result is written to its issue; it blocks nothing
+  'on':
+    fact: nightly.taken_out
+  if:
+  - fact: nightly.taken_out
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    spec:
+      trigger: spec
+    issue:
+      trigger: issue
+    eq: red
+  then:
+  - send: taken-out-result
+    to: daemon
+    args:
+      repo:
+        trigger: repo
+      run:
+        trigger: run
+      spec:
+        trigger: spec
+      issue:
+        trigger: issue
+      outcome: failed
 queue:  # a hold by the queue names its id: by robot:QA-6 (contracts.md §8)
   id: QA-6
   one_at_a_time: true

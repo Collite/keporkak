@@ -273,6 +273,12 @@ private class Sweeper(private val root: Path) {
             return Sweep.Control(transition.id, late, World.Trigger.Changed(requirement.fact.name, Datum.Bool(true), mapOf("seat" to Datum.Text(seat))))
         }
         val value = values(requirement.comparison?.operator, requirement.comparison?.value?.let { value(it, world) }, holds = true).firstOrNull() ?: return null
+        // KP S5.11: the gate's run and master's check are reported about the case's stage, naming the run's repository and the run;
+        // the run's commit, T-122's and T-123's second requirement, is made to hold.
+        if (requirement.fact.name in setOf("gate.run", "master.check")) {
+            val params = mapOf("repo" to Datum.Text("kp-toy"), "run" to Datum.Text("19911"))
+            return Sweep.Control(transition.id, satisfied(transition.require.drop(1), world), World.Trigger.Changed(requirement.fact.name, value, params, CASE_STAGE))
+        }
         return Sweep.Control(transition.id, world, World.Trigger.Changed(requirement.fact.name, value))
     }
 

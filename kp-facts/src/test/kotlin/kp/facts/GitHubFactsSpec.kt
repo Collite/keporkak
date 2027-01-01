@@ -23,10 +23,12 @@ import kotlin.io.path.walk
  * asking, its journal and what no output holds are `kp-daemon`'s `TheDaemonReadsGitHubSpec`.
  */
 class GitHubFactsSpec : FreeSpec({
-    "the facts `kp-facts` answers from GitHub are exactly the `pr.*` facts, `ci.state` and the two of a pull request's pin files (S4.5) of the vocabulary, and each has a spec named after it" {
-        val vocabulary = vocabularyFacts().filter { it.startsWith("pr.") || it in setOf("ci.state", "git.pin_files_touched", "stage.pin_unannounced") }
+    "the facts `kp-facts` answers from GitHub are exactly the `pr.*` facts, `ci.state`, the two of a pull request's pin files (S4.5) and the gate's runs and master's check (S5.11) of the vocabulary, and each has a spec named after it" {
+        val vocabulary = vocabularyFacts().filter {
+            it.startsWith("pr.") || it in setOf("ci.state", "git.pin_files_touched", "stage.pin_unannounced", "gate.run", "nightly.run", "nightly.taken_out", "run.commit", "master.check")
+        }
 
-        vocabulary.size shouldBe 11
+        vocabulary.size shouldBe 17
         GitHubFacts.ANSWERED.keys.sorted() shouldBe vocabulary.sorted()
         gitHubSpecNames() shouldContainAll vocabulary
     }
@@ -69,19 +71,20 @@ class GitHubFactsSpec : FreeSpec({
             toy.log.delivered(TOY_STAGE, "verdict", "2026-11-13T11:30:00Z")
             // Read under `not` by T-35, it is never unknown: a pull request GitHub does not show is one not merged (Amendment 118).
             fun reasons() = GitHubFacts.ANSWERED.keys.sorted().map { fact ->
-                toy.observe(fact, "sha" to TOY_HEAD, "message" to "m-panda-000040", "ids" to listOf("B1")).let { answer ->
+                // S5.11: the facts of a repository the rules name read its run, or its master, by `repo` and `run`.
+                toy.observe(fact, "sha" to TOY_HEAD, "message" to "m-panda-000040", "ids" to listOf("B1"), "repo" to "kp-toy", "run" to "19911").let { answer ->
                     if (fact != "stage.pin_unannounced") answer.missing.orEmpty()
                     else answer.evidence.also { answer.value shouldBe true }.removePrefix("the pull request's files cannot be read, so it is not merged until they can: ")
                 }
             }
 
             toy.github.onEvery(Answer(403, """{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest","status":"403"}"""))
-            reasons().forEach { it shouldContain "GitHub answered 403 to GET repos/Collite/kp-toy/" ; it shouldContain ": Resource not accessible by integration" }
+            reasons().forEach { it shouldContain "GitHub answered 403 to GET repos/Collite/kp-toy" ; it shouldContain ": Resource not accessible by integration" }
             toy.github.onEvery(Answer(404, recorded("repo-404.json")))
-            reasons().forEach { it shouldContain "GitHub answered 404 to GET repos/Collite/kp-toy/"; it shouldContain ": Not Found" }
+            reasons().forEach { it shouldContain "GitHub answered 404 to GET repos/Collite/kp-toy"; it shouldContain ": Not Found" }
             toy.github.onEvery(Answer(403, """{"message":"API rate limit exceeded for installation ID 184045472.","status":"403"}""",
                 mapOf("x-ratelimit-remaining" to "0", "x-ratelimit-reset" to "1795255200")))
-            reasons().forEach { it shouldStartWith "GitHub limits: GitHub answered 403 to GET repos/Collite/kp-toy/"; it shouldContain "(x-ratelimit-remaining 0, resets 2026-11-21T10:00:00Z)" }
+            reasons().forEach { it shouldStartWith "GitHub limits: GitHub answered 403 to GET repos/Collite/kp-toy"; it shouldContain "(x-ratelimit-remaining 0, resets 2026-11-21T10:00:00Z)" }
         }
     }
 

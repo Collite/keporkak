@@ -697,6 +697,16 @@ exceptions:
     line: private const val RELEASE = "release"
     reason: '`release.build` (S4.24, Amendment 97): the kind whose `deadline` in the rules in force bounds a build — named to read that value from the rules, never to judge a message of it'
   - shape: timer
+    in: OfficeOperations.contained
+    code: toJavaDuration()
+    line: 'val limit = office.rules.ruleSet.kinds[CONTAINER_RUN]?.deadline?.toJavaDuration() ?: return OperationResult.Failed("the rules in force give the kind $CONTAINER_RUN no deadline: a run would have no end — nothing was run")'
+    reason: '`tests.containers` (S5.11 T2, contracts.md §7 "For S5.11", Amendment 133): how long the run with containers may take is the `container-run` kind''s `deadline` in the rules in force, read and handed to the runner as it is — as the roll''s; the rules set it, the daemon converts it'
+  - shape: kind
+    in: OfficeOperations.Companion.CONTAINER_RUN
+    code: '"container-run"'
+    line: private const val CONTAINER_RUN = "container-run"
+    reason: '`tests.containers` (S5.11 T2, Amendment 133): the kind whose `deadline` in the rules in force bounds a run with containers — named to read that value from the rules, never to judge a message of it'
+  - shape: timer
     in: OfficeOperations.rolled
     code: toJavaDuration()
     line: 'val limit = office.rules.ruleSet.kinds[ROLL]?.deadline?.toJavaDuration() ?: return OperationResult.Failed("the rules in force give the kind $ROLL no deadline: a roll would have no end")'

@@ -23,13 +23,17 @@ import java.time.format.DateTimeParseException
  * for it. The repository and the branch are those of the stage's `worktree.create` record (Amendment 40), never its
  * list's first line. What it reads is read once, here, and kept nowhere after.
  */
-internal class GitHubReading(private val reading: Reading, private val github: GitHub, private val access: GitHubAccess, private val http: HttpClient) {
+internal class GitHubReading(
+    private val reading: Reading, private val github: GitHub, private val access: GitHubAccess, private val http: HttpClient,
+    /** KP S5.11: the repository a fact names by its key in `repos:` — a run's, master's — else the stage's. */
+    private val named: String? = null,
+) {
     private val asked: Asked get() = reading.asked
     private val stage: StageId by lazy { reading.stage() }
     private val made: MadeWorktree by lazy { reading.made(stage) }
 
     /** `<organization>/<repo>`: the repository its worktree was made in (Amendment 40), in the organization of §9's block. */
-    private val repository: String by lazy { repositoryOf(made.repository, github) }
+    private val repository: String by lazy { repositoryOf(named ?: made.repository, github) }
 
     /** Where the stage acts on GitHub (Amendments 37, 40): its repository, and its branch — the head of its pull request. */
     fun located(): Located = Located.At(repository, made.branch)
@@ -70,8 +74,10 @@ internal class GitHubReading(private val reading: Reading, private val github: G
      * `ci.state` of a sha, from its check runs: none — there is none; pending — one is not completed; red — all are
      * completed and one ended otherwise than success, neutral or skipped; green — all are completed and each ended so.
      */
-    fun ciState(): Observation {
-        val sha = sha("sha")
+    fun ciState(): Observation = checksOf(sha("sha"))
+
+    /** The check runs of [sha], read as `ci.state` reads them. */
+    private fun checksOf(sha: String): Observation.Value {
         val path = "repos/$repository/commits/$sha/check-runs"
         val runs = pages(path, emptyMap(), "check_runs").map { run ->
             Run(run.text("name") ?: "a check run", run.text("status") ?: throw Missing("a check run of $sha in GitHub's answer to GET $path has no status"), run.text("conclusion"))
@@ -84,6 +90,66 @@ internal class GitHubReading(private val reading: Reading, private val github: G
         }
         val listed = runs.joinToString("; ") { "${it.name}: ${it.status}${it.conclusion?.let { c -> " $c" }.orEmpty()}" }
         return Observation.Value(value, "$repository ${sha.take(SHORT)}: ${runs.size} check ${if (runs.size == 1) "run" else "runs"}${if (runs.isEmpty()) "" else " — $listed"}")
+    }
+
+    /**
+     * KP S5.11 T5 (D-443): the conclusion of a run the office dispatched — `gate.run`, `nightly.run`, `nightly.taken_out` — `pending` while GitHub has not completed it, `green` when
+     * it ended success, `red` when it ended otherwise — from GitHub's run itself, never from a check of a commit.
+     */
+    fun runConclusion(): Observation = run().let { (json, path) ->
+        val status = json.text("status") ?: throw Missing("GitHub's answer to GET $path has no status")
+        val conclusion = json.text("conclusion")
+        val value = when {
+            status != "completed" -> "pending"
+            conclusion == "success" -> "green"
+            else -> "red"
+        }
+        Observation.Value(value, "$repository run ${asked.text("run")}: $status${conclusion?.let { " $it" }.orEmpty()} on ${json.text("head_sha")?.take(SHORT) ?: "no commit"}")
+    }
+
+    /** KP S5.11 T5: `run.commit` — the commit the run ran on, GitHub's `head_sha`: where `kp/gate` is written. */
+    fun runCommit(): Observation = run().let { (json, path) ->
+        val sha = json.text("head_sha")?.takeIf { SHA.matches(it) } ?: throw Missing("GitHub's answer to GET $path has no head_sha")
+        Observation.Value(sha, "$repository run ${asked.text("run")}: on ${json.text("head_branch") ?: "no branch"} at ${sha.take(SHORT)}")
+    }
+
+    /** The run the parameter `run` names — its number — and the path it was read at. */
+    private fun run(): Pair<JsonObject, String> {
+        val run = asked.text("run").also { if (!RUN_ID.matches(it)) throw Missing("the parameter 'run' is '$it', which is no run's id") }
+        val path = "repos/$repository/actions/runs/$run"
+        return single(path, emptyMap()) to path
+    }
+
+    /**
+     * KP S5.11 T7 (D-443): `pr.gate` on a sha — the last status `kp/gate` on that commit written by `kp-merger`, as GitHub lists a
+     * commit's statuses, newest first: `green` for success, `red` for failure or error, `pending`; `none` when it wrote none. A
+     * status of that context written by anyone else is not read: only `kp-merger`'s counts, as the ruleset requires it.
+     */
+    fun gateOn(): Observation {
+        val sha = sha("sha")
+        val path = "repos/$repository/commits/$sha/statuses"
+        val ours = pages(path, emptyMap()).filter { it.text("context") == GATE_CONTEXT && (it["creator"] as? JsonObject)?.text("login") == MERGER_LOGIN }
+        val last = ours.firstOrNull() ?: return Observation.Value("none", "$repository ${sha.take(SHORT)}: no $GATE_CONTEXT by $MERGER_LOGIN")
+        val value = when (last.text("state")) {
+            "success" -> "green"
+            "failure", "error" -> "red"
+            "pending" -> "pending"
+            else -> throw Missing("$repository ${sha.take(SHORT)}: $MERGER_LOGIN's $GATE_CONTEXT is '${last.text("state")}', no state of a status")
+        }
+        return Observation.Value(value, "$repository ${sha.take(SHORT)}: $GATE_CONTEXT ${last.text("state")} by $MERGER_LOGIN, ${last.text("updated_at") ?: ""}".trimEnd())
+    }
+
+    /**
+     * KP S5.11 T10: `master.check` — master's whole check: the check runs of the head of the repository's default branch, read as
+     * `ci.state` reads a sha's; GitHub's own push trigger runs it after every merge (architecture.md §10.8, G2).
+     */
+    fun masterCheck(): Observation {
+        val about = single("repos/$repository", emptyMap())
+        val branch = about.text("default_branch") ?: throw Missing("GitHub's answer to GET repos/$repository names no default_branch")
+        val head = single("repos/$repository/commits/$branch", emptyMap()).text("sha")?.takeIf { SHA.matches(it) }
+            ?: throw Missing("GitHub's answer to GET repos/$repository/commits/$branch names no sha")
+        val read = checksOf(head)
+        return Observation.Value(read.value, "$branch at ${head.take(SHORT)}: ${read.evidence}")
     }
 
     /**
@@ -319,6 +385,10 @@ internal class GitHubReading(private val reading: Reading, private val github: G
         private const val TOO_MANY = 429
         private val NAME = Regex("[A-Za-z0-9._-]+")
         private val SHA = Regex("[0-9a-fA-F]{7,40}")
+        private val RUN_ID = Regex("[0-9]{1,20}")
+        /** KP S5.11: the status the office writes (D-443), and the login GitHub shows for the App that writes it. */
+        const val GATE_CONTEXT = "kp/gate"
+        const val MERGER_LOGIN = "kp-merger[bot]"
         private val PASSING = setOf("success", "neutral", "skipped")
         private val REVIEW_STATES = mapOf("APPROVED" to "approved", "CHANGES_REQUESTED" to "changes_requested", "COMMENTED" to "commented")
         private val VERDICTS = setOf("verdict", "re-verdict")

@@ -19,7 +19,9 @@ class RobotsPoolSpec : StringSpec({
         deputy.rules.first { it.id == "DEP-8" }.on shouldBe RobotTrigger.Presence("present")
         rules.robots.getValue("robots/retro.yaml").rules.first().then shouldBe listOf(Action.Wake("stage-retro"), Action.Spend("retro_wakes"))
         rules.robots.getValue("robots/qa.yaml").queue!!.order shouldBe listOf("deploy-request", "qa-request")
-        rules.robots.getValue("robots/qa.yaml").rules.all { it.forPersona } shouldBe true
+        // S5.11: QA's robot executes the nightly's rules (QA-7 to QA-10); its queue's are the persona's.
+        rules.robots.getValue("robots/qa.yaml").rules.filter { it.id in setOf("QA-3", "QA-4", "QA-5") }.all { it.forPersona } shouldBe true
+        rules.robots.getValue("robots/qa.yaml").rules.filter { !it.forPersona }.map { it.id } shouldBe listOf("QA-7", "QA-8", "QA-9", "QA-10")
         rules.robots.getValue("robots/pool.yaml").thresholds.getValue("watchdog_silence") shouldBe Literal.Text("5m")
     }
 
