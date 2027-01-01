@@ -92,14 +92,21 @@ class ServiceHands(
     // ---- what records a stop and a start (D-424)
 
     /**
-     * The daemon has started on [folder]: it records how the service last ended and that it started — the fact `office.stopped`, when a
-     * stop left its mark or a daemon ended with none, and `office.started` — then removes the stop's mark and leaves its own. Each a
-     * `fact` record (contracts.md §2.2) that nothing triggers on.
+     * The daemon has started on [folder]: after a daemon that ran there — a stop's mark or a start's — it records how the service last
+     * ended and that it started again: the fact `office.stopped`, a stop's or `unasked`, and `office.started`. Each a `fact` record
+     * (contracts.md §2.2) that nothing triggers on. The first start in a folder — since the machine started — has no end to record,
+     * and records nothing. Then it removes the stop's mark and leaves its own.
      */
     fun started() {
         val stop = read(folder.resolve(STOPPED))
         val before = read(folder.resolve(RUNNING))
         val now = office.clock.now().toString()
+        if (stop != null || before != null) recordStart(stop, before, now)
+        Files.deleteIfExists(folder.resolve(STOPPED))
+        write(folder.resolve(RUNNING), Mark(now, office.name, RUNNING_HOW, "pid ${ProcessHandle.current().pid()}"))
+    }
+
+    private fun recordStart(stop: Mark?, before: Mark?, now: String) {
         when {
             stop != null -> office.recorded(FactRef(STOPPED_FACT), Datum.Text(stop.how), evidence = "${stop.how} by ${stop.by} at ${stop.at}" + (stop.detail?.let { " — $it" }.orEmpty()))
             before != null -> office.recorded(FactRef(STOPPED_FACT), Datum.Text(UNASKED),
@@ -107,8 +114,6 @@ class ServiceHands(
         }
         office.recorded(FactRef(STARTED_FACT), Datum.Text(now), evidence = "the office ${office.name} started" + (stop?.let { " after its ${it.how} at ${it.at}" }.orEmpty()) +
             (own.runs()?.let { ", the daemon of $it" }.orEmpty()))
-        Files.deleteIfExists(folder.resolve(STOPPED))
-        write(folder.resolve(RUNNING), Mark(now, office.name, RUNNING_HOW, "pid ${ProcessHandle.current().pid()}"))
     }
 
     /** The daemon ends cleanly — a stop of the unit's (`just stop`, systemctl), or a hand's: a hand's mark stands, else the service's is left. */

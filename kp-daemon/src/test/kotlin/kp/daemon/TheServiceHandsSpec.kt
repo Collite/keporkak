@@ -44,7 +44,7 @@ class TheServiceHandsSpec : StringSpec({
 
             run.facts("office.stopped").map { (it.value as kotlinx.serialization.json.JsonPrimitive).content } shouldBe listOf("stop")
             run.facts("office.stopped").single().evidence!! shouldContain "stop by the Admin at "
-            run.facts("office.started").size shouldBe 2
+            run.facts("office.started").size shouldBe 1 // the first start in a folder has no end to record
             run.facts("office.started").last().evidence!! shouldContain "after its stop at "
             run.folder.resolve(ServiceHands.STOPPED).exists() shouldBe false
             run.folder.resolve(ServiceHands.RUNNING).exists() shouldBe true
