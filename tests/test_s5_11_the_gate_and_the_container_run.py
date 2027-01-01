@@ -94,7 +94,7 @@ class TheEngineDoesNotStartOnWhatTheUserOwns(unittest.TestCase):
         self.assertIn("DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false", start)
         self.assertIn("--host unix://%h/.local/share/keporkak/engine/run/engine.sock", start)
         self.assertNotIn("DOCKER_HOST", start)
-        self.assertNotIn("[Install]", unit, "the engine is never enabled: the daemon starts it for a run with containers")
+        self.assertRegex(unit, r"(?m)^WantedBy=default.target$", "the engine runs from the office user's start: the daemon starts nothing")
 
 
 class JustInstallPrintsTheEnginesRootStep(unittest.TestCase):
@@ -114,6 +114,7 @@ class JustInstallPrintsTheEnginesRootStep(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((home / ".config/systemd/user/kp-engine.service").read_text(), UNIT.read_text())
         self.assertIn("  sudo install -D -o root -g root -m 0755 " + f"{WRAPPER} /usr/local/libexec/keporkak/kp-engine-root", result.stdout.splitlines())
+        self.assertIn("then, as the office user, once: systemctl --user enable --now kp-engine.service", result.stdout.splitlines())
         self.assertFalse((home / "sudo-was-called").exists())
         self.assertEqual(install.ENGINE_WRAPPER_TARGET, re.search(r"DOCKERD=(\S+)", UNIT.read_text()).group(1))
 

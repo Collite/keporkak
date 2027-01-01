@@ -17,7 +17,7 @@ import kotlin.io.path.writeText
  * KP S5.11 T2 — `tests.containers` (contracts.md §7 "For S5.11", Amendment 133; architecture.md §10.8): the tests QA named, at a
  * commit of the stage's repository, in a detached worktree, run by `just spec` behind a fence of their own — the office's — with the
  * engine's socket handed by path and `DOCKER_HOST` naming it, and no token; `ok(outcome, exit, report)`, the report the whole output;
- * the engine started when its socket is not there; `failed` with why when nothing could be run. The seam is `kp-ops`' performer on a
+ * `failed` with why when nothing could be run — an engine not up among them. The seam is `kp-ops`' performer on a
  * remote and a main checkout the spec builds with the real `git`, a `just` of the spec's that notes what it was given, a fence whose
  * program is the spec's and notes its arguments, and an engine whose start is the spec's. Whether a container then reads a secret is
  * the engine's wrapper's to hold, and the slow spec's to show (tests/test_s5_11_a_container_reads_no_secret.py).
@@ -39,7 +39,6 @@ class ContainerRunSpec : FreeSpec({
             }
             run.seen("at") shouldBe commit
             run.report.readText() shouldContain "2 tests completed"
-            run.started shouldBe emptyList()
             run.left().shouldBeEmpty()
         }
     }
@@ -56,18 +55,11 @@ class ContainerRunSpec : FreeSpec({
         }
     }
 
-    "the engine is not up: its unit is started and the run waits for its socket; a start that fails, or a socket that never comes, is failed — nothing run" {
+    "the engine is not up — its socket not there: failed, saying how it is started, and nothing run; the performer starts nothing" {
         Run().use { run ->
             val commit = run.commit()
-            (run.perform(commit, start = { unit -> run.started += unit; run.socketIsThere(); true }) is Performed.Ok) shouldBe true
-            run.started shouldBe listOf("kp-engine.service")
-        }
-        Run().use { run ->
-            val commit = run.commit()
-            (run.perform(commit, start = { false }) as Performed.Failed).reason shouldBe
-                "the office's container engine is not up and `systemctl --user start kp-engine.service` failed: its wrapper may not be installed (the Admin's root step) — nothing was run"
-            (run.perform(commit, start = { true }) as Performed.Failed).reason shouldStartWith
-                "the office's container engine was started and its socket ${run.engine.socket} did not come within PT1M"
+            (run.perform(commit) as Performed.Failed).reason shouldBe
+                "the office's container engine is not up: ${run.engine.socket} is not there — `systemctl --user start kp-engine.service`, once the Admin's root step has installed its wrapper; nothing was run"
             run.seen.resolve("args").exists() shouldBe false
             run.left().shouldBeEmpty()
         }
@@ -107,7 +99,6 @@ private class Run : AutoCloseable {
     val report: Path = remote.home.resolve("scratch/containers/kp-p5-s5.11/m-1.log")
     val engine = ContainerEngine(remote.home.resolve("engine"))
     val fenceHome: Path = remote.home.resolve("fence-home").createDirectories()
-    val started = mutableListOf<String>()
 
     init {
         tools.resolve("just").apply {
@@ -147,8 +138,8 @@ private class Run : AutoCloseable {
         if (!engine.socket.exists()) engine.socket.writeText("")
     }
 
-    fun perform(commit: String?, tests: List<String> = listOf("lib:AContainerSpec", "lib:AnotherSpec"), start: (String) -> Boolean = { started += it; false }): Performed =
-        ContainerRun(engine, environment = System.getenv() + mapOf("GH_TOKEN" to "ghs_notarealtoken0123456789"), start = start, sleep = {})
+    fun perform(commit: String?, tests: List<String> = listOf("lib:AContainerSpec", "lib:AnotherSpec")): Performed =
+        ContainerRun(engine, environment = System.getenv() + mapOf("GH_TOKEN" to "ghs_notarealtoken0123456789"))
             .perform(ContainersAsked("KP/P5/S5.11", main, worktree, commit, tests, report, listOf(tools), Duration.ofMinutes(1), fence))
 
     fun seen(name: String): String = seen.resolve(name).readText().trim()

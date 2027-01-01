@@ -11,9 +11,9 @@
 5. systemctl --user daemon-reload — `just run`, `just stop` and `just logs` drive it from then on;
 6. prints the one step that is Bora's, with sudo: kp, root-owned, where the sudo rule of office/sudoers.d names it — the
    linked program of this machine when `just kp-cli` has built it, else scripts/kp (KP S5.15);
-7. writes the office's container engine's unit, kp-engine.service, beside the daemon's — never enabled: the daemon starts it
-   for a run with containers — and prints the engine's one root step: its wrapper, root-owned, where the unit names it
-   (KP S5.11 T1; architecture.md §10.8, D-451).
+7. writes the office's container engine's unit, kp-engine.service, beside the daemon's, and prints the engine's one root step —
+   its wrapper, root-owned, where the unit names it — and the line that then enables and starts it (KP S5.11 T1;
+   architecture.md §10.8, D-451).
 
 It runs no sudo and writes nothing as root. It installs from the checkout it runs in: the daemon reads that checkout's
 rules, so run it from the office's checkout (pool/offices.yaml: repos.keporkak), again after a pull that changes it.
@@ -132,7 +132,7 @@ def main():
     (units / "keporkak-swap.service").write_text(SWAP_TEMPLATE.read_text().replace("@DAEMON_WORKING_DIRECTORY@", str(ROOT)))
     print(f"ok     the swap's unit: {units / 'keporkak-swap.service'} (office.swap starts it; scripts/office-swap.py of {ROOT})")
     (units / "kp-engine.service").write_text(ENGINE_TEMPLATE.read_text())
-    print(f"ok     the container engine's unit: {units / 'kp-engine.service'} (tests.containers starts it; its wrapper is root's)")
+    print(f"ok     the container engine's unit: {units / 'kp-engine.service'} (its wrapper is root's: the step below)")
 
     reloaded = subprocess.run(["systemctl", "--user", "daemon-reload"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if reloaded.returncode != 0:
@@ -149,7 +149,8 @@ def main():
 def engine_step(wrapper=ENGINE_WRAPPER, target=ENGINE_WRAPPER_TARGET):
     """The engine's one root step (KP S5.11 T1): its wrapper, root-owned and not writable by the office user, where the unit names it."""
     return ("The container engine's one step, with sudo — its wrapper, root-owned, where kp-engine.service names it:\n"
-            f"  sudo install -D -o root -g root -m 0755 {wrapper} {target}")
+            f"  sudo install -D -o root -g root -m 0755 {wrapper} {target}\n"
+            "then, as the office user, once: systemctl --user enable --now kp-engine.service")
 
 
 if __name__ == "__main__":

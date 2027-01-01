@@ -36,29 +36,26 @@ data class ContainersAsked(
 
 /**
  * `tests.containers` (KP S5.11 T2; architecture.md §10.8), as the office user, outside every seat's fence: the office's engine
- * started when its socket is not there ([ContainerEngine.unit], through `systemctl --user`), waited for at most [UP]; a detached
- * worktree of the stage's repository at the commit asked; then `just spec <tests…>` in it, through the one runner, [Recipe] —
+ * up — its socket there; the unit [ContainerEngine.unit] runs it from the office user's start, and the performer starts nothing
+ * and waits for nothing; a detached worktree of the stage's repository at the commit asked; then `just spec <tests…>` in it, through the one runner, [Recipe] —
  * **behind a fence of its own**, the office's, which hides the home and with it the secrets folder and every other socket; the
  * engine's socket handed in by path ([Behind.handed]) and `DOCKER_HOST` naming it, the only thing of the engine the run gets. A
  * container sees what the engine's root binds and nothing of the office's (T1): not the worktree either — **a test gives a
  * container its files by copy**, and a bind of the worktree gives it an empty folder.
  *
  * `ok(outcome, exit, report)`: the specs ran — `outcome` `passed` when `just` ended 0, else `failed` — and `report` is the file
- * that holds their whole output. `failed`: they could not be run — no commit, an engine that did not come up, a worktree that
- * could not be made, a fence that refused, the limit passed — with why. The worktree is removed whatever the result.
+ * that holds their whole output. `failed`: they could not be run — no commit, no engine up, a worktree that could not be made,
+ * a fence that refused, the limit passed — with why. The worktree is removed whatever the result.
  */
 class ContainerRun(
     private val engine: ContainerEngine,
     private val git: GitCommand = GitCommand(),
     private val environment: Map<String, String> = System.getenv(),
-    /** Starts the engine's unit; true when `systemctl --user start` ended 0. A spec gives its own. */
-    private val start: (String) -> Boolean = { unit -> started(unit, environment) },
-    private val sleep: (Long) -> Unit = Thread::sleep,
 ) {
     fun perform(asked: ContainersAsked): Performed {
         val commit = asked.commit ?: return Performed.Failed("no commit is named for ${asked.stage}: there is nothing to run the tests at — nothing was run")
         if (asked.tests.isEmpty()) return Performed.Failed("no test is named: `just spec` would run none — nothing was run")
-        up()?.let { return Performed.Failed("$it — nothing was run") }
+        if (!Files.exists(engine.socket)) return Performed.Failed("the office's container engine is not up: ${engine.socket} is not there — `systemctl --user start ${engine.unit}`, once the Admin's root step has installed its wrapper; nothing was run")
         val worktree = DetachedWorktree(git, asked.main, asked.worktree)
         worktree.removed()?.let { return Performed.Failed("the worktree an interrupted run left could not be removed: $it — nothing was run") }
         return try {
@@ -80,23 +77,7 @@ class ContainerRun(
         }
     }
 
-    /** Null when the engine's socket is there, or comes within [UP] of starting its unit; else why not. */
-    private fun up(): String? {
-        if (Files.exists(engine.socket)) return null
-        if (!start(engine.unit)) return "the office's container engine is not up and `systemctl --user start ${engine.unit}` failed: its wrapper may not be installed (the Admin's root step)"
-        var waited = 0L
-        while (waited < UP.toMillis()) {
-            if (Files.exists(engine.socket)) return null
-            sleep(POLL)
-            waited += POLL
-        }
-        return "the office's container engine was started and its socket ${engine.socket} did not come within $UP"
-    }
-
     companion object {
-        /** How long the engine may take to come up: it did in about a second in spike 1. */
-        val UP: Duration = Duration.ofSeconds(60)
-        private const val POLL = 250L
         private const val ORIGIN = "origin"
         /** What runs the named tests: the recipe a seat runs them with (D-482). */
         const val SPEC = "spec"
@@ -107,12 +88,5 @@ class ContainerRun(
         const val PASSED = "passed"
         const val FAILED = "failed"
 
-        /** `systemctl --user start <unit>` with [environment]; true when it ended 0 within a minute. */
-        fun started(unit: String, environment: Map<String, String>): Boolean = runCatching {
-            val process = ProcessBuilder("systemctl", "--user", "start", unit).redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectInput(ProcessBuilder.Redirect.from(java.io.File("/dev/null")))
-                .apply { environment().clear(); environment().putAll(environment.filterKeys { !Recipe.holdsAToken(it, environment.getValue(it)) }) }.start()
-            process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0
-        }.getOrDefault(false)
     }
 }
