@@ -309,8 +309,11 @@ class KpCommands(
      * the office does not hold sends nothing, and the answer says so. Delivered, the answer says what the seat's operation
      * gave ([outcome]).
      */
-    private fun hand(command: String, args: List<String>, peer: Peer, out: Out): Int {
-        val form = "sudo kp $command <seat> " + if (command == TELL) "<text…>" else "[text…]"
+    private fun hand(command: String, words: List<String>, peer: Peer, out: Out): Int {
+        // S5.7 T2: `tell --wait` prints the seat's answer when it comes — `--wait` the first word after `tell`, so that no text loses one.
+        val wait = command == TELL && words.firstOrNull() == WAIT
+        val args = if (wait) words.drop(1) else words
+        val form = "sudo kp $command " + if (command == TELL) "[--wait] <seat> <text…>" else "<seat> [text…]"
         if (!peer.root) return REFUSED.also {
             say("${(listOf("kp", command) + args.map { JsonPrimitive(it).toString() }).joinToString(" ")}: refused, unsigned — peer user ${peer.user}; nothing is sent")
             out.line("kp: $command is Bora's hand on a seat and counts only under sudo — sudo kp $command …")
@@ -338,8 +341,39 @@ class KpCommands(
         if (answer.status != Status.DELIVERED) return REFUSED
         outcome(answer.id, version, effect(command)).forEach { out.line("   $it") }
         if (command == TELL && office.state.machine(SEAT, seat)?.state == RETIRED) out.line("   $seat is retired: it cannot read this — the message is on the log, its wake failed")
-        return OK
+        return if (wait) awaitAnswer(answer.id, seat, out) else OK
     }
+
+    /**
+     * S5.7 T2 (D-426): what `kp tell --wait` waits for after the tell [id] to [seat] is delivered — read from the log as it changes, never
+     * from a clock: the seat's `answer` in reply to it, printed with its body, exit 0; or the tell's deadline passed with none — the hold
+     * of the Admin's its expiry wrote (FLAG_THREAD-09), else the wait gone — "no answer" and the hold's line, exit 1. It ends too when
+     * `kp` has gone or the office closes. One of the places a feed takes ([FOLLOWERS]).
+     */
+    private fun awaitAnswer(id: String, seat: String, out: Out): Int = following {
+        // Its deadline as its delivery wrote it: the wait itself may be closed already by an answer that came first.
+        val deadline = office.counted().filterIsInstance<kp.model.Delivered>().lastOrNull { it.json["id"]?.let { at -> (at as? JsonPrimitive)?.content } == id }?.deadline?.value
+        out.line("   waiting for $seat's answer" + (deadline?.let { " until ${views.fullTime(it)}" }.orEmpty()) + " — Ctrl-C ends the wait, not the tell")
+        var version = office.changes.version()
+        while (out.open && !office.closed) {
+            val state = office.state
+            state.delivered.values.firstOrNull { it.kind == ANSWER && it.re == id }?.let { answered ->
+                out.line("answer ${answered.id} from ${answered.from} · ${views.time(answered.at)}")
+                // Its body, as `kp show` prints it: each line `   | …`, escaped.
+                views.show(answered.id)?.let { shown -> shown.drop(shown.indexOf(BODY_HEADING) + 1).takeWhile { it != POINTERS_HEADING } }?.forEach { out.line(it) }
+                return@following OK
+            }
+            val hold = state.holds.values.firstOrNull { it.id == id && it.source == EFFECT_SOURCE }
+            if (hold != null || id !in state.deadlines) {
+                out.line("no answer from $seat by ${deadline?.let(views::fullTime) ?: "the tell's deadline"}")
+                hold?.let { standing -> views.holdsView(state).rows.firstOrNull { it.key == HOLD_KEY + standing.key }?.let { out.line("   ${it.key} · ${it.line}") } }
+                out.line("   the seat may still answer: kp inbox shows it; sudo kp rule $id done ends the wait")
+                return@following REFUSED
+            }
+            version = office.changes.await(version, HAND_POLL_MILLIS)
+        }
+        OK
+    } ?: refusedFollower(out)
 
     /**
      * The operations [kind]'s arrows ask (the seat machine's `seat.*` effects of its transitions, read from the rules in force):
@@ -470,6 +504,13 @@ class KpCommands(
         const val AWAY = "away"
         /** Bora's hand on a seat (Amendment 111): his four kinds, each a command of the same name. */
         const val TELL = "tell"
+        /** S5.7 T2: `kp tell --wait`; the seat's reply kind; a hold a rule declared (FLAG_THREAD-09); a hold's key in `kp holds`. */
+        const val WAIT = "--wait"
+        const val ANSWER = "answer"
+        const val EFFECT_SOURCE = "effect"
+        const val HOLD_KEY = "h-"
+        const val BODY_HEADING = "body:"
+        const val POINTERS_HEADING = "pointers:"
         val HANDS = setOf(TELL, "break", "reseat", "remove")
         const val SEAT = "seat"
         const val RETIRED = "retired"
@@ -564,7 +605,8 @@ class KpCommands(
             "sudo kp reverse <digest item> minor|serious",
             "sudo kp queue <stage>…             queue-approval for the current wave",
             "sudo kp away",
-            "sudo kp tell <seat> <text…>        Bora's word to a seat: an idle one reads it now, one in a turn when it ends",
+            "sudo kp tell [--wait] <seat> <text…>   Bora's word to a seat: an idle one reads it now, one in a turn when it ends;",
+            "                                   --wait prints its answer when it comes, or at its deadline \"no answer\" and the hold",
             "sudo kp break <seat> [text…]       the seat's turn in flight cancelled now; the seat stays",
             "sudo kp reseat <seat> [text…]      the seat's session ended, and the seat re-seated",
             "sudo kp remove <seat> [text…]      the seat's session ended and the seat retired; its home is kept",
