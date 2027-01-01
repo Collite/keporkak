@@ -26,8 +26,12 @@ object SeatFence {
      * [keporkak]; [handed] the files it is handed by path. A checkout or a handed file that is not there is not named: `bwrap`
      * refuses a bind whose source is missing, and a seat that does not need it starts without it. [repository]: the main
      * checkout the stage's `worktree.create` record names — whose `.git` a stage's seat writes ([gitFolder]) — or null.
+     * [settings]: KP S5.8 T3 (D-421, D-461) — the company's settings folder and the project's `settings.yaml`, which only the
+     * office's `settings.write` writes: each read, and shown read again over a folder the seat writes that holds it. One that is
+     * not there is not named (`bwrap` binds only what is there); a seat that made it would make a stray change, which the office
+     * reports and never reads (T2).
      */
-    fun behind(places: Places, home: Path, keporkak: Path?, handed: List<Path> = emptyList(), repository: Path? = null): Behind {
+    fun behind(places: Places, home: Path, keporkak: Path?, handed: List<Path> = emptyList(), repository: Path? = null, settings: List<Path> = emptyList()): Behind {
         // S4.29 T7 (Bora's ruling A, m-dsk-011643): the own file through the folder that holds it, as a glob's folder — a file
         // bound alone cannot be saved by rename (a temporary file beside it, then a rename onto it), and a file replaced on disk
         // from outside is not seen through it; within the folder the hook holds the tools to the seat's own files.
@@ -41,13 +45,17 @@ object SeatFence {
         // Nothing bound alone inside a folder already written: a glob that names one file of its effort's folder, say.
         val written = named.filterNot { path -> named.any { folder -> path.startsWith(folder) && folder != path } }
         val git = ofGit(places, repository)
-        val kept = listOf(places.project.resolve(MAIL), places.project.resolve(".git")).map(::canonical)
+        val shown = settings.filter { it.exists() }.map(::canonical).distinct()
+        val kept = (listOf(places.project.resolve(MAIL), places.project.resolve(".git")).map(::canonical) + shown)
             .filter { it.exists() && written.any { folder -> it.startsWith(folder) && folder != it } } + git?.kept.orEmpty().filter { it.exists() }.map(::canonical)
         // The worktree's own folder written again over the `worktrees` folder kept, and its pointers kept over it: a seat's git
         // writes its index, HEAD and the like there, and makes no worktree of its own beside it.
         val over = git?.let { listOf(canonical(it.own) to true) + it.pointers.filter { pointer -> pointer.exists() }.map { pointer -> canonical(pointer) to false } }.orEmpty()
         return Behind(
-            reads = (listOfNotNull(places.project, keporkak) + places.codeRepos).map(::canonical).distinct().filter { it.exists() },
+            reads = (listOfNotNull(places.project, keporkak) + places.codeRepos).map(::canonical).distinct().filter { it.exists() }.let { reads ->
+                // A settings folder outside what the seat reads is read too; one inside is read through it already.
+                reads + shown.filter { it.isDirectory() && reads.none { read -> it.startsWith(read) } }
+            },
             handed = handed.filter { it.exists() },
             written = written,
             kept = kept,
