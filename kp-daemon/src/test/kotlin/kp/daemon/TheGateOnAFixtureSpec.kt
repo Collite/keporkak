@@ -34,7 +34,8 @@ import kp.mailroom.Status
 class TheGateOnAFixtureSpec : FreeSpec({
     "on a fixture of kp-toy: the hand-off dispatches the gate, the merge waits for kp/gate, the daemon writes it when the run ended green on the head, and the merge goes" {
         ActingOffice(mapOf(TOY_STAGE to "passed"), fromGitHub = setOf("pr.head", "pr.review_on", "ci.state", "pr.gate", "gate.run", "run.commit"), fromProject = setOf("stage.office_gate"),
-            apps = THE_APPS.map { if (it.identity == "kp-merger") it.copy(holds = it.holds + mapOf("actions" to "write", "statuses" to "write")) else it }).use { office ->
+            apps = THE_APPS.map { if (it.identity == "kp-merger") it.copy(holds = it.holds + mapOf("actions" to "write", "statuses" to "write")) else it },
+            rules = ::theGateOnKpToy).use { office ->
             val github = office.github
             github.toyPullRequests(pull("state" to "open", "closed_at" to null, "merged_at" to null))
             github.toyCheckRuns(TOY_HEAD, recorded("check-runs.json"))
@@ -83,6 +84,16 @@ class TheGateOnAFixtureSpec : FreeSpec({
         }
     }
 })
+
+/** The rules as they will be once the Admin's steps are made: the office's gate given to kp-toy (office/README.md §28). */
+private fun theGateOnKpToy(root: java.nio.file.Path) {
+    for (file in listOf("rules/message-kinds.yaml", "rules/stage-lifecycle.yaml")) {
+        val path = root.resolve(file)
+        val text = path.toFile().readText()
+        check("repos: []" in text) { "$file names the office's gate on no repository as the spec reads it" }
+        path.toFile().writeText(text.replace("repos: []", "repos: [kp-toy]"))
+    }
+}
 
 /** The guard of merge's requirement that kp/gate be green on the head, where the repository has the office's gate — as a refusal names it. */
 private const val GATE_GREEN = """{"any":[{"not":{"fact":"stage.office_gate","repos":["kp-toy"]}},{"fact":"pr.gate","sha":{"fact":"pr.head"},"eq":"green"}]}"""

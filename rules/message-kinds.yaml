@@ -1359,13 +1359,14 @@ kinds:
     - fact: list.found_untriaged
       eq: 0
     # S5.11 (architecture.md §10.13, D-443): where the stage's repository has the office's gate — the repositories named here, a
-    # plain rule value until its gauge (S5.12); never the one that builds the office (D-450) — three more: the gate green on the
+    # plain rule value until its gauge (S5.12), none until the Admin's steps are made and then `kp-toy` (office/README.md §28);
+    # never the one that builds the office (D-450) — three more: the gate green on the
     # head (observed: kp-merger's status kp/gate), QA's component run passed on that head (a delivery in the log), and the
     # coder's word that every unit test and lint ran (attested: the component-request on that head, with `ran`).
     - any:
       - not:
           fact: stage.office_gate
-          repos: [kp-toy]
+          repos: []
       - fact: pr.gate
         sha:
           fact: pr.head
@@ -1373,7 +1374,7 @@ kinds:
     - any:
       - not:
           fact: stage.office_gate
-          repos: [kp-toy]
+          repos: []
       - fact: log.count
         kind: component-report
         scope: stage
@@ -1385,7 +1386,7 @@ kinds:
     - any:
       - not:
           fact: stage.office_gate
-          repos: [kp-toy]
+          repos: []
       - fact: log.count
         kind: component-request
         scope: stage

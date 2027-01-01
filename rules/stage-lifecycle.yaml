@@ -2028,7 +2028,7 @@ transitions:
       purpose: gate
     if:
       fact: stage.office_gate
-      repos: [kp-toy]
+      repos: []
 - id: T-122
   from: '*'
   to: '*'

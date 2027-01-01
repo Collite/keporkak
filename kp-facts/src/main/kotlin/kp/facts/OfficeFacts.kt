@@ -40,6 +40,8 @@ internal fun Reading.buildsTheOffice(): Observation {
 internal fun Reading.officeGate(): Observation {
     val stage = stage()
     val gated = asked.texts("repos")
+    // Named on no repository — the rules until the Admin's steps are made: false, and no record is read, so never unknown.
+    if (gated.isEmpty()) return Observation.Value(false, "the rules give the office's gate to no repository")
     val made = made(stage)
     if (made.repository !in gated) return Observation.Value(false, "${made.record}; the rules give the office's gate to ${gated.joinToString().ifEmpty { "no repository" }}, not ${made.repository}")
     val own = where.own

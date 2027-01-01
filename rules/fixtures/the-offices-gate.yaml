@@ -4,7 +4,7 @@
 # (kp-facts' TheGateFactsSpec), and so does the daemon's dispatch (D-450).
 name: the office's gate — never on the repository that builds the office
 scenarios:
-  - name: the rules as they stand give the gate to kp-toy alone
+  - name: the rules as they stand give the gate to no repository yet
     given:
       edit:
         - file: rules/message-kinds.yaml
@@ -16,7 +16,7 @@ scenarios:
     given:
       edit:
         - file: rules/message-kinds.yaml
-          replace: "    - any:\n      - not:\n          fact: stage.office_gate\n          repos: [kp-toy]\n      - fact: pr.gate\n"
+          replace: "    - any:\n      - not:\n          fact: stage.office_gate\n          repos: []\n      - fact: pr.gate\n"
           with: "    - any:\n      - not:\n          fact: stage.office_gate\n          repos: [kp-toy, keporkak]\n      - fact: pr.gate\n"
     expect:
       failures: ["rules/message-kinds.yaml: merge: gives the office's gate to keporkak, the repository that builds the office — its required check stays GitHub's own (D-450)"]

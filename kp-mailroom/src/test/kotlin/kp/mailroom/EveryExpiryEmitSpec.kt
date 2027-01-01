@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 /** The kinds whose expiry, on master, declares an emit — each has its spec below. */
-private val COVERED = setOf("qa-request", "computer-use-session", "review-request", "review-bind", "repair-done", "roll", "session-request")
+private val COVERED = setOf("qa-request", "component-request", "computer-use-session", "review-request", "review-bind", "repair-done", "roll", "session-request")
 
 /**
  * T2, T3 — every emit an expiry declares is sent `by: expiry:<kind>`, whether the expiry names a transition or not, and
@@ -37,6 +37,17 @@ class EveryExpiryEmitSpec : StringSpec({
         office.mailroom.tick()
 
         office.emits("qa-request") shouldBe listOf("expiry:qa-request → coder-1, board")
+    }
+
+    "component-request: on expiry the coder who asked is nudged (S5.11)" {
+        val office = Office(seed = "building")
+        office.facts.set("pr.head", "head-1")
+        office.send("coder-1", """{"kind": "component-request", "stage": "$STAGE", "subject": "the component run", "args": {"sha": "head-1", "tests": "lib:ALibrarySpec", "ran": "unit-tests-and-lints"}}""")
+
+        office.clock.advance(2.hours)
+        office.mailroom.tick()
+
+        office.emits("component-request") shouldBe listOf("expiry:component-request → coder-1, board")
     }
 
     "computer-use-session: on expiry it is reported to Bora, and the asker is nudged" {

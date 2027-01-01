@@ -26,7 +26,8 @@ class StageFactsSpec : FreeSpec({
 
             val printed = StageFacts.lines(office.rules, "panda", office.project, "KP/P3/S3.2", api = NOWHERE)
 
-            (kp.facts.GitHubFacts.ANSWERED.keys + "git.branch_exists").map { name -> printed.single { it.startsWith("$name(") } }
+            // S5.11: the facts of a repository the rules name — a run's, master's — are no stage's, and read no record of one.
+            (kp.facts.GitHubFacts.ANSWERED.filterValues { "repo" !in it.params }.keys + "git.branch_exists").map { name -> printed.single { it.startsWith("$name(") } }
                 .map { it.substringAfter(" unknown — ", "a value: $it") }.toSet() shouldBe setOf(noRecord)
         }
     }

@@ -1915,6 +1915,11 @@ not edit `pool/budgets.yaml` to let a seat through: each has its step now.
    **Actions: write** (to start the run) and **Commit statuses: write** (to write `kp/gate`) on `kp-toy`: GitHub → Settings →
    Developer settings → GitHub Apps → `kp-merger` → Permissions, then accept the new permissions on the installation.
 
+**The gate is named on no repository yet.** Until your three steps and `kp-toy`'s workflows are made, the rules give the
+office's gate to no repository (`repos: []` in the guard of `merge` and in T-121): a merge on `kp-toy` would otherwise wait
+for a status nothing can write. Once they are, one rule edit turns it on — `repos: [kp-toy]` in those four places of
+`rules/message-kinds.yaml` and `rules/stage-lifecycle.yaml` — through a stage of its own or the gauge of S5.12.
+
 **What is not made yet, and whose it is.** `kp-toy`'s workflows take no tests as input: the gate's run is `gate.yml` with a
 `workflow_dispatch` input `tests`, the nightly's `nightly.yml` with the same input; each runs `just spec <tests>` (the office's
 run with containers runs that recipe too). That is a pull request on `kp-toy`, asked of you by the stage (SC-1). The nightly's

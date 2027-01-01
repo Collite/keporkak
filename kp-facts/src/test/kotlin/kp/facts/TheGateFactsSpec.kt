@@ -107,6 +107,8 @@ class TheGateFactsSpec : FreeSpec({
             val facts = ProjectFacts(toy.office.checkouts, toy.office.log, Git(System.getenv("PATH")))
             facts.observe("stage.office_gate", mapOf("stage" to TOY_STAGE, "repos" to listOf("kp-toy"))).value shouldBe true
             facts.observe("stage.office_gate", mapOf("stage" to TOY_STAGE, "repos" to listOf("keporkak"))).value shouldBe false
+            // Named on no repository, as the rules ship: false, whatever the record — a stage with none included.
+            facts.observe("stage.office_gate", mapOf("stage" to "TOY/P0/S0.7", "repos" to emptyList<String>())).value shouldBe false
             val installed = toy.office.checkouts.copy(own = OwnInstall(toy.office.toy.dir, toy.office.project.dir))
             ProjectFacts(installed, toy.office.log, Git(System.getenv("PATH"))).observe("stage.office_gate", mapOf("stage" to TOY_STAGE, "repos" to listOf("kp-toy"))).let {
                 it.value shouldBe false

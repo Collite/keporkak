@@ -61,7 +61,7 @@ that seat has retired, ask the Pool Manager for a reviewer seat first and name i
 only, and answers the reviewer with `master-taken`; the reviewer's `re-verdict` brings the stage back to `passed` —
 send `merge` again — or to a fix round. No fix round is counted for the merge. Twice a stage; the third `take-master`
 is refused: then a `ruling-request`.
-**Where the stage's repository has the office's gate** (today `kp-toy`; never the repository that builds the office),
+**Where the stage's repository has the office's gate** (`kp-toy`, once the Admin's steps are made; never the repository that builds the office),
 `merge` asks three things more: `kp/gate` green on the head — the office dispatched the gate's run when the coder asked QA
 for the component run, and wrote the status when it ended; QA's `component-report` passed on that head; and the coder's
 word, in its ask to QA on that head, that every unit test and lint ran. A refusal names which one lacked: a gate red or

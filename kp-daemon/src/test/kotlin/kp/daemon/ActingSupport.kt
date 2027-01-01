@@ -50,6 +50,8 @@ class ActingOffice(
     private val beside: Operations = Operations { _, done -> done(OperationResult.Ok()) },
     /** KP S5.11: the Apps as the case has them — `kp-merger` with the gate's permissions (Actions, Commit statuses: write). */
     apps: List<kp.ops.FakeApp> = THE_APPS,
+    /** KP S5.11: an edit of the rules' copy the office reads — the gate given to kp-toy, say. */
+    rules: (Path) -> Unit = {},
 ) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "acting-")
     val project: Path = repository(folder.resolve("project")).also { project ->
@@ -69,6 +71,7 @@ class ActingOffice(
         offices.writeText(offices.readText()
             .replace(Regex("(?m)^    project: \\{checkout: [^,]+,"), "    project: {checkout: \"$project\",")
             .replace(Regex("(?m)^      secrets: .*$"), "      secrets: \"$secrets\""))
+        rules(root)
     }
     val journal = CopyOnWriteArrayList<String>()
     private val walk = TableFacts(Walk.read(checkout.resolve("rules/walks/h1-prime.yaml")).facts).also { walk ->

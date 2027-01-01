@@ -47,7 +47,7 @@
   start when anything it binds belongs to the office's user or is writable by it. A container gets a test's files by copy; a
   bind of the worktree gives it an empty folder. `D-436, D-437, D-451`
 - **SE-25 The office's gate on a code repository** (S5.11, D-443). Where the rules give a repository the office's gate
-  (today `kp-toy`, a plain rule value until its gauge), the coder's hand-off asks QA for the component run
+  (none yet; `kp-toy` once the Admin's steps are made — a plain rule value until its gauge), the coder's hand-off asks QA for the component run
   (`component-request`) and the office dispatches the gate's run with the stage's gate tests; when the run ends,
   `kp-merger` writes the commit status `kp/gate` on the commit it ran on, and the repository's ruleset requires that status
   from that App. `merge` then asks three things: `kp/gate` green on the head, QA's component run passed on it, and the
