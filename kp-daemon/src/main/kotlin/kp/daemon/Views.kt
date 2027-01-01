@@ -358,7 +358,8 @@ internal class Views(
         return buildList {
             add(status.head)
             add("Bora: ${status.presence}")
-            status.stages.forEach { add(stageRow(it).line) }
+            // KP S6.7 T4: under a stage the watch has reported quiet, its quiet and what it waits for.
+            status.stages.forEach { add(stageRow(it).line); quiet(it.name)?.let(::add) }
             // KP S6.7 T1, T2: what could not be read, once for all the tries it refused — not a line at each try.
             addAll(unreadableLines(filter))
             status.seats.forEach { seat ->
@@ -408,6 +409,19 @@ internal class Views(
     /** S5.16 T2: a stage's row — the line `kp status` prints of it, made here once; Enter leads to its status. */
     private fun stageRow(stage: kp.board.Position): Row =
         Row(stage.name, "stage ${stage.name}: ${stage.state}" + counters(stage), enter = listOf(RUN, STATUS, stage.name), prints = listOf(STATUS, stage.name))
+
+    /**
+     * KP S6.7 T4 (Amendment 138): where the log knows it, the line under [stage] in `kp status` — how quiet it was when the watch last
+     * reported it (`stage.quiet_for`'s last report, and when) and what it waits for: each reply its messages are owed, the kind and
+     * whose. Null where the watch never reported the stage's quiet. It names; POOL-18 compares the quiet.
+     */
+    private fun quiet(stage: String): String? {
+        val reported = lines().counted().map { it.entry }.filterIsInstance<kp.model.Fact>()
+            .lastOrNull { it.fact == kp.daemon.seats.StageQuiet.QUIET_FOR && it.stage == stage } ?: return null
+        val waits = office.state.deadlines.values.filter { it.stage == stage }.map { "${it.to} owes an answer to ${it.kind} from ${it.from}" }
+        return "   quiet ${(reported.value as? kotlinx.serialization.json.JsonPrimitive)?.content ?: reported.value} at ${time(reported.at.value)}" +
+            " · waits for: " + waits.joinToString("; ").ifEmpty { "no reply is owed" }
+    }
 
     /**
      * S5.16 T2, T4 (P5 retro item 11): a seat's row — the line `kp status` prints of it, naming its stage after its state (a standing

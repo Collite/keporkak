@@ -501,13 +501,25 @@ rules:
 - id: POOL-18
   when: a stage in an active state has had nothing in flight for longer than the stall threshold
   note: send a ruling-request to Bora (default wait, citation POOL-18) — the open request ends the quiet; a seat whose
-    agent still writes is not quiet, whatever waits are open
+    agent still writes is not quiet, whatever waits are open. S6.7 (D-496) — an answered alarm stays quiet, for the alarm and
+    the Admin's answer end no quiet; after his wait it rings again only when the quiet enters one of its two windows —
+    an hour after something new about the stage, or twelve hours after the last thing that happened to it
   'on':
     fact: stage.quiet_for
   if:
   - fact: stage.quiet_for
     gt:
       robot: stage_stall
+  - any:
+    - fact: stage.quiet_for
+      lte:
+        robot: stage_stall_rings_until
+    - fact: stage.quiet_for
+      gt:
+        robot: stage_stall_again
+  - fact: stage.quiet_for
+    lte:
+      robot: stage_stall_again_until
   then:
   - send: ruling-request
     to: bora
@@ -517,7 +529,7 @@ rules:
       type:
       - 'kp status {stage}'
       - 'kp rule <the number of this ticket> wait'
-      after: 'With wait, the alarm is answered and the office keeps watching: it asks again after another quiet hour. A seat you see stuck: kp tell <seat> <text>, printed under it in kp status.'
+      after: 'With wait, the alarm is answered and stays quiet: it asks again only when something about the stage has happened and it has gone quiet for another hour, or after twelve quiet hours. A seat you see stuck: kp tell <seat> <text>, printed under it in kp status.'
       not: 'Do not answer recut unless you mean to send the stage back to the Planner.'
       default: wait
       citation: POOL-18
@@ -581,6 +593,11 @@ rules:
         trigger: type
 thresholds:
   stage_stall: 60m
+  # S6.7 (D-496): the alarm's two windows — the quiet is reported each ten minutes it enters, so each window holds two reports;
+  # the first that rings opens a ticket, which holds the quiet at zero until it is answered.
+  stage_stall_rings_until: 80m
+  stage_stall_again: 720m
+  stage_stall_again_until: 740m
   watchdog_silence: 5m
   open_tool_call_watch: 60m
   context_health: 0.7

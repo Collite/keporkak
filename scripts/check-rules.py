@@ -1603,7 +1603,9 @@ class Walk:
             self.fired=fired
             # An event whose order the world does not fix may find nothing to do: the order before it did it (T3).
             # KP S5.8 T11: a robot's rule its wait: kept back is what the observation did — a hold.
-            if not actual["rules"] and not fired and not self.in_group and not self.held_now:raise WalkError("observation has no robot or lifecycle arrow")
+            # KP S6.7 T4: a step that expects `rules: []` says the robots hear it and none acts — an answered alarm's silence.
+            silent=step.get("expect",{}).get("rules")==[]
+            if not actual["rules"] and not fired and not self.in_group and not self.held_now and not silent:raise WalkError("observation has no robot or lifecycle arrow")
             self.observed=self.observed_add(self.observed,actual)
             self.try_again()
             self.check_expectation(step,{**actual,"transitions":self.fired,"held":bool(self.held_now)})

@@ -171,6 +171,40 @@ class AStageThatCanMoveIsToldSpec : FreeSpec({
                 office.rulingRequests().size shouldBe 1
             }
         }
+        // KP S6.7 T4 (Amendment 138): the alarm and the Admin's answer end no quiet. Red before it: the answer at 09:00 was the last
+        // record about the stage, and at 10:10 the quiet was 70m again — a second alarm an hour after the first, each hour after.
+        "an answered alarm stays quiet: after the Admin's wait, nothing new for eleven hours is silent; twelve hours quiet, it rings once more".config(enabledIf = { strayFree() }) {
+            PoolOffice(FixtureLog(stages = mapOf(S31 to "building"))).use { office ->
+                val clock = SpecClock("2026-11-20T09:10:00Z")
+                val reports = office.quietReports(clock) { null }
+                reports.watched()
+                office.rulingRequests() shouldBe listOf("robot:POOL-18 → bora about $S31: default wait, citation POOL-18")
+                val alarm = office.records().filterIsInstance<Message>().single { it.kind == "ruling-request" }.id.value
+                val answered = office.office.submit(kp.mailroom.Sender.Bora(signed = true), kp.daemon.json(
+                    """{"kind": "ruling", "stage": "$S31", "re": "$alarm", "subject": "wait", "args": {"outcome": "wait"}}"""))
+                ((answered as kp.mailroom.Offer.Answered).answer.status) shouldBe kp.mailroom.Status.DELIVERED
+
+                // The quiet counts from the stage's last record before the alarm: past the first window, and silent for eleven hours.
+                for (at in listOf("2026-11-20T10:10:00Z", "2026-11-20T14:10:00Z", "2026-11-20T19:50:00Z")) {
+                    clock.now = Instant.parse(at)
+                    reports.watched()
+                }
+                office.reported(QUIET_FOR).last() shouldBe "stage=$S31 710m"
+                office.rulingRequests().size shouldBe 1
+                // `kp status` shows the stage as quiet, with what it waits for where the log knows it: here, no reply is owed.
+                val status = ArrayList<String>()
+                kp.daemon.KpCommands(office.office, office.world.view).run(kp.daemon.Request("status", emptyList(), tty = false), kp.daemon.Peer("bora")) { status += it }
+                status.single { it.startsWith("   quiet ") }.let { line ->
+                    line.startsWith("   quiet 710m at ") shouldBe true
+                    line.endsWith(" · waits for: no reply is owed") shouldBe true
+                }
+
+                // Twelve hours and five minutes quiet: the second window — it rings once more.
+                clock.now = Instant.parse("2026-11-20T20:05:00Z")
+                reports.watched()
+                office.rulingRequests().size shouldBe 2
+            }
+        }
         "a stage in no active state is not watched" {
             PoolOffice(FixtureLog(stages = mapOf(S31 to "merged"), then = mapOf(S31 to "exited"))).use { office ->
                 val clock = SpecClock("2026-11-20T11:00:00Z")
