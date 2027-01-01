@@ -99,6 +99,25 @@ rules:
     eq: red
   then:
   - wake: red-master
+- id: TL-6
+  when: the whole check the office started beside a review ended green, and the stage has passed
+  note: wake the TeamLead's seat in the mode land — its merge waited for the whole check on the repository that builds the office,
+    and was not asked while it ran (S6.7 T7, D-496)
+  'on':
+    fact: whole.run
+  if:
+  - fact: whole.run
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: green
+  - fact: stage.state
+    eq: passed
+  then:
+  - wake: land
 thresholds:
   propose_again: 10m
   propose_given_up: 40m

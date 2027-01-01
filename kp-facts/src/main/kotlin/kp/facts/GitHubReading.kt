@@ -113,6 +113,49 @@ internal class GitHubReading(
         Observation.Value(sha, "$repository run ${asked.text("run")}: on ${json.text("head_branch") ?: "no branch"} at ${sha.take(SHORT)}")
     }
 
+    /**
+     * KP S6.7 T6, T8 (contracts.md §7 "For S6.7", Amendment 138): `whole.run` — the whole check the office started on the repository
+     * that builds it, by its id: `pending` while GitHub has not completed it, `green` success, `cancelled` when GitHub cancelled it,
+     * `red` when it ended otherwise — GitHub's run and its own verdict; the office writes no status of it (D-450).
+     */
+    fun wholeRun(): Observation = run().let { (json, path) ->
+        val status = json.text("status") ?: throw Missing("GitHub's answer to GET $path has no status")
+        val conclusion = json.text("conclusion")
+        Observation.Value(whole(status, conclusion),
+            "$repository run ${asked.text("run")} (attempt ${json.text("run_attempt") ?: "1"}): $status${conclusion?.let { " $it" }.orEmpty()} on ${json.text("head_sha")?.take(SHORT) ?: "no commit"}")
+    }
+
+    /**
+     * KP S6.7 T6, T7 (Amendment 138): `pr.whole_check` on a sha — the whole check on that head, found by its head and its workflow
+     * (`check-full.yml`), never by its time: GitHub's newest run of it on that commit, as [wholeRun] words it; `none` when the office
+     * asked it for the stage and GitHub holds no run on this head; `not_asked` when the log holds no whole check the office started
+     * for the stage — a stage under the rules before S6.7's, which nobody started one for. Two heads in a row are two runs.
+     */
+    fun wholeCheck(): Observation {
+        val sha = sha("sha")
+        val started = reading.log.counted().filterIsInstance<kp.model.Op>().any { op ->
+            op.op == DISPATCH && op.phase == OK_PHASE && (op.result?.get(PURPOSE) as? JsonPrimitive)?.content == WHOLE &&
+                (op.result?.get(STAGE_KEY) as? JsonPrimitive)?.content == stage.id
+        }
+        if (!started) return Observation.Value(NOT_ASKED, "the log holds no whole check the office started for ${stage.id}")
+        val path = "repos/$repository/actions/workflows/$WHOLE_WORKFLOW/runs"
+        val runs = pages(path, mapOf("head_sha" to sha), field = "workflow_runs")
+        val newest = runs.maxByOrNull { (it["id"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L }
+            ?: return Observation.Value(NONE, "$repository ${sha.take(SHORT)}: no run of $WHOLE_WORKFLOW on this head")
+        val status = newest.text("status") ?: throw Missing("GitHub's answer to GET $path lists a run with no status")
+        val conclusion = newest.text("conclusion")
+        return Observation.Value(whole(status, conclusion), ("$repository ${sha.take(SHORT)}: $WHOLE_WORKFLOW run ${newest["id"]} (attempt " +
+            "${newest.text("run_attempt") ?: "1"}, of ${runs.size} on this head) $status${conclusion?.let { " $it" }.orEmpty()}, started " +
+            (newest.text("run_started_at") ?: newest.text("created_at") ?: "")).trimEnd())
+    }
+
+    private fun whole(status: String, conclusion: String?): String = when {
+        status != "completed" -> "pending"
+        conclusion == "success" -> "green"
+        conclusion == "cancelled" -> "cancelled"
+        else -> "red"
+    }
+
     /** The run the parameter `run` names — its number — and the path it was read at. */
     private fun run(): Pair<JsonObject, String> {
         val run = asked.text("run").also { if (!RUN_ID.matches(it)) throw Missing("the parameter 'run' is '$it', which is no run's id") }
@@ -386,6 +429,15 @@ internal class GitHubReading(
         private val NAME = Regex("[A-Za-z0-9._-]+")
         private val SHA = Regex("[0-9a-fA-F]{7,40}")
         private val RUN_ID = Regex("[0-9]{1,20}")
+        /** KP S6.7 T6: the whole check — the workflow, the purpose its start names in the log, and what `pr.whole_check` answers apart. */
+        const val WHOLE_WORKFLOW = "check-full.yml"
+        const val WHOLE = "whole"
+        private const val NOT_ASKED = "not_asked"
+        private const val NONE = "none"
+        private const val DISPATCH = "workflow.dispatch"
+        private const val OK_PHASE = "ok"
+        private const val PURPOSE = "purpose"
+        private const val STAGE_KEY = "stage"
         /** KP S5.11: the status the office writes (D-443), and the login GitHub shows for the App that writes it. */
         const val GATE_CONTEXT = "kp/gate"
         const val MERGER_LOGIN = "kp-merger[bot]"

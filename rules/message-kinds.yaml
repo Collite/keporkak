@@ -1317,7 +1317,8 @@ kinds:
     guard: 'Bora present (deadman) · second key (different reviewer seat, rank ≥ coder, model ≥ review floor; D-45)
       else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) ·
       where the repository has the office''s gate (S5.11): kp/gate green on the head, QA''s component run passed on it, the
-      coder''s word that every unit test and lint ran'
+      coder''s word that every unit test and lint ran · on the repository that builds the office (S6.7): the whole check green on
+      the head, unless the office never started one for the stage'
     class:
       default: C
       cases:
@@ -1395,6 +1396,18 @@ kinds:
           sha:
             fact: pr.head
         gt: 0
+    # S6.7 T7 (D-496, Amendment 138): on the repository that builds the office, GitHub's whole check green on the head — found by its
+    # head and its workflow; a stage the office never started one for (its review asked under the rules before) is not held for it.
+    # While it runs the refusal is not counted (refusals_not_counted), and TL-6 wakes the TeamLead to land once it is green.
+    - any:
+      - not:
+          fact: stage.builds_the_office
+      - fact: pr.whole_check
+        sha:
+          fact: pr.head
+        in:
+        - green
+        - not_asked
     expiry:
     - transition: T-77
   release:

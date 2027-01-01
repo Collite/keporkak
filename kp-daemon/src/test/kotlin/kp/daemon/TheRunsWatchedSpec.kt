@@ -68,6 +68,32 @@ class TheRunsWatchedSpec : StringSpec({
         }
     }
 
+    "KP S6.7 T6: the whole check the office started is watched over a restart — a start after it ended reports it once, cancelled apart from red; the next start nothing" {
+        val project = Watched().use { w ->
+            w.start()
+            w.watch()
+            w.reported("whole.run") shouldBe emptyList()
+            // T7: while it runs, the stage's status says what its merge waits for.
+            w.status().filter { it.startsWith("   waits for the whole check") } shouldBe listOf("   waits for the whole check, started at ${w.time(AT)} (run 19930)")
+            w.project
+        }
+        Watched(project).use { w ->
+            w.whole = "cancelled"
+            w.start()
+            w.watch()
+            w.reported("whole.run") shouldBe listOf("cancelled")
+            w.status().filter { it.startsWith("   waits for the whole check") } shouldBe emptyList()
+            // The office writes no status of it: the run and its verdict are GitHub's (D-450).
+            w.statuses().filter { it.contains("19930") } shouldBe emptyList()
+        }
+        Watched(project).use { w ->
+            w.whole = "green"
+            w.start()
+            w.watch()
+            w.reported("whole.run") shouldBe listOf("cancelled")
+        }
+    }
+
     "the nightly's integration run red: QA's robot tells the TeamLead and an issue is asked on the repository; a spec taken out that passed apart: its result is asked onto its issue; each once" {
         Watched().use { w ->
             w.nightly = "red"
@@ -113,6 +139,8 @@ private class Watched(project: Path? = null) : AutoCloseable {
     @Volatile var master: String = "green"
     @Volatile var nightly: String = "pending"
     @Volatile var takenOut: String = "pending"
+    /** KP S6.7: the whole check the office started beside the stage's review — GitHub's `check-full.yml`, run 19930. */
+    @Volatile var whole: String = "pending"
     val project: Path = project ?: repository(Files.createTempDirectory(checkout.resolve("build").createDirectories(), "runs-").resolve("project")).also { dir ->
         write(dir, "README.md", "the runs' project\n")
         git(dir, "add", "-A")
@@ -127,6 +155,7 @@ private class Watched(project: Path? = null) : AutoCloseable {
             "master.check" -> Observation.Value(master, "the case's master: $master")
             "nightly.run" -> Observation.Value(nightly, "the case's nightly run 19920: $nightly")
             "nightly.taken_out" -> Observation.Value(takenOut, "the case's run 19921 of a spec taken out: $takenOut")
+            "whole.run" -> Observation.Value(whole, "the case's whole check, run 19930: $whole")
             else -> null
         }
     }
@@ -141,6 +170,12 @@ private class Watched(project: Path? = null) : AutoCloseable {
     }
 
     fun watch() = reports.watched()
+
+    /** KP S6.7 T7: what `kp status` prints, as the office's commands print it. */
+    fun status(): List<String> = ArrayList<String>().also { lines -> KpCommands(office, FactSource { _, _ -> null }).run(Request("status", emptyList(), tty = false), Peer("bora")) { lines += it } }
+
+    /** A time of the log as `kp status` prints it. */
+    fun time(at: String): String = Views(office, FactSource { _, _ -> null }).time(at)
 
     /** The values of [fact] reported, in order. */
     fun reported(fact: String): List<String> = office.counted().filterIsInstance<Fact>().filter { it.fact == fact }.map { (it.value as JsonPrimitive).content }
@@ -188,6 +223,8 @@ private class Watched(project: Path? = null) : AutoCloseable {
                     """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"ok","cause":"m-panda-900002","result":{"run":"19911","url":"","repo":"kp-toy","purpose":"gate","stage":"$STAGE"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"requested","cause":"m-panda-900004","with":{"repo":"kp-toy","workflow":"nightly.yml","purpose":"nightly"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"ok","cause":"m-panda-900004","result":{"run":"19920","url":"","repo":"kp-toy","purpose":"nightly","runs":"19921","specs":"lib:AClockSpec#7"}}""",
+                    """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"requested","cause":"m-panda-900005","with":{"stage":"$STAGE","workflow":"check-full.yml","purpose":"whole"}}""",
+                    """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"ok","cause":"m-panda-900005","result":{"run":"19930","url":"","repo":"kp-toy","purpose":"whole","stage":"$STAGE"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"git.merge","phase":"requested","cause":"m-panda-900003","with":{"stage":"$STAGE"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"git.merge","phase":"ok","cause":"m-panda-900003","result":{"sha":"$COMMIT"}}""",
                 ).forEach { judgement.add(Json.parseToJsonElement(it).jsonObject, StageId(STAGE)) }

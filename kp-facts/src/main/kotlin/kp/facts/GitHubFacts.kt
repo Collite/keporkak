@@ -184,10 +184,14 @@ class GitHubFacts(
             Fact("run.commit", listOf("repo", "run")),
             Fact("pr.gate", listOf("stage", "sha"), readsTheLog = true),
             Fact("master.check", listOf("repo")),
+            // KP S6.7 T6 to T8 (Amendment 138): the whole check beside the review, on the repository that builds the office — a run the
+            // office started, by its id, and the whole check on a head, found by its head and its workflow.
+            Fact("whole.run", listOf("stage", "repo", "run")),
+            Fact("pr.whole_check", listOf("stage", "sha"), readsTheLog = true),
         ).associateBy { it.name }
 
         /** KP S5.11: the facts of a repository the rules name by its key in `repos:` (`repo`), read without a stage. */
-        private val OF_A_REPOSITORY = setOf("gate.run", "nightly.run", "nightly.taken_out", "run.commit", "master.check")
+        private val OF_A_REPOSITORY = setOf("gate.run", "nightly.run", "nightly.taken_out", "run.commit", "master.check", "whole.run")
         private const val REPO = "repo"
 
         private val READERS: Map<String, GitHubReading.() -> Observation> = mapOf(
@@ -207,6 +211,8 @@ class GitHubFacts(
             "run.commit" to GitHubReading::runCommit,
             "pr.gate" to GitHubReading::gateOn,
             "master.check" to GitHubReading::masterCheck,
+            "whole.run" to GitHubReading::wholeRun,
+            "pr.whole_check" to GitHubReading::wholeCheck,
         )
 
         /**

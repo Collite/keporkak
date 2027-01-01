@@ -506,6 +506,17 @@ facts:
       rules give the office's gate, a plain rule value until its gauge (S5.12) — and is not the one the office is installed
       from, where the required check stays GitHub's own (D-450); unknown with no record (S5.11)
     source: P+L
+  whole.run:
+    params: stage, repo, run
+    returns: green · red · cancelled · pending — S6.7 (D-496) — the whole check (`check-full.yml`) the office started on the repository
+      that builds it, by its run's id, as GitHub concludes it; reported once it has ended, by the stage it was started for
+    source: O
+  pr.whole_check:
+    params: stage, sha
+    returns: green · red · cancelled · pending · none · not_asked — S6.7 (D-496) — the whole check on that head, found by its head and
+      its workflow — GitHub's newest run of `check-full.yml` on that commit; none when the office started one for the stage and none
+      is on this head; not_asked when the log holds no whole check the office started for the stage. ci.state does not read it
+    source: O
   pr.gate:
     params: stage, sha
     returns: green · red · pending · none — the last status `kp/gate` on that commit written by `kp-merger`, the office's gate

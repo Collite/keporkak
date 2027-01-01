@@ -1,0 +1,64 @@
+# S6.7 T7 (D-496; contracts.md §4, §7 "For S6.7", Amendment 138): master went red in two waves running — the whole check ran only
+# after the merge. On the repository that builds the office the office starts GitHub's whole check beside the review, and the
+# merge waits for it: asked while it runs, the merge is refused and the refusal is not counted (`refusals_not_counted`); when the
+# run ends green, TL-6 wakes the TeamLead to land, and the merge goes. Supplied observations (the whole check as GitHub would
+# conclude it — AWholeCheckBesideTheReviewSpec reads it from the fake GitHub through the real judgement) and fake operation results.
+name: a-merge-waits-for-the-whole-check
+stage: S9.9
+initial: passed
+final: merged
+seats:
+  coder-1: coder
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: head-2
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  list.found_stuck: []
+  git.stray_changes: 0
+  stage.pin_unannounced: false
+  stage.moves_the_adapter: false
+  stage.builds_the_office: true
+  pr.whole_check: pending
+steps:
+# Asked while the whole check runs: refused, by the merge's own requirement, and not counted.
+- who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    refused: true
+    refused_by: merge
+    state: passed
+# The run ends green: TL-6 wakes the TeamLead to land.
+- who: daemon
+  event:
+    fact: whole.run
+  trigger:
+    stage: S9.9
+    repo: keporkak
+    run: '9001'
+  facts:
+    whole.run: green
+    pr.whole_check: green
+  expect:
+    rules:
+    - TL-6
+    wakes:
+    - land
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    state: passed
+- operation: git.merge
+  request: merge
+  result: ok
+  expect:
+    state: merged

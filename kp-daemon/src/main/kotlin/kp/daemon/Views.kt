@@ -363,7 +363,7 @@ internal class Views(
             add(status.head)
             add("Bora: ${status.presence}")
             // KP S6.7 T4: under a stage the watch has reported quiet, its quiet and what it waits for.
-            status.stages.forEach { add(stageRow(it).line); quiet(it.name)?.let(::add) }
+            status.stages.forEach { add(stageRow(it).line); quiet(it.name)?.let(::add); wholeCheck(it.name)?.let(::add) }
             // KP S6.7 T1, T2: what could not be read, once for all the tries it refused — not a line at each try.
             addAll(unreadableLines(filter))
             status.seats.forEach { seat ->
@@ -419,6 +419,24 @@ internal class Views(
      * reported it (`stage.quiet_for`'s last report, and when) and what it waits for: each reply its messages are owed, the kind and
      * whose. Null where the watch never reported the stage's quiet. It names; POOL-18 compares the quiet.
      */
+    /**
+     * KP S6.7 T7 (Amendment 138): under a stage whose whole check the office started and the log holds no end of — GitHub's
+     * `check-full.yml`, beside its review — `   waits for the whole check, started at <time> (run <id>)`; the merge waits for it.
+     * Null for any other. The run and its verdict are GitHub's; the line names them, and compares nothing.
+     */
+    private fun wholeCheck(stage: String): String? {
+        val counted = lines().counted().map { it.entry }
+        val ended = counted.filterIsInstance<kp.model.Fact>().filter { it.fact == WHOLE_RUN }
+            .mapNotNull { (it.params?.get(RUN_KEY) as? kotlinx.serialization.json.JsonPrimitive)?.content }.toSet()
+        val started = counted.filterIsInstance<kp.model.Op>().lastOrNull { op ->
+            fun result(key: String) = (op.result?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
+            op.op == DISPATCH_OP && op.phase == OK_PHASE && result(PURPOSE_KEY) == WHOLE_PURPOSE && result(STAGE) == stage
+        } ?: return null
+        val run = (started.result?.get(RUN_KEY) as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return null
+        if (run in ended) return null
+        return "   waits for the whole check, started at ${time(started.at.value)} (run $run)"
+    }
+
     private fun quiet(stage: String): String? {
         val reported = lines().counted().map { it.entry }.filterIsInstance<kp.model.Fact>()
             .lastOrNull { it.fact == kp.daemon.seats.StageQuiet.QUIET_FOR && it.stage == stage } ?: return null
@@ -947,6 +965,13 @@ internal class Views(
         private const val PHASE_WORD = "phase"
         const val BUDGET = "budget"
         /** KP S6.7 T5: how a ticket marks a line to type that is not `kp`'s. */
+        /** KP S6.7 T7: what the line of a whole check waited for reads on the log. */
+        private const val WHOLE_RUN = "whole.run"
+        private const val WHOLE_PURPOSE = "whole"
+        private const val DISPATCH_OP = "workflow.dispatch"
+        private const val OK_PHASE = "ok"
+        private const val RUN_KEY = "run"
+        private const val PURPOSE_KEY = "purpose"
         const val NOT_THE_OFFICES = "   (not the office's: it does not see what this does)"
         private const val NOTHING_SPENT = "no budget has been spent from yet"
         /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */

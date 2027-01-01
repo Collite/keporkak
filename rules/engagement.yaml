@@ -139,6 +139,7 @@ read_with_a_retire:  # S5.17 (#203): a seat's unread messages of these kinds are
 refusals_not_counted:  # S5.17 (D-480): a refusal for no fault of the seat — no slot open — is not counted in its refusals.today (POOL-4)
 - budget.slot_open
 - unreadable  # S6.7 (D-496): any fact its reader could not read — a file's line the seat did not write; the refusal names it
+- pr.whole_check  # S6.7 T7 (D-496): a merge asked while the whole check runs, or before it is green, is no fault of the seat
 # S5.5 (D-407, D-415 to D-417; architecture.md §10.3): a cap of the first set is also a budget — who owns it, how much there is to
 # start with and when it starts again, who may add to it and from which budget. This file holds the start only: what is spent
 # and moved are `budget` records on the log, and what is left is the fold's. S5.8: a budget whose limit a gauge sets starts at the

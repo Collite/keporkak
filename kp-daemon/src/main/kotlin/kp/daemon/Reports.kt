@@ -210,7 +210,7 @@ class Reports(
         CLOCK_DUE -> office.rules.ruleSet.pool.offices[office.name]?.schedule.orEmpty().keys.mapNotNull { name ->
             read(FactRef(CLOCK_DUE, mapOf(NAME to Datum.Text(name))), ::equal)?.whenTrue(false)
         }
-        GATE_RUN, NIGHTLY_RUN, TAKEN_OUT -> runs(fact)
+        GATE_RUN, NIGHTLY_RUN, TAKEN_OUT, WHOLE_RUN -> runs(fact)
         MASTER_CHECK -> masters()
         else -> emptyList()
     }
@@ -375,6 +375,10 @@ class Reports(
                 GATE -> if (fact != GATE_RUN) emptyList() else listOfNotNull(result(RUN)?.let { run ->
                     Triple(mapOf(STAGE to Datum.Text(result(STAGE) ?: ""), REPO to Datum.Text(repo), RUN to Datum.Text(run)), result(STAGE), run)
                 })
+                // KP S6.7 T6, T8: the whole check the office started beside a review, by the stage it was started for.
+                WHOLE -> if (fact != WHOLE_RUN) emptyList() else listOfNotNull(result(RUN)?.let { run ->
+                    Triple(mapOf(STAGE to Datum.Text(result(STAGE) ?: ""), REPO to Datum.Text(repo), RUN to Datum.Text(run)), result(STAGE), run)
+                })
                 NIGHTLY -> if (fact == NIGHTLY_RUN) listOfNotNull(result(RUN)?.let { run -> Triple(mapOf(REPO to Datum.Text(repo), RUN to Datum.Text(run)), null, run) })
                     else if (fact != TAKEN_OUT) emptyList() else result(RUNS).orEmpty().split(' ').filter { it.isNotBlank() }
                     .zip(result(SPECS).orEmpty().split(' ').filter { it.isNotBlank() }).map { (run, spec) ->
@@ -464,6 +468,9 @@ class Reports(
         const val NAME = "name"
         /** KP S5.11: the runs the office dispatched, by their purpose, and master's whole check. */
         const val GATE_RUN = "gate.run"
+        /** KP S6.7 T6, T8: the whole check the office started on the repository that builds it. */
+        const val WHOLE_RUN = "whole.run"
+        const val WHOLE = "whole"
         const val NIGHTLY_RUN = "nightly.run"
         const val TAKEN_OUT = "nightly.taken_out"
         const val MASTER_CHECK = "master.check"
@@ -481,8 +488,9 @@ class Reports(
         const val GATE = "gate"
         const val NIGHTLY = "nightly"
         /** A run's conclusion once it ended, as the log holds it and as a reading reads it. */
-        val ENDED = setOf(kotlinx.serialization.json.JsonPrimitive("green"), kotlinx.serialization.json.JsonPrimitive("red"))
-        val ENDED_VALUES = setOf("green", "red")
+        // KP S6.7 T8: GitHub cancels a run too — the whole check's end that is neither; the gate's and the nightly's say red for it.
+        val ENDED = setOf(kotlinx.serialization.json.JsonPrimitive("green"), kotlinx.serialization.json.JsonPrimitive("red"), kotlinx.serialization.json.JsonPrimitive("cancelled"))
+        val ENDED_VALUES = setOf("green", "red", "cancelled")
         const val EFFORT = "effort"
         /** The facts reported for each stage in an active state: forgotten for a stage that is no longer one. */
         val BY_STAGE = setOf(STRAY, QUIET_FOR, FOUND_STUCK)
@@ -515,6 +523,7 @@ class Reports(
             // KP S5.11: the runs the office dispatched, at a start once the seats are up and at each watch — each reported once, when it
             // ended; master's whole check, at the same moments, when it changed.
             GATE_RUN to When(setOf(Moment.SEATED, Moment.WATCH)),
+            WHOLE_RUN to When(setOf(Moment.SEATED, Moment.WATCH)),
             NIGHTLY_RUN to When(setOf(Moment.SEATED, Moment.WATCH)),
             TAKEN_OUT to When(setOf(Moment.SEATED, Moment.WATCH)),
             MASTER_CHECK to When(setOf(Moment.SEATED, Moment.WATCH)),

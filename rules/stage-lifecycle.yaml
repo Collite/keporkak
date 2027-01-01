@@ -437,6 +437,14 @@ transitions:
     lt:
       cap: review_requests_per_stage
   effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
   - count: review_requests
   - emit: found-batch
     to: principal
@@ -463,6 +471,14 @@ transitions:
     lt:
       cap: review_requests_per_stage
   effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
   - count: review_requests
   - emit: found-batch
     to: principal
@@ -582,7 +598,15 @@ transitions:
       fact: review.open_blockers
     eq:
       fact: review.open_blockers
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: re_review
   to: passed
   kind: re-verdict
@@ -684,7 +708,15 @@ transitions:
       fact: review.open_blockers
     eq:
       fact: review.open_blockers
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: re_review
   to: ruling_pending
   kind: re-verdict
@@ -784,7 +816,15 @@ transitions:
       fact: review.open_blockers
     eq:
       fact: review.open_blockers
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: re_review
   to: recut
   kind: re-verdict
@@ -835,7 +875,15 @@ transitions:
     of:
       fact: pr.head
     eq: green
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: passed
   to: merged
   kind: ruling
