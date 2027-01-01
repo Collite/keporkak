@@ -47,10 +47,12 @@ kp-daemon/src/test/kotlin/kp/daemon/seats/TheSeatsSpec.kt | Thread.sleep(2000)
 kp-daemon/src/test/kotlin/kp/daemon/seats/TheViewsSpec.kt | Thread.sleep(700)
 kp-driver/src/test/kotlin/kp/driver/SeatFactsSpec.kt | Thread.sleep(500)
 tests/test_kp_cli.py | time.sleep(0.5)
+tests/test_s5_7_the_hands_in_kp.py | time.sleep(0.5)
 tests/test_kp_tui_program.py | time.sleep(0.3)
 tests/test_s3_0_retro_checks.py | time.sleep(2)  # anything still writing into the copy would show now
 
 [fixture]
+kp-daemon/src/test/kotlin/kp/daemon/TheHandsRehearsedSpec.kt | try { Thread.sleep(50) } catch (_: InterruptedException) { return@start }
 kp-daemon/src/test/kotlin/kp/daemon/carried/ARestartCostsNoTurnSpec.kt | Thread.sleep(SETTLE)
 kp-daemon/src/test/kotlin/kp/daemon/carried/Carried.kt | if (armed && results(request)) held.incrementAndGet().also { Thread.sleep(resultFor.toMillis()) }
 kp-daemon/src/test/kotlin/kp/daemon/carried/Serviced.kt | Thread.sleep(LOOK_MILLIS)
