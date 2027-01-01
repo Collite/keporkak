@@ -187,6 +187,21 @@ fun transitionRecords(decision: Decision, cause: String): List<String> = decisio
         """"rule":"${move.rule}","cause":"$cause","counted":${Datum.of(move.counted).json()}}"""
 }
 
+/** KP S5.5 T2: the `budget` records a mailroom writes from a decision — what it spent, moved or started again — caused by [cause]. */
+fun budgetRecords(decision: Decision, cause: String): List<String> = decision.budgets.map { budgetRecord(it, cause) }
+
+/** KP S5.5 T2: one `budget` record as the mailroom writes [spent], caused by [cause]. */
+fun budgetRecord(spent: Spent, cause: String): String {
+    val fields = listOfNotNull(
+        """"budget":"${spent.budget}"""", """"subject":"${spent.subject}"""", """"owner":"${spent.owner}"""",
+        """"ceiling":${spent.ceiling ?: "null"}""", """"left":${spent.left ?: "null"}""", """"light":${spent.light}""", """"day":"${spent.day}"""",
+        spent.spent.takeIf { it != 0L }?.let { """"spent":$it""" }, spent.moved.takeIf { it != 0L }?.let { """"moved":$it""" },
+        spent.with?.let { (budget, subject) -> """"with":{"budget":"$budget","subject":"$subject"}""" }, """"reset":true""".takeIf { spent.reset },
+        spent.tokens?.let { """"tokens":$it""" }, spent.rule?.let { """"rule":"$it"""" }, """"cause":"$cause"""",
+    )
+    return """{"event":"budget",${fields.joinToString(",")}}"""
+}
+
 /** [lines] as the log holds them after [state]: `seq` continues from the state's, each `at` a minute after the last. */
 fun after(state: State, vararg lines: String): List<kp.model.Envelope> = lines.mapIndexed { index, line ->
     val seq = state.seq + index + 1

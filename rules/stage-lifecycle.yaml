@@ -533,6 +533,7 @@ transitions:
       cap: fix_rounds_autonomous
   effects:
   - count: fix_rounds
+  - spend: fix_rounds  # S5.5: the budget the cap is; it changes no outcome
   - do: issue.file
     with:
       follow_ups:
@@ -554,6 +555,7 @@ transitions:
       cap: fix_rounds_autonomous
   effects:
   - count: fix_rounds
+  - spend: fix_rounds  # S5.5: the budget the cap is; it changes no outcome
   - do: issue.file
     with:
       follow_ups:
@@ -633,7 +635,9 @@ transitions:
   - arg: outcome
     eq: grant
   effects:
+  - move: fix_rounds  # S5.5: the Principal gives the stage's one grant (budgets.grants) — the cap is now fix_rounds_with_principal_grant
   - count: fix_rounds
+  - spend: fix_rounds
 - from: grant_pending
   to: recut
   kind: grant
@@ -721,7 +725,9 @@ transitions:
   - arg: outcome
     eq: grant
   effects:
+  - move: fix_rounds  # S5.5: the Admin adds one — the cap is now fix_rounds_with_bora_ruling
   - count: fix_rounds
+  - spend: fix_rounds
 - from: ruling_pending
   to: recut
   kind: ruling

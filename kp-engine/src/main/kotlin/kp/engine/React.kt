@@ -45,6 +45,8 @@ class Reaction internal constructor(
     val observed: Map<String, Datum>,
     /** S5.4 T5: the rules kept back by their `wait:`, in order; none on master. */
     val waits: List<RobotWait> = emptyList(),
+    /** KP S5.5 T3: what the rules that acted spend, in order — one unit each; the mailroom writes their `budget` records ([Engine.spent]). */
+    val spends: List<BudgetAsk> = emptyList(),
 ) {
     val isEmpty: Boolean get() = fired.isEmpty() && held == null && released.isEmpty()
 
@@ -81,14 +83,16 @@ internal class Reacting(
         if (evaluation.firstFailure(rule.wait) != null) return null
         val sends = ArrayList<RobotSend>()
         val wakes = ArrayList<RobotWake>()
+        val spends = ArrayList<BudgetAsk>()
         rule.then.forEach { action ->
             when (action) {
                 is Action.Send -> sends += RobotSend(rule.id, robot.role, action.kind, (evaluation.value(action.to) as? Datum.Text)?.value,
                     filled(action.args.mapValues { evaluation.value(it.value) ?: Datum.Null }, context.stage), context.message?.id, context.stage)
                 is Action.Wake -> wakes += RobotWake(rule.id, robot.role, action.mode)
+                is Action.Spend -> ask(action.budget, rule.id)?.let { spends += it }
             }
         }
-        return Reaction(listOf(rule.id), sends, wakes, null, emptyList(), evaluation.observed.toMap())
+        return Reaction(listOf(rule.id), sends, wakes, null, emptyList(), evaluation.observed.toMap(), spends = spends)
     }
 
     fun run(): Reaction {
@@ -98,6 +102,7 @@ internal class Reacting(
         val sends = ArrayList<RobotSend>()
         val wakes = ArrayList<RobotWake>()
         val waits = ArrayList<RobotWait>()
+        val spends = ArrayList<BudgetAsk>()
         rules.robots.values.forEach { robot ->
             val evaluation = evaluation(robot)
             if (!evaluation.active(robot)) return@forEach
@@ -117,13 +122,21 @@ internal class Reacting(
                         is Action.Send -> sends += RobotSend(rule.id, robot.role, action.kind, (evaluation.value(action.to) as? Datum.Text)?.value,
                             filled(action.args.mapValues { evaluation.value(it.value) ?: Datum.Null }, context.stage), context.message?.id, context.stage)
                         is Action.Wake -> wakes += RobotWake(rule.id, robot.role, action.mode)
+                        is Action.Spend -> ask(action.budget, rule.id)?.let { spends += it }
                     }
                 }
                 observed.putAll(evaluation.observed)
             }
         }
         val held = (trigger as? Trigger.Arrival)?.let { keeps(sends) }
-        return Reaction(fired, sends, wakes, held, emptyList(), observed.toMap(), waits)
+        return Reaction(fired, sends, wakes, held, emptyList(), observed.toMap(), waits, spends)
+    }
+
+    /** KP S5.5 T3: one unit of [budget] the rule [rule] spends — for the stage it heard of, the seat it names, or the office. */
+    private fun ask(budget: String, rule: String): BudgetAsk? {
+        val seat = (context!!.trigger.fields[SEAT] as? Datum.Text)?.value ?: context.message?.from
+        val subject = rules.engagement.budgets[budget]?.let { subjectOf(it, context.stage, seat) } ?: return null
+        return BudgetAsk(budget, subject, ONE, rule)
     }
 
     /**
@@ -299,3 +312,8 @@ private fun handedOver(state: State, robot: kp.rules.Robot): String? =
 private const val ROBOT = "robot:"
 /** The parameter a queue's `held` record names the last job's stage by. */
 private const val STAGE = "stage"
+
+/** KP S5.5 T3: the field of a trigger that names a seat. */
+private const val SEAT = "seat"
+/** KP S5.5 T3: a robot's rule spends one unit when it acts. */
+private val ONE = java.math.BigInteger.ONE.toLong()

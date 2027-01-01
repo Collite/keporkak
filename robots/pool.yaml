@@ -557,6 +557,28 @@ rules:
         fact: seat.name
         of: principal
       cause: stage exited
+- id: POOL-25
+  when: a budget's light goes on — the last quarter of what it may spend, at the latest its last unit (S5.5, D-416)
+  note: tell the budget's owner once, in the name of the seat whose budget it is, with what is left and the line that adds to it;
+    the Admin's own light is a line of his inbox. The trigger fires once, when the light turns on, never at a judgement after it
+  'on':
+    fact: budget.lit
+  if: []
+  then:
+  - send: budget-light
+    to:
+      trigger: owner
+    args:
+      budget:
+        trigger: budget
+      subject:
+        trigger: subject
+      left:
+        trigger: left
+      ceiling:
+        trigger: ceiling
+      type:
+        trigger: type
 thresholds:
   stage_stall: 60m
   watchdog_silence: 5m

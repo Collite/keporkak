@@ -1,5 +1,6 @@
 package kp.engine
 
+import kp.model.BudgetRecord
 import kp.model.Delivered
 import kp.model.Envelope
 import kp.model.Expired
@@ -79,6 +80,22 @@ data class OpenHold(
 /** Whether a `held` record [by] whom, of [source], is a message a robot or a queue keeps (contracts.md §2.2, §8). */
 internal fun isRobotsMessage(by: String, source: String?): Boolean = by.startsWith(ROBOT_BY) && (source == null || source == KEPT)
 private const val KEPT = "kept"
+
+/**
+ * KP S5.5 T2 (contracts.md §2.2 "For S5.5", Amendment 131): a budget for one subject as its last `budget` record says it — whose it
+ * is, the ceiling in force, what is left, its light, the company's day it was written on — with the [tokens] booked to it in all,
+ * and its [last] movements, newest last. Read from the records alone: no setting, no clock.
+ */
+data class BudgetStanding(
+    val budget: String, val subject: String, val owner: String?, val ceiling: Long?, val left: Long?, val light: Boolean, val day: String,
+    val tokens: Long = 0, val last: List<BudgetMovement> = emptyList(),
+)
+
+/** KP S5.5 T7: one movement of a budget — when, what was spent or moved (and with which budget), reset or booked, by which rule and cause. */
+data class BudgetMovement(
+    val at: String, val spent: Long, val moved: Long, val with: Pair<String, String>?, val reset: Boolean, val tokens: Long?, val rule: String?,
+    val cause: String, val left: Long?,
+)
 
 /** KP S5.6 T1: what waited no more — as it stood, when it ended, by what, who solved it, or why it was closed. */
 data class SolvedHold(val standing: OpenHold, val at: String, val by: String, val solved: String?, val reason: String?)
@@ -170,6 +187,10 @@ data class State(
     val holds: Map<Long, OpenHold> = emptyMap(),
     /** KP S5.6 T1: the holds that ended, in the order they ended — what `:holds` shows of the last day. */
     val solved: List<SolvedHold> = emptyList(),
+    /** KP S5.5 T2: (budget, subject) → its last `budget` record, in the order each was first written. */
+    val budgets: Map<Pair<String, String>, BudgetStanding> = emptyMap(),
+    /** KP S5.5 T11 (D-460): (budget, subject) → the messages refused at its spent cap, each a `refused` record that names it. */
+    val budgetRefusals: Map<Pair<String, String>, Long> = emptyMap(),
 ) {
     /** KP S5.6 T1: what stands held on [id] — what waits — if anything does. */
     fun standingOn(id: String): OpenHold? = holds.values.firstOrNull { it.id == id }
@@ -276,6 +297,11 @@ private class Folding(state: State) {
                 )
             }
             is Refused -> {
+                // KP S5.5 T11 (D-460): a refusal at a spent cap is counted on that budget's line.
+                (line.plain()[BUDGET_NAMED] as? Map<*, *>)?.let { named ->
+                    val key = (named[BUDGET_NAMED] as? String ?: return@let) to (named[SUBJECT_NAMED] as? String ?: return@let)
+                    s = s.copy(budgetRefusals = s.budgetRefusals + (key to (s.budgetRefusals[key] ?: 0L).inc()))
+                }
                 // `refusals.today` is a seat's (contracts.md §4.4): a refusal of Bora's message, or of a robot's, is counted for no one.
                 s.pending[line.id]?.takeIf { it.by.startsWith(SEAT_BY) }?.let { message ->
                     val day = utc(at).toLocalDate().toString()
@@ -344,6 +370,7 @@ private class Folding(state: State) {
             }
             is Rules -> s = s.copy(rules = line.hash)
             is Job -> job(line, at)
+            is BudgetRecord -> budget(line, at)
             // KP S5.6 T7: what waits no more; a robot's message stays held until its delivery or its refusal, which answer its ticket.
             is Released -> s.holds[line.held]?.let { standing -> solve(standing, at, line.by, line.solved, line.reason) }
             else -> Unit
@@ -390,6 +417,16 @@ private class Folding(state: State) {
         s = s.copy(holds = s.holds - standing.key, solved = s.solved + SolvedHold(standing, at, by, solved, reason))
     }
 
+    /** KP S5.5 T2: a `budget` record — what it says stands for its budget and subject; its tokens add up, its movement is kept. */
+    private fun budget(line: BudgetRecord, at: String) {
+        val key = line.budget to line.subject
+        val before = s.budgets[key]
+        val movement = BudgetMovement(at, line.spent, line.moved, line.with, line.reset, line.tokens, line.rule, line.cause, line.left)
+        val standing = BudgetStanding(line.budget, line.subject, line.owner ?: before?.owner, line.ceiling, line.left, line.light, line.day,
+            (before?.tokens ?: 0L) + (line.tokens ?: 0L), ((before?.last).orEmpty() + movement).takeLast(MOVEMENTS_KEPT))
+        s = s.copy(budgets = s.budgets + (key to standing))
+    }
+
     /** A robot's own seat woken in a mode: from here on, `log.count … since: {wake: <mode>}` counts. */
     private fun woken(wake: InFlight) {
         val role = (wake.with.fields[ROLE] as? Datum.Text)?.value ?: return
@@ -417,6 +454,11 @@ private class Folding(state: State) {
 }
 
 private const val HAND = "hand:"
+/** KP S5.5 T11: the field of a `refused` record that names the budget of a spent cap, and its subject. */
+private const val BUDGET_NAMED = "budget"
+private const val SUBJECT_NAMED = "subject"
+/** KP S5.5 T7: how many of a budget's last movements the state keeps — what the command that prints one budget shows. */
+private const val MOVEMENTS_KEPT = 10
 private const val CLOSED = "closed"
 private const val ASKED_AGAIN = "asked_again"
 /** The `by` of a seat's own message (contracts.md §2.1). */

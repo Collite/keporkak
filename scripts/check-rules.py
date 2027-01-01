@@ -383,6 +383,18 @@ def check_emit_args(effect, owner):
         elif "enum" not in spec and spec.get("type") in ARG_TYPES and not ARG_TYPES[spec["type"]](value):
             fail(f"{owner}: emit '{kind}' arg '{name}' is not {spec['type']}")
 
+# KP S5.5 T3, T6, T8: an effect on a budget — `spend` and `move` on a transition or a kind, `reset: day` on a kind — names a
+# budget of engagement.yaml:budgets (a move may name it by an argument); `units` a whole number or a value.
+def check_budget_effect(effect, owner):
+    if not isinstance(effect, dict): return
+    for form in ("spend", "move"):
+        if form in effect:
+            name = effect[form]
+            if isinstance(name, str):
+                if name not in (E.get("budgets") or {}): fail(f"{owner}: unknown budget '{name}'")
+            elif form == "spend": fail(f"{owner}: spend names its budget")
+    if "reset" in effect and effect["reset"] != "day": fail(f"{owner}: reset must be day")
+
 # All executable names are resolved against the closed vocabulary and rule owners (issue #4).
 # `{robot: …}` resolves against one robot's thresholds: the robot's own, or — outside a robot — those of the robot
 # file of the rule's sender (`thresholds`). A `since:` names a kind or `{wake: <mode>}` of a persona: the robot's own.
@@ -490,8 +502,9 @@ for machine, transition in all_transitions:
     check_references(transition.get("effects", []), owner, thresholds=thresholds)
     for effect in transition.get("effects", []):
         # S5.4 T5, T8: a `hold`, and `wait:` beside `if:`, are the loader's to judge — asked above; no copy of its checks here.
-        if not isinstance(effect, dict) or not set(effect) & {"do", "emit", "count", "hold"}:
+        if not isinstance(effect, dict) or not set(effect) & {"do", "emit", "count", "hold", "spend", "move"}:
             fail(f"{owner}: unknown effect")
+        check_budget_effect(effect, owner)
         if "emit" in effect and effect["emit"] not in E["mailroom_declared_effects"]:
             fail(f"{owner}: undeclared mailroom emit '{effect['emit']}'")
         if isinstance(effect, dict) and "emit" in effect:
@@ -669,6 +682,12 @@ for name, kind in K.items():
             for role in kind["quiet"]:
                 if not isinstance(role, str): fail(f"{name}: quiet's item must be text")
                 elif role not in (kind.get("cc") or []): fail(f"{name}: quiet names '{role}', which is not in its cc")
+    # KP S5.5 T3, T6, T8: what its delivery does to a budget — spend, move or reset, each with an optional if.
+    for effect in kind.get("effects") or []:
+        if not isinstance(effect, dict) or len(set(effect) & {"spend", "move", "reset"}) != 1:
+            fail(f"{name}: invalid effect of a kind: spend, move or reset"); continue
+        check_budget_effect(effect, name)
+        check_references({key: value for key, value in effect.items() if key not in ("spend", "move", "reset")}, name)
     # The job its delivery asks of its addressee (contracts.md §4.2, §9 "For S5.3", Amendment 124), as the loader reads it.
     if "opens" in kind:
         for problem in opens_problems(name, kind): fail(f"rules/message-kinds.yaml: {name}: {problem}")
@@ -743,6 +762,63 @@ if "permissions" in E:
         elif permissions[key] not in values: fail(f"permissions.{key} must be {' or '.join(values)}")
     if not fails:
         ok(f"engagement permissions: {', '.join(PERMISSIONS)}")
+
+# KP S5.5 T1 (D-407, D-415): the budgets — each by its name, as kp-rules reads them: per, roles, owner, allotment, window, tops_up,
+# from. A budget said of a cap or a kind's max_fires names one that exists; from names a budget. budget_light: quarter, last.
+BUDGET_FIELDS = {"per", "roles", "owner", "allotment", "window", "tops_up", "from"}
+def check_engagement_budgets():
+    budgets = E.get("budgets") or {}
+    if not isinstance(budgets, dict): fail("rules/engagement.yaml: budgets must be a mapping"); return
+    known = set(roles) | {"bora"}
+    for name, budget in budgets.items():
+        label = f"rules/engagement.yaml: budgets.{name}"
+        if not isinstance(budget, dict): fail(f"{label} must be a mapping"); continue
+        for key in budget:
+            if key not in BUDGET_FIELDS: fail(f"{label}: unknown field '{key}'")
+        per = budget.get("per")
+        if per not in ("stage", "seat", "office"): fail(f"{label}: per must be stage, seat or office")
+        spenders = budget.get("roles") or []
+        for role in spenders:
+            if role not in roles: fail(f"{label}: roles names unknown role '{role}'")
+        if per in ("stage", "seat") and not spenders: fail(f"{label}: a budget of a {per} names the roles that spend it")
+        owner = budget.get("owner")
+        if owner is None: fail(f"{label}: missing owner")
+        elif owner != "reports_to" and owner not in known: fail(f"{label}: owner names unknown role '{owner}'")
+        allotment = budget.get("allotment")
+        if allotment is not None:
+            if isinstance(allotment, dict) and len(allotment) == 1 and "cap" in allotment:
+                if allotment["cap"] not in E.get("caps", {}): fail(f"{label}: allotment {{cap: {allotment['cap']}}} is no cap")
+            elif isinstance(allotment, dict) and len(allotment) == 1 and "max_fires" in allotment:
+                if not isinstance(K.get(allotment["max_fires"], {}).get("max_fires"), int):
+                    fail(f"{label}: allotment {{max_fires: {allotment['max_fires']}}} names no kind with max_fires")
+            elif not (isinstance(allotment, int) and not isinstance(allotment, bool) and allotment > 0):
+                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}} or {{max_fires: …}}")
+        if budget.get("window") not in ("stage", "day"): fail(f"{label}: window must be stage or day")
+        for role in budget.get("tops_up") or []:
+            if role != "reports_to" and role not in roles: fail(f"{label}: tops_up names unknown role '{role}'")
+        source = budget.get("from")
+        if source is not None and source not in budgets: fail(f"{label}: from names unknown budget '{source}'")
+        if source is not None and not budget.get("tops_up"): fail(f"{label}: from names the budget a top-up gives from, and nobody but the Admin tops it up")
+    # KP S5.5 T9: where a turn is booked — default, wake and each budget of kinds name a budget; each kind is a kind.
+    turns = E.get("turns")
+    if turns is not None:
+        if not isinstance(turns, dict) or "default" not in turns or set(turns) - {"default", "wake", "kinds"}:
+            fail("rules/engagement.yaml: turns: a default budget, the stage's")
+        else:
+            named = [turns["default"]] + ([turns["wake"]] if "wake" in turns else []) + list((turns.get("kinds") or {}).keys())
+            for name in dict.fromkeys(named):
+                if name not in budgets: fail(f"rules/engagement.yaml: turns: '{name}' is no budget")
+            for kinds in (turns.get("kinds") or {}).values():
+                for kind in kinds or []:
+                    if kind not in K: fail(f"rules/engagement.yaml: turns: unknown kind '{kind}'")
+    light = E.get("budget_light")
+    if light is not None:
+        quarter, last = (light or {}).get("quarter"), (light or {}).get("last")
+        if not (isinstance(quarter, (int, float)) and not isinstance(quarter, bool) and 0 < quarter < 1 and isinstance(last, int) and not isinstance(last, bool) and last >= 0) or set(light) != {"quarter", "last"}:
+            fail("rules/engagement.yaml: budget_light: quarter, a fraction between 0 and 1, and last, a whole number")
+    if budgets and not fails:
+        ok(f"{len(budgets)} budgets: {', '.join(budgets)}")
+check_engagement_budgets()
 
 # 1. transitions → kinds (each transition's kind and states are checked above, with its id)
 ok(f"{len(trans)} stage transitions checked against {len(K)} kinds")
@@ -882,8 +958,12 @@ for filename, robot in ROBOTS:
             if field in trigger and trigger[field] not in K: fail(f"{owner}: unknown trigger kind '{trigger[field]}'")
         check_requirements(rule["if"],owner,robot)
         for action in rule["then"]:
-            if not isinstance(action,dict) or len(set(action)&{"send","wake"})!=1 or set(action)-{"send","wake","to","args"}:
-                fail(f"{owner}: robot then must only send or wake")
+            # KP S5.5 T3: besides a send and a wake, a rule spends one unit of a budget when it acts.
+            if not isinstance(action,dict) or len(set(action)&{"send","wake","spend"})!=1 or set(action)-{"send","wake","spend","to","args"}:
+                fail(f"{owner}: robot then must only send, wake or spend")
+                continue
+            if "spend" in action:
+                if action["spend"] not in (E.get("budgets") or {}): fail(f"{owner}: unknown budget '{action['spend']}'")
                 continue
             check_references(action.get("args",{}),owner,robot)
             check_references(action.get("to"),owner,robot)
@@ -979,7 +1059,7 @@ class Refusal(WalkError):
         super().__init__(text)
         self.rule=rule
 
-def fires_key(kind, window, stage, sender, session, seat=None):
+def fires_key(kind, window, stage, sender, session, seat=None, day=None):
     """The window a message of [kind] from [sender] about [stage] is counted in (contracts.md §4.2): a stage's — for a
     message about no stage, the sender's day (Amendment 58); the walker has no clock and keeps one day — the sender's
     session, or the sender's own day or return. Amendment 120 (S4.33): a message about no stage whose `seat` argument
@@ -988,6 +1068,9 @@ def fires_key(kind, window, stage, sender, session, seat=None):
         return (kind, stage)
     if window == "stage" and isinstance(seat, str):
         return (kind, (sender, "day", seat))
+    # KP S5.5 T8: a window of a day is the company's local day of the step's `now` in its `clock.zone`, when the walk gives a now.
+    if window == "day" and day is not None:
+        return (kind, (sender, "day", None, day))
     return (kind, (sender, session)) if window == "session" else (kind, (sender, "day" if window == "stage" else window))
 
 def fires_in(fires, window, key):
@@ -1000,6 +1083,16 @@ def fires_in(fires, window, key):
     return fires.get(key, 0)
 
 class Walk:
+    def walk_day(self):
+        """KP S5.5 T8: the company's local day of the walk's `now` in its `clock.zone` (UTC when it names none); None when the walk
+        gives no now — the walker then keeps one day, as before."""
+        import datetime, zoneinfo
+        facts=self.current["facts"] if getattr(self,"current",None) else {}
+        now,zone=facts.get("now"),facts.get("clock.zone")
+        if not isinstance(now,str):return None
+        moment=datetime.datetime.fromisoformat(now.replace("Z","+00:00"))
+        if isinstance(zone,str):moment=moment.astimezone(zoneinfo.ZoneInfo(zone))
+        return moment.date().isoformat()
     def __init__(self, definition):
         self.definition=definition
         self.name=definition["name"]
@@ -1286,6 +1379,8 @@ class Walk:
                         error=self.arguments(K[message["kind"]],message["args"])
                         if error:raise WalkError(f"{rule['id']}: {error}")
                         sends.append(message)
+                    elif "spend" in action:
+                        continue  # KP S5.5 T3: a budget spent changes nothing the walker follows; the engine's harness reads it
                     else:
                         wakes.append(action["wake"])
                         if record:self.history.append({"operation":"seat.wake","mode":action["wake"],"role":robot["role"],"rule":rule["id"],"stage":self.stage,"tick":self.index})
@@ -1401,7 +1496,7 @@ class Walk:
             # S5.17 T6: a robot's send of a kind with `max_fires_by_robots` is counted among the robots' sends, against that cap.
             by_robot="max_fires_by_robots" in kind and str(self.ctx["by"]).startswith("robot:")
             counted,apart=counted_as(kind_name,kind,by_robot,reply)
-            key=fires_key(counted,window,self.stage,who,step.get("session","default"),args.get("seat"))
+            key=fires_key(counted,window,self.stage,who,step.get("session","default"),args.get("seat"),self.walk_day())
             maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             # `max_fires: null` is caps.max_fires_default: no kind is without a cap (contracts.md §4.2).
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
@@ -1484,7 +1579,7 @@ class Walk:
             window=kind.get("window","stage")
             by_robot="max_fires_by_robots" in kind and str(held.get("by","")).startswith("robot:")
             counted,apart=counted_as(kind_name,kind,by_robot,held.get("re") or {})
-            key=fires_key(counted,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"))
+            key=fires_key(counted,window,self.stage,held["from"],"default",held.get("args",{}).get("seat"),self.walk_day())
             maximum=apart if apart is not None else kind["max_fires_by_robots"] if by_robot else kind.get("max_fires")
             if maximum is None:maximum=E.get("caps",{}).get("max_fires_default")
             if self.require(kind["require"]) is not None or (isinstance(maximum,int) and fires_in(self.kind_fires,window,key)>=maximum):

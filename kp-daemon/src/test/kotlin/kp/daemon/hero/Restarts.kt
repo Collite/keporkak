@@ -247,6 +247,8 @@ class Restarts private constructor(val cuts: List<Cut>, private val seeds: Long)
                     "conformances" to "not compared: how a stage's last conformance ended is read back from its operation's record, which a restart keeps — the stage's machine and the nudges are compared (S4.5)",
                     "holds" to "a hold is keyed by the line that held it, whose id a restart numbers differently; `held` is compared (S5.6)",
                     "solved" to "the holds solved within a day, keyed as `holds` is and read back from their `released` records, which a restart keeps (S5.6)",
+                    "budgets" to "a budget's movements name their causes by message ids, which a restart numbers differently — TheBudgetRecordSpec compares what is left across a restart (S5.5)",
+                    "budgetRefusals" to "counts of refusals per budget, read back from the `refused` records a restart keeps — ARefusalAtASpentCapNamesItsBudgetSpec asks it (S5.5)",
                     "jobs" to "job ids, which a restart numbers differently: a job is named by the line that asked it — AScheduledSeatsJobSpec asks a restart in a job (S5.3)",
                 ),
             )

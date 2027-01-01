@@ -33,6 +33,8 @@ internal class Names {
     /** (machine, state) for every `{fact: <machine>.state}` compared with a literal state. */
     val states = mutableListOf<Pair<String, String>>()
     val blocks = mutableListOf<String>()
+    /** KP S5.5 T3: the budgets a `spend`, a `move` or a robot's spend names. */
+    val budgets = mutableListOf<String>()
     /** Every requirement of the rule, and every one inside an `any` or a `not` — what a repeated block is looked for in. */
     val parts = mutableListOf<Requirement>()
 
@@ -95,6 +97,7 @@ internal class Names {
 
     fun action(action: Action) {
         if (action is Action.Send) { text(action.to)?.let { destinations += it }; value(action.to); action.args.values.forEach(::value) }
+        if (action is Action.Spend) budgets += action.budget
     }
 
     fun effect(effect: Effect) {
@@ -108,7 +111,10 @@ internal class Names {
             is Effect.Do -> { operations += effect.operation; effect.with.values.forEach(::value) }
             is Effect.Count -> counters += effect.counter
             is Effect.Hold -> { value(effect.subject); requirement(effect.until) }
-            is Effect.Report, is Effect.Transition, is Effect.Wait -> Unit
+            // KP S5.5 T3, T6: a budget named by its name; one an argument names is the guard's to check.
+            is Effect.Spend -> { text(effect.budget)?.let { budgets += it }; value(effect.budget); value(effect.units) }
+            is Effect.Move -> { text(effect.budget)?.let { budgets += it }; value(effect.budget); value(effect.units) }
+            is Effect.Report, is Effect.Transition, is Effect.Wait, is Effect.Reset -> Unit
         }
     }
 }
@@ -134,6 +140,16 @@ internal class RulesCheck(
         senderRoles()
         statesAndCycles()
         declaredEffects()
+        budgets()
+    }
+
+    /** KP S5.5 T1: a budget said of a kind's `max_fires` names a kind that has one; T9: each kind `turns` books names a kind. */
+    private fun budgets() {
+        engagement.budgets.values.forEach { budget ->
+            val kind = (budget.allotment as? Allotment.MaxFires)?.kind ?: return@forEach
+            if (kinds[kind]?.maxFires == null) problem(Owner(ENGAGEMENT, null), "budgets.${budget.name}: allotment {max_fires: $kind} names no kind with max_fires")
+        }
+        engagement.turns?.kinds?.keys?.filterNot { it in kinds }?.forEach { problem(Owner(ENGAGEMENT, null), "turns: unknown kind '$it'") }
     }
 
     private fun problem(owner: Owner, message: String) = report.add(owner.file, owner.id, message)
@@ -162,6 +178,7 @@ internal class RulesCheck(
         names.caps.filterNot { it in engagement.caps }.forEach { problem(owner, "unknown cap '$it'") }
         names.counters.filterNot { it in lifecycle.counters }.forEach { problem(owner, "unknown counter '$it'") }
         names.attestations.filterNot { it in vocabulary.attestations }.forEach { problem(owner, "unknown attestation '$it'") }
+        names.budgets.filterNot { it in engagement.budgets }.forEach { problem(owner, "unknown budget '$it'") }
         names.blocks.filterNot { it in engagement.blocks }.forEach { block ->
             problem(owner, if (block == STOP_GATE) UNNAMEABLE_GATE else "unknown engagement block '$block'")
         }
@@ -236,6 +253,7 @@ internal class RulesCheck(
                 kind.require.forEach(::requirement)
                 kind.classRule.cases.forEach { requirement(it.condition) }
                 kind.expiry.forEach(::effect)
+                kind.effects.forEach(::effect)
                 kinds += kind.replies
             }
             resolve(owner, names, thresholdsOf(kind.from))

@@ -149,7 +149,12 @@ def trigger(value):
     return describe(value)
 
 def actions(values):
-    return "; ".join("wake your "+value["wake"]+" mode" if "wake" in value else "send "+value["send"]+" to "+recipient(value["to"]) for value in values)
+    # KP S5.5 T3: a rule's spend is a unit of a budget, said beside what the rule does.
+    def action(value):
+        if "wake" in value:return "wake your "+value["wake"]+" mode"
+        if "spend" in value:return "one unit of the budget "+value["spend"]
+        return "send "+value["send"]+" to "+recipient(value["to"])
+    return "; ".join(action(value) for value in values)
 
 def alternatives(items, last="or"):
     items = [str(item) for item in items]

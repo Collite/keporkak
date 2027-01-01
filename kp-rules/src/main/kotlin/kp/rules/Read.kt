@@ -216,22 +216,26 @@ internal class Forms(private val doc: Doc, private val id: String?) {
         }
     }
 
-    /** A transition's effect: `emit`, `do`, `count` or (S5.4 T5) `hold`, each with an optional `if:` and `wait:`. */
-    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count", "hold"), "unknown effect")
+    /** A transition's effect: `emit`, `do`, `count`, (S5.4 T5) `hold` or (S5.5 T3, T6) `spend` and `move`, each with an optional `if:` and `wait:`. */
+    fun effect(node: Node): Effect? = effectOf(node, setOf("emit", "do", "count", "hold", SPEND, MOVE), "unknown effect")
 
     /** A kind's expiry effect: `emit`, `report`, `transition`, `do` or `wait`. */
     fun expiry(node: Node): Effect? = effectOf(node, setOf("emit", "report", "transition", "do", "wait"), "invalid expiry effect")
 
+    /** KP S5.5 T3, T6, T8: a kind's effect at its delivery — `spend`, `move` or `reset`, each with an optional `if:`. */
+    fun delivery(node: Node): Effect? = effectOf(node, setOf(SPEND, MOVE, RESET), "invalid effect of a kind: spend, move or reset")
+
     private fun effectOf(node: Node, allowed: Set<String>, refusal: String): Effect? {
         val mapping = node as? Node.Mapping
         // S5.4 T5: on a transition's effect `wait:` stands beside `if:`; on an expiry `{wait: again}` is an effect of its own.
-        val forms = setOf("emit", "do", "count", "report", "transition", "hold") + (if (WAIT_AGAIN in allowed) setOf(WAIT_AGAIN) else emptySet())
+        val forms = setOf("emit", "do", "count", "report", "transition", "hold", SPEND, MOVE, RESET) + (if (WAIT_AGAIN in allowed) setOf(WAIT_AGAIN) else emptySet())
         val kinds = mapping?.entries?.keys?.filter { it in forms }.orEmpty()
         if (mapping == null || kinds.size != 1 || kinds.single() !in allowed) return null.also { problem(refusal) }
         val fields = Fields(mapping, doc, id)
         val condition = fields["if"]?.let(::single)
-        val wait = if (WAIT_AGAIN in allowed) emptyList() else fields["wait"]?.let(::requirements).orEmpty()
+        val wait = if (WAIT_AGAIN in allowed || RESET in allowed) emptyList() else fields["wait"]?.let(::requirements).orEmpty()
         if (kinds.single() == "hold") return hold(fields, condition, wait).also { fields.close() }
+        if (kinds.single() == SPEND || kinds.single() == MOVE) return units(kinds.single(), fields, condition, wait).also { fields.close() }
         val name = doc.text(fields[kinds.single()], id, kinds.single()) ?: return null
         val effect = when (kinds.single()) {
             "emit" -> {
@@ -245,10 +249,22 @@ internal class Forms(private val doc: Doc, private val id: String?) {
             "report" -> MessageClass.entries.firstOrNull { it.name == (fields["class"] as? Node.Scalar)?.text }
                 ?.let { Effect.Report(name, it, condition) }.also { if (it == null) problem("a report names its class: A, B or C") }
             "wait" -> if (name == "again") Effect.Wait(condition) else null.also { problem("wait must be again") }
+            RESET -> if (name == Window.DAY.key) Effect.Reset(Window.DAY, condition) else null.also { problem("reset must be day") }
             else -> Effect.Transition(name, condition)
         }
         fields.close()
         return effect
+    }
+
+    /**
+     * KP S5.5 T3, T6: `{spend: <budget>, units: <n>}` or `{move: <budget>, units: <n>}` — the budget a name, or (a move's) a value such
+     * as `{arg: budget}`; `units` a value, one when the rule names none. Whether a name is a budget is the rule set's to say.
+     */
+    private fun units(form: String, fields: Fields, condition: Requirement?, wait: List<Requirement>): Effect? {
+        val budget = fields[form]?.let { value(it) } ?: return null
+        if (form == SPEND && budget !is Value.Constant) problem("spend names its budget")
+        val units = fields["units"]?.let { value(it) } ?: Value.Constant(Literal.Number(java.math.BigDecimal.ONE))
+        return if (form == SPEND) Effect.Spend(budget, units, condition, wait) else Effect.Move(budget, units, condition, wait)
     }
 
     /**
@@ -393,10 +409,12 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val expiry = (doc.sequence(fields["expiry"], name, "expiry") ?: emptyList()).mapNotNull(forms::expiry)
     val require = if (fields.has("require")) forms.requirements(fields["require"]) else emptyList()
     val opens = fields["opens"]?.let { opens(doc, name, it, deadline) }
+    // KP S5.5 T3, T6, T8: what its delivery does to a budget.
+    val effects = fields["effects"]?.let { (doc.sequence(it, name, "effects") ?: emptyList()).mapNotNull(forms::delivery) }.orEmpty()
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo, effects)
 }
 
 /**
@@ -532,33 +550,96 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
             else if (value !in values) doc.problem(null, "permissions.$key must be ${values.joinToString(" or ")}")
         }
     }
-    // S5.4 T2 (D-351, D-350): the budgets, and whom a refusal names.
-    val budgets = doc.mapping(fields["budgets"], null, "budgets")?.entries?.mapNotNull { (cap, node) ->
-        if (cap !in caps) doc.problem(null, "budgets: '$cap' is no cap")
-        doc.textMap(node, null, "budgets.$cap")?.let { read ->
-            read.keys.filterNot { it in BUDGET_FIELDS }.forEach { doc.problem(null, "budgets.$cap: unknown field '$it'") }
-            read["tops_up"]?.takeIf { it != REPORTS_TO && it !in roles }?.let { doc.problem(null, "budgets.$cap: tops_up names unknown role '$it'") }
-            read["allotment"]?.takeIf { it !in caps }?.let { doc.problem(null, "budgets.$cap: allotment '$it' is no cap") }
-            cap to Budget(read["owner"], read["tops_up"], read["allotment"], read["with"])
-        }
-    }?.toMap() ?: emptyMap()
+    // KP S5.5 T1 (D-407, D-415): the budgets, by name; whom a refusal names (S5.4 T2).
+    val budgets = doc.mapping(fields["budgets"], null, "budgets")?.entries?.mapNotNull { (name, node) -> budget(doc, name, node, roles, caps) }
+        ?.associateBy { it.name } ?: emptyMap()
+    budgets.values.forEach { budget ->
+        budget.from?.takeIf { it !in budgets }?.let { doc.problem(null, "budgets.${budget.name}: from names unknown budget '$it'") }
+    }
+    val light = doc.mapping(fields["budget_light"], null, "budget_light")?.let { doc.fields(it, null) }?.let { read ->
+        val quarter = (read["quarter"]?.let { doc.literal(it, null, "budget_light.quarter") } as? Literal.Number)?.value
+            ?.takeIf { it > java.math.BigDecimal.ZERO && it < java.math.BigDecimal.ONE }
+        val last = read["last"]?.let { doc.whole(it, null, "budget_light.last") }
+        read.close()
+        if (quarter == null || last == null) null.also { doc.problem(null, "budget_light: quarter, a fraction between 0 and 1, and last, a whole number") }
+        else BudgetLight(quarter, last)
+    }
     val refusals = fields["refusals"]?.let { node ->
         val read = doc.textMap(node, null, "refusals") ?: return@let null
         if (read != mapOf("ask" to REPORTS_TO)) null.also { doc.problem(null, "refusals: only ask: $REPORTS_TO") } else Refusals(REPORTS_TO)
     }
+    // KP S5.5 T9: where a turn is booked — by budget, the kinds whose wake books to it; `wake`, a robot's; `default`, any other.
+    val turns = doc.mapping(fields["turns"], null, "turns")?.let { doc.fields(it, null) }?.let { read ->
+        val default = read["default"]?.let { doc.text(it, null, "turns.default") }
+        val wake = read["wake"]?.let { doc.text(it, null, "turns.wake") }
+        val kinds = doc.mapping(read["kinds"], null, "turns.kinds")?.entries?.flatMap { (budget, node) ->
+            (doc.texts(node, null, "turns.kinds.$budget") ?: emptyList()).map { it to budget }
+        }?.toMap() ?: emptyMap()
+        read.close()
+        (listOfNotNull(default, wake) + kinds.values).filterNot { it in budgets }.distinct().forEach { doc.problem(null, "turns: '$it' is no budget") }
+        if (default == null) null.also { doc.problem(null, "turns: a default budget, the stage's") } else Turns(default, wake, kinds)
+    }
     fields.close()
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, profile.orEmpty(), profiles, qa, identity, unguarded,
-        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals)
+        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals, light, turns)
 }
+
+/**
+ * KP S5.5 T1: one budget of `engagement.yaml:budgets` — `per` (stage, seat, office), `roles` (a list; for a stage's, the role that
+ * spends it), `owner` (a role, `bora` or `reports_to`), `allotment` (a whole number, `{cap: …}` or `{max_fires: <kind>}`; absent, the
+ * budget is only counted), `window` (stage or day), `tops_up` (a list of roles or `reports_to`) and `from` (a budget). Whether a
+ * `max_fires` names a kind is the rule set's to say ([kp.rules.check]).
+ */
+private fun budget(doc: Doc, name: String, node: Node, roles: Map<String, Role>, caps: Map<String, Literal>): Budget? {
+    val owner = "budgets.$name"
+    val read = doc.fields(doc.mapping(node, null, owner) ?: return null, null)
+    fun problem(message: String) = doc.problem(null, "$owner: $message")
+    val per = BudgetScope.entries.firstOrNull { it.key == (read["per"] as? Node.Scalar)?.text }.also { if (it == null) problem("per must be stage, seat or office") }
+    val spenders = read["roles"]?.let { doc.texts(it, null, "$owner.roles") }.orEmpty()
+    spenders.filterNot { it in roles }.forEach { problem("roles names unknown role '$it'") }
+    if (per != null && per != BudgetScope.OFFICE && spenders.isEmpty()) problem("a budget of a ${per.key} names the roles that spend it")
+    val whose = read["owner"]?.let { doc.text(it, null, "$owner.owner") }.also { if (it == null) problem("missing owner") }
+    whose?.takeIf { it != REPORTS_TO && it != BORA_ROLE && it !in roles }?.let { problem("owner names unknown role '$it'") }
+    val allotment = read["allotment"]?.let { allotment(it, caps, ::problem) }
+    val window = Window.entries.firstOrNull { it.key == (read["window"] as? Node.Scalar)?.text }?.takeIf { it == Window.STAGE || it == Window.DAY }
+        .also { if (it == null) problem("window must be stage or day") }
+    val topsUp = read["tops_up"]?.let { doc.texts(it, null, "$owner.tops_up") }.orEmpty()
+    topsUp.filterNot { it == REPORTS_TO || it in roles }.forEach { problem("tops_up names unknown role '$it'") }
+    val from = read["from"]?.let { doc.text(it, null, "$owner.from") }
+    if (from != null && topsUp.isEmpty()) problem("from names the budget a top-up gives from, and nobody but the Admin tops it up")
+    read.close()
+    if (per == null || whose == null || window == null) return null
+    return Budget(name, per, spenders, whose, allotment, window, topsUp, from)
+}
+
+/** KP S5.5 T1: a budget's allotment — a whole number, `{cap: <a cap of the engagement>}` or `{max_fires: <kind>}`. */
+private fun allotment(node: Node, caps: Map<String, Literal>, problem: (String) -> Unit): Allotment? {
+    (node as? Node.Scalar)?.literal?.let { literal ->
+        val units = (literal as? Literal.Number)?.value?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 0 }?.toInt()
+        return units?.let(Allotment::Units) ?: null.also { problem("allotment must be a whole number above zero, {cap: …} or {max_fires: …}") }
+    }
+    val entry = (node as? Node.Mapping)?.entries?.entries?.singleOrNull()
+    val target = (entry?.value as? Node.Scalar)?.text
+    return when {
+        entry?.key == "cap" && target != null -> if (target in caps) Allotment.Cap(target) else null.also { problem("allotment {cap: $target} is no cap") }
+        entry?.key == "max_fires" && target != null -> Allotment.MaxFires(target)
+        else -> null.also { problem("allotment must be a whole number above zero, {cap: …} or {max_fires: …}") }
+    }
+}
+
+/** KP S5.5 T1: the Admin, as a budget's owner names him — he owns what nobody above its spender does. */
+internal const val BORA_ROLE = "bora"
 
 /** An expiry's effect that starts the wait again; on a transition's effect, the field beside `if:` that keeps it back (S5.4 T5). */
 private const val WAIT_AGAIN = "wait"
 
+/** KP S5.5 T3, T6, T8: the effects on a budget. */
+internal const val SPEND = "spend"
+internal const val MOVE = "move"
+private const val RESET = "reset"
+
 /** S5.4: the word for "the spender's manager", "the sender's manager" — a role's own field, and what a budget or a refusal may name. */
 internal const val REPORTS_TO = "reports_to"
-
-/** S5.4 T2: a budget's fields. */
-private val BUDGET_FIELDS = setOf("owner", "tops_up", "allotment", "with")
 
 /** S5.4 T1 (D-350): each `reports_to` and `asks_first` names a role of the engagement, and `reports_to` goes round in no circle. */
 private fun line(doc: Doc, roles: Map<String, Role>) {

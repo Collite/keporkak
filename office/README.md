@@ -231,6 +231,11 @@ in `kp inbox` and in `kp show` — never one JSON line — and `kp show` gives i
 is yours opens, the office pushes the project, so the board on the Mac shows it; every commit the office makes carries
 `mail/_office/<office>-indicators.json`, the open holds by owner.
 
+**Budgets (S5.5, Amendment 131).** A cap of the first set is also a budget: an owner, what is left, a light before it runs
+out, and a line to add to it — `kp budgets`, `kp budget <name>`, `sudo kp budget <name> +<n>`, `sudo kp budget reset-day`.
+What each is, whose, and what the light says: `docs/wow/90-budgets.md` (BU-5 to BU-8). The caps still rule. `kp messages`
+and the view `messages` list the newest first since S5.5.
+
 **Going back after the swap (S5.6).** If the new daemon misbehaves, the daemon before it can be put back (`kp swap-back`,
 D-444, comes with S5.7). It reads this daemon's log — `just fold-check` with it passes over the record `released` and the
 new fields of `held`, one generation back (S5.2) — and `kp status` reads as it did before S5.6, with its lines `held:` and

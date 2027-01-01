@@ -32,6 +32,7 @@ rules:
       eq: []
   then:
   - wake: stuck
+  - spend: stuck  # S5.5: the wake is a unit of the budget (budgets.stuck)
 - id: TL-3
   when: a wake to propose led to no proposal of its effort, ten, twenty and thirty minutes after it, and the plan still holds a stage that can be proposed
   note: wake the TeamLead's seat to propose again — a wake can be lost (28 December, KT's two lists); "nothing proposed since" reads the log, so a stage already proposed is not proposed twice (S5.17, P5 retro item 14)

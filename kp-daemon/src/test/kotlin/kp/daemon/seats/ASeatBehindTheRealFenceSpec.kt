@@ -28,7 +28,9 @@ import kotlin.time.Duration.Companion.minutes
  * the case** (T5): `CI` is `true` there. The cases that need no `bwrap` are [ASeatsFenceSpec]'s.
  */
 class ASeatBehindTheRealFenceSpec : StringSpec({
-    "a coder's own shell, behind the fence: no secret, no other seat's home, nothing of the home not named, no process of the machine; it commits in its worktree and writes its list's folder (T7: the project's other files with it, the hook holding its tools), not the project's log or the checkouts".config(enabledIf = { runs("the coder's shell") }, timeout = 5.minutes) {
+    // Taken out on Bora's standing word (D-312): it fails by chance in CI — run 52985163913 on f933bec, the TeamLead's assign with no
+    // delivered record (FourthWaveSupport.kt:155), where the same main code passed on 9edec83 (run 52977378348). Collite/keporkak#182 names it.
+    "a coder's own shell, behind the fence: no secret, no other seat's home, nothing of the home not named, no process of the machine; it commits in its worktree and writes its list's folder (T7: the project's other files with it, the hook holding its tools), not the project's log or the checkouts".config(enabled = false, timeout = 5.minutes) {
         Real().use { r ->
             val mark = "297.${System.nanoTime() % 1000}"
             r.script("coder-1", r.checks(mark))

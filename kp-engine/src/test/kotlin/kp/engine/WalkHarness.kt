@@ -3,6 +3,8 @@ package kp.engine
 import kp.model.Envelope
 import kp.model.Message
 import kp.model.parseLine
+import kp.rules.Allotment
+import kp.rules.BudgetScope
 import kp.rules.Destination
 import kp.rules.managerOf
 import java.io.File
@@ -59,7 +61,14 @@ fun walkerTrace(name: String): List<TraceStep> = pythonWalk(name).filter { it.st
 }
 
 /** The same walk through the engine, with a fake mailroom that writes what each decision says and folds it. */
-fun engineTrace(name: String): List<TraceStep> = WalkThrough(walkDefinition(name)).run()
+fun engineTrace(name: String, rules: kp.rules.RuleSet = master): List<TraceStep> = WalkThrough(walkDefinition(name), rules).run()
+
+/**
+ * KP S5.5 T4: what each step of the walk left of each budget, as the engine's harness folded it — (budget, subject) → what is left
+ * (null for one only counted) — after the agreement with the caps was checked at that step.
+ */
+fun engineBudgets(name: String, rules: kp.rules.RuleSet = master): List<Map<Pair<String, String>, Long?>> =
+    WalkThrough(walkDefinition(name), rules).also { it.run() }.budgets
 
 private fun Datum?.text(): String? = (this as? Datum.Text)?.value
 private fun Datum?.fields(): Map<String, Datum> = (this as? Datum.Fields)?.fields.orEmpty()
@@ -71,8 +80,12 @@ private fun Datum?.fields(): Map<String, Datum> = (this as? Datum.Fields)?.field
  * folds them before the next step. Facts are looked up the walker's way: a plain value, or a map keyed by the
  * parameter the fact is asked with.
  */
-private class WalkThrough(private val walk: Datum.Fields) {
-    private val engine = supervised()
+private class WalkThrough(private val walk: Datum.Fields, private val master: kp.rules.RuleSet = kp.engine.master) {
+    private val engine = supervised(master)
+    /** KP S5.5 T4: each step's budgets, as [engineBudgets] gives them. */
+    val budgets = ArrayList<Map<Pair<String, String>, Long?>>()
+    /** KP S5.5 T4: what the rules emitted and what caused each — what a reply that names no message answers ([emitted]). */
+    private val emits = ArrayList<Pair<Requested.Emit, String>>()
     private val definition = walk.fields
     private val stageIds = LinkedHashMap<String, String>()
     private val facts = HashMap<String, MutableMap<String, Datum>>()
@@ -93,7 +106,8 @@ private class WalkThrough(private val walk: Datum.Fields) {
     private val released = ArrayList<String>()
     private val moved = ArrayList<String>()
 
-    private fun now() = "2026-11-15T10:%02d:00Z".format(minute)
+    /** The walk's clock: a minute a step — or, KP S5.5 T8, the `now` its facts give, so that a walk can cross the company's midnight. */
+    private fun now() = facts[current]?.get("now").text() ?: "2026-11-15T10:%02d:00Z".format(minute)
 
     private fun write(json: String): Envelope {
         seq++
@@ -143,6 +157,8 @@ private class WalkThrough(private val walk: Datum.Fields) {
             val refused = decision?.let { it.outcome == Outcome.REFUSE || it.outcome == Outcome.HOLD && seats(step) } == true
             decision?.takeIf { it.outcome != Outcome.HOLD }?.moves?.forEach { moved += it.rule }
             tryAgain()
+            agree("walk ${definition["name"].text()} step ${index + 1}")
+            budgets += state.budgets.mapValues { it.value.left }
             TraceStep(index + 1, refused, moved.toList(), stageIds.mapValues { (_, id) -> state.stage(id) ?: "planned" }, held.toList(), released.toList())
         }
     }
@@ -227,6 +243,58 @@ private class WalkThrough(private val walk: Datum.Fields) {
         current = here
     }
 
+    /**
+     * KP S5.5 T4: after every judgement, each budget said of a cap agrees with its cap (the walk's two counts of one thing) — one said of a
+     * kind's `max_fires` has left what the cap leaves the kind in its window, counted as the engine counts it; one said of a cap that a
+     * counter of its name is read against has left its ceiling less the counter, and that ceiling is such a cap. The local day is
+     * the walk's `clock.zone`, UTC when it gives none. A budget no record has touched starts where its cap does: nothing to compare.
+     */
+    private fun agree(where: String) {
+        val now = now()
+        val zone = zoneOf(facts.getValue(current)[CLOCK_ZONE])
+        val today = localDay(now, zone)
+        for ((name, subject) in counted()) {
+            val budget = master.engagement.budgets[name] ?: continue
+            val standing = state.budgets[name to subject]
+            val left = engine.left(state, name, subject, today) ?: continue
+            val cap: Long = when (val allotment = budget.allotment) {
+                is Allotment.MaxFires -> {
+                    val kind = master.kinds.getValue(allotment.kind)
+                    val stage = subject.takeIf { budget.per == BudgetScope.STAGE }
+                    val from = subject.takeIf { budget.per == BudgetScope.SEAT } ?: ""
+                    checkNotNull(maximum(master, kind)).toLong() - fires(state, kind, from, stage, null, kind.maxFiresByRobots?.let { false }, null, { zone }) { now }
+                }
+                is Allotment.Cap -> {
+                    val ceiling = standing?.ceiling ?: checkNotNull((master.engagement.caps[allotment.cap] as? kp.rules.Literal.Number)?.value?.toLong())
+                    val read = master.lifecycle.machines.values.flatMap { it.transitions }.flatMap { it.require }
+                        .filterIsInstance<kp.rules.Requirement.Counter>().filter { it.name == name }.mapNotNull { (it.comparison?.value as? kp.rules.Value.Cap)?.name }
+                    val caps = read.mapNotNull { (master.engagement.caps[it] as? kp.rules.Literal.Number)?.value?.toLong() }.toSet()
+                    if (ceiling !in caps) throw AssertionError("$where: budget $name of $subject has the ceiling $ceiling, which is no cap its counter is read against (${caps.sorted()})")
+                    ceiling - state.counter(subject, name)
+                }
+                else -> continue
+            }
+            if (left != cap) throw AssertionError("$where: budget $name of $subject has $left left, its cap $cap — two counts of one thing differ")
+        }
+    }
+
+    /**
+     * KP S5.5 T4: every budget said of a cap and each subject either count has counted: one a `budget` record names, a stage or a
+     * sender of a delivery of the kind a budget is said of, a subject whose counter of the budget's name moved — so that a cap that
+     * counts while its budget is never spent is found too.
+     */
+    private fun counted(): Set<Pair<String, String>> {
+        val subjects = LinkedHashSet(state.budgets.keys)
+        for (budget in master.engagement.budgets.values) when (val allotment = budget.allotment) {
+            is Allotment.MaxFires -> state.delivered.values.filter { it.kind == allotment.kind }.forEach { delivery ->
+                (if (budget.per == BudgetScope.STAGE) delivery.stage else delivery.from)?.let { subjects += budget.name to it }
+            }
+            is Allotment.Cap -> state.counters.filterValues { budget.name in it }.keys.forEach { subjects += budget.name to it }
+            else -> Unit
+        }
+        return subjects
+    }
+
     /** Whether [step]'s message is a seat's: not Bora's, the mailroom's or a robot's. */
     private fun seats(step: Map<String, Datum>): Boolean {
         val who = step["who"].text() ?: return false
@@ -238,7 +306,7 @@ private class WalkThrough(private val walk: Datum.Fields) {
         step["id"].text()?.let { ids[it] = id }
         val kind = step.getValue("kind").text()!!
         val who = step["who"].text() ?: master.kinds.getValue(kind).from.first()
-        val replyTo = step["re"].text()?.let { messages.getValue(ids.getValue(it)) }
+        val replyTo = step["re"].text()?.let { messages.getValue(ids.getValue(it)) } ?: emitted(kind, index)
         val args = step["args"] ?: Datum.Fields(emptyMap())
         val to = when (val destination = master.kinds.getValue(kind).to) {
             is Destination.Parties -> destination.names.first()
@@ -265,9 +333,28 @@ private class WalkThrough(private val walk: Datum.Fields) {
         return decision
     }
 
-    /** The transitions a decision moves and the operations it requests, caused by [cause]. */
+    /**
+     * KP S5.5 T4: a reply of [kind] that names no message answers the last emit of the rules whose kind it replies to — a grant-request,
+     * a ruling-request: written now as the mailroom would have delivered it, `by` the rule that emitted it. Null when none waits.
+     */
+    private fun emitted(kind: String, index: Int): Message? {
+        if (master.kinds.getValue(kind).to !is Destination.Reply) return null
+        val (emit, cause) = emits.lastOrNull { (emit, _) -> kind in master.kinds[emit.kind]?.replies.orEmpty() } ?: return null
+        emits.removeAll { it.first === emit }
+        val id = "m-emit-%06d".format(index)
+        val to = emit.to ?: return null
+        val message = write("""{"id":"$id","thread":"$cause","from":"$THE_MAILROOM","to":"$to","kind":"${emit.kind}","stage":"${stage(current)}",""" +
+            """"subject":"${emit.kind}","created":"${now()}","by":"effect:${emit.rule}","re":"$cause","args":${Datum.Fields(emit.args).json()}}""") as Message
+        messages[id] = message
+        write("""{"event":"delivered","id":"$id","to":["$to"],"class":"A"}""")
+        return message
+    }
+
+    /** The transitions a decision moves, the budgets it spends (KP S5.5 T2) and the operations it requests, caused by [cause]. */
     private fun record(decision: Decision, cause: String) {
+        decision.effects.filterIsInstance<Requested.Emit>().forEach { emits += it to cause }
         transitionRecords(decision, cause).forEach(::write)
+        budgetRecords(decision, cause).forEach(::write)
         decision.effects.filterIsInstance<Requested.Do>().forEach { effect ->
             write("""{"event":"op","op":"${effect.operation}","phase":"requested","cause":"$cause","with":${Datum.Fields(effect.with).json()}}""")
         }

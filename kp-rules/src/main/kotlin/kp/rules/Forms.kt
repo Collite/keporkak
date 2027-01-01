@@ -90,4 +90,16 @@ sealed interface Effect {
      * §4.2). Its `if` reads a counter against a cap; without a wait that holds, the wait is over.
      */
     data class Wait(override val condition: Requirement?) : Effect
+    /**
+     * KP S5.5 T3 (contracts.md §4 "For S5.5", Amendment 131): `{spend: <budget>, units: <n>}` — the judgement spends [units] (one when
+     * the rule names none) of the budget [budget] names: a transition's effect, or a kind's at its delivery. It changes no outcome.
+     */
+    data class Spend(val budget: Value, val units: Value, override val condition: Requirement?, override val wait: List<Requirement> = emptyList()) : Effect
+    /**
+     * KP S5.5 T6: `{move: <budget>, units: <n>}` — [units] are added to the budget [budget] names, given from the budget the table's
+     * `from` names for it — the sender's own; given by the Admin's signed message, they are his and come from no budget.
+     */
+    data class Move(val budget: Value, val units: Value, override val condition: Requirement?, override val wait: List<Requirement> = emptyList()) : Effect
+    /** KP S5.5 T8: `{reset: day}` — every budget of the day's window starts its day again: one record each. A kind's effect only. */
+    data class Reset(val window: Window, override val condition: Requirement?) : Effect
 }

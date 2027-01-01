@@ -28,7 +28,10 @@ class WalksCoveredSpec : StringSpec({
         // S5.6's two swap walks expect `held`, which this list reads as a robot's: TheSwapWaitsInTheRulesSpec compares them.
         // S5.17: six — a seat is asked for only after the approval, a seat whose start failed is told to the TeamLead, and T4's four:
         // a passed stage takes master in and is merged, twice and then asks Bora, a merge of master that changed more, a retired reviewer.
+        // S5.5: three — a stage's fix rounds and its stops, a day's status reports: each a budget of the first set beside its cap.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
+            "a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap", "a-days-status-reports-turn-at-the-companys-midnight",
+            "a-stages-stops-are-a-budget-that-agrees-with-its-cap",
             "a-failing-qa-report-is-taken-and-the-candidate-is-asked-again", "a-second-qa-item-is-reported", "a-live-stage-with-a-fix-round-is-verified-again",
             "a-roll-that-fails-is-told-and-rolled-once-more", "a-roll-that-fails-twice-is-reverted-with-nothing-rolled", "a-revert-that-fails-reaches-the-teamlead",
             "a-released-stage-tells-the-teamlead", "a-roll-and-a-revert-tell-qa", "boras-ruling-on-a-failed-revert-reaches-qa",

@@ -177,6 +177,25 @@ class CheckSpec : FreeSpec({
             check.code shouldBe 1
         }
     }
+
+    "S5.5 T2: a delivery's budget records are re-judged with it — what was spent, what is left of what ceiling, the light, the day" {
+        TestOffice().use { office ->
+            office.send("teamlead", """{"kind": "status-report", "subject": "where I stand", "args": {"doing_now": "in review", "after_approval": "the exit"}}""")
+            val report = office.id("status-report")
+            val mail = office.office.project.resolve("mail")
+
+            office.kp("check", mail.toString()).text.lines() shouldContain "1 message re-judged: every recorded outcome is reproduced"
+
+            val copy = copyOf(mail)
+            edit(copy, """"event":"budget","budget":"status_reports"""", """"left":5""", """"left":9""")
+            val check = office.kp("check", copy.toString())
+            check.code shouldBe 1
+            val line = check.text.lines().single { report in it }
+            line shouldContain "recorded delivered"
+            line shouldContain "budget status_reports teamlead spent 1 moved 0 left 9 of 6 on "
+            line shouldContain "budget status_reports teamlead spent 1 moved 0 left 5 of 6 on "
+        }
+    }
 })
 
 /** The `observed` object of a record's [line], as written. */

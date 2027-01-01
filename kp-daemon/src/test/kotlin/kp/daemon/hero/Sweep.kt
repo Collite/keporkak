@@ -112,6 +112,8 @@ class Sweep internal constructor(
          * other reason is a failure, as is a requirement no world breaks alone, or one refused naming another requirement.
          */
         val REASONS: List<String> = listOf(
+            // KP S5.5 T6: `top-up` — its guard reads what is left of a budget, from records no world seeds.
+            "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)",
             "written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind",
             "judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing",
             "a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1)",
@@ -292,6 +294,7 @@ private class Sweeper(private val root: Path) {
         val targets = if (transition != null) listOf(transition) else rules.lifecycle.machines.values.flatMap { it.transitions }.filter { it.kind == kind.name && it.on == Event.MESSAGE }
             .sortedBy { if (controls.containsKey(it.id)) 0 else 1 }
         val control = if (targets.isEmpty()) control(kind, null) else targets.firstNotNullOfOrNull { control(kind, it) }
+        if (control == null && kind.effects.any { it is kp.rules.Effect.Move }) return except(owned, "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)", kind.name)
         if (control == null) return except(owned, "no world delivers its message and fires its transition: it cannot hold with the rest", targets.joinToString(" or ") { it.id }.ifEmpty { null })
         val broken = breakOnly(owned, control)
         // Only an arg can be unbreakable for its declaration; any other form no world breaks is one the sweep builds no world for (issue #37).

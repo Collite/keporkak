@@ -30,7 +30,7 @@ class AStartPassesOverSpec : StringSpec({
     afterTest { Office.checkAndCloseAll() }
 
     mapOf(
-        "a-unknown-event" to "$SAID passed over budget 1, service 1 · unknown fields kept: none",
+        "a-unknown-event" to "$SAID passed over gauge 1, service 1 · unknown fields kept: none",
         "b-unknown-record-field" to "$SAID passed over none · unknown fields kept: delivered.day 1, rules.settings 1",
         "c-unknown-message-field" to "$SAID passed over none · unknown fields kept: message.phase 1",
         "d-unknown-kind" to "$SAID passed over none · unknown fields kept: none",

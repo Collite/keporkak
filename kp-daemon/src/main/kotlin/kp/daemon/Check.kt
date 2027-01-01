@@ -21,6 +21,7 @@ import kp.log.LogReader
 import kp.log.Unparseable
 import kp.log.counted
 import kp.log.passedOver
+import kp.model.BudgetRecord
 import kp.model.Delivered
 import kp.model.Envelope
 import kp.model.Held
@@ -217,7 +218,11 @@ internal class Check(private val rules: InForceRules) {
         is Delivered -> {
             val moves = after.map { it.entry }.takeWhile { it is Transition && it.cause == record.id }.map { it as Transition }
                 .map { move(it.machine, it.subject, it.from, it.to, it.rule, it.counted.orEmpty().mapValues { (_, value) -> value.toLong() }) }
-            delivery(record.rule, moves, record.deliveryClass, record.ticket != null, record.deadline?.value, record.answers, record.counted.orEmpty().mapValues { it.value.toLong() })
+            // KP S5.5 T2: the budgets the judgement spent, written after its transitions — a robot's rule's are not re-judged.
+            val budgets = after.map { it.entry }.takeWhile { (it is Transition || it is BudgetRecord) && (it as? Transition)?.cause ?: (it as BudgetRecord).cause == record.id }
+                .filterIsInstance<BudgetRecord>().filterNot { it.rule in robotRules }
+                .map { budget(it.budget, it.subject, it.spent, it.moved, it.left, it.ceiling, it.light, it.day) }
+            delivery(record.rule, moves, record.deliveryClass, record.ticket != null, record.deadline?.value, record.answers, record.counted.orEmpty().mapValues { it.value.toLong() }, budgets)
         }
         // KP S5.6 T1: what a judgement that came to HOLD wrote — the rule and the requirement that keep the message back.
         is Held -> "held ${record.rule}: ${record.requirement}"
@@ -228,7 +233,8 @@ internal class Check(private val rules: InForceRules) {
         // S5.6 T2: a seat's message its rule keeps back is refused, and nothing of it waits.
         Outcome.HOLD if message.by.startsWith(SEAT) -> refusal(decision.rule, decision.requirement, decision.failed)
         Outcome.REFUSE -> refusal(decision.rule, decision.requirement, decision.failed)
-        Outcome.DELIVER -> delivery(decision.rule, decision.moves.map(::move), decision.messageClass?.name, decision.waitsForBora, decision.deadline, decision.answers, decision.counted)
+        Outcome.DELIVER -> delivery(decision.rule, decision.moves.map(::move), decision.messageClass?.name, decision.waitsForBora, decision.deadline, decision.answers, decision.counted,
+            decision.budgets.map { budget(it.budget, it.subject, it.spent, it.moved, it.left, it.ceiling, it.light, it.day) })
         // S5.4 T5, S5.6 T1: kept back by its rule's `wait:` — its `held` record names the rule and the requirement.
         Outcome.HOLD -> "held ${decision.rule}: ${decision.requirement}"
         Outcome.FIRE, Outcome.NOTHING -> decision.outcome.name.lowercase()
@@ -237,10 +243,21 @@ internal class Check(private val rules: InForceRules) {
     private fun refusal(rule: String?, requirement: String?, failed: Datum?): String =
         "refused $rule: $requirement" + (failed?.let { " · failed ${it.json()}" } ?: "")
 
-    private fun delivery(rule: String?, moves: List<String>, messageClass: String?, ticket: Boolean, deadline: String?, answers: String?, counted: Map<String, Long>): String =
+    private fun delivery(
+        rule: String?, moves: List<String>, messageClass: String?, ticket: Boolean, deadline: String?, answers: String?, counted: Map<String, Long>,
+        budgets: List<String> = emptyList(),
+    ): String =
         listOfNotNull("delivered" + (rule?.let { " $it" } ?: ""), moves.takeIf { it.isNotEmpty() }?.joinToString(", "), "class $messageClass",
             "ticket".takeIf { ticket }, deadline?.let { "deadline $it" }, answers?.let { "answers $it" },
-            counted.takeIf { it.isNotEmpty() }?.toSortedMap()?.entries?.joinToString(" ", "counted ") { "${it.key}=${it.value}" }).joinToString(" · ")
+            counted.takeIf { it.isNotEmpty() }?.toSortedMap()?.entries?.joinToString(" ", "counted ") { "${it.key}=${it.value}" },
+            budgets.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
+
+    /** KP S5.5 T2: a budget record as the check compares it — what was spent or moved, what is left of what ceiling, the light, the day. */
+    private fun budget(name: String, subject: String, spent: Long, moved: Long, left: Long?, ceiling: Long?, light: Boolean, day: String) =
+        "budget $name $subject spent $spent moved $moved left ${left ?: "-"} of ${ceiling ?: "-"}" + (if (light) " light" else "") + " on $day"
+
+    /** KP S5.5 T2: the robots' rules, whose budget records a check does not re-judge. */
+    private val robotRules: Set<String> by lazy { rules.ruleSet.robots.values.flatMap { robot -> robot.rules.map { it.id } }.toSet() }
 
     private fun move(move: Move) = move(move.machine, move.subject, move.from, move.to, move.rule, move.counted)
 

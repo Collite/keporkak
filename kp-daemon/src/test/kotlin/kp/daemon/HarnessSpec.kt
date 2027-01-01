@@ -33,7 +33,7 @@ class HarnessSpec : FreeSpec({
         Hero("h1-prime", amend = { walk -> walk.withSteps(walk.steps.filter { it.fields["event"] == null }) }).use { hero ->
             val failure = shouldThrow<WalkFailure> { hero.through(8) }
 
-            failure.message shouldBe "walk H-1-prime step 8 (seat-died · pool · seat-gone): robot:POOL-1 sent no seat-gone — the robots have sent nothing yet"
+            failure.message shouldBe "walk H-1-prime step 8 (seat-died · pool · seat-gone): robot:POOL-1 sent no seat-gone — sent so far: budget-light robot:POOL-25"
         }
     }
 

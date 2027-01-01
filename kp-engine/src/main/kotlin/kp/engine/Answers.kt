@@ -47,8 +47,29 @@ internal class Answers(private val evaluation: Evaluation) {
             "office.operations_in_flight" -> Datum.Bool(operationsInFlight())
             // KP S5.6 T5: a job of the seat is open past its promised time — an `expired` record named it, and no `closed` since.
             "job.late" -> param("seat")?.let { seat -> Datum.Bool(state.openJobs(seat).any { it.late }) }
+            // KP S5.5 T6 (D-415): whether [sender] may add to the budget — the Admin always, else a role its `tops_up` names.
+            "budget.may_top_up" -> param("budget")?.let { name -> param("sender")?.let { sender -> Datum.Bool(mayTopUp(name, sender)) } }
+            // KP S5.5 T6: what is left of the budget [sender] gives from when it adds to this one — its own of the table's `from`; unknown for none.
+            "budget.giveable" -> param("budget")?.let { name -> param("sender")?.let { sender -> giveable(name, sender, stage) } }
             else -> null
         }
+    }
+
+    /** KP S5.5 T6: the Admin may add to any budget the rules name; another sender, when a role it holds is one the budget's `tops_up` names. */
+    private fun mayTopUp(name: String, sender: String): Boolean {
+        val budget = evaluation.rules.engagement.budgets[name] ?: return false
+        if (sender == BORA) return true
+        val manager = budget.roles.firstOrNull()?.let(evaluation.rules.engagement.roles::get)?.reportsTo
+        return budget.topsUp.any { role -> roleOwns(if (role == REPORTS_TO_WORD) manager ?: return@any false else role, sender) }
+    }
+
+    /** KP S5.5 T6: what is left of [sender]'s own of the budget it gives from when it adds to [name], on the company's day of `now`. */
+    private fun giveable(name: String, sender: String, stage: String?): Datum? {
+        val from = evaluation.rules.engagement.budgets[name]?.from?.let(evaluation.rules.engagement.budgets::get) ?: return null
+        val subject = subjectOf(from, stage, sender) ?: return null
+        val now = now() ?: return null
+        val day = localDay(now, zoneOf(evaluation.fact(FactCall(CLOCK_ZONE, emptyMap()))))
+        return Budgeting(evaluation.rules, state, day).left(from.name, subject)?.let { Datum.of(it) }
     }
 
     /** Whether a stage of any effort is in an active state of the lifecycle or `paused`: never unknown. */
@@ -155,3 +176,6 @@ private const val KEPT_SOURCE = "kept"
 private const val BLOCKERS = "blockers"
 private const val ID = "id"
 private const val WAKE = "wake"
+
+/** KP S5.5 T6: the word for "the spender's manager" in a budget's `tops_up`. */
+private const val REPORTS_TO_WORD = "reports_to"

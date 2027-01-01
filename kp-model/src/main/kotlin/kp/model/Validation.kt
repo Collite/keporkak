@@ -61,7 +61,9 @@ private data class Shape(val required: Set<String>, val fields: Map<String, Chec
 private fun shape(required: String, vararg fields: Pair<String, Check>) = Shape(required.split(' ').toSet(), fields.toMap())
 private val recordShapes = mapOf(
     "delivered" to shape("id to class", "id" to text, "to" to array(text), "woke" to array(text), "class" to choice("A", "B", "C"), "rule" to text, "ticket" to nullable(integer()), "counted" to dictionary(integer()), "observed" to objectValue, "attested" to array(text), "answers" to text, "deadline" to nullable(timestamp)),
-    "refused" to shape("id rule requirement", "id" to text, "rule" to text, "requirement" to text, "failed" to objectValue, "observed" to objectValue, "refusals_today" to integer(), "ask" to text),
+    // KP S5.5 T11 (D-460): a refusal at a spent cap names the budget it is, and that budget's owner.
+    "refused" to shape("id rule requirement", "id" to text, "rule" to text, "requirement" to text, "failed" to objectValue, "observed" to objectValue, "refusals_today" to integer(), "ask" to text,
+        "budget" to objectValue),
     // KP S5.6 T1 (contracts.md §2.2 "For S5.6", Amendment 130; architecture.md §10.2): a hold — what waits ([id], and in words [what]), kept
     // [by] whom or by which rule, [until] what ends it; its [source] of the four of §10.2, the [rule] and the [requirement] that keep it
     // (`failed` its file form), whose the [release] is, and the hold it stands [behind] (that `held` record's seq). Since when: its `at`.
@@ -83,6 +85,12 @@ private val recordShapes = mapOf(
     "judged" to shape("first", "first" to integer(1)),
     "voided" to shape("first last", "first" to integer(1), "last" to integer(1)),
     // KP S5.3 T2 (contracts.md §2.2, §9 "For S5.3", Amendment 124; D-434): a seat's job, asked, asked again at a start, closed by its report.
+    // KP S5.5 T2 (contracts.md §2.2 "For S5.5", Amendment 131): units of a budget spent, moved, its day started again, or a turn's tokens
+    // booked to it — with what the judgement saw: the ceiling in force, what is left, the light, the company's local day.
+    "budget" to shape("budget subject day cause", "budget" to text, "subject" to text, "owner" to text, "ceiling" to nullable(integer(0)), "left" to nullable(integer()),
+        "light" to { it is JsonPrimitive && !it.isString && it.booleanOrNull != null }, "day" to pattern("^\\d{4}-\\d{2}-\\d{2}$"), "spent" to integer(0), "moved" to integer(),
+        "with" to { it is JsonObject && text(it["budget"] ?: JsonNull) && text(it["subject"] ?: JsonNull) }, "reset" to { it is JsonPrimitive && !it.isString && it.booleanOrNull != null },
+        "tokens" to integer(0), "rule" to text, "cause" to text),
     "job" to shape("job phase cause", "job" to text, "phase" to choice("asked", "asked_again", "closed"), "seat" to text, "role" to text, "cause" to text,
         "deadline" to nullable(timestamp), "notes" to nullable(text))
 )

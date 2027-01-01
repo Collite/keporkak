@@ -54,7 +54,7 @@ class TheManagerSpec : StringSpec({
             refusedBy("status-report", "args: 'after_approval' is required")
         // The same kind addressed to Bora, as on master: the count and the requirement refuse it.
         val toBora = supervised(ruleSetOnTheLine(line, guarded))
-        toBora.judge(spent, report("pool-1", "bora"), table("now" to "2026-11-14T10:00:00Z", "ci.state" to "green")) should refusedBy("status-report", "max_fires: 6, window: day")
+        toBora.judge(spent, report("pool-1", "bora"), table("now" to "2026-11-14T10:00:00Z", "ci.state" to "green")) should refusedBy("status-report", "max_fires: 6, window: day — the budget status_reports of pool-1 is spent; it is teamlead's")
         toBora.judge(State(), report("pool-1", "bora"), red) should refusedBy("status-report", "{fact: ci.state, eq: green}")
     }
 
