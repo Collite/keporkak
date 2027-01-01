@@ -4,7 +4,7 @@ import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.should
 import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -59,7 +59,7 @@ class TheGateOnAFixtureSpec : FreeSpec({
 
                 run("in_progress", null)
                 reports.watched()
-                office.send("teamlead", MERGE_THE_TOY).let { it.status shouldBe Status.REFUSED; it.rule shouldBe "merge"; it.failed.toString() shouldContain "pr.gate" }
+                office.send("teamlead", MERGE_THE_TOY) should refusedBy("merge", GATE_GREEN)
 
                 run("completed", "success")
                 reports.watched()
@@ -83,3 +83,6 @@ class TheGateOnAFixtureSpec : FreeSpec({
         }
     }
 })
+
+/** The guard of merge's requirement that kp/gate be green on the head, where the repository has the office's gate — as a refusal names it. */
+private const val GATE_GREEN = """{"any":[{"not":{"fact":"stage.office_gate","repos":["kp-toy"]}},{"fact":"pr.gate","sha":{"fact":"pr.head"},"eq":"green"}]}"""
