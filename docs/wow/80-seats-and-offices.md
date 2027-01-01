@@ -39,6 +39,26 @@
   own. The office sets the vendor and the computer-use class (`A | B | C | off`; Bora's Mac: **B**). QA runs one job at
   a time and cleans up after each. `D-30, D-31`
 
+- **SE-24 Tests with containers run on the office's second engine, never a seat's** (S5.11, architecture.md §10.8). A seat
+  holds no container engine and sees no engine's socket. QA asks the office (`container-run`); the daemon runs the named tests
+  outside every seat's fence, behind one of its own, handed the engine's socket by path and nothing of the office's secrets,
+  and answers with a record and the report. The engine is a second rootless Docker of the office's user, never its own
+  `docker.service`, whose root a root-owned wrapper builds anew: system folders and the engine's own folder only. It does not
+  start when anything it binds belongs to the office's user or is writable by it. A container gets a test's files by copy; a
+  bind of the worktree gives it an empty folder. `D-436, D-437, D-451`
+- **SE-25 The office's gate on a code repository** (S5.11, D-443). Where the rules give a repository the office's gate
+  (today `kp-toy`, a plain rule value until its gauge), the coder's hand-off asks QA for the component run
+  (`component-request`) and the office dispatches the gate's run with the stage's gate tests; when the run ends,
+  `kp-merger` writes the commit status `kp/gate` on the commit it ran on, and the repository's ruleset requires that status
+  from that App. `merge` then asks three things: `kp/gate` green on the head, QA's component run passed on it, and the
+  coder's word that every unit test and lint ran. **Never on the repository that builds the office**: there the required
+  check stays GitHub's own, on its own trigger, so the office can be mended without the office. `D-443, D-450, D-453`
+- **SE-26 The nightly run and a red master** (S5.11, D-384; architecture.md §10.2, §10.13). On the office's clock the
+  office runs a code repository's integration tests and, apart from them, one run for each spec the repository takes out
+  (a mark that names its issue); each such result is written to its issue, and blocks nothing. A red nightly opens an issue
+  and tells the TeamLead (class C): it holds nothing. A red master after a merge is a hold on the repository whose release
+  is the TeamLead's; a later green check of master releases it. `D-384, D-410`
+
 - **SE-21 Working seats start fresh.** Coders, Reviewers, QA jobs, Retro, Deputy and Reaper get a new session for
   every stage or job — the seat name stays; what they need is in `reads_at_start`. The Principal, the TeamLead and the
   Pool Manager's seat live as long as their effort and are compacted. `D-39`

@@ -2096,7 +2096,7 @@ transitions:
   to: '*'
   guard: 'master''s whole check is red after a merge (observed, S5.11; architecture.md §10.2, the source S5.6 left out) · a
     hold on the repository whose release is the TeamLead''s; its robot wakes it (TL-5) · it ends when a later whole check is
-    green: the merge that mends it runs one; where none runs, a re-run of the check on master does (docs/wow/30-execution.md)'
+    green: the merge that mends it runs one; where none runs, a re-run of the check on master does (office/README.md §28)'
   'on': fact
   require:
   - fact: master.check
