@@ -144,6 +144,9 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
 
     private fun observe(ref: FactRef): Datum? {
         if (ref.name == "now") return Datum.Text(now())
+        // KP S6.7 T5: the mailroom's reading of a ticket's lines — `scripts/check-rules.py` reads each walk's lines as the mailroom does;
+        // here, with no mailroom, a walk's table may say it, else its lines are taken as known.
+        if (ref.name == "request.lines_unknown") return facts.getValue(current)[ref.name] ?: Datum.Text("")
         val value = facts.getValue(current)[ref.name] ?: return null
         if (value !is Datum.Fields) return value
         val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name").firstNotNullOfOrNull { ref.params[it] } ?: return null

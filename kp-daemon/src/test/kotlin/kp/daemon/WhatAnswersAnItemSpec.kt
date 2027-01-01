@@ -53,7 +53,7 @@ class WhatAnswersAnItemSpec : StringSpec({
                    what happened: the question the spec asks
                    the work: fine
                    type, in this order:
-                      the line the spec types
+                      the line the spec types   (not the office's: it does not see what this does)
                    default: reseat
                    citation: T-81
                    sudo kp rule $onASeat <outcome> seat=coder-1 [text]
@@ -63,7 +63,7 @@ class WhatAnswersAnItemSpec : StringSpec({
                    what happened: the question the spec asks
                    the work: fine
                    type, in this order:
-                      the line the spec types
+                      the line the spec types   (not the office's: it does not see what this does)
                    default: cut the owning stage
                    citation: contracts.md §4.5
                    sudo kp rule $ruling <outcome> [text]
