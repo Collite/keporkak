@@ -331,6 +331,8 @@ class HeroesSpec : FreeSpec({
             // S5.6 T5: SEAT-68, a late job's hold on its seat, is judged on the fact `job.late`.
             "9 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, SEAT-68#1, PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
+            // KP S6.7 T5: the ticket's lines are read by the mailroom from the message itself.
+            "1 · given by the mailroom from the message's own lines to type, not from the world's table the sweep breaks: ATicketsLinesAreKnownSpec refuses it on the mailroom, naming the line (S6.7): ruling-request#4 (ruling-request)",
             // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
             "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +
                 "tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",

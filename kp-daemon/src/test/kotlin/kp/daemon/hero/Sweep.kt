@@ -112,6 +112,8 @@ class Sweep internal constructor(
          * other reason is a failure, as is a requirement no world breaks alone, or one refused naming another requirement.
          */
         val REASONS: List<String> = listOf(
+            // KP S6.7 T5: `ruling-request` — request.lines_unknown is the mailroom's reading of the message's own `type`.
+            "given by the mailroom from the message's own lines to type, not from the world's table the sweep breaks: ATicketsLinesAreKnownSpec refuses it on the mailroom, naming the line (S6.7)",
             // KP S5.5 T6: `top-up` — its guard reads what is left of a budget, from records no world seeds.
             "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)",
             "written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind",
@@ -302,6 +304,8 @@ private class Sweeper(private val root: Path) {
         val control = if (targets.isEmpty()) control(kind, null) else targets.firstNotNullOfOrNull { control(kind, it) }
         if (control == null && kind.effects.any { it is kp.rules.Effect.Move }) return except(owned, "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)", kind.name)
         if (control == null) return except(owned, "no world delivers its message and fires its transition: it cannot hold with the rest", targets.joinToString(" or ") { it.id }.ifEmpty { null })
+        // KP S6.7 T5: the mailroom reads the ticket's lines itself; a table's value of it is never asked in the office.
+        if ((owned.requirement as? Requirement.Fact)?.fact?.name == LINES_UNKNOWN) return except(owned, Sweep.REASONS.first(), kind.name)
         val broken = breakOnly(owned, control)
         // Only an arg can be unbreakable for its declaration; any other form no world breaks is one the sweep builds no world for (issue #37).
         if (broken == null && owned.requirement is Requirement.Arg) return except(owned, "the kind's args declaration accepts no value that breaks it: what would is refused as args first",
@@ -964,3 +968,6 @@ private class Sweeper(private val root: Path) {
             "thread.open", "thread.hops", "seat.state", "seat.inbox_replayed", "refusals.today", "phase.state")
     }
 }
+
+/** KP S6.7 T5: the fact the mailroom gives from a ruling-request's own lines to type. */
+private const val LINES_UNKNOWN = "request.lines_unknown"
