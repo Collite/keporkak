@@ -309,8 +309,13 @@ facts:
     source: L
   clock.zone:
     params: —
-    returns: text — the company's time zone (an IANA name, Europe/Prague), the office machine's; the day a cap's window of a
-      day and a budget's day turn at is the local day in it; unknown, UTC (S5.5)
+    returns: text — the company's time zone (an IANA name, Europe/Prague) — the company's settings' zone, else the office
+      machine's (S5.8, D-429); the day a cap's window of a day and a budget's day turn at is the local day in it; unknown, UTC (S5.5)
+    source: O
+  clock.today:
+    params: —
+    returns: text — the company's local day of now (yyyy-mm-dd) in clock.zone — the day a cap's window of a day and a budget's day
+      are counted in; given by the mailroom as it gives now (S5.8, D-429)
     source: O
   clock.due:
     params: name
@@ -560,6 +565,12 @@ operations:
     requested_by: effect of `merge`, for a stage whose list says that it moves the adapter's pin
     identity: office user
     results: ok(report, probes) · failed(handshake · error)
+  settings.write:
+    requested_by: effect of `gauge` (PRESENCE-04) · of `budget-set` (PRESENCE-05) — the Admin's signed command (S5.8, D-422)
+    identity: '`kp-merger`'
+    results: 'ok(scope, commit, pushed) — the settings file of the scope written, committed and pushed, the commit the rules are
+      read at from then on; pushed false with the reason when the push was refused, the commit in force here · failed — the
+      loader refuses the file as it would be, or it could not be committed: nothing written, the set in force stays'
   project.commit_push:
     requested_by: effect of `stage-exit` · of phase exit
     identity: '`kp-merger`'

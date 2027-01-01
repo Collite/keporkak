@@ -172,7 +172,10 @@ class Office private constructor(
      * the last refused reload, which is not asked again — the mailroom reads and judges them. Null: nothing changed.
      */
     fun reloadIfChanged(): Reload? {
-        val texts = files.read()
+        // KP S5.8 T2: with the settings at the commits the log names — an edit of a working file is no change of the rules.
+        val settings = mailroom.state.settings
+        strayCheck(settings)
+        val texts = files.read(settings)
         if (texts == rules.texts || texts == refusedReload?.texts) return null
         return when (val reload = mailroom.reload()) {
             is Reload.Accepted -> reload.also {
@@ -185,6 +188,24 @@ class Office private constructor(
             Journal.say("rules: ${if (it is Reload.Accepted) "reloaded, ${it.hash}" else "a reload was refused; the old set stays in force"}")
             changes.signal()
         }
+    }
+
+    /**
+     * KP S5.8 T2: the stray changes of the settings files now — each working file that differs from its commit in force, with the line
+     * that undoes it — as the last look found them: what the status names.
+     */
+    @Volatile var strays: List<Stray> = emptyList()
+        private set
+    /** The stray changes the Admin was last told of: he is told again only when they change. */
+    private var toldStrays: List<Stray> = emptyList()
+
+    /** KP S5.8 T2: looks at the settings files against their commits in force; a change of what strays is told to the Admin once. */
+    fun strayCheck(settings: Map<String, String> = mailroom.state.settings) {
+        val now = files.strays(settings)
+        strays = now
+        if (now == toldStrays) return
+        toldStrays = now
+        if (now.isNotEmpty()) mailroom.tell(SETTINGS_CAUSE, now.map { it.line })
     }
 
     /** The log read back — every file the mailroom folds, in `seq` order — for what the state does not keep. */
@@ -245,14 +266,15 @@ class Office private constructor(
             reader: (Path, OfficeId) -> List<LogLine> = { at, office -> LogReader(at, office).read().lines },
             folded: (Office) -> Unit = {},
         ): Office {
-            val files = RuleFiles(root)
+            // KP S5.8 T1: the office's name says where its company's settings and its project's are.
+            val files = RuleFiles(root, name)
             val presence = Presence(clock)
             val facts = FactSource { fact, stage -> presence.observe(fact) ?: world.observe(fact, stage) }
             var office: Office? = null
             // A result is judged on its operation's thread (contracts.md §7, Amendment 36): its change is signalled there.
             Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = journal,
                 resulted = { office?.changes?.signal() }, moved = { office?.reports?.moved() }, jobClosed = { office?.reports?.jobClosed() },
-                spent = { from, error -> office?.spentNow(from, error) }) { mailroom ->
+                spent = { from, error -> office?.spentNow(from, error) }, settingsWritten = { office?.reloadIfChanged() }) { mailroom ->
                 val rules = InForceRules.of(files.lastRead).first ?: error("the mailroom started on rules kp-rules refuses")
                 presence.seed(mailroom.state)
                 presence.state = { mailroom.state }
@@ -262,6 +284,9 @@ class Office private constructor(
         }
     }
 }
+
+/** KP S5.8 T2: the cause of the notice that tells the Admin of a stray change of the settings. */
+const val SETTINGS_CAUSE = "settings"
 
 /** A reload the mailroom refused: when, why, and the texts it read. */
 class RefusedReload(val at: Instant, val problems: List<Problem>, val texts: Map<String, String>)

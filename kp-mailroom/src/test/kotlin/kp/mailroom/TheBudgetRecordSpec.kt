@@ -41,8 +41,8 @@ class TheBudgetRecordSpec : StringSpec({
         val without = (1..7).map { bare.send("teamlead", report) }
 
         withBudgets.map { it.status } shouldBe without.map { it.status }
-        withBudgets.last() should refusedBy("status-report", "max_fires: 6, window: day — the budget status_reports of teamlead is spent; it is bora's")
-        without.last() should refusedBy("status-report", "max_fires: 6, window: day — the budget status_reports of teamlead is spent; it is bora's")
+        withBudgets.last() should refusedBy("status-report", "max_fires: {gauge: status_reports} = 6, bora (preset), window: day — the budget status_reports of teamlead is spent; it is bora's")
+        without.last() should refusedBy("status-report", "max_fires: {gauge: status_reports} = 6, bora (preset), window: day — the budget status_reports of teamlead is spent; it is bora's")
         budgeted.readBack().records<BudgetRecord>().map { it.left } shouldBe listOf(5L, 4L, 3L, 2L, 1L, 0L)
         bare.readBack().records<BudgetRecord>() shouldBe emptyList()
     }

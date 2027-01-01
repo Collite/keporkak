@@ -606,19 +606,19 @@ transitions:
 - from: re_review
   to: grant_pending
   kind: re-verdict
-  guard: blockers remain · counter fix_rounds at the gauge fix_rounds (2) · the stage's grant not given → the mailroom emits grant-request to the Principal
+  guard: blockers remain · counter fix_rounds at the gauge fix_rounds (2), under the round the Principal's grant gives → the mailroom emits grant-request to the Principal
   id: T-24
   'on': message
   require:
   - arg: verdict
     eq: FIX FIRST
   - arg: blockers
-  - counter: fix_rounds  # S5.8: through the gauge; at or past it where a top-up moved the count on
+  - counter: fix_rounds  # S5.8: through the gauge — at it, or past it where the Admin's top-up gave more rounds
     gte:
       gauge: fix_rounds
-  - fact: budget.left  # S5.8: the stage's one grant is not given yet — where the budget decides, a grant raises the gauge's ceiling
-    budget: grants
-    gt: 0
+  - counter: fix_rounds  # S5.8: and under the round the grant gives — a round the Admin added stands in for it, and T-29 asks him
+    lt:
+      cap: fix_rounds_with_principal_grant
   effects:
   - emit: grant-request
     to: principal
@@ -688,7 +688,7 @@ transitions:
 - from: re_review
   to: ruling_pending
   kind: re-verdict
-  guard: blockers remain after round 3 — past the gauge fix_rounds, the stage's grant given → the mailroom emits ruling-request to Bora
+  guard: blockers remain after round 3, at or past the gauge fix_rounds → the mailroom emits ruling-request to Bora
   id: T-29
   'on': message
   require:
@@ -698,12 +698,9 @@ transitions:
   - counter: fix_rounds
     eq:
       cap: fix_rounds_with_principal_grant
-  - counter: fix_rounds  # S5.8: and past the gauge — where the budget decides, a top-up of the Admin's gives another round first (T-21)
+  - counter: fix_rounds  # S5.8: and at or past the gauge — where the budget decides, a top-up of the Admin's gives another round first (T-21)
     gte:
       gauge: fix_rounds
-  - fact: budget.left  # S5.8: the stage's grant was given (T-25) — until it is, the Principal is asked (T-24)
-    budget: grants
-    eq: 0
   effects:
   - emit: ruling-request
     to: bora
@@ -791,7 +788,7 @@ transitions:
 - from: re_review
   to: recut
   kind: re-verdict
-  guard: blockers remain after round 4 — past the gauge fix_rounds, the stage's grant given
+  guard: blockers remain after round 4, at or past the gauge fix_rounds
   id: T-34
   'on': message
   require:
@@ -801,12 +798,9 @@ transitions:
   - counter: fix_rounds
     gte:
       cap: fix_rounds_with_bora_ruling
-  - counter: fix_rounds  # S5.8: and past the gauge, as T-29
+  - counter: fix_rounds  # S5.8: and at or past the gauge, as T-29
     gte:
       gauge: fix_rounds
-  - fact: budget.left  # S5.8: the stage's grant was given, as T-29
-    budget: grants
-    eq: 0
   effects:
   - do: issue.file
     with:
@@ -3202,3 +3196,39 @@ presence:
     require:
     - fact: bora.acted
     effects: []
+  - from: '*'
+    to: '*'
+    kind: gauge
+    guard: 'S5.8 (D-422): the Admin''s signed move of a gauge — the office writes the settings file, commits, pushes and reads the rules again'
+    id: PRESENCE-04
+    'on': message
+    require:
+    - signed: bora
+    effects:
+    - do: settings.write
+      with:
+        gauge:
+          arg: gauge
+        position:
+          arg: position
+        scope:
+          arg: scope
+        phase:
+          arg: phase
+        now:
+          arg: now
+  - from: '*'
+    to: '*'
+    kind: budget-set
+    guard: 'S5.8: the Admin''s signed allotment of a budget — the office writes the company''s settings file, commits, pushes and reads the rules again'
+    id: PRESENCE-05
+    'on': message
+    require:
+    - signed: bora
+    effects:
+    - do: settings.write
+      with:
+        budget:
+          arg: budget
+        units:
+          arg: units

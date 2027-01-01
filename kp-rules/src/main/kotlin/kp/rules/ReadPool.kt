@@ -16,6 +16,9 @@ private val effortId = Regex("[A-Z][A-Z0-9-]*")
 /** What an office's `keep_runs` that is not true or false is told (Amendment 104): check-rules.py and the office check say it too. */
 private const val KEEP_RUNS = "keep_runs must be true or false"
 
+/** KP S5.8 T3 (D-421): what an office's `company` that is no folder's path is told: check-rules.py says it too. */
+private const val COMPANY = "company must be the company's folder, absolute or ~/…, holding no ':'"
+
 /** What an office's `installs` that names no effort of its `project.efforts` is told (Amendment 121): check-rules.py says it too. */
 private const val INSTALLS = "installs must name an effort of project.efforts"
 
@@ -192,10 +195,15 @@ internal fun readOffices(doc: Doc, node: Node, vendors: Set<String>?, personas: 
         val installs = read?.get("installs")?.let { node ->
             doc.textOrNull(node)?.takeIf { it in efforts.keys }.also { if (it == null) doc.problem(name, INSTALLS) }
         }
+        // KP S5.8 T3 (D-421): the folder of the company's settings — a folder of the project repository for now, a repository of its own
+        // later: a line of data. An office may leave it out: the company's settings are then none, and every gauge at the first preset.
+        val company = read?.get("company")?.let { node ->
+            doc.textOrNull(node)?.takeIf { (it.startsWith("/") || it.startsWith("~/")) && ':' !in it }.also { if (it == null) doc.problem(name, COMPANY) }
+        }
         read?.close()
         Office(name, text["os"] ?: "", text["user"] ?: "", rootsMap.mapValues { it.value ?: "" }, Project(checkout ?: "", efforts.mapValues { it.value ?: "" }),
             repos.mapValues { it.value ?: "" }, targets.orEmpty().filterNotNull(), use ?: "", qaVendor ?: "", listen.mapValues { it.value ?: "" }, every ?: "", seatPath, standing, originEvery, kubeconfig, gitops, keepRuns, fence,
-            scheduled, schedule, installs)
+            scheduled, schedule, installs, company)
     }.associateBy { it.name }
 }
 

@@ -287,6 +287,8 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
 
 /** KP S5.5 T8: the fact of the company's time zone, as the vocabulary names it. */
 const val CLOCK_ZONE = "clock.zone"
+/** KP S5.8 T12 (D-429): the fact of the company's local day of now. */
+const val CLOCK_TODAY = "clock.today"
 /** KP S5.8 T11: the fact of what is left of a budget, as its gauge says it. */
 private const val BUDGET_LEFT = "budget.left"
 /** KP S5.5 T2: the day a judgement with no `now` reads — none on a log; a walk's or a check's that supplies none. */
@@ -327,7 +329,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private var opened: Budgeting? = null
     /** KP S5.5 T11 (D-460): the budget a refusal at its spent cap names — its name, its subject, its owner. */
     private var spentCap: SpentCap? = null
-    private val budgeting: Budgeting get() = opened ?: Budgeting(rules, state, localDay(now() ?: state.at ?: EPOCH, zone())).also { opened = it }
+    private val budgeting: Budgeting get() = opened ?: Budgeting(rules, state, today() ?: localDay(now() ?: state.at ?: EPOCH, zone())).also { opened = it }
 
     /** S5.4 T5: HOLD — the rule kept back and its `wait` requirement that failed, in the refusal's terms; S5.6 T2: and what it kept. */
     private fun keptBack(rule: String, requirement: Requirement) = Decision.create(
@@ -426,7 +428,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
             byRobot == true && robots != null -> robots.toBigDecimal()
             else -> maximum(rules, kind) { evaluation.gauge(it)?.toBigDecimal() }
         }
-        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, among, ::zone, ::now).toBigDecimal() >= maximum) {
+        if (maximum != null && fires(state, kind, message.from, message.stage, (message.args.fields[SEAT_FIELD] as? Datum.Text)?.value, byRobot, among, ::zone, ::today, ::now).toBigDecimal() >= maximum) {
             val written = when {
                 inReply != null -> "max_fires_in_reply_to: {$inReply: ${apart.getValue(inReply)}}"
                 byRobot == true -> "max_fires_by_robots: ${kind.maxFiresByRobots}"
@@ -686,6 +688,9 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     private fun resolved(values: Map<String, Value>): Map<String, Datum> = values.mapValues { evaluation.value(it.value) ?: Datum.Null }
 
     private fun now(): String? = (evaluation.fact(FactCall(NOW, emptyMap())) as? Datum.Text)?.value
+
+    /** KP S5.8 T12 (D-429): the company's local day of now, as the fact `clock.today` gives it; null where it is not given. */
+    private fun today(): String? = (evaluation.fact(FactCall(CLOCK_TODAY, emptyMap())) as? Datum.Text)?.value
 }
 
 private fun before(at: String, since: String): Boolean = utc(at).isBefore(utc(since))
@@ -713,13 +718,14 @@ internal fun maximum(rules: RuleSet, kind: Kind, gauge: (String) -> java.math.Bi
  */
 internal fun fires(
     state: State, kind: Kind, from: String, stage: String?, seat: String?, robots: Boolean? = null, among: ((Delivery) -> Boolean)? = null,
-    zone: () -> java.time.ZoneId? = { null }, now: () -> String?,
+    zone: () -> java.time.ZoneId? = { null }, day: () -> String? = { null }, now: () -> String?,
 ): Int {
     // S5.4 T12: [among], when given, keeps only the deliveries counted with this one — the replies to one kind, or the others.
     val earlier = state.delivered.values.filter { it.kind == kind.name && (robots == null || it.by.startsWith(ROBOT_BY) == robots) && (among == null || among(it)) }
     val bySender = earlier.filter { it.from == from }
     // KP S5.5 T8: a window of a day is the company's local day — the zone the fact `clock.zone` gives, else UTC — as a budget's is.
-    fun today(deliveries: List<Delivery>) = now()?.let { at -> zone().let { z -> localDay(at, z) to z } }?.let { (today, z) -> deliveries.count { localDay(it.at, z) == today } } ?: deliveries.size
+    // KP S5.8 T12: the day is the fact `clock.today` where it is given — the company's local day of now.
+    fun today(deliveries: List<Delivery>) = now()?.let { at -> zone().let { z -> (day() ?: localDay(at, z)) to z } }?.let { (today, z) -> deliveries.count { localDay(it.at, z) == today } } ?: deliveries.size
     fun named(delivery: Delivery) = seat == null || (delivery.args.fields[SEAT_FIELD] as? Datum.Text)?.value == seat
     return when (kind.window) {
         Window.STAGE -> if (stage == null) today(bySender.filter { it.stage == null && named(it) }) else earlier.count { it.stage == stage }
@@ -784,7 +790,7 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
         if (kind != null && context.event == Event.MESSAGE && (kind.window == Window.DAY || kind.window == Window.STAGE && context.stage == null || kind.effects.isNotEmpty())) zoned = true
         // KP S5.8 T5: a cap read through its gauge reads a budget where the budget decides — on the company's day.
         if (kind != null && context.event == Event.MESSAGE && kind.maxFiresGauge != null) zoned = true
-        if (zoned) needs += Need(CLOCK_ZONE, emptyMap())
+        if (zoned) { needs += Need(CLOCK_ZONE, emptyMap()); needs += Need(CLOCK_TODAY, emptyMap()) }
         return needs.toList()
     }
 

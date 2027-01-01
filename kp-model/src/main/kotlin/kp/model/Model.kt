@@ -200,6 +200,8 @@ class Op internal constructor(value: JsonObject) : Record(value) {
 @Serializable(with = RulesSerializer::class)
 class Rules internal constructor(value: JsonObject) : Record(value) {
     val hash get() = json.string("hash")
+    /** KP S5.8 T1: scope → the commit its settings were read at; empty on a record that names none. */
+    val settings: Map<String, String> get() = json["settings"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
     val files get() = json.getValue("files").jsonObject.mapValues { it.value.jsonPrimitive.content }
     /** The product checkout's commit the files were read at (KP S5.2 T7); null on a record written before, or from no checkout. */
     val commit get() = json.optionalString("commit")

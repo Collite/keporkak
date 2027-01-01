@@ -30,6 +30,7 @@ import kp.model.OfficeId
 import kp.model.Record
 import kp.model.Refused
 import kp.model.Rules
+import kp.rules.SETTINGS_FILES
 import kp.model.Transition
 import kp.model.parseLine
 import kp.model.plain
@@ -57,7 +58,7 @@ import kotlin.io.path.walk
  * to: a line refused only for the state the stage was in before the log began is not checked, not a slip. A repeated
  * id is reported in either. The check reads the files and writes nothing.
  */
-internal class Check(private val rules: InForceRules) {
+internal class Check(private val rules: InForceRules, private val office: String? = null) {
     private val engine = Engine(rules.ruleSet)
     private val out = ArrayList<String>()
     private var findings = 0
@@ -137,7 +138,14 @@ internal class Check(private val rules: InForceRules) {
         if (record.dirty) return Stretch.NotJudged("$named were read with a rule file changed since that commit: git does not hold them")
         return sets.getOrPut(commit to record.hash) {
             val root = rules.root ?: return@getOrPut Stretch.NotJudged("$named: the rules in force were read from no checkout, and git is not asked")
-            val texts = textsAt(root, commit, record.files.keys) ?: return@getOrPut Stretch.NotJudged("$named: $root holds no such commit, or not its files")
+            // KP S5.8 T1, T6: the product's files at the record's commit; the settings at the commits the record names for them — a
+            // judgement replayed sees the positions of its own time, not today's.
+            val product = record.files.keys.filterNot { it in SETTINGS_FILES }
+            val settings = RuleFiles(root, office).settingsAt(record.settings)
+            val texts = textsAt(root, commit, product)?.let { it + settings }
+                ?: return@getOrPut Stretch.NotJudged("$named: $root holds no such commit, or not its files")
+            if (record.files.keys.filter { it in SETTINGS_FILES }.toSet() != settings.keys)
+                return@getOrPut Stretch.NotJudged("$named: the settings it names (${record.settings.keys.joinToString()}) cannot be read at their commits here")
             val (set, loaded) = InForceRules.of(texts)
             when {
                 set == null -> Stretch.NotJudged("$named do not load: ${loaded.problems.firstOrNull()}")

@@ -499,6 +499,11 @@ data class Office(
      * key: the repository alone decides, as before.
      */
     val installs: String? = null,
+    /**
+     * KP S5.8 T3 (D-421; architecture.md §10.1): `company` — the folder of the company's settings, `settings.yaml` in it, as the file
+     * writes its path, `~` the office user's home: a folder of the project repository for now. Null for an office without the key.
+     */
+    val company: String? = null,
 )
 
 /** An office's scheduled seats (Amendment 119): the `linger` as the file writes it — a duration — and each seat with its role. */

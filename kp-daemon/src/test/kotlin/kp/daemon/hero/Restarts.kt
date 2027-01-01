@@ -249,6 +249,7 @@ class Restarts private constructor(val cuts: List<Cut>, private val seeds: Long)
                     "solved" to "the holds solved within a day, keyed as `holds` is and read back from their `released` records, which a restart keeps (S5.6)",
                     "budgets" to "a budget's movements name their causes by message ids, which a restart numbers differently — TheBudgetRecordSpec compares what is left across a restart (S5.5)",
                     "budgetRefusals" to "counts of refusals per budget, read back from the `refused` records a restart keeps — ARefusalAtASpentCapNamesItsBudgetSpec asks it (S5.5)",
+                    "settings" to "the commits of the settings writes, read back from the `op` records a restart keeps — TheSettingsAreReadAtTheirCommitSpec asks it (S5.8)",
                     "jobs" to "job ids, which a restart numbers differently: a job is named by the line that asked it — AScheduledSeatsJobSpec asks a restart in a job (S5.3)",
                 ),
             )

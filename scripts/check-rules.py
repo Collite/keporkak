@@ -2325,6 +2325,11 @@ def check_offices(offices, vendors):
         # it (ReadPool.kt): one of project.efforts. An office may leave the key out; the repository alone then decides.
         if "installs" in office and not (isinstance(office.get("installs"), str) and office.get("installs") in efforts):
             fail(f"{label}: {name}: installs must name an effort of project.efforts")
+        # KP S5.8 T3 (D-421): the folder of the company's settings, as the daemon's loader reads it (ReadPool.kt): a path, absolute or
+        # ~/…, holding no ':'. An office may leave the key out.
+        company = office.get("company")
+        if "company" in office and not (isinstance(company, str) and (company.startswith("/") or company.startswith("~/")) and ":" not in company):
+            fail(f"{label}: {name}: company must be the company's folder, absolute or ~/…, holding no ':'")
         # What a recipe the daemon runs for a repository may reach (contracts.md §9, §7 "For S4.28", Amendment 108), as the
         # daemon's loader reads it (ReadPool.kt): {reads, writes}, each a list of paths. An office may leave the key out.
         if "fence" in office:

@@ -130,6 +130,7 @@ val TIMES_IN_THE_STATE = Projection(
     leavesOut = mapOf(
         "seq" to "a line's number, not a time",
         "budgetRefusals" to "counts of refusals per budget, not times (S5.5)",
+        "settings" to "the commits of the settings writes, not times (S5.8)",
         "rules" to "the hash of the rule set in force, not a time",
         "counters" to "counts, not times",
         "unread" to "message ids, not times",
@@ -170,6 +171,7 @@ val QUESTIONS_THE_LOGS_EXERCISE = Projection(
         "solved" to "not asked: the generator writes no released — TheFoldOfHoldsSpec asks it (S5.6)",
         "budgets" to "not asked: the generator writes no budget record — TheFoldOfBudgetsSpec asks it (S5.5)",
         "budgetRefusals" to "not asked: the generator writes no refusal that names a budget — TheFoldOfBudgetsSpec asks it (S5.5)",
+        "settings" to "not asked: the generator writes no settings write — TheFoldOfSettingsSpec asks it (S5.8)",
     ),
 )
 

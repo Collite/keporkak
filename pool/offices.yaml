@@ -44,6 +44,9 @@ offices:
     # The effort whose stages build this office (D-334): only its exits ask `office.build` and leave an install
     # owed. KT's stages merge into the same repository and build nothing. Absent: the repository alone decides.
     installs: KP
+    # S5.8 (D-421, D-461): the folder of the company's settings, its settings.yaml — a folder of the project repository for now; a
+    # repository of its own is a line of data later. The project's own settings.yaml is at the project checkout's root.
+    company: ~/Dev/keporkak/project/company
     live_targets: [bp-dsk]
     # A | B | C | off
     computer_use: "off"
