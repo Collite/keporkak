@@ -13,8 +13,8 @@ internal data class Line(val text: String, val id: RowId? = null, val row: Row? 
 /** Whether a screen is a page: its text is read line by line, and nothing narrows it. */
 internal val On.page: Boolean get() = this is On.Asked || this == On.Keys
 
-/** The lines the cursor of a screen can rest on: a list's rows with a key; on a page also the lines of its text, which it scrolls by. */
-internal fun stopLines(on: On, body: List<Line>): List<Line> = body.filter { it.id != null || on.page && it.row == null }
+/** The lines the cursor of a screen can rest on: a list's rows with a key; on a page every line, for it scrolls by them. */
+internal fun stopLines(on: On, body: List<Line>): List<Line> = if (on.page) body else body.filter { it.id != null }
 
 /** The rows of the lines the cursor of [place] can rest on, in the order they are drawn; null for a line of text. */
 internal fun State.stops(place: Place): List<RowId?> = stopLines(place.on, body(place)).map { it.id }
@@ -30,7 +30,7 @@ internal val State.hands: List<Hand> get() =
     (((here.on as? On.Asked)?.from?.let(::row))?.hands.orEmpty() + row?.row?.hands.orEmpty()).distinct().filter { it.key.length == 1 && it.key[0] in 'A'..'Z' }
 
 /** Whether there are rows here for `/` to narrow. */
-internal val State.narrows: Boolean get() = !here.on.page && body(here.copy(narrow = null)).any { it.row != null && it.id != null }
+internal val State.narrows: Boolean get() = !here.on.page && body(here.copy(narrow = null, match = null)).any { it.row != null && it.id != null }
 
 /** Whether `0` and `1` to `9` do something here. */
 internal val State.numbers: Boolean get() = offices.size > 1 && !here.on.page
@@ -38,7 +38,11 @@ internal val State.numbers: Boolean get() = offices.size > 1 && !here.on.page
 /** The body of a screen, uncut: what is between the top and the foot. [times] are the offices' own, for the overview. */
 internal fun State.body(place: Place, times: List<String?> = emptyList()): List<Line> = when (val on = place.on) {
     is On.First -> if (on.office == null) overview(place.narrow, times) else bands(on.office, place.narrow)
-    is On.Kind -> if (on.office == null) merged(place.narrow, whole = true) { on.name } else list(on.office, on.name, place.narrow, whole = true)
+    is On.Kind -> when {
+        on.office == null -> merged(on.name, place.narrow, whole = true)
+        on.name == MESSAGES -> messages(place, on.office) { view, narrow -> list(on.office, on.name, narrow, whole = true, given = view) }
+        else -> list(on.office, on.name, place.narrow, whole = true)
+    }
     is On.Asked -> asked(on)
     On.Keys -> keys()
 }
@@ -47,23 +51,23 @@ internal fun State.body(place: Place, times: List<String?> = emptyList()): List<
 private fun State.bands(office: Int, narrow: String?): List<Line> =
     offices[office].hello?.first.orEmpty().map { list(office, it, narrow, whole = false) }.reduceOrNull { all, band -> all + Line("") + band }.orEmpty()
 
-/** A view as a list: its title, then its rows, or its one line when there are none. */
-private fun State.list(office: Int, name: String, narrow: String?, whole: Boolean): List<Line> {
-    val view = offices[office].views[name] ?: return listOf(Line(name), Line(BESIDE + offices[office].without(name)))
+/** A view as a list: its title, then its rows, or its one line when there are none. It is the feed's, or the one [given]. */
+private fun State.list(office: Int, name: String, narrow: String?, whole: Boolean, given: View? = null): List<Line> {
+    val view = given ?: offices[office].views[name] ?: return listOf(Line(name), Line(BESIDE + offices[office].without(name)))
     val all = view.held(whole)
     val rows = all.narrowed(narrow)
     return listOf(Line(titled(view, all, rows, narrow))) + if (all.isEmpty()) listOf(Line(BESIDE + view.empty)) else rows.map { line(office, name, it) }
 }
 
 /** What stands for the view of [kind] while there is none: it is still to come, or the office's `hello` names no such kind. */
-private fun Office.without(kind: String?): String =
-    if (kind == null || hello == null || kind in hello.kinds || kind in hello.first) "not heard yet" else "no kind $kind"
+private fun Office.without(kind: String): String =
+    if (hello == null || kind in hello.kinds || kind in hello.first) "not heard yet" else "no kind $kind"
 
 /**
  * The rows of a view on its own screen, [whole]; as a band of the first screen those above the office's first line between rows: under
- * it is what the kind's own screen has more (design §4.2).
+ * it is what the kind's own screen has more (design §4.2). With none above it the band has them all: the view is not empty (KB D-22).
  */
-private fun View.held(whole: Boolean): List<Row> = rows.orEmpty().let { all -> if (whole) all else all.takeWhile { it.key != null } }
+private fun View.held(whole: Boolean): List<Row> = rows.orEmpty().let { all -> if (whole) all else all.takeWhile { it.key != null }.ifEmpty { all } }
 
 private fun List<Row>.narrowed(by: String?): List<Row> = if (by == null) this else filter { by in escaped(it.line) }
 
@@ -75,23 +79,22 @@ private fun titled(view: View, all: List<Row>, rows: List<Row>, narrow: String?)
     view.title + view.shown?.takeIf { it.size == 2 }?.let { (some, of) -> " · $some of $of" }.orEmpty() +
         if (narrow == null) "" else " · ${rows.count { it.key != null }} of ${all.count { it.key != null }} matching"
 
-private fun line(office: Int, view: String, row: Row, before: String = ""): Line = Line(before + row.line, row.key?.let { RowId(office, view, it) }, row)
+internal fun line(office: Int, view: String, row: Row, before: String = ""): Line = Line(before + row.line, row.key?.let { RowId(office, view, it) }, row)
 
 /**
- * All offices (design §4.7): their inboxes, office after office in the order of their names, then a row for each. The inbox is the
- * first band of each office's own first screen.
+ * All offices (design §4.7): their inboxes, office after office in the order of their names, then a row for each. The one kind this
+ * program knows by its name is the inbox (KB D-22).
  */
 private fun State.overview(narrow: String?, times: List<String?>): List<Line> =
-    merged(narrow, whole = false) { it.hello?.first?.firstOrNull() } + Line("") + Line("offices · ${offices.size}") + rows(times)
+    merged("inbox", narrow, whole = false) + Line("") + Line("offices · ${offices.size}") + rows(times)
 
 /** One kind of every office: each office's title, then its rows, each beginning with the office. */
-private fun State.merged(narrow: String?, whole: Boolean, name: (Office) -> String?): List<Line> {
+private fun State.merged(kind: String, narrow: String?, whole: Boolean): List<Line> {
     val titles = ArrayList<String>()
     val lines = ArrayList<Line>()
     for (at in byName) {
         val office = offices[at]
-        val kind = name(office)
-        val view = kind?.let(office.views::get)
+        val view = office.views[kind]
         if (office.head == null || view == null) {
             lines += Line(BESIDE + if (office.head == null) silent(office) else "${office.name} · ${office.without(kind)}")
             continue
@@ -138,12 +141,13 @@ private fun State.asked(on: On.Asked): List<Line> {
         if (typed.isEmpty()) emptyList() else listOf(Line("")) + typed.map { Line(TYPED + it) }
 }
 
-/** The keys of design §4.3. */
+/** The keys of design §4.3, and the one that follows a transcript again. */
 private fun State.keys(): List<Line> = ("""
     keys
       : and a kind's word    goes to that kind
       :q, Ctrl-C             leaves
       arrows, j, k           move the cursor; page up and page down, by a page
+      End                    goes to the end; a transcript is followed again
       Enter                  goes into the row
       Esc                    goes back one screen; ends what / has narrowed
       d                      shows what kp prints of the row

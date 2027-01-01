@@ -11,19 +11,30 @@ fun screen(state: State, size: Size, cut: Cut, times: List<String?>): Drawn {
     // The one way a text of an office, or of anybody, comes to the screen: escaped, then cut.
     fun shown(text: String): String = cut(escaped(text), size.width)
     val top = top(state, times) { shown(it) == escaped(it) }.map(::shown)
-    val foot = listOf(state.said.orEmpty(), foot(state)).map(::shown)
+    val foot = listOf(state.said ?: state.followed().orEmpty(), foot(state)).map(::shown)
     val room = (size.height - top.size - 1 - foot.size).coerceAtLeast(0)
     val body = state.body(state.here, times)
     val stops = stopLines(state.here.on, body)
     val at = stops.getOrNull(state.here.cursor.place)?.let { stop -> body.indexOfFirst { it === stop } }
-    // A page of text is shown from its place on; elsewhere the cursor stands in the window's middle, but at the two ends of the list.
-    val from = if (at == null) 0 else (if (stops.all { it.id == null }) at else at - room / 2).coerceIn(0, (body.size - room).coerceAtLeast(0))
+    // A page is shown from its place on; elsewhere the cursor stands in the window's middle, but at the two ends of the list.
+    val from = if (at == null) 0 else (if (state.here.on.page) at else at - room / 2).coerceIn(0, (body.size - room).coerceAtLeast(0))
     val window = body.drop(from).take(room).mapIndexed { index, line -> shown(marked(line, from + index == at)) }
-    val lines = top + "" + window + List(room - window.size) { "" } + foot
+    // On a terminal too low for all of it the body goes first, then the empty line, then what is said, then the keys.
+    val under = foot.takeLast((size.height - top.size).coerceIn(0, foot.size))
+    val lines = top + (listOf("") + window + List(room - window.size) { "" }).take((size.height - top.size - under.size).coerceAtLeast(0)) + under
     return Drawn(lines.take(size.height), at?.takeIf { body[it].id != null && room > 0 }?.let { it - from + top.size + 1 })
 }
 
-private fun marked(line: Line, here: Boolean): String = if (line.row == null && line.id == null) line.text else (if (here) CURSOR else BESIDE) + line.text
+private fun marked(line: Line, here: Boolean): String = if (line.row == null && line.id == null) line.text else (if (here && line.id != null) CURSOR else BESIDE) + line.text
+
+/** Of a transcript whose end is not kept in sight: why. */
+private fun State.followed(): String? = (here.on as? On.Asked)?.let {
+    when {
+        it.ended != null -> "it is no longer followed: kp ended with ${it.ended}"
+        it.runs && !it.follows -> "it is not followed: what is written now comes below"
+        else -> null
+    }
+}
 
 /** The keys that do something here and on this row, in the drawings' order. */
 private fun foot(state: State): String {
@@ -35,6 +46,7 @@ private fun foot(state: State): String {
         "<d> what kp prints".takeIf { row?.prints != null },
         "<l> transcript".takeIf { row?.transcript != null },
         *state.hands.map { "<${it.key}> ${it.name}" }.toTypedArray(),
+        "<end> follow".takeIf { (state.here.on as? On.Asked)?.let { it.runs && !it.follows } == true },
         "<:> kind",
         "</> narrow".takeIf { state.narrows },
         "<0> all offices".takeIf { state.numbers && state.scope != null },

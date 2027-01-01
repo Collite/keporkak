@@ -1,5 +1,6 @@
 package kp.tui
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 
@@ -66,6 +67,27 @@ class TheScreensSpec : FunSpec({
         """
     }
 
+    test("a band ends at the view's first row with no key; one that has none above it shows all its rows, never that there is nothing (D-22)") {
+        val office = FIRST_SCREEN[0].replace(""""first": ["inbox", "holds", "stages"]""", """"first": ["plan", "holds", "budgets"]""")
+        heard(listOf(office) + FIRST_SCREEN.drop(1), Size(120, 15)) shows """
+            $top
+
+            plan · 2 stages
+              KP/P5 · 1 of 2 exited
+                 KP/P5/S5.8 · exited · after S5.7
+                 KP/P5/S5.9 · re_review · after S5.8
+
+            holds · 1
+            > reviewer-5 stuck ← budget refusals spent · release: teamlead · 0:04
+
+            budgets · 1
+              refusals · reviewer-5 · 3 given · 3 spent · light on · teamlead tops it up
+
+
+            <enter> open   <d> what kp prints   <:> kind   </> narrow   <?> keys
+        """
+    }
+
     test("a top that does not fit takes two lines, and the second begins with as of, or with stale") {
         val narrow = heard(FIRST_SCREEN, Size(60, 6)).signedIn()
         narrow.drawn().lines.take(3) shouldBe listOf("office dsk · rules 278b46af6c93 · log at seq 48211", "as of 14:02:07        Bora: present · signed in", "")
@@ -101,16 +123,28 @@ class TheScreensSpec : FunSpec({
         state.presses(Key.PageDown, Key.PageDown, Key.PageDown) shows """
             $top
 
-              seat 10
-              seat 11
-              seat 12
-            > seat 13
+              seat 13
               seat 14
               seat 15
+            > seat 16
+              seat 17
+              seat 18
 
             <:> kind   </> narrow   <esc> back   <?> keys
         """
         state.presses(*Array(40) { Key.Down }).drawn().let { it.lines[7] to it.cursor } shouldBe ("> seat 30" to 7)
+    }
+
+    test("the foot is on the last line of a terminal of any height, below a top that is never cut away") {
+        val foot = "<enter> open   <d> what kp prints   <R> rule   <:> kind   </> narrow   <?> keys"
+        val state = heard(FIRST_SCREEN)
+        fun at(height: Int, state: State) = state.copy(size = Size(120, height)).drawn().lines
+        for (height in 2..20) withClue(height) { at(height, state).let { it.size to it.last() } shouldBe (height to foot) }
+        at(5, state) shouldBe listOf(top, "", "> #4127 · B · ruling-request · KP/P5/S5.9 · from principal", "", foot)
+        at(4, state) shouldBe listOf(top, "", "", foot)
+        at(3, state.types(":whale")) shouldBe listOf(top, "no kind whale — the kinds are inbox, holds, stages, seats, messages, budgets, plan", foot)
+        at(2, state) shouldBe listOf(top, foot)
+        at(1, state) shouldBe listOf(top)
     }
 
     test("the holds' own screen: the open ones, the office's line between, and what was solved (§7.3)") {
