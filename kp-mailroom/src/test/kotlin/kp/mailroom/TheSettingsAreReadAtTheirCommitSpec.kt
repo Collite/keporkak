@@ -25,7 +25,7 @@ class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
         texts.held["c0ffee01"] = careful
         operations.results["settings.write"] = OperationResult.Ok(Datum.Fields(mapOf("scope" to Datum.Text("company"), "commit" to Datum.Text("c0ffee01"),
             "pushed" to Datum.Bool(true))))
-        return bora("""{"kind": "gauge-move", "subject": "stops to careful", "args": {"gauge": "stops", "position": "careful", "scope": "company"}}""")
+        return bora("""{"kind": "gauge-move", "subject": "stops to careful", "args": {"gauge": "stops", "position": "careful", "scope": "company", "now": true}}""")
     }
 
     "T7: the Admin's gauge asks settings.write by PRESENCE-04; its ok is the switch — the rules are read again at its commit and recorded" {
@@ -67,7 +67,7 @@ class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
         val office = Office(seed = "building")
         office.operations.failing["settings.write"] = "the company's settings would not load, and nothing was written"
         val records = office.readBack().records<Rules>().size
-        office.bora("""{"kind": "gauge-move", "subject": "approves to autonomous", "args": {"gauge": "approves", "position": "autonomous", "scope": "company"}}""")
+        office.bora("""{"kind": "gauge-move", "subject": "approves to autonomous", "args": {"gauge": "approves", "position": "autonomous", "scope": "company", "now": true}}""")
 
         office.readBack().records<Op>().last { it.op == "settings.write" }.phase shouldBe "failed"
         office.readBack().records<Rules>().size shouldBe records
@@ -78,6 +78,15 @@ class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
         val office = Office(seed = "building")
         office.bora("""{"kind": "gauge-move", "subject": "a phase", "args": {"gauge": "stops", "position": "careful", "scope": "phase"}}""") should refusedBy("gauge-move", "{any: [{not: {arg: scope, eq: phase}}, {arg: phase}]}")
         office.bora("""{"kind": "gauge-move", "subject": "a phase", "args": {"gauge": "stops", "position": "careful", "scope": "phase", "phase": "KP/P5", "now": true}}""").status shouldBe Status.DELIVERED
+    }
+
+    "the Admin's ruling m-dsk-036048: until S5.9's hand-over record a company's or a project's move without --now is refused, and nothing is asked; a phase's waits, delivered" {
+        val office = Office(seed = "building")
+        for (scope in listOf("company", "project"))
+            office.bora("""{"kind": "gauge-move", "subject": "not now", "args": {"gauge": "stops", "position": "careful", "scope": "$scope"}}""") should
+                refusedBy("gauge-move", "{any: [{arg: scope, eq: phase}, {arg: now, eq: true}]}")
+        office.readBack().records<Op>().none { it.op == "settings.write" } shouldBe true
+        office.bora("""{"kind": "gauge-move", "subject": "a phase, at its hand-over", "args": {"gauge": "stops", "position": "careful", "scope": "phase", "phase": "KP/P5"}}""").status shouldBe Status.DELIVERED
     }
 
     "T12 (D-429): the company's zone is its settings' — clock.zone and clock.today answer from it, whatever the machine's zone" {

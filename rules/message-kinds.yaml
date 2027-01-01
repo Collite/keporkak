@@ -2765,7 +2765,7 @@ kinds:
     reply: none
     replies: []
     note: 'gauge: a name of engagement.yaml:gauges; position: a column its table builds; scope: company (the default), project or
-      phase — with phase: KP/P5; now: the move reaches a running phase — without it a phase''s own waits for its next hand-over'
+      phase — with phase: KP/P5; now: the move reaches a running phase — without it a phase''s own waits for its next hand-over; a company''s or a project''s is refused without it until S5.9''s hand-over record (the Admin''s ruling m-dsk-036048)'
     args:
       gauge:
         type: string
@@ -2791,6 +2791,11 @@ kinds:
           arg: scope
           eq: phase
       - arg: phase
+    - any:  # S5.8 (the Admin's ruling m-dsk-036048): until S5.9's hand-over record, a company's or a project's move is said --now
+      - arg: scope
+        eq: phase
+      - arg: now
+        eq: true
     expiry: []
   budget-set:  # S5.8 (D-406, D-415): the Admin sets a budget's starting allotment — `sudo kp budget set <name> <n>`
     from: bora

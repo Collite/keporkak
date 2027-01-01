@@ -118,7 +118,7 @@ class TheSettingsAtTheCommandLineSpec : FreeSpec({
     "a position not built: the move is delivered, settings.write fails with the loader's words, and the set in force stays" {
         SettingsOffice().use { office ->
             val hash = office.test.office.rules.hash
-            val moved = office.kp("gauge", "approves", "autonomous", peer = ROOT)
+            val moved = office.kp("gauge", "approves", "autonomous", "--now", peer = ROOT)
             moved.code shouldBe 1
             moved.text shouldContain "settings.write: failed — the company's settings would not load, and nothing was written: settings/company.yaml: gauges.approves: the position 'autonomous' is not built"
             office.test.office.rules.hash shouldBe hash
@@ -127,7 +127,7 @@ class TheSettingsAtTheCommandLineSpec : FreeSpec({
 
     "a working file edited by hand changes no judgement and is a stray change, in kp status and to the Admin" {
         SettingsOffice().use { office ->
-            office.kp("gauge", "stops", "careful", peer = ROOT).code shouldBe 0
+            office.kp("gauge", "stops", "careful", "--now", peer = ROOT).code shouldBe 0
             val hash = office.test.office.rules.hash
             office.repository.resolve("company/settings.yaml").writeText("version: 1\ngauges:\n  stops: {position: bora}\n")
             office.test.office.reloadIfChanged() shouldBe null
@@ -135,6 +135,18 @@ class TheSettingsAtTheCommandLineSpec : FreeSpec({
             office.kp("status").text shouldContain "stray: the company's settings"
             office.kp("status").text shouldContain "restore --source="
             office.test.office.lines().map { it.entry }.filterIsInstance<Op>().last { it.op == "notify.bora" && it.phase == "requested" }.with!!.toString() shouldContain "a stray change"
+        }
+    }
+
+    "the Admin's ruling m-dsk-036048: a company's move without --now is refused, its answer names the line with --now, and nothing is written" {
+        SettingsOffice().use { office ->
+            val hash = office.test.office.rules.hash
+            val moved = office.kp("gauge", "stops", "careful", peer = ROOT)
+            moved.code shouldBe 1
+            moved.text shouldContain "a company's or a project's move is said --now: sudo kp gauge stops careful --now"
+            office.kp("gauge", "stops", "careful", "--project", peer = ROOT).text shouldContain "sudo kp gauge stops careful --project --now"
+            office.test.office.lines().map { it.entry }.filterIsInstance<Op>().none { it.op == "settings.write" } shouldBe true
+            office.test.office.rules.hash shouldBe hash
         }
     }
 

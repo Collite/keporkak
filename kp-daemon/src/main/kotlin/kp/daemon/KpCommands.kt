@@ -163,7 +163,8 @@ class KpCommands(
     /**
      * KP S5.8 T7, T8, T9 (D-420, D-422, D-455): `kp gauge <name> <position> [--project | --phase <phase>] [--now] [--dry]` — with
      * `--dry`, what the move would change, and nothing sent; without it the kind `gauge-move`, signed under sudo, for the company's settings,
-     * the project's, or a phase's in the project's; `--now` reaches a running phase. The mailroom judges it as any message, and its
+     * the project's, or a phase's in the project's; `--now` reaches a running phase, and a company's or a project's move needs it
+     * until S5.9 (m-dsk-036048). The mailroom judges it as any message, and its
      * answer is followed by what its `settings.write` gave — the commit in force, or why nothing was written. kp decides nothing.
      */
     private fun gauge(args: List<String>, peer: Peer, out: Out): Int {
@@ -186,7 +187,11 @@ class KpCommands(
             ?: NOT_FOUND.also { out.line("kp: the rules name no gauge ${printable(name)} — kp settings lists them") }
         val gaugeArgs = listOfNotNull(GAUGE_ARG to JsonPrimitive(name), POSITION_ARG to JsonPrimitive(position), SCOPE_ARG to JsonPrimitive(scope),
             phase?.let { PHASE_ARG to JsonPrimitive(it) }, if (now) NOW_ARG to JsonPrimitive(true) else null).toMap()
-        return written(out, peer, input(GAUGE_KIND, args = gaugeArgs))
+        // The Admin's ruling m-dsk-036048: until S5.9's hand-over record the rules refuse a company's or a project's move said without
+        // --now; its refusal is followed by the line he types instead. The mailroom refused it; kp only says what to type.
+        val instead = if (now || scope == PHASE) null else "   (until S5.9's hand-over, a company's or a project's move is said --now: sudo kp gauge " +
+            "${printable(name)} ${printable(position)}${if (scope == PROJECT) " $PROJECT_FLAG" else ""} $NOW_FLAG)"
+        return written(out, peer, input(GAUGE_KIND, args = gaugeArgs), instead)
     }
 
     /**
@@ -194,11 +199,12 @@ class KpCommands(
      * answer and, delivered, with what its `settings.write` gave: the scope and the commit in force, and whether it was pushed; or why
      * nothing was written — the loader's words. It waits for the result at most as long as a hand on a seat does.
      */
-    private fun written(out: Out, peer: Peer, input: JsonObject): Int {
+    private fun written(out: Out, peer: Peer, input: JsonObject, instead: String? = null): Int {
         val version = office.changes.version()
         val answer = (office.submit(Sender.Bora(signed = peer.root), input) as? Offer.Answered)?.answer ?: error("kp built input that is no message: $input")
         out.line(said(answer))
         if (answer.status == Status.REFUSED && !peer.root) out.line("   (unsigned: a setting is moved only under sudo — sudo kp …)")
+        if (answer.status == Status.REFUSED && peer.root) instead?.let(out::line)
         if (answer.status != Status.DELIVERED) return REFUSED
         var seen = version
         val until = System.nanoTime() + handWait.toNanos()

@@ -29,9 +29,10 @@
   stays counted and shown in both columns, and no position refuses or holds a turn (S5.8, SC-10). `D-418, D-419`
 - **GA-4 By scope.** A position is set for the company, for a project or for a phase; at each judgement the office looks
   it up: the phase's own, else the project's, else the company's, else Bora's preset. A phase's own is in force when it was
-  said `--now`; said without `--now`, it waits for the phase's next hand-over (S5.9). A company's or a project's move
-  reaches every phase at once until S5.9 brings the hand-over's record. Each judgement's record names the position it
-  saw, e.g. `gauge stops: careful (company)`. `D-420, D-455`
+  said `--now`; said without `--now`, it waits for the phase's next hand-over (S5.9). Until S5.9 brings the hand-over's
+  record, a company's or a project's move is said `--now` — it reaches every running phase at once — and one said without
+  it is refused, the answer giving the line with `--now` (your ruling, m-dsk-036048). Each judgement's record names the
+  position it saw, e.g. `gauge stops: careful (company)`. `D-420, D-455`
 - **GA-5 Settings are files the office writes.** The company's settings are `settings.yaml` in the folder the office's
   `company:` names in `pool/offices.yaml` (a folder of the project repo); the project's is `settings.yaml` at the
   project's root. The office writes them on your signed line, commits and pushes, and reads them **from that commit** —
@@ -48,7 +49,8 @@
       kp settings                                           # each gauge, its position by scope, who moved it and when, its preset
       kp gauge <name> <position> [--project | --phase <p>] --dry   # what would change: both columns side by side, and
                                                             # the phases whose own position differs; sends nothing
-      sudo kp gauge <name> <position> [--project | --phase <p>] [--now]   # move it: written, committed, pushed, reloaded
+      sudo kp gauge <name> <position> [--project | --phase <p>] [--now]   # move it: written, committed, pushed, reloaded;
+                                                            # a company's or a project's needs --now until S5.9
       sudo kp budget set <name> <n>                         # a budget's starting allotment: its next window starts from it
 
   `kp status` has a line `settings:` — every gauge at Bora's, or the ones that are not.
