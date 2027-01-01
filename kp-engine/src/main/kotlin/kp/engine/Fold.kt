@@ -124,7 +124,7 @@ data class Pending(
 data class Delivery(
     val id: String, val kind: String, val from: String, val to: String, val stage: String?, val thread: String, val re: String?,
     val by: String, val args: Datum.Fields, val messageClass: String, val at: String, val signed: Boolean = false,
-    /** KP S5.10 T5, T8: the delegation the message named — the Deputy's act or advice under it; the ledger reads it. */
+    /** KP S5.10 T5, T8: the delegation the message named — the Deputy's act or counsel under it; the ledger reads it. */
     val under: String? = null,
 )
 

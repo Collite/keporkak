@@ -3632,4 +3632,4 @@ presence:
       with:
         delegation:
           arg: id
-        remove: true
+        taken_out: true

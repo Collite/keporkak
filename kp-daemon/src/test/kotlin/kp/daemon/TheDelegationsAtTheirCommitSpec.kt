@@ -101,10 +101,10 @@ class TheDelegationsAtTheirCommitSpec : StringSpec({
         val project = project()
         val root = keporkakFor(project)
         val signed = commitOf(writer(root).perform(request("delegation" to "first", "text" to first)))
-        val taken = commitOf(writer(root, mapOf("company" to signed)).perform(request("delegation" to "first", "remove" to true)))
+        val taken = commitOf(writer(root, mapOf("company" to signed)).perform(request("delegation" to "first", "taken_out" to true)))
         project.resolve("company/delegations/first.yaml").exists() shouldBe false
         InForceRules.of(RuleFiles(root, "dsk").read(mapOf("company" to taken))).first!!.ruleSet.delegations shouldBe emptyMap()
-        (writer(root, mapOf("company" to taken)).perform(request("delegation" to "first", "remove" to true)) as OperationResult.Failed).reason shouldBe
+        (writer(root, mapOf("company" to taken)).perform(request("delegation" to "first", "taken_out" to true)) as OperationResult.Failed).reason shouldBe
             "delegation first: none is in force, and nothing was taken out"
     }
 })

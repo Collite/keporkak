@@ -47,7 +47,7 @@ internal class SettingsWrite(
         val rules = inForce() ?: return OperationResult.Failed("no rule set is in force")
         fun text(name: String) = (request.with.fields[name] as? Datum.Text)?.value
         // KP S5.10 T3: a delegation's file, written or taken out — in the company's delegations, beside its settings.
-        text(DELEGATION)?.let { id -> return delegation(rules, id, text(TEXT), (request.with.fields[REMOVE] as? Datum.Bool)?.value == true, request.cause) }
+        text(DELEGATION)?.let { id -> return delegation(rules, id, text(TEXT), (request.with.fields[TAKEN_OUT] as? Datum.Bool)?.value == true, request.cause) }
         val budget = text(BUDGET)
         val scope = if (budget != null) COMPANY else when (text(SCOPE)) { null, COMPANY -> COMPANY; PROJECT, PHASE -> PROJECT; else -> return OperationResult.Failed("scope ${text(SCOPE)}: company, project or phase") }
         val file = files.settingsFile(scope) ?: return OperationResult.Failed("the office names no place for the $scope's settings: pool/offices.yaml, its company")
@@ -186,7 +186,7 @@ internal class SettingsWrite(
         private const val REASON = "reason"
         private const val DELEGATION = "delegation"
         private const val TEXT = "text"
-        private const val REMOVE = "remove"
+        private const val TAKEN_OUT = "taken_out"
         private val ID = Regex("[a-z0-9][a-z0-9-]*")
     }
 }

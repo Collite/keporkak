@@ -1961,7 +1961,10 @@ kinds:
     - mailroom
     reserved: true  # S5.10 T2, T9: a reversal is the Admin's check on the Deputy — his own signature only
     fires: '-'
-    guard: signed by Bora's CLI · names a digest item · severity ∈ {minor, serious}
+    guard: 'signed by Bora''s CLI · names a digest item · severity ∈ {minor, serious} · S5.10 T9: of the Deputy''s act for him, it is
+      counted against the act''s delegation — two end it (DEP-16) — and undoes what has an undo: units the act added to a budget are
+      taken back, moved by the Admin as a negative number (undo_budget, undo_units, seat, which `kp reverse` copies from the act);
+      what has none stays, and kp says so'
     class:
       default: B
       cases: []
@@ -1969,7 +1972,7 @@ kinds:
     deadline: null
     on_expiry: '-'
     reply: '-'
-    note: feeds the shadow ledger (D-28); serious pauses the absent-mode policy
+    note: feeds the shadow ledger (D-28); serious pauses the absent-mode policy; S5.10 — the ledger of the Deputy's acts
     args:
       attest:
         type: array
@@ -1986,10 +1989,23 @@ kinds:
         - minor
         - serious
         required: true
+      undo_budget:  # S5.10 T9: the budget the reversed act added units to — copied from the act by `kp reverse`
+        type: string
+      undo_units:  # the units it added, as a negative number: they are taken back
+        type: integer
+      seat:  # the seat a budget of seats is kept for, as the reversed act named it
+        type: string
     window: stage
     require:
     - signed: bora
     - arg: digest_item
+    effects:  # S5.10 T9: what has an undo is undone — the units the act added are taken back by the Admin's signed move
+    - move:
+        arg: undo_budget
+      units:
+        arg: undo_units
+      if:
+        arg: undo_budget
     expiry: []
   away:
     from: bora
@@ -3306,7 +3322,7 @@ kinds:
       kind:
         arg: kind
       reversed_by: reverse
-      advice: advice
+      advised_by: advice
       proposal: delegation-proposal
       gte:
         engagement: delegations.agreements_to_propose

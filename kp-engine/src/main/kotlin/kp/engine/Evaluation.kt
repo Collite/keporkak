@@ -101,7 +101,8 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
     private fun field(field: MessageField): Datum? = context.message?.let {
         when (field) {
             MessageField.BY -> Datum.Text(it.by)
-            MessageField.FROM -> Datum.Text(it.from)
+            // KP S5.10 T5 (D-432): the Deputy's act for the Admin is read as his — "for the Admin" — by the kind's own guard.
+            MessageField.FROM -> Datum.Text(if (forTheAdmin) BORA else it.from)
             MessageField.TO -> Datum.Text(it.to)
             MessageField.STAGE -> it.stage?.let(Datum::Text)
             MessageField.THREAD -> Datum.Text(it.thread)

@@ -53,6 +53,11 @@ class KpCommands(
             // KP S5.8 T7, T9, T13: a gauge moved, or a dry move; the settings in force.
             GAUGE_COMMAND -> gauge(args, peer, out)
             SETTINGS -> if (args.isNotEmpty()) usage(out, "kp settings") else print(out, table.view(Views.SETTINGS)!!.text())
+            // KP S5.10 T3, T8, T11: a delegation signed, tried dry or taken back; those in force and the ledger; the Admin's merge.
+            DELEGATE -> delegate(args, peer, out)
+            UNDELEGATE -> if (args.size != 1) usage(out, "kp undelegate <id>") else written(out, peer, input(UNDELEGATE_KIND, args = mapOf(ID_ARG to JsonPrimitive(args.single()))))
+            DELEGATIONS -> if (args.isNotEmpty()) usage(out, "kp delegations") else print(out, views.deputy.delegations())
+            ADMIN_MERGE -> adminMerge(args, peer, out)
             MESSAGES -> messages(args, out)
             LOG -> log(args, out)
             TRANSCRIPT -> transcript(args, out)
@@ -200,11 +205,40 @@ class KpCommands(
     }
 
     /**
+     * KP S5.10 T3 (D-367, D-430): `kp delegate <file> [--dry]` — the file the Admin wrote, its path made absolute by the client as for
+     * `kp check`, read here. With `--dry`, what it would admit in plain words and which items open now it would have covered, and
+     * nothing sent; without it the kind `delegate`, signed under sudo: its `settings.write` puts the file through the loader, and
+     * writes, commits and pushes it — or says why nothing was written. kp decides nothing.
+     */
+    private fun delegate(args: List<String>, peer: Peer, out: Out): Int {
+        val dry = DRY_FLAG in args
+        val files = args.filter { it != DRY_FLAG }
+        if (files.size != 1 || args.count { it == DRY_FLAG } > 1) return usage(out, DELEGATE_FORM)
+        val text = runCatching { java.nio.file.Files.readString(java.nio.file.Path.of(files.single())) }.getOrNull()
+            ?: return NOT_FOUND.also { out.line("kp: ${printable(files.single())} cannot be read") }
+        if (dry) return print(out, views.deputy.dry(text))
+        val id = DeputyViews.idOf(text) ?: return NOT_FOUND.also { out.line("kp: the file names no id — 'id: <small letters, digits and dashes>'") }
+        return written(out, peer, input(DELEGATE_KIND, args = mapOf(ID_ARG to JsonPrimitive(id), TEXT_ARG to JsonPrimitive(text))))
+    }
+
+    /**
+     * KP S5.10 T11 (D-379, D-462): `kp admin-merge <stage> --reason <text>` — the kind `admin-merge`, signed under sudo, about the
+     * stage: the office merges its pull request by the Admin's word and records what it passed over. Its answer is followed by what
+     * the merge gave — its commit, or why GitHub did not merge it. kp decides nothing.
+     */
+    private fun adminMerge(args: List<String>, peer: Peer, out: Out): Int {
+        val at = args.indexOf(REASON_FLAG)
+        if (args.size < 3 || at != 1 || !STAGE_ID.matches(args[0])) return usage(out, ADMIN_MERGE_FORM)
+        val reason = args.drop(2).joinToString(" ").takeIf { it.isNotBlank() } ?: return usage(out, ADMIN_MERGE_FORM)
+        return written(out, peer, input(ADMIN_MERGE_KIND, stage = args[0], args = mapOf(REASON_ARG to JsonPrimitive(reason))), operation = GIT_MERGE)
+    }
+
+    /**
      * KP S5.8 T7, T10: submits [input] — a `gauge-move` or a `budget-set` — in Bora's name, signed under sudo, and answers with the mailroom's
      * answer and, delivered, with what its `settings.write` gave: the scope and the commit in force, and whether it was pushed; or why
      * nothing was written — the loader's words. It waits for the result at most as long as a hand on a seat does.
      */
-    private fun written(out: Out, peer: Peer, input: JsonObject, instead: String? = null): Int {
+    private fun written(out: Out, peer: Peer, input: JsonObject, instead: String? = null, operation: String = SETTINGS_WRITE): Int {
         val version = office.changes.version()
         val answer = (office.submit(Sender.Bora(signed = peer.root), input) as? Offer.Answered)?.answer ?: error("kp built input that is no message: $input")
         out.line(said(answer))
@@ -214,15 +248,18 @@ class KpCommands(
         var seen = version
         val until = System.nanoTime() + handWait.toNanos()
         while (true) {
-            val result = office.counted().filterIsInstance<kp.model.Op>().lastOrNull { it.cause == answer.id && it.op == SETTINGS_WRITE && it.phase != REQUESTED }
+            val result = office.counted().filterIsInstance<kp.model.Op>().lastOrNull { it.cause == answer.id && it.op == operation && it.phase != REQUESTED }
             if (result != null) {
                 val fields = result.result.orEmpty().mapValues { (it.value as? JsonPrimitive)?.content }
+                // KP S5.10 T11: the Admin's merge — its commit, or why GitHub did not merge it; the stage stays where it was.
+                if (operation != SETTINGS_WRITE) return if (result.phase == OK_PHASE) OK.also { out.line("   $operation: merged at ${fields[SHA]?.take(SHA_SHOWN)} — the stage goes on to its exit") }
+                    else REFUSED.also { out.line("   $operation: failed — ${printable(result.reason.orEmpty())}; the stage stays where it was") }
                 return if (result.phase == OK_PHASE) OK.also {
                     out.line("   settings.write: the ${fields[SCOPE_ARG]}'s settings at ${fields[COMMIT]?.take(SHA_SHOWN)}, in force from now")
                     if (fields[PUSHED] != "true") out.line("   its push was refused: ${printable(fields[REASON_FIELD].orEmpty())} — the commit is in force here, and the office's next push of the project takes it")
                 } else REFUSED.also { out.line("   settings.write: failed — ${printable(result.reason.orEmpty())}; the set in force stays") }
             }
-            if (office.closed || System.nanoTime() > until) return OK.also { out.line("   settings.write: no result yet — still in flight; kp settings says what is in force") }
+            if (office.closed || System.nanoTime() > until) return OK.also { out.line("   $operation: no result yet — still in flight; ${if (operation == SETTINGS_WRITE) "kp settings says what is in force" else "kp status says where the stage is"}") }
             seen = office.changes.await(seen, HAND_POLL_MILLIS)
         }
     }
@@ -647,10 +684,31 @@ class KpCommands(
      * ticket whose item it is — so that it goes to whoever sent it, and naming it in `args.digest_item`. An item the log
      * does not hold is answered as `kp rule` answers one: nothing is sent, and the answer says so (Amendment 25).
      */
-    private fun reverse(out: Out, peer: Peer, args: List<String>): Int =
-        answer(out, peer, args, 2..2, "kp reverse <digest item> minor|serious", byId = true) { item ->
-            message(REVERSE, item, mapOf(DIGEST_ITEM to JsonPrimitive(args[0]), SEVERITY to JsonPrimitive(args[1])))
+    /**
+     * `kp reverse <digest item> minor|serious`. KP S5.10 T9: of the Deputy's act for the Admin — a message that names a delegation —
+     * the reversal carries what the act added to a budget, where it moved units (its kind's `move`), so that its effect spends them
+     * again; what has no undo stays, and kp says so in words. Whether it is counted, and ends the delegation, is the rules'.
+     */
+    private fun reverse(out: Out, peer: Peer, args: List<String>): Int {
+        val act = args.firstOrNull()?.let { office.state.delivered[it] }?.takeIf { it.under != null }
+        val moved = act?.takeIf { delivered -> office.rules.ruleSet.kinds[delivered.kind]?.effects.orEmpty().any { it is kp.rules.Effect.Move } }
+        val undo = moved?.let { delivered ->
+            listOfNotNull(
+                (delivered.args.fields[BUDGET_ARG] as? kp.engine.Datum.Text)?.let { UNDO_BUDGET to JsonPrimitive(it.value) },
+                (delivered.args.fields[UNITS_ARG] as? kp.engine.Datum.Number)?.let { UNDO_UNITS to JsonPrimitive(it.value.negate().toLong()) },
+                (delivered.args.fields[SEAT_ARG] as? kp.engine.Datum.Text)?.let { SEAT_ARG to JsonPrimitive(it.value) },
+            ).toMap()
+        }.orEmpty()
+        val code = answer(out, peer, args, 2..2, "kp reverse <digest item> minor|serious", byId = true) { item ->
+            message(REVERSE, item, mapOf(DIGEST_ITEM to JsonPrimitive(args[0]), SEVERITY to JsonPrimitive(args[1])) + undo)
         }
+        if (act != null && code == OK) out.line("   the Deputy's act ${act.id} under ${act.under}, reversed and counted against it: " + when {
+            undo.containsKey(UNDO_BUDGET) -> "the units it added to ${undo[UNDO_BUDGET]} are taken back (${undo[UNDO_UNITS]})"
+            else -> "what it did has no undo, and stays — a ${act.kind} once done is done (a seat re-seated stays re-seated); " +
+                "undo it by your own hand if you want it undone"
+        })
+        return code
+    }
 
     private class Item(val id: String, val stage: String?)
 
@@ -796,6 +854,24 @@ class KpCommands(
         const val GAUGE_COMMAND = "gauge"
         const val SETTINGS = Views.SETTINGS
         const val GAUGE_KIND = "gauge-move"
+        // KP S5.10: the Deputy's commands and kinds.
+        const val DELEGATE = "delegate"
+        const val UNDELEGATE = "undelegate"
+        const val DELEGATIONS = "delegations"
+        const val ADMIN_MERGE = "admin-merge"
+        const val DELEGATE_KIND = "delegate"
+        const val UNDELEGATE_KIND = "undelegate"
+        const val ADMIN_MERGE_KIND = "admin-merge"
+        const val ID_ARG = "id"
+        const val TEXT_ARG = "text"
+        const val REASON_ARG = "reason"
+        const val REASON_FLAG = "--reason"
+        const val UNDO_BUDGET = "undo_budget"
+        const val UNDO_UNITS = "undo_units"
+        const val GIT_MERGE = "git.merge"
+        const val SHA = "sha"
+        const val DELEGATE_FORM = "kp delegate <file> [--dry]"
+        const val ADMIN_MERGE_FORM = "kp admin-merge <stage> --reason <text>"
         const val BUDGET_SET = "budget-set"
         const val SETTINGS_WRITE = "settings.write"
         const val SET_WORD = "set"
@@ -820,7 +896,7 @@ class KpCommands(
         const val GAUGE_FORM = "kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now] [--dry]"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
-        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS, LOG)
+        val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS, LOG, DELEGATIONS)
         const val TAIL = "--tail"
         /** S5.16 T10: how many feeds and followed transcripts the office serves at once (office/README.md says the number). */
         const val FOLLOWERS = 8
@@ -863,7 +939,13 @@ class KpCommands(
             "sudo kp decline <ticket> [reason]  decline",
             "sudo kp rule <ticket | message id> <outcome> [key=value …] [text]",
             "sudo kp seen <message id>… | all   marks what was told to Bora as seen",
-            "sudo kp reverse <digest item> minor|serious",
+            "sudo kp reverse <digest item> minor|serious   a Deputy's act among them: recorded, and counted against its delegation",
+            "kp delegations                     the delegations in force: words, end, budget left, acts, reversals; then the ledger",
+            "kp delegate <file> --dry           what the delegation would admit, in plain words, and the items open now it would cover",
+            "sudo kp delegate <file>            signs the delegation: the Deputy acts under it, for you, from its commit on",
+            "sudo kp undelegate <id>            takes the delegation back: the Deputy acts under it no more",
+            "sudo kp admin-merge <stage> --reason <text…>   the office merges the stage's pull request by your word, and records what it",
+            "                                   passed over; a merge you did by hand: sudo kp rule <id> merged commit=<sha>",
             "sudo kp queue <stage>…             queue-approval for the current wave",
             "sudo kp away",
             "sudo kp tell [--wait] <seat> <text…>   Bora's word to a seat: an idle one reads it now, one in a turn when it ends;",

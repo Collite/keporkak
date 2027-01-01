@@ -1,0 +1,112 @@
+# KP S5.10 T5 (D-432, D-433): the guard holds the Deputy, not the model — one of the four refusals of
+# engagement.yaml:for_the_admin: the delegation's budget has no unit left today — the act is refused, nothing waits, and the item stays in the Admin's inbox.
+# The item (POOL-22's ruling-request) wakes the Deputy's seat as in the-deputy-re-seats-under-a-delegation; its act is
+# refused by the rule for_the_admin, naming the requirement that failed, and the item stays the Admin's: his own ruling after
+# it is judged as ever. The delegation's facts are supplied; kp-engine's TheDeputysActAndItsGuardSpec computes them.
+name: the-deputys-act-past-its-budget-is-refused-and-the-item-stays-the-admins
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  deputy-1: deputy
+seats_start: ready
+facts:
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: true
+  bora.present: false
+  delegation.admits: true
+  delegation.item_open: true
+  kind.reserved: false
+  delegation.in_force: true
+  delegation.reversals: 0
+  delegation.left: 1
+steps:
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: coder-gone
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    seats:
+      coder-1: gone
+- operation: seat.reseat
+  request: coder-gone
+  result: failed
+  expect:
+    rules:
+    - POOL-22
+    sends:
+    - ruling-request
+- id: ask-1
+  who: pool
+  by: robot:POOL-22
+  kind: ruling-request
+  args:
+    seat: coder-1
+    default: reseat
+    citation: SEAT-43
+  expect:
+    state: paused
+    rules:
+    - DEP-17
+    wakes:
+    - act
+- id: act-1
+  who: deputy-1
+  kind: ruling
+  under: first
+  re: ask-1
+  args: {outcome: reseat, seat: coder-1}
+  facts:
+    delegation.left: 0
+  expect:
+    refused: true
+    refused_by: for_the_admin
+    refusal_contains: delegation.left
+- id: rule-1
+  who: bora
+  kind: ruling
+  signed: bora
+  re: ask-1
+  args:
+    outcome: reseat
+    seat: coder-1
+  facts:
+    bora.present: true
+  expect:
+    state: paused
+    transitions:
+    - FLAG_THREAD-01
+    - SEAT-43
+- operation: seat.reseat
+  request: rule-1
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    seats:
+      coder-1: ready

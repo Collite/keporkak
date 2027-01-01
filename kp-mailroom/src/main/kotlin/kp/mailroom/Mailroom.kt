@@ -1606,7 +1606,7 @@ class Mailroom private constructor(
 
     /**
      * The message as the mailroom writes it (contracts.md §2.1): from the input only what a sender supplies — `kind`,
-     * `to`, `stage`, `subject`, `body`, `pointers`, `args`, `re`; `id`, `thread`, `at`, `created`, `from`, `by` and
+     * `to`, `stage`, `subject`, `body`, `pointers`, `args`, `re` and (KP S5.10) `under`; `id`, `thread`, `at`, `created`, `from`, `by` and
      * `signed` set here. A reply's thread, stage and addressee default to the message it answers'. An addressee that
      * cannot be resolved — a `to`, the sender's or a seat kind's `args.seat`, that is not a string naming a party; a
      * `{re: from}` kind with no known `re`; a seat kind with no seat — is written `to: mailroom`, and the judgement
@@ -1635,6 +1635,8 @@ class Mailroom private constructor(
             CC to declared?.cc?.takeIf { it.isNotEmpty() }?.let(::texts), KIND to text(kind), STAGE to (field(STAGE) ?: re?.stage?.value?.let(::text)),
             SUBJECT to text(subject), BODY to field(BODY), POINTERS to field(POINTERS)?.jsonArray, ARGS to args, CREATED to text(now),
             SIGNED to JsonPrimitive(true).takeIf { author.signed }, BY to text(author.by),
+            // KP S5.10 T5 (D-432): the delegation a sender names — the Deputy's act for the Admin is under it; the judgement decides.
+            UNDER to field(UNDER),
         ).let { JsonObject(it + (SEQ to JsonPrimitive(seq))) })
     }
 
@@ -1976,6 +1978,8 @@ private const val ASK = "ask"
 private const val SUBJECT = "subject"
 private const val BODY = "body"
 private const val POINTERS = "pointers"
+/** KP S5.10 T5: the delegation a message names. */
+private const val UNDER = "under"
 private const val ARGS = "args"
 private const val CREATED = "created"
 private const val SIGNED = "signed"

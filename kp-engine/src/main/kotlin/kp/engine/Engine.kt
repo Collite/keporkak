@@ -98,6 +98,26 @@ class Engine(private val rules: RuleSet) {
         (kinds + transitions).any { reads(it, SECTIONS_CHANGED) }
     }
 
+    /**
+     * KP S5.10 T3, T8: whether the delegation [under] of this rule set admits the item [item] — a message delivered or held — by its
+     * pattern alone, as the guard reads it at an act: what `kp delegate --dry` says of the items open now, and `kp delegations` of
+     * an item's advice. [facts] supplies `now`, the company's zone and the repository of the item's stage.
+     */
+    fun admits(state: State, under: String, item: String, facts: Facts): Boolean {
+        val asking = View("", "", "", "", "", null, item, item, Datum.Fields(emptyMap()), null, false, under)
+        return Delegating(Evaluation(rules, state, Context(Event.MESSAGE, null, asking, null), facts)).answer(FactRef(ADMITS, emptyMap())) == Datum.Bool(true)
+    }
+
+    /** KP S5.10 T3: each delegation of the rule set as it stands on [state] — [facts] gives `now` and the company's zone. */
+    fun standings(state: State, facts: Facts): List<Standing> = standings(rules, state, facts)
+
+    /** KP S5.10 T8: the Deputy's ledger — every act and every advice, oldest first, and what the Admin did after each. */
+    fun ledger(state: State): List<LedgerEntry> = ledger(rules, state)
+
+    /** KP S5.10 T3: the facts [admits] reads of the table for [item]: `now`, the company's zone, the repository of its stage. */
+    fun admitsNeeds(state: State, item: String): List<Need> = listOfNotNull(Need(NOW, emptyMap()), Need(CLOCK_ZONE, emptyMap()),
+        (state.delivered[item] ?: state.heldView(item))?.stage?.let { Need(STAGE_REPOSITORY, mapOf(STAGE_PARAM to Need.Param.Known(Datum.Text(it)))) })
+
     /** The facts [react] will read that the table must supply: as [needs], for the robots' files. */
     fun hears(state: State, trigger: Trigger): List<Need> = RobotNeeds(rules, state, trigger).collect()
 
@@ -316,12 +336,13 @@ internal const val ROBOT_BY = "robot:"
 private const val MAILROOM = "mailroom"
 /** KP S5.10 T5: the rule a refusal of the Deputy's act for the Admin names — the block of `engagement.yaml` that judged it. */
 private const val FOR_THE_ADMIN = "for_the_admin"
-private const val DELEGATION_LEFT = "delegation.left"
+/** KP S5.10 T7: an act spends one unit, as a robot's rule does. */
+private val ONE_UNIT = java.math.BigInteger.ONE.toLong()
 /** KP S5.10: the facts that read a delegation's end or the item's repository, and that fact with its parameter. */
 private val ITEM_READERS = setOf("delegation.in_force", "delegation.admits", "delegation.left", "kind.reserved")
 private const val STAGE_REPOSITORY = "stage.repository"
+private const val ADMITS = "delegation.admits"
 private const val STAGE_PARAM = "stage"
-private const val BUDGET_PARAM = "budget"
 
 /** The `by` of an emit the rules declare: a transition's effect, a kind's expiry (contracts.md §2.1). */
 private val DECLARED = listOf("effect:", "expiry:")
@@ -365,8 +386,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     /**
      * KP S5.10 T5 (D-432, D-433; architecture.md §10.6): a message that names a delegation (`under`). Only a seat of the role
      * `engagement.yaml:for_the_admin` names may name one. Of a kind the Admin sends it is that seat's act for him: the block's
-     * requirements are judged first, and the first that fails refuses it, named; when all hold it stands over "who may send" and over
-     * `{signed: bora}` — and the judgement goes on as for any message. A kind of the seat's own (its advice) is judged as its own.
+     * requirements are judged first, and the first that fails refuses it, named; when all of them are met it stands over who may send
+     * and over the Admin's signature — and the judgement goes on as for any message. A kind of the seat's own is judged as its own.
      */
     private fun forTheAdmin(kind: Kind, message: View): Decision? {
         message.under ?: return null
@@ -402,7 +423,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         // KP S5.10 T7 (D-370): an act under a delegation with no budget of its own spends one unit of the Deputy's day budget — the one
         // `for_the_admin` reads with `delegation.left`.
         if (evaluation.forTheAdmin && message.under?.let(rules.delegations::get)?.budget == null) deputyBudget()?.let { name ->
-            rules.engagement.budgets[name]?.let { subjectOf(it, message.stage, message.from) }?.let { subject -> budgeting.spend(name, subject, 1, FOR_THE_ADMIN) }
+            rules.engagement.budgets[name]?.let { subjectOf(it, message.stage, message.from) }?.let { subject -> budgeting.spend(name, subject, ONE_UNIT, FOR_THE_ADMIN) }
         }
         return Decision.create(
             Outcome.DELIVER, rule = fired.rule(), unsupplied = evaluation.unsupplied.toList(), moves = fired.moves, counted = evaluation.moved.toMap(),
@@ -414,9 +435,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     }
 
     /** KP S5.10 T7: the budget `for_the_admin`'s `delegation.left` names — the Deputy's day budget; null where it names none. */
-    private fun deputyBudget(): String? = rules.engagement.forTheAdmin?.require?.firstNotNullOfOrNull { requirement ->
-        ((requirement as? Requirement.Fact)?.fact?.takeIf { it.name == DELEGATION_LEFT }?.params?.get(BUDGET_PARAM) as? Value.Constant)?.literal?.let { (it as? Literal.Text)?.value }
-    }
+    private fun deputyBudget(): String? = deputyBudget(rules)
 
     /**
      * The waiting message this delivery answers (contracts.md §4.2, §2.2): the one its `re` names, when it waits and its kind
@@ -714,8 +733,11 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
     /** KP S5.5 T3: a count of units as the rule writes it; none when it is no whole number. */
     private fun units(value: kp.rules.Value): Long = (evaluation.value(value) as? Datum.Number)?.value?.toLong() ?: 0L
 
-    /** KP S5.5 T6: who gives the units a move adds — the sender; null for the Admin's signed message, who adds from nothing of his. */
-    private fun giver(): String? = context.message?.takeUnless { it.signed && it.from == BORA }?.from
+    /**
+     * KP S5.5 T6: who gives the units a move adds — the sender; null for the Admin's signed message, who adds from nothing of his —
+     * and (KP S5.10 T7, D-456) for the Deputy's act for him under a delegation: his top-up, done in his name.
+     */
+    private fun giver(): String? = context.message?.takeUnless { (it.signed && it.from == BORA) || evaluation.forTheAdmin }?.from
 
     /** KP S5.5 T2: the records this judgement writes of its budgets. */
     private fun spentNow(): List<Spent> = opened?.entries?.toList().orEmpty()

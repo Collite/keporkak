@@ -119,9 +119,10 @@ internal class Delegating(private val evaluation: Evaluation) {
      */
     private fun reversals(delegation: String, kind: String, signedBy: String?): Int {
         val delivered = state.delivered.values.toList()
-        val signed = signedBy?.let { by -> delivered.indexOfLast { it.signed && it.kind == by && (it.args.fields[ID] as? Datum.Text)?.value == delegation } } ?: -1
+        val signed = signedBy?.let { by -> delivered.lastOrNull { it.signed && it.kind == by && (it.args.fields[ID] as? Datum.Text)?.value == delegation } }
+        val since = signed?.let { delivered.indexOf(it).inc() } ?: 0
         val acts = acts(delegation).map { it.id }.toSet()
-        return delivered.drop(signed + 1).count { it.signed && it.kind == kind && it.re in acts }
+        return delivered.drop(since).count { it.signed && it.kind == kind && it.re in acts }
     }
 
     /**
@@ -141,14 +142,14 @@ internal class Delegating(private val evaluation: Evaluation) {
     }
 
     /**
-     * The Deputy's acts and advice on items of [kind] the Admin agreed with, the last ones in a row: an act he did not reverse
-     * (`reversed_by`), an advice whose `outcome` his answer to the item gave too. His reversal, another answer, and the Deputy's
-     * proposal for the kind (`proposal`) start the count again.
+     * The Deputy's acts and counsels on items of [kind] the Admin agreed with, the last ones in a row: an act he did not take back
+     * (`reversed_by`), a counsel (`advised_by`) whose `outcome` his answer to the item gave too. His reversal, another answer, and
+     * the Deputy's proposal for the kind (`proposal`) start the count again.
      */
     private fun agreements(kind: String, ref: FactRef): Long? {
         fun param(name: String): String? = (ref.params[name] as? Datum.Text)?.value
         val reversedBy = param(REVERSED_BY) ?: return null
-        val advice = param(ADVICE) ?: return null
+        val counsel = param(ADVISED_BY) ?: return null
         val proposal = param(PROPOSAL) ?: return null
         val delivered = state.delivered.values.toList()
         var row = 0L
@@ -157,13 +158,13 @@ internal class Delegating(private val evaluation: Evaluation) {
             when {
                 message.kind == proposal && (message.args.fields[KIND] as? Datum.Text)?.value == kind -> row = 0
                 message.under == null || item?.kind != kind -> Unit
-                message.kind == advice -> {
+                message.kind == counsel -> {
                     val answer = delivered.firstOrNull { it.signed && it.re == item.id }
                     val outcome = message.args.fields[OUTCOME]
-                    if (answer != null) row = if (outcome != null && answer.args.fields[OUTCOME] == outcome) row + 1 else 0
+                    if (answer != null) row = if (outcome != null && answer.args.fields[OUTCOME] == outcome) row.inc() else 0
                 }
                 rules.kinds[message.kind]?.from?.contains(BORA) == true ->
-                    row = if (delivered.any { it.signed && it.kind == reversedBy && it.re == message.id }) 0 else row + 1
+                    row = if (delivered.any { it.signed && it.kind == reversedBy && it.re == message.id }) 0 else row.inc()
             }
         }
         return row
@@ -178,7 +179,7 @@ internal class Delegating(private val evaluation: Evaluation) {
         const val STAGE = "stage"
         const val OUTCOME = "outcome"
         const val REVERSED_BY = "reversed_by"
-        const val ADVICE = "advice"
+        const val ADVISED_BY = "advised_by"
         const val PROPOSAL = "proposal"
         const val REPOSITORY_FACT = "stage.repository"
     }
