@@ -105,6 +105,11 @@ class Texts : RuleTexts {
         }
     }
 
+    /** KP S5.10: a delegation of the company's, in force from the start — its file's [text] under `settings/delegations/<id>.yaml`. */
+    fun delegation(id: String, text: String) {
+        files["${kp.rules.DELEGATIONS}$id.yaml"] = text
+    }
+
     /** The file [from] under the name [to], its text unchanged. */
     fun rename(from: String, to: String) {
         files[to] = files.remove(from) ?: error("$from is not a file of the rule set")

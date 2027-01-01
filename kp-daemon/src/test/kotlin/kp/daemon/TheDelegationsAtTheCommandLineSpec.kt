@@ -3,6 +3,7 @@ package kp.daemon
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FreeSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.should
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
@@ -82,9 +83,9 @@ class TheDelegationsAtTheCommandLineSpec : FreeSpec({
             dry.first() shouldBe "delegation first — a new one"
             dry shouldContain "it admits: items of the kind ruling-request, and asked by pool"
             dry shouldContain "it ends: at 2027-02-01"
-            dry shouldContain "its budget: 1 act a day for each seat — the one it acts on, else the one that asks"
+            dry shouldContain "its budget: acts a day: 1, for each seat — the one it acts on, else the one that asks"
             dry.single { it.startsWith("never: ") } shouldContain "gauge-move"
-            dry shouldContain "of the 0 items open now it would have covered none"
+            dry shouldContain "items open now: 0; it would have covered none"
             dry.last() shouldBe "nothing was sent: a dry delegation"
             office.test.messages().size shouldBe before
         }
@@ -165,8 +166,7 @@ class TheDelegationsAtTheCommandLineSpec : FreeSpec({
             // A second the same day: the delegation's unit for that seat is spent — refused, nothing held: the item is the Admin's.
             val second = light()
             val again = deputy("""{"kind": "top-up", "to": "mailroom", "re": "${second.id}", "under": "first", "subject": "top-up", "args": {"budget": "retro_wakes", "units": 1}}""")
-            withClue("$again") { listOf(again.status, again.rule) shouldBe listOf(kp.mailroom.Status.REFUSED, "for_the_admin") }
-            again.requirement!! shouldContain "delegation.left"
+            again should refusedBy("for_the_admin", """{"fact":"delegation.left","budget":"deputy_acts","gt":0}""")
 
             // In the morning: both acts listed, each with the line that reverses it; the second light waits for the Admin.
             val inbox = office.kp("inbox").text

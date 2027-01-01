@@ -100,8 +100,8 @@ class Engine(private val rules: RuleSet) {
 
     /**
      * KP S5.10 T3, T8: whether the delegation [under] of this rule set admits the item [item] — a message delivered or held — by its
-     * pattern alone, as the guard reads it at an act: what `kp delegate --dry` says of the items open now, and `kp delegations` of
-     * an item's advice. [facts] supplies `now`, the company's zone and the repository of the item's stage.
+     * pattern alone, as the guard reads it at an act: what the dry run of a delegation says of the items open now. [facts] supplies
+     * `now`, the company's zone and the repository of the item's stage.
      */
     fun admits(state: State, under: String, item: String, facts: Facts): Boolean {
         val asking = View("", "", "", "", "", null, item, item, Datum.Fields(emptyMap()), null, false, under)
@@ -111,7 +111,7 @@ class Engine(private val rules: RuleSet) {
     /** KP S5.10 T3: each delegation of the rule set as it stands on [state] — [facts] gives `now` and the company's zone. */
     fun standings(state: State, facts: Facts): List<Standing> = standings(rules, state, facts)
 
-    /** KP S5.10 T8: the Deputy's ledger — every act and every advice, oldest first, and what the Admin did after each. */
+    /** KP S5.10 T8: the Deputy's ledger — every act and every counsel, oldest first, and what the Admin did after each. */
     fun ledger(state: State): List<LedgerEntry> = ledger(rules, state)
 
     /** KP S5.10 T3: the facts [admits] reads of the table for [item]: `now`, the company's zone, the repository of its stage. */
@@ -737,7 +737,7 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
 
     /**
      * KP S5.5 T6: who gives the units a move adds — the sender; null for the Admin's signed message, who adds from nothing of his —
-     * and (KP S5.10 T7, D-456) for the Deputy's act for him under a delegation: his top-up, done in his name.
+     * and (KP S5.10 T7, D-456) for the Deputy's act for him under a delegation: units he adds, in his name.
      */
     private fun giver(): String? = context.message?.takeUnless { (it.signed && it.from == BORA) || evaluation.forTheAdmin }?.from
 

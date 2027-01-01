@@ -1145,13 +1145,12 @@ internal class DeputyViews(private val office: Office, private val world: FactSo
         return listOf(
             "delegation $id — ${if (id in rules.ruleSet.delegations) "signed again, it takes the place of the one in force" else "a new one"}",
             "it admits: " + words(delegation.pattern),
-            "in the Admin's words: " + delegation.words.lines().first() + if (delegation.words.lines().size > 1) " …" else "",
+            "in the Admin's words: " + delegation.words.lines().first() + if ('\n' in delegation.words.trim()) " …" else "",
             "it ends: " + (delegation.ends?.let { "at $it" } ?: "never by itself — until you take it back (kp undelegate $id)"),
-            "its budget: " + (delegation.budget?.let { "${it.units} act${if (it.units == 1) "" else "s"} a day ${if (it.perSeat) "for each seat — the one it acts on, else the one that asks" else "in all"}" }
+            "its budget: " + (delegation.budget?.let { "acts a day: ${it.units}, ${if (it.perSeat) "for each seat — the one it acts on, else the one that asks" else "in all"}" }
                 ?: "none of its own — the Deputy's day budget"),
             "never: a kind reserved to you — " + set.kinds.values.filter { it.reserved == kp.rules.Reserved.YES }.joinToString(", ") { it.name },
-            if (covered.isEmpty()) "of the ${open.size} item${if (open.size == 1) "" else "s"} open now it would have covered none"
-            else "of the ${open.size} item${if (open.size == 1) "" else "s"} open now it would have covered ${covered.size}: " + covered.joinToString(", ") { item -> describe(state, item) },
+            "items open now: ${open.size}; it would have covered " + if (covered.isEmpty()) "none" else "${covered.size}: " + covered.joinToString(", ") { item -> describe(state, item) },
             "nothing was sent: a dry delegation",
         )
     }

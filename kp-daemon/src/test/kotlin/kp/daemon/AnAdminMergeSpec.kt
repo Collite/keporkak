@@ -84,7 +84,7 @@ class AnAdminMergeSpec : FreeSpec({
             office.office.counted().filterIsInstance<Op>().none { it.op == "git.merge" } shouldBe true
             lastOk(office.office.counted(), TOY_STAGE, "git.merge", "sha") shouldBe MERGED
             // A second word is refused: the stage is merged, and nothing is merged twice.
-            office.admin(word()).status shouldBe Status.REFUSED
+            office.admin(word()) should refusedBy("ADMIN_MERGE-01", """{"not":{"fact":"stage.state","in":["merged","released"]}}""")
         }
     }
 

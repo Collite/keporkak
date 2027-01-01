@@ -164,10 +164,10 @@ class TheDeputysActAndItsGuardSpec : StringSpec({
         supervised(rules()).judge(nine, Arrival(proposal()), facts) should refusedBy("delegation-proposal",
             "{fact: ledger.agreements_in_a_row, kind: {arg: kind}, reversed_by: reverse, advised_by: advice, proposal: delegation-proposal, gte: {engagement: delegations.agreements_to_propose}}")
         val broken = folded(log(gone, *(0 until 11).flatMap { round(it, reversed = it == 1).toList() }.toTypedArray()))
-        supervised(rules()).judge(broken, Arrival(proposal()), facts).outcome shouldBe Outcome.REFUSE
+        supervised(rules()).judge(broken, Arrival(proposal()), facts) should refusedBy("delegation-proposal", "{fact: ledger.agreements_in_a_row, kind: {arg: kind}, reversed_by: reverse, advised_by: advice, proposal: delegation-proposal, gte: {engagement: delegations.agreements_to_propose}}")
         // Once proposed, the count starts again: no second proposal on the same ten.
         val proposed = ten.recorded(proposal(), supervised(rules()).judge(ten, Arrival(proposal()), facts))
-        supervised(rules()).judge(proposed, Arrival(proposal("m-panda-000901")), facts).outcome shouldBe Outcome.REFUSE
+        supervised(rules()).judge(proposed, Arrival(proposal("m-panda-000901")), facts) should refusedBy("delegation-proposal", "{fact: ledger.agreements_in_a_row, kind: {arg: kind}, reversed_by: reverse, advised_by: advice, proposal: delegation-proposal, gte: {engagement: delegations.agreements_to_propose}}")
     }
 
     "the Admin's merge is reserved per repository: the Deputy's only where the company's delegable names the stage's repository" {

@@ -19,6 +19,15 @@ private fun Office.fired(): Set<String> = readBack().let { log ->
 private fun night(seed: String? = "building", counters: String = "{}", seatStates: Map<String, String> = emptyMap()) =
     Office(walk = "H-2-prime", seed = seed, counters = counters, robots = true, at = "2026-11-13T22:00:00Z", seatStates = seatStates)
 
+/**
+ * KP S5.10: an office on H-2′'s night with a delegation in force that admits every item the Deputy's robot hears for the Admin: its
+ * seat is woken for each (DEP-17 to DEP-21), and an act under it is the Deputy's for him.
+ */
+private fun delegated(seed: String? = "building") = Office(walk = "H-2-prime", seed = seed, robots = true, at = "2026-11-13T22:00:00Z", rules = {
+    delegation("first", "version: 1\nid: first\nwords: |\n  Answer what the office asks of me, as I would.\npattern:\n- item: kind\n" +
+        "  in: [ruling-request, assignment-proposal, classify-request, recut-notice, budget-light]\n")
+})
+
 /** The same, with Bora gone away: the Deputy is active. */
 private fun away(seed: String? = "building") = night(seed).apply { bora("""{"kind": "away"}""") }
 
@@ -100,6 +109,33 @@ class EveryRobotRuleSpec : StringSpec() {
             away().apply {
                 facts.set("office.computer_use", "B")
                 send("qa", """{"kind": "computer-use-session", "stage": "$STAGE", "args": {"task": "T5", "done": "D1", "purpose": "the page in a real browser"}}""")
+            }
+        }
+
+        // ---- the Deputy by delegation (KP S5.10): an item a delegation admits wakes its seat, present or away
+
+        rule("DEP-17", "a ruling-request to Bora that a delegation admits: the Deputy's seat woken to act") {
+            delegated().apply { send("teamlead", """{"kind": "ruling-request", "stage": "$STAGE", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "resume", "citation": "project:STATUS.md"}}""") }
+        }
+        rule("DEP-18", "an assignment-proposal to Bora that a delegation admits: the Deputy's seat woken to act") {
+            delegated(seed = null).apply { send("teamlead", """{"kind": "assignment-proposal", "stage": "$STAGE", "args": {"role": "coder", "level": "senior", "seat": "coder-1"}}""") }
+        }
+        rule("DEP-19", "a classify-request to Bora that a delegation admits: the Deputy's seat woken to act") {
+            delegated().apply { send("reviewer-1", """{"kind": "classify-request", "stage": "$STAGE", "args": {"question": "blocker?", "default": "follow-up"}}""") }
+        }
+        rule("DEP-20", "a recut-notice to Bora that a delegation admits: the Deputy's seat woken to act") {
+            delegated(seed = "recut").apply { send("teamlead", """{"kind": "recut-notice", "stage": "$STAGE"}""") }
+        }
+        rule("DEP-21", "a budget's light told to Bora that a delegation admits: the Deputy's seat woken to act") {
+            delegated().apply { send("pool", """{"kind": "budget-light", "to": "bora", "args": {"budget": "retro_wakes", "subject": "office", "left": 0, "ceiling": 2, "type": "sudo kp budget retro_wakes +1"}}""") }
+        }
+        rule("DEP-16", "the Admin's second reversal of an act under one delegation: delegation-ended to the Admin") {
+            delegated().apply {
+                repeat(2) {
+                    val asked = send("teamlead", """{"kind": "ruling-request", "stage": "$STAGE", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "resume", "citation": "project:STATUS.md"}}""")
+                    val act = send("deputy-1", """{"kind": "ruling", "re": "${asked.id}", "under": "first", "stage": "$STAGE", "args": {"outcome": "resume"}}""")
+                    bora("""{"kind": "reverse", "re": "${act.id}", "args": {"digest_item": "${act.id}", "severity": "minor"}}""")
+                }
             }
         }
 

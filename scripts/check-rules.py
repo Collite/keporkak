@@ -1647,7 +1647,7 @@ class Walk:
                 if role!=block.get("role"):raise Refusal(kind_name,f"under: only {block.get('role') or 'no role'}'s seat names a delegation")
                 if "bora" in senders:
                     reply_id=step.get("re");reply=self.messages.get(reply_id,{}) if isinstance(reply_id,str) else (reply_id or {})
-                    self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":step.get("args",{}),"signed":None,"stage":self.stage,"re":reply,"reply_id":reply_id,"under":under,"trigger":{"args":step.get("args",{}),"from":who,"stage":self.stage}}
+                    self.ctx={"from":who,"kind":kind_name,"role":role,"by":step.get("by",who),"args":step.get("args",{}),"signed":None,"stage":self.stage,"re":reply,"reply_id":reply_id,"under":under,"trigger":{"args":step.get("args",{}),"from":who,"stage":self.stage}}
                     failure=self.require(block.get("require",[]))
                     if failure is not None:raise Refusal("for_the_admin",f"for_the_admin requirement failed: {failure}")
                     for_the_admin=True

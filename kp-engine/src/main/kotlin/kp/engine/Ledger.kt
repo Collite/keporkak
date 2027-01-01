@@ -12,10 +12,10 @@ data class Standing(val id: String, val inForce: Boolean, val ended: Boolean, va
 
 /**
  * KP S5.10 T8 (D-369; architecture.md §10.1: "the Deputy's ledger … a view over the log, no store"): one act of the Deputy's, or one
- * advice — [id], the item it answers ([item], of [itemKind]), the delegation it was under; [acted] whether it was an act for the
+ * counsel — [id], the item it answers ([item], of [itemKind]), the delegation it was under; [acted] whether it was an act for the
  * Admin; [did], the kind it sent, or the outcome it would have given; [answer], the Admin's own signed answer to the item, or his
- * reversal of the act, when there is one; [agreed] — an act he did not reverse, an advice whose outcome his answer gave too; null
- * while he has said nothing: silence is not agreement.
+ * taking back of the act, when there is one; [agreed] — an act he did not take back, a counsel whose outcome his answer gave too;
+ * null while he has said nothing: silence is not agreement.
  */
 data class LedgerEntry(
     val id: String, val at: String, val item: String?, val itemKind: String?, val delegation: String, val acted: Boolean, val did: String,
@@ -56,8 +56,8 @@ internal fun deputyBudget(rules: RuleSet): String? = rules.engagement.forTheAdmi
 }
 
 /**
- * KP S5.10 T8: every act and every advice of the Deputy's, oldest first — a message that names a delegation — with what the Admin did
- * after it: his reversal of an act, his own signed answer to an advised item.
+ * KP S5.10 T8: every act and every counsel of the Deputy's, oldest first — a message that names a delegation — with what the Admin did
+ * after it: his taking back of an act, his own signed answer to an item counselled on.
  */
 internal fun ledger(rules: RuleSet, state: State): List<LedgerEntry> {
     val (kind, _) = reversing(rules)

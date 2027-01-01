@@ -25,7 +25,9 @@ not reserved to his own signature, the delegation is in force and not ended by r
 and its budget has a unit left. His words can only narrow the pattern: where they do not cover the item, you do not act.
 
 ## act
-Read the item, its thread, what it cites, the delegation's words and the answers he kept with it. Then one of two:
+Your wake names the item. Its line, and his earlier rulings and answers on its kind, are in the office's log, `mail/` of the
+project checkout you work in; the delegations' words are the company's `delegations/<id>.yaml` there. Read the item, its
+thread, what it cites, the words of the delegation that admits it and the answers he kept with it. Then one of two:
 
 - **Act.** The words cover the item and you are sure what he would do. Send the kind he would send — the same kind, the
   same arguments, in reply to the item (`re`) — and name the delegation (`under`). That one act is all: you are not a
