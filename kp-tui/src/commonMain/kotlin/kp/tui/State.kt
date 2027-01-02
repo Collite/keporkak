@@ -47,10 +47,10 @@ data class Office(
     /** It is [now]: a feed that is due runs, and an office with no head for two beats is stale (`kb/contracts.md` §3). */
     internal fun waiting(now: Long, since: Long): Office {
         // An office that has spoken since the program's start knows the feed: it can be stale, and not mute.
-        val silent = if (starts != null || hello != null || otherFeed != null) 0 else waited + (now - since).coerceIn(0, AWAKE)
+        val silent = if (starts != null || hello != null || otherFeed != null || now - since > AWAKE) 0 else waited + now - since
         return copy(
             starts = starts.takeIf { !due(now) }, stale = stale || starts == null && head != null && now - came >= 2 * beat,
-            waited = silent, mute = mute || silent >= 2 * beat,
+            waited = silent, mute = mute || silent >= TOO_OLD,
         )
     }
 
@@ -66,7 +66,17 @@ data class Office(
 /** Five seconds: the beat of an office that has not said its own. */
 private const val BEAT = 5_000L
 
-/** A tick comes at least once a second. One that comes much later came after a sleep of the machine, in which no office could be heard. */
+/**
+ * So long an office that was never heard may say nothing before its `kp` is taken for one that is too old. ssh needs most of it to find
+ * that a connection it still held is dead, 15 seconds of its own questions and up to 10 more, and ends then: such an office cannot be
+ * reached, and is tried again. What is said here is said for good, so ssh has to come first.
+ */
+private const val TOO_OLD = 30_000L
+
+/**
+ * A tick comes at least once a second. One that comes much later came after a sleep of the machine: no office could be heard in it, and
+ * ssh begins its questions anew. So the silence is counted from there.
+ */
 private const val AWAKE = 2_000L
 
 /** Which row of the screens a row is, the same from frame to frame: its office, its view and the office's own key. */
