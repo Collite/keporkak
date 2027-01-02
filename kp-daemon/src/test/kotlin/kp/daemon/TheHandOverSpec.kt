@@ -83,6 +83,18 @@ class TheHandOverSpec : FreeSpec({
             budgets shouldContain "phase_stages · TOY/P0 · principal · 4 of 4 left · light off · ends with the phase"
             budgets shouldContain "phase_tokens · TOY/P0 · principal · 20000000 of 20000000 left · light off · ends with the phase"
             budgets shouldContain "phase_days · TOY/P0 · principal · 6 of 6 left · light off · ends with the phase"
+            // KP S5.9 T14: kp status and kp plan show the phase handed over, with what is left of its budgets.
+            val phase = "TOY/P0 handed_over · stages 4 of 4 · reserve 1 of 1 · tokens 20000000 of 20000000 · days 6 of 6"
+            office.kp("status").text.lines() shouldContain "phases: $phase"
+            java.nio.file.Files.createDirectories(office.office.project.resolve("toy"))
+            java.nio.file.Files.writeString(office.office.project.resolve("toy/plan.md"), "# TOY — plan\n| stage | after | goal |\n|---|---|---|\n| **S0.1 Skeleton** | — | builds |\n")
+            office.kp("plan").text.lines() shouldContain "TOY/P0 · 0 of 1 exited · $phase"
+        }
+    }
+
+    "a phase never handed over shows as before: no phase line but none handed over" {
+        TestOffice().use { office ->
+            office.kp("status").text.lines() shouldContain "phases: none handed over"
         }
     }
 

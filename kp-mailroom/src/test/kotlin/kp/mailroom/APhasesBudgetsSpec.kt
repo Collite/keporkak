@@ -23,7 +23,8 @@ class APhasesBudgetsSpec : StringSpec({
     fun byPhase(vararg pairs: Pair<String, String>) = Datum.Fields(mapOf(phase to Datum.Fields(pairs.associate { (key, value) -> key to Datum.Text(value) })))
     val budget = arrayOf("stages" to "2", "reserve" to "1", "tokens" to "3000", "days" to "5")
     fun Office.handOver() {
-        facts.set(mapOf("handover.passes" to Datum.Bool(true), "handover.positions" to byPhase(), "handover.budget" to byPhase(*budget)))
+        facts.set(mapOf("handover.passes" to Datum.Bool(true), "handover.positions" to byPhase(), "handover.budget" to byPhase(*budget),
+            "list.tests_without_level" to Datum.of(0)))
         val args = """{"file": "phase-p2.md", "phase": "$phase", "positions": {}, "budget": {${budget.joinToString(", ") { (key, value) -> "\"$key\": \"$value\"" }}}}"""
         bora("""{"kind": "hand-over", "subject": "hand P2 over", "args": $args}""").status shouldBe Status.DELIVERED
     }

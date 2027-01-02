@@ -27,13 +27,13 @@ class TheRePlanSpec : FreeSpec({
     fun handOver(office: TestOffice) {
         office.facts.set(mapOf("handover.passes" to Datum.Bool(true), "handover.positions" to byPhase("TOY/P0"),
             "handover.budget" to byPhase("TOY/P0", "stages" to "4", "reserve" to "1", "tokens" to "20000000", "days" to "6"),
-            "list.fence_complete" to Datum.Bool(true), "list.tasks_total" to Datum.of(8), "list.lines" to Datum.of(120)))
+            "list.fence_complete" to Datum.Bool(true), "list.tasks_total" to Datum.of(8), "list.lines" to Datum.of(120), "list.tests_without_level" to Datum.of(0)))
         office.kp("handover", "toy/phase-p0.md", peer = ROOT).text shouldStartWith "delivered "
     }
 
     "a re-plan before the phase was handed over is refused; after it, delivered; unsigned refused; a word that is no list named" {
         TestOffice().use { office ->
-            office.facts.set(mapOf("list.fence_complete" to Datum.Bool(true), "list.tasks_total" to Datum.of(8), "list.lines" to Datum.of(120)))
+            office.facts.set(mapOf("list.fence_complete" to Datum.Bool(true), "list.tasks_total" to Datum.of(8), "list.lines" to Datum.of(120), "list.tests_without_level" to Datum.of(0)))
             office.kp("replan", "toy/tasks-p0-s0.1-skeleton.md", "--reason", "the module layout", peer = ROOT).text shouldStartWith "refused "
             handOver(office)
             office.kp("replan", "toy/tasks-p0-s0.1-skeleton.md", "--reason", "the module layout").text shouldStartWith "refused "

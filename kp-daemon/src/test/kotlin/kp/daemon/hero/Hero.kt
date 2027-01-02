@@ -147,11 +147,14 @@ class Hero(
                 // and a walk's seats are seeded with no start; unsigned, `kp` refuses it itself and sends nothing, as it does
                 // `seen`. So the walk's step is the message itself, submitted to the mailroom in his name — signed as the step
                 // says, about the step's stage: the rules' play is what the walk compares (`kp`'s own words: BorasHandOnASeatSpec).
-                in HANDS -> Ran(if (ask.signed) 0 else 1, office.submit(kp.mailroom.Sender.Bora(signed = ask.signed), kotlinx.serialization.json.buildJsonObject {
+                // KP S5.9: the Admin's hand-over, re-plan and reverse of a copy, as the step writes them — `kp handover` and `kp replan` name
+                // a file of the office's project, which a hero's walk has none of (kp's own words: TheHandOverSpec, TheRePlanSpec).
+                in HANDS, in PHASE_HANDS -> Ran(if (ask.signed) 0 else 1, office.submit(kp.mailroom.Sender.Bora(signed = ask.signed), kotlinx.serialization.json.buildJsonObject {
                         put("kind", kotlinx.serialization.json.JsonPrimitive(ask.kind))
                         put("stage", kotlinx.serialization.json.JsonPrimitive(ask.stage))
                         put("subject", kotlinx.serialization.json.JsonPrimitive(ask.kind))
                         put("args", kotlinx.serialization.json.Json.parseToJsonElement(ask.args.json()))
+                        ask.re?.let { put("re", kotlinx.serialization.json.JsonPrimitive(it)) }
                     }).toString())
                 // KP S5.8 T11: the Admin's top-up is `kp budget <name> +<n> [<stage | seat>]` — the seat the step names, else the
                 // walk's stage for a budget of a stage; one of the office names none.
@@ -159,7 +162,8 @@ class Hero(
                     val budget = (args.getValue("budget") as Datum.Text).value
                     val units = (args.getValue("units") as Datum.Number).value.toLong()
                     val per = office.rules.ruleSet.engagement.budgets[budget]?.per
-                    val subject = (args["seat"] as? Datum.Text)?.value ?: ask.stage.takeIf { per == kp.rules.BudgetScope.STAGE }
+                    // KP S5.9 T6: a phase's budget by the phase the step names.
+                    val subject = (args["seat"] as? Datum.Text)?.value ?: (args["phase"] as? Datum.Text)?.value ?: ask.stage.takeIf { per == kp.rules.BudgetScope.STAGE }
                     kp(*listOfNotNull("budget", budget, "+$units", subject).toTypedArray(), root = ask.signed)
                 }
                 else -> throw WalkFailure("step ${ask.number}: Bora has no command for ${ask.kind}")
@@ -180,6 +184,8 @@ class Hero(
 
         /** Bora's hand on a seat (S4.30, Amendment 111): his four kinds, each a `kp` command of its name. */
         private val HANDS = setOf("tell", "break", "reseat", "remove")
+        /** KP S5.9: the Admin's kinds of a phase handed over, sent as the step writes them. */
+        private val PHASE_HANDS = setOf("hand-over", "re-plan", "reverse")
 
         fun walkFile(walk: String): Path =
             checkout.resolve("rules/walks/$walk.yaml").takeIf { it.exists() } ?: checkout.resolve("kp-daemon/src/test/resources/walks/$walk.yaml")

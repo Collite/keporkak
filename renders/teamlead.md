@@ -89,7 +89,7 @@ the top of the effort's status log (`STATUS-log-<yymmdd>.md`, the newest of them
 for this and nobody is asked. Put the effort's STATUS front matter right, tick the list's Exit lines and the stage's line in `tasks-overview.md`. You start no helper
 for it, and REGISTER is not yours: the daemon rebuilds it, commits and pushes `project` in the exit's tail. Send
 `stage-exit`. At a phase's last exit: chart refreshed, STATUS rolled over, floors checked,
-retro delivered — then the `phase-exit-request`. When the mailroom's `nudge` that names `T-45`, `T-49` or `T-52` says
+retro delivered — then the `phase-exit-request`; a phase handed over (S5.9) is the Principal's to ask, and yours is refused there. When the mailroom's `nudge` that names `T-45`, `T-49` or `T-52` says
 the stage is exited, free its seats: a `session-request {action: remove, seat}` about that stage for each seat that
 worked on it. The office's standing seats are not a stage's. A `nudge` that names `T-86`, `T-87` or `T-88` says
 the push of `project` failed and the stage is not exited: send `stage-exit` once more; if that fails too, a

@@ -374,6 +374,8 @@ internal class Views(
             add("budgets: ${status.budgets}")
             // KP S5.5 T10: the budgets whose light is on, each with what is left and whose it is.
             add("lights: ${lights(state)}")
+            // KP S5.9 T14: each phase handed over, its state and what is left of its budgets.
+            add("phases: " + handedOver(state).joinToString("; ") { phaseLine(it, state) }.ifEmpty { "none handed over" })
             // KP S5.8 T13: the gauges not at Bora's, and each stray change of a settings file.
             addAll(settingsLines())
             addAll(status.reload)
@@ -488,6 +490,18 @@ internal class Views(
         val topUp = if (now?.light == true) " · may top it up: " + (budget.topsUp + "the Admin").joinToString(", ") +
             " — sudo kp budget $name +1" + (subject.takeIf { it != kp.engine.OFFICE_SUBJECT }?.let { " $it" } ?: "") else ""
         return "$name · $subject · ${now?.owner ?: standing.owner} · $left · $light · ${if (budget.window == kp.rules.Window.PHASE) PHASE_ENDS else end}$refused$topUp"
+    }
+
+    /** KP S5.9 T14: the phases handed over, in the order of their ids. */
+    private fun handedOver(state: State): List<String> = java.util.TreeSet(state.machines[PHASE_WORD].orEmpty().keys.filter { kp.engine.handedOverOf(state, it) != null }).toList()
+
+    /** KP S5.9 T14: a phase handed over — its state and, for each of its budgets, what is left of it: `KP/P7 handed_over · stages 3 of 4 · …`. */
+    private fun phaseLine(phase: String, state: State): String {
+        val budgets = office.rules.ruleSet.engagement.budgets.values.filter { it.per == kp.rules.BudgetScope.PHASE }.map { budget ->
+            val now = now(budget.name, phase, state)
+            "${(budget.allotment as? kp.rules.Allotment.Handover)?.part ?: budget.name} ${now?.left ?: "?"} of ${now?.ceiling ?: "?"}"
+        }
+        return "$phase ${state.machine(PHASE_WORD, phase)?.state ?: OPEN_PHASE} · " + budgets.joinToString(" · ")
     }
 
     /** KP S5.9 T5: a phase's budget opened by its hand-over, nothing spent from it yet — its owner, its start, its light and its end. */
@@ -756,7 +770,9 @@ internal class Views(
                     val held = state.machine(STAGE, stage)?.state ?: if (PlanRows.ticked(overview, local)) EXITED else PLANNED
                     Triple(stage, title, held)
                 }
-                rows += Row(null, "$effort/P$phase · ${states.count { it.third == EXITED }} of ${states.size} exited")
+                rows += Row(null, "$effort/P$phase · ${states.count { it.third == EXITED }} of ${states.size} exited" +
+                    // KP S5.9 T14: a phase handed over shows its state and what is left of its budgets.
+                    ("$effort/P$phase".takeIf { kp.engine.handedOverOf(state, it) != null }?.let { " · " + phaseLine(it, state) } ?: ""))
                 states.forEach { (stage, title, held) ->
                     rows += Row(stage, "   ${printable(stage)} · ${printable(title)} · $held", enter = listOf(RUN, STATUS, stage), prints = listOf(STATUS, stage))
                 }
