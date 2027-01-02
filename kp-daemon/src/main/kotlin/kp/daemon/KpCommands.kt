@@ -992,7 +992,6 @@ class KpCommands(
         /** KP S5.9 T9: the Admin's re-plan — the command, its kind, its args and its words. */
         const val REPLAN = "replan"
         const val RE_PLAN = "re-plan"
-        const val REASON_ARG = "reason"
         const val COMPLETED_ARG = "completed"
         const val COMPLETED_FLAG = "--completed"
         val LIST_NAME = Regex("^tasks-p([0-9]{1,6})-s([0-9]{1,6}\\.[0-9]{1,6})-.+\\.md$")
