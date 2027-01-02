@@ -569,6 +569,11 @@ facts:
     returns: bool — the hand-over passes its check, as `just handover-check` reads it — every part can be read, each first stage is
       a row of the phase in its effort's plan, each position a gauge's built one; each problem in its evidence (S5.9)
     source: P+C
+  phase.before_exited:
+    params: phase
+    returns: bool — the phase before the one named, `P<n-1>` of its effort, has exited — its exit asked its retro (PHASE-01); true for an
+      effort's `P0` (S5.9)
+    source: L
 operations:
   worktree.create:
     requested_by: effect of `approval`/`queued-approval` · of `stage-exit`/`close` (§4.5)

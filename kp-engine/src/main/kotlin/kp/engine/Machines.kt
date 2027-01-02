@@ -14,6 +14,9 @@ private const val FOUND_RULES = "found_item"
 private const val FLAG_RULES = "flag_thread"
 private const val FOUND = "found"
 
+/** KP S5.9 T3: a phase's id, `<EFFORT>/P<n>`. */
+internal val PHASE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+$")
+
 /** Reserved state names (contracts.md §4.1). */
 private const val ANY = "*"
 private const val ACTIVE = "*active"
@@ -42,7 +45,7 @@ internal class Machines(private val rules: RuleSet, private val state: State) {
     /**
      * Whom a machine's transition moves (contracts.md §2.2): the stage of the message; the Found line it names
      * (`args.found`); its thread; the seat it names (`args.seat`), else each seat bound to the message's stage; the
-     * stage's phase; Bora's presence. Empty: this trigger moves no subject of that machine.
+     * the phase its `args.phase` names (KP S5.9 T3), else the stage's; Bora's presence. Empty: this trigger moves no subject of that machine.
      */
     fun subjects(machine: Machine, context: Context): List<String> {
         val stage = context.stage
@@ -54,7 +57,8 @@ internal class Machines(private val rules: RuleSet, private val state: State) {
             // KP S5.6 T5: a fact that names a seat — `job.late(seat)` — moves that seat.
             SEAT_MACHINE -> arg(SEAT_MACHINE)?.let(::listOf) ?: (context.trigger.fields[SEAT_MACHINE] as? Datum.Text)?.value?.let(::listOf)
                 ?: stage?.let(::seatsOf).orEmpty()
-            PHASE_MACHINE -> listOfNotNull(stage?.let(::phaseOf))
+            // KP S5.9 T3: a message that names a phase — the hand-over — moves the phase its `args.phase` names, whatever its stage.
+            PHASE_MACHINE -> listOfNotNull(arg(PHASE_MACHINE)?.takeIf { PHASE_ID.matches(it) } ?: stage?.let(::phaseOf))
             PRESENCE_MACHINE -> listOf(BORA)
             else -> emptyList()
         }

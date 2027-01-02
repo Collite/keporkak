@@ -3143,6 +3143,40 @@ kinds:
       - arg: scope
         eq: phase
     expiry: []
+  hand-over:  # S5.9 T3 (D-353, D-383; architecture.md §10.12): the Admin hands a phase over — `sudo kp handover <file>`
+    from: bora
+    to: principal
+    fires: phase open→handed_over
+    guard: 'signed by the Admin''s CLI: no seat sends it, and `kp as` speaks it for no role · the file, `phase-p<n>.md` in the effort''s
+      folder, passes its check (handover.passes — `just handover-check` reads it the same) · the phase before has exited, its retro
+      delivered (phase.before_exited) · the phase was never handed over (PHASE-06 leaves `open` only)'
+    class:
+      default: A
+      cases: []
+    max_fires: 12
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'file: the hand-over''s path in the project checkout, `<effort''s folder>/phase-p<n>.md`; phase: the phase it hands over, KP/P7.
+      Its delivery wakes the Principal with the file; the phase''s budgets open and its positions stand from it'
+    args:
+      file:
+        type: string
+        required: true
+      phase:
+        type: string
+        required: true
+    window: day
+    require:
+    - signed: bora
+    - fact: handover.passes
+      phase:
+        arg: phase
+    - fact: phase.before_exited
+      phase:
+        arg: phase
+    expiry: []
   budget-set:  # S5.8 (D-406, D-415): the Admin sets a budget's starting allotment — `sudo kp budget set <name> <n>`
     from: bora
     to: mailroom

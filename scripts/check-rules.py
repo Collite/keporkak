@@ -1175,7 +1175,10 @@ class Walk:
         self.name=definition["name"]
         self.stage=definition.get("stage","fixture-stage")
         self.contexts={}
-        self.shared={"presence":"present","phase":"open"}
+        self.shared={"presence":"present"}
+        # KP S5.9 T3: each phase's state, as the engine keeps one per phase — by the phase a message names in `args.phase`, else its
+        # stage's (`P<n>` of `S<n.m>`); a phase no step has moved is `open`, or what the walk's `phases:` starts it in.
+        self.phases=dict(definition.get("phases",{}) or {})
         self.history=[]
         self.messages={}
         self.pending={}
@@ -1249,7 +1252,17 @@ class Walk:
         if machine=="found_item":return self.current["found_items"].get(self.ctx.get("args",{}).get("found","default"),"found")
         if machine=="seat":return self.seat_state(self.subject) if self.subject is not None else None
         if machine=="flag_thread":return self.flag_threads.get(self.thread_key(),{}).get("state","asked")
+        if machine=="phase":return self.phases.get(self.phase_key(),"open")
         return self.shared[machine] if machine in self.shared else self.current["states"].get(machine)
+    def phase_key(self,named=None):
+        """KP S5.9 T3: the phase a message is about, as kp-engine's Machines reads it — the phase its `args.phase` names, else its
+        stage's: `<effort>/P<n>` of a whole id, `P<n>` of a walk's `S<n.m>`."""
+        phase=named if named is not None else self.ctx.get("args",{}).get("phase")
+        if isinstance(phase,str) and re.match(r"^([A-Z][A-Z0-9-]*/)?P[0-9]+$",phase):return phase
+        stage=str(self.ctx.get("stage",self.stage))
+        if "/" in stage:return stage.rsplit("/",1)[0]
+        match=re.match(r"^S([0-9]+)\.",stage)
+        return f"P{match.group(1)}" if match else stage
     def thread_key(self):
         """The thread of the message being read: the first message of its chain of replies, as the mailroom gives a reply its
         reply's thread (contracts.md §2.1, §2.2) — a message that answers none is its own."""
@@ -1270,6 +1283,9 @@ class Walk:
             self.seats[self.subject]=state
             self.bound[self.subject]=self.ctx.get("stage",self.stage)
             if self.subject not in self.first_moved:self.first_moved.append(self.subject)
+            return
+        if machine=="phase":
+            self.phases[self.phase_key()]=state
             return
         if machine in self.shared:self.shared[machine]=state
         else:self.current["states"][machine]=state
@@ -1356,7 +1372,14 @@ class Walk:
         name=ref["fact"]
         params={key:self.value(value) for key,value in ref.items() if key not in COMPARISONS|{"fact"}}
         if name=="stage.state":return self.state("stage")
-        if name=="phase.state":return self.state("phase")
+        if name=="phase.state":return self.phases.get(self.phase_key(params.get("phase")),"open")
+        # KP S5.9 T3: the phase before the one named has exited — `P0` has none before it — as kp-engine's Answers says it.
+        if name=="phase.before_exited":
+            phase=params.get("phase")
+            match=re.match(r"^(.*?)P([0-9]+)$",phase) if isinstance(phase,str) else None
+            if match is None:return MISSING
+            n=int(match.group(2))
+            return n==0 or self.phases.get(f"{match.group(1)}P{n-1}","open")=="exited"
         if name=="budget.left":return self.budget_left(params.get("budget"))
         # KP S5.8 T11: whether the sender may add to the budget, as kp-engine's Answers says it — the Admin any the rules name; another
         # sender when its role is one the budget's tops_up names (`reports_to`: the manager of the budget's first role).
@@ -1406,7 +1429,7 @@ class Walk:
             if verdicts:return [item["id"] for item in verdicts[-1]["args"].get("blockers",[])]
         observed=self.current["facts"].get(name,MISSING)
         if isinstance(observed,dict):
-            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer","name") if field in params),None)
+            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer","name","phase") if field in params),None)
             return observed.get(str(key),MISSING)
         return observed
     def value(self,value):
@@ -1936,7 +1959,7 @@ class Walk:
              "no rule reads it, though a requirement `msg: by` could",
         "rule":"which robot rule woke a seat, as `by` — the robot is the wake's `role`, which is held",
     }
-    HELD={"contexts","shared","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads","held_back"}
+    HELD={"contexts","shared","phases","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads","held_back"}
     def ended(self,order,error):
         """An order's end, printed as `END` with the order, and the walk's verdict on it: (passed, the line to print). The
         end holds everything the walk keeps but what LEFT_OUT and the two lists after it name, each with its reason
@@ -1951,7 +1974,7 @@ class Walk:
         (`waiting`). A record is held whole but for the fields LEFT_OUT_OF_A_RECORD names."""
         unnamed=sorted(set(self.__dict__)-self.HELD-set(self.LEFT_OUT))
         unnamed+=sorted({f"contexts.{key}" for context in self.contexts.values() for key in context if key not in ("states","previous","found_items","counters","facts")})
-        unnamed+=sorted(f"shared.{key}" for key in self.shared if key not in ("presence","phase"))
+        unnamed+=sorted(f"shared.{key}" for key in self.shared if key not in ("presence",))
         if unnamed:raise RuntimeError(f"walk {self.name}: its end neither holds nor leaves out {', '.join(unnamed)}")
         counters={stage:{name:value for name,value in sorted(context["counters"].items()) if value} for stage,context in self.contexts.items()}
         counters={stage:values for stage,values in counters.items() if values}
@@ -1972,7 +1995,7 @@ class Walk:
              "found":{stage:dict(sorted(context["found_items"].items())) for stage,context in self.contexts.items() if context["found_items"]},
              **({"machines":{stage:states for stage,states in others.items() if states}} if any(others.values()) else {}),
              "facts":{stage:context["facts"] for stage,context in self.contexts.items()},
-             "presence":self.shared["presence"],"phase":self.shared["phase"],"counters":counters,
+             "presence":self.shared["presence"],"phases":dict(sorted(self.phases.items())),"counters":counters,
              "fires":{json.dumps(key):count for key,count in sorted(self.kind_fires.items(),key=lambda item:json.dumps(item[0]))},
              "log":sorted(described(record) for record in self.history),
              "messages":sorted(described(message) for message in self.messages.values()),

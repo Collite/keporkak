@@ -1,0 +1,48 @@
+# S5.9 T3, DONE (architecture.md §10.5, §10.12): the hand-over asks the Admin's own signature. `sudo kp as principal hand-over …`
+# is his `as-role`, delivered, and then the Principal's message by bora-cli — from the Principal, so the hand-over's `signed: bora`
+# refuses it: `as` stands over who may send and over nothing else. The Admin's hand-over without sudo is unsigned and refused too.
+# The phase stays `open`.
+# Supplied observations; this walk never runs external actions.
+name: a-hand-over-spoken-for-a-role-or-unsigned-is-refused
+stage: S9.1
+initial: planned
+final: planned
+phases:
+  P8: exited
+seats:
+  principal-1: principal
+facts:
+  handover.passes: true
+  refusals.today: 0
+  bora.present: true
+  seat.name:
+    principal: principal-1
+steps:
+- id: as-1
+  who: bora
+  kind: as-role
+  signed: bora
+  args:
+    role: principal
+    kind: hand-over
+  expect:
+    state: planned
+- who: principal
+  by: bora-cli
+  kind: hand-over
+  args:
+    file: phase-p9.md
+    phase: P9
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: planned
+- who: bora
+  kind: hand-over
+  args:
+    file: phase-p9.md
+    phase: P9
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: planned

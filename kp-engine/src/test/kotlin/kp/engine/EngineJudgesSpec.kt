@@ -102,6 +102,12 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-tell-of-the-admins-is-answered-by-its-seat") shouldBe walkerTrace("a-tell-of-the-admins-is-answered-by-its-seat")
         // S5.7 T4: the Admin speaks for the TeamLead — a kind he may not send himself delivered as its own, its guard still refusing.
         engineTrace("the-admin-speaks-for-the-teamlead") shouldBe walkerTrace("the-admin-speaks-for-the-teamlead")
+        // S5.9 T3: the hand-over — delivered once its file passes and the phase before exited; refused from a seat, as a role, unsigned.
+        engineTrace("a-hand-over-opens-the-phase") shouldBe walkerTrace("a-hand-over-opens-the-phase")
+        engineTrace("a-hand-over-opens-the-phase").map { it.refused } shouldBe listOf(true, false, false, true)
+        engineTrace("a-hand-over-waits-for-the-phase-before-to-exit") shouldBe walkerTrace("a-hand-over-waits-for-the-phase-before-to-exit")
+        engineTrace("a-hand-over-sent-by-a-seat-is-refused") shouldBe walkerTrace("a-hand-over-sent-by-a-seat-is-refused")
+        engineTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused") shouldBe walkerTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused")
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")

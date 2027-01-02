@@ -1,0 +1,25 @@
+# S5.9 T3 (architecture.md §10.12): a phase is handed over only after the phase before it has exited with its retro delivered — the
+# exit's own guard asked the retro (PHASE-01). The Admin's signed hand-over of P9, its file passing its check, is refused while P8 has
+# not exited; the phase stays `open`, with today's rules.
+# Supplied observations; this walk never runs external actions.
+name: a-hand-over-waits-for-the-phase-before-to-exit
+stage: S9.1
+initial: planned
+final: planned
+seats:
+  principal-1: principal
+facts:
+  handover.passes: true
+  seat.name:
+    principal: principal-1
+steps:
+- who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p9.md
+    phase: P9
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: planned

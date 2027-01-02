@@ -21,6 +21,9 @@ internal class Answers(private val evaluation: Evaluation) {
         return when (ref.name) {
             "stage.state" -> stage?.let { machines.state(STAGE_MACHINE, it) }?.let(Datum::Text)
             "phase.state" -> (param("phase") ?: stage?.let(::phaseOf))?.let { machines.state(PHASE_MACHINE, it) }?.let(Datum::Text)
+            // KP S5.9 T3 (architecture.md §10.12): the phase before the one named — `P<n-1>` of its effort — has exited, which its exit
+            // asked with its retro delivered (PHASE-01); the first phase of an effort, `P0`, has none before it.
+            "phase.before_exited" -> param("phase")?.let(::beforeExited)
             "seat.state" -> param("seat")?.let { machines.state(SEAT_MACHINE, it) }?.let(Datum::Text)
             "seat.inbox_replayed" -> param("seat")?.let { Datum.Bool(state.unread(it).isEmpty()) }
             "bora.present" -> Datum.Bool(machines.state(PRESENCE_MACHINE, BORA) == PRESENT)
@@ -56,6 +59,14 @@ internal class Answers(private val evaluation: Evaluation) {
             "budget.left" -> param("budget")?.let { name -> evaluation.left(name)?.let { Datum.of(it) } }
             else -> null
         }
+    }
+
+    /** KP S5.9 T3: whether the phase before [phase] has exited — true for an effort's `P0`; unknown for no phase id. */
+    private fun beforeExited(phase: String): Datum? {
+        if (!PHASE_ID.matches(phase)) return null
+        val n = phase.substringAfterLast("/P").toIntOrNull() ?: return null
+        if (n == 0) return Datum.Bool(true)
+        return Datum.Bool(machines.state(PHASE_MACHINE, "${phase.substringBeforeLast("/P")}/P${n - 1}") == EXITED_PHASE)
     }
 
     /** KP S5.5 T6: the Admin may add to any budget the rules name; another sender, when a role it holds is one the budget's `tops_up` names. */
@@ -159,7 +170,7 @@ internal fun phaseOf(stage: String): String = stage.substringBeforeLast('/')
  */
 internal fun machineRead(fact: String): String? = when (fact) {
     "stage.state" -> STAGE_MACHINE
-    "phase.state" -> PHASE_MACHINE
+    "phase.state", "phase.before_exited" -> PHASE_MACHINE
     "seat.state", "seat.inbox_replayed" -> SEAT_MACHINE
     "bora.present", "bora.absent_since" -> PRESENCE_MACHINE
     "thread.state", "thread.open" -> FLAG_MACHINE
@@ -167,6 +178,8 @@ internal fun machineRead(fact: String): String? = when (fact) {
 }
 
 internal const val NOW = "now"
+/** KP S5.9 T3: the phase machine's last state. */
+private const val EXITED_PHASE = "exited"
 internal const val BORA = "bora"
 internal const val PRESENT = "present"
 private const val STAGES = "stages"

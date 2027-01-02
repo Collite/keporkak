@@ -47,6 +47,11 @@ class Walk(
      * reads it (S4.17 T4): a walk whose seats are asked for on the way starts them `provisioned`, not seeded.
      */
     val seatsStart: String = READY,
+    /**
+     * KP S5.9 T3: the state each phase the walk names starts in, `phases:` — by the phase as the walk writes it, `P<n>` — where a
+     * phase that no step has moved is `open`, as the walker's `phases` reads it.
+     */
+    val phases: Map<String, String> = emptyMap(),
 ) {
     /** One step, as the walk writes it; [fields] holds every key. */
     class Step(val fields: Map<String, Datum>) {
@@ -91,7 +96,7 @@ class Walk(
     }
 
     /** This walk with its steps replaced by [steps]. */
-    fun withSteps(steps: List<Step>): Walk = Walk(name, stage, seats, facts, steps, initial, stages, final, expectedCounts, claudeSeats, fixtures, file, seatsStart)
+    fun withSteps(steps: List<Step>): Walk = Walk(name, stage, seats, facts, steps, initial, stages, final, expectedCounts, claudeSeats, fixtures, file, seatsStart, phases)
 
     /**
      * The walk's Claude seats (S2.5; contracts.md §12, Amendment 27): with live seats, a step whose `who` is one of [seats]
@@ -160,6 +165,7 @@ class Walk(
                 path.resolveSibling(path.fileName.toString().removeSuffix(".yaml")).takeIf { it.isDirectory() },
                 path.toAbsolutePath().normalize(),
                 text("seats_start") ?: READY,
+                fields(walk["phases"]).mapValues { (it.value as Datum.Text).value },
             )
         }
 
@@ -189,7 +195,8 @@ class Walk(
 
 /**
  * Facts from a walk's table, looked up the walker's way (`check-rules.py`): a plain value, or a map keyed by the first
- * parameter the fact is asked with of `of`, `seat`, `id`, `dimension`, `subscription`, `pointer`. A fact not in the
+ * parameter the fact is asked with of `of`, `seat`, `id`, `dimension`, `subscription`, `pointer`, `name`, `phase` (KP S5.9: a
+ * hand-over's map, by its phase). A fact not in the
  * table is unknown.
  */
 class TableFacts(initial: Map<String, Datum> = emptyMap()) : FactSource {
@@ -203,7 +210,7 @@ class TableFacts(initial: Map<String, Datum> = emptyMap()) : FactSource {
     override fun observe(fact: FactRef, stage: String?): Datum? = lookup(table[fact.name], fact)
 
     companion object {
-        private val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name")
+        private val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name", "phase")
 
         /** [value] as [fact] reads it: plain, or keyed by the first of its parameters the walker keys by. */
         fun lookup(value: Datum?, fact: FactRef): Datum? {

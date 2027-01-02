@@ -572,6 +572,39 @@ internal class Views(
         return listOf(head) + rows + differ + "nothing was sent: a dry move"
     }
 
+    /**
+     * KP S5.9 T3: what the hand-over of [phase] from [file] would do, as the office reads it now — whether the file passes its check,
+     * where the phase and the phase before stand, the budgets it opens and the positions it sets — and that nothing was sent. What
+     * the office cannot read is said so: `just handover-check` names each problem.
+     */
+    fun handOverDry(file: String, phase: String): List<String> {
+        fun fact(name: String): kp.engine.Datum? = world.observe(kp.engine.FactRef(name, mapOf(PHASE_WORD to kp.engine.Datum.Text(phase))), null)
+        fun shown(datum: kp.engine.Datum?): String = when (datum) {
+            null -> "not read — just handover-check $file says why"
+            is kp.engine.Datum.Fields -> datum.fields.entries.joinToString(" · ") { (key, value) -> "$key ${(value as? kp.engine.Datum.Text)?.value ?: value.json()}" }.ifEmpty { "none" }
+            is kp.engine.Datum.Text -> datum.value
+            else -> datum.json()
+        }
+        val state = office.state.machine(PHASE_WORD, phase)?.state ?: OPEN_PHASE
+        val n = phase.substringAfterLast("/P").toIntOrNull()
+        val before = n?.takeIf { it > 0 }?.let { "${phase.substringBeforeLast("/P")}/P${it - 1}" }
+        val passes = when (fact("handover.passes")) {
+            kp.engine.Datum.Bool(true) -> "passes"
+            kp.engine.Datum.Bool(false) -> "does not pass — just handover-check $file names each problem"
+            else -> "not read — just handover-check $file says why"
+        }
+        return listOf(
+            "hand-over of $phase from $file",
+            "   check: $passes",
+            "   the phase: $state" + if (state == OPEN_PHASE) " — never handed over" else " — a hand-over leaves only open",
+            "   the phase before: " + (before?.let { "$it ${office.state.machine(PHASE_WORD, it)?.state ?: OPEN_PHASE}" } ?: "none — the effort's first"),
+            "   budgets: ${shown(fact("handover.budget"))}",
+            "   positions: ${shown(fact("handover.positions"))}",
+            "   done: ${shown(fact("handover.done"))}",
+            "nothing was sent: a dry hand-over",
+        )
+    }
+
     private fun literal(literal: kp.rules.Literal): String = when (literal) {
         is kp.rules.Literal.Text -> literal.value
         is kp.rules.Literal.Number -> literal.value.toPlainString()
@@ -904,6 +937,8 @@ internal class Views(
         private const val NO_GAUGE = "the rules name no gauge"
         private const val SHA_SHOWN = 12
         private const val PHASE_WORD = "phase"
+        /** KP S5.9 T3: the state a phase no record moved is in. */
+        private const val OPEN_PHASE = "open"
         const val BUDGET = "budget"
         private const val NOTHING_SPENT = "no budget has been spent from yet"
         /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */

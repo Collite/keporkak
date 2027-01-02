@@ -53,6 +53,8 @@ class KpCommands(
             // KP S5.8 T7, T9, T13: a gauge moved, or a dry move; the settings in force.
             GAUGE_COMMAND -> gauge(args, peer, out)
             SETTINGS -> if (args.isNotEmpty()) usage(out, "kp settings") else print(out, table.view(Views.SETTINGS)!!.text())
+            // KP S5.9 T3: a phase handed over, or what its hand-over would do.
+            HANDOVER -> handover(args, peer, out)
             MESSAGES -> messages(args, out)
             LOG -> log(args, out)
             TRANSCRIPT -> transcript(args, out)
@@ -197,6 +199,38 @@ class KpCommands(
         val instead = if (now || scope == PHASE) null else "   (until S5.9's hand-over, a company's or a project's move is said --now: sudo kp gauge " +
             "${printable(name)} ${printable(position)}${if (scope == PROJECT) " $PROJECT_FLAG" else ""} $NOW_FLAG)"
         return written(out, peer, input(GAUGE_KIND, args = gaugeArgs), instead)
+    }
+
+    /**
+     * KP S5.9 T3 (D-353, D-383; architecture.md §10.12): `kp handover <file> [--dry]` — [file] the hand-over's path, in the project
+     * checkout or from it (`toy/phase-p2.md`), in an effort's folder and named `phase-p<n>.md`. With `--dry`, what the hand-over would
+     * do — its check, the phase and the phase before, its budgets and its positions — and nothing sent; without it the kind
+     * `hand-over`, signed under sudo, naming the file and the phase. The mailroom judges it as any message: kp decides nothing.
+     */
+    private fun handover(args: List<String>, peer: Peer, out: Out): Int {
+        val dry = args.count { it == DRY_FLAG }
+        val words = args.filter { it != DRY_FLAG }
+        if (words.size != 1 || dry > 1) return usage(out, HANDOVER_FORM)
+        val (file, phase) = handedOver(words.single())
+            ?: return NOT_FOUND.also { out.line("kp: ${printable(words.single())} is no hand-over of the project: <an effort's folder>/phase-p<n>.md in ${office.project}") }
+        if (dry == 1) return print(out, views.handOverDry(file, phase))
+        return submit(out, peer, input(HAND_OVER, args = mapOf(FILE_ARG to JsonPrimitive(file), PHASE_ARG to JsonPrimitive(phase))))
+    }
+
+    /**
+     * KP S5.9 T3: [word] as a hand-over's file — its path from the project checkout, and the phase its effort's folder and its name
+     * say, `<effort>/P<n>`; null when it is no `phase-p<n>.md` in a folder an effort of the office's project names.
+     */
+    private fun handedOver(word: String): Pair<String, String>? {
+        val given = runCatching { java.nio.file.Path.of(word) }.getOrNull() ?: return null
+        val project = office.project.toAbsolutePath().normalize()
+        val path = (if (given.isAbsolute) given else project.resolve(given)).normalize()
+        if (!path.startsWith(project)) return null
+        val n = HANDOVER_NAME.matchEntire(path.fileName.toString())?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        val folder = project.relativize(path).parent?.toString().orEmpty()
+        val efforts = office.rules.ruleSet.pool.offices[office.name]?.project?.efforts.orEmpty()
+        val effort = efforts.entries.firstOrNull { (_, named) -> java.nio.file.Path.of(named).normalize().toString().let { if (it == ".") "" else it } == folder }?.key ?: return null
+        return project.relativize(path).toString() to "$effort/P$n"
     }
 
     /**
@@ -818,6 +852,12 @@ class KpCommands(
         const val REASON_FIELD = "reason"
         const val SHA_SHOWN = 12
         const val GAUGE_FORM = "kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now] [--dry]"
+        /** KP S5.9 T3: the Admin's hand-over of a phase — the command, its kind, its args, its file's name and its words. */
+        const val HANDOVER = "handover"
+        const val HAND_OVER = "hand-over"
+        const val FILE_ARG = "file"
+        val HANDOVER_NAME = Regex("^phase-p([0-9]{1,6})\\.md$")
+        const val HANDOVER_FORM = "kp handover <file> [--dry] — the file is <an effort's folder>/phase-p<n>.md in the project checkout"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
         val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS, LOG)
@@ -853,6 +893,9 @@ class KpCommands(
             "sudo kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now]",
             "                                   moves a gauge — the company's, the project's or a phase's; --now reaches a running phase",
             "kp gauge <name> <position> [--project | --phase <p>] --dry   what the move would change; nothing is sent",
+            "sudo kp handover <file>            hands a phase over: its file, <effort's folder>/phase-p<n>.md, checked; the phase opens, its",
+            "                                   budgets and positions from the file; the Principal writes its lists and is woken with it",
+            "kp handover <file> --dry           what the hand-over would do: its check, the phase before, the budgets, the positions",
             "kp show h-<seq>                    one hold's page: its chain, then each link on a line of its own",
             "kp transcript <seat> [--tail <n>] [--follow]",
             "                                   the seat's transcript; --follow then each line as it is written",

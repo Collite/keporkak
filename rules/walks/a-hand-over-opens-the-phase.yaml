@@ -1,0 +1,56 @@
+# S5.9 T3 (contracts.md §4 "For S5.9", Amendment 136; D-353, D-383; architecture.md §10.12): the Admin approved every stage and the
+# Planner wrote every list; a phase could not be handed over. Now `sudo kp handover <file>` sends his own signed `hand-over`: refused
+# while the file does not pass its check; delivered once it does, the phase before having exited — the phase goes `open →
+# handed_over` (PHASE-06), the project is committed and pushed, the Principal is woken with the file. A second hand-over of the same
+# phase is refused: PHASE-06 leaves `open` only. kp-daemon's TheHandOverSpec sends the same through `kp handover`.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-hand-over-opens-the-phase
+stage: S9.1
+initial: planned
+final: planned
+phases:
+  P8: exited
+seats:
+  principal-1: principal
+facts:
+  handover.passes: false
+  seat.name:
+    principal: principal-1
+steps:
+- who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p9.md
+    phase: P9
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: planned
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p9.md
+    phase: P9
+  facts:
+    handover.passes: true
+  expect:
+    state: planned
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect:
+    state: planned
+- who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p9.md
+    phase: P9
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: planned

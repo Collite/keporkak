@@ -146,12 +146,16 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         if (ref.name == "now") return Datum.Text(now())
         val value = facts.getValue(current)[ref.name] ?: return null
         if (value !is Datum.Fields) return value
-        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name").firstNotNullOfOrNull { ref.params[it] } ?: return null
+        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name", "phase").firstNotNullOfOrNull { ref.params[it] } ?: return null
         return value.fields[key.text() ?: key.json()]
     }
 
     fun run(): List<TraceStep> {
         stage(current)
+        // KP S5.9 T3: each phase the walk's `phases:` starts elsewhere than `open`, as its record would have left it.
+        definition["phases"].fields().forEach { (phase, state) ->
+            if (state.text() != "open") write("""{"event":"transition","machine":"phase","subject":"${phaseId(phase)}","from":"open","to":"${state.text()}","cause":"m-walk-000000"}""")
+        }
         definition["seats"].fields().keys.forEach { seat ->
             write("""{"event":"transition","machine":"seat","subject":"$seat","from":"provisioned","to":"ready","cause":"m-walk-000000"}""")
         }
@@ -345,7 +349,11 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         val kind = step.getValue("kind").text()!!
         val who = step["who"].text() ?: master.kinds.getValue(kind).from.first()
         val replyTo = step["re"].text()?.let { messages.getValue(ids.getValue(it)) } ?: emitted(kind, index)
-        val args = step["args"] ?: Datum.Fields(emptyMap())
+        // KP S5.9 T3: a phase the step names as the walk writes it, `P<n>`, is this harness's phase of that number ([phaseId]).
+        val args = (step["args"] ?: Datum.Fields(emptyMap())).let { given ->
+            val phase = given.fields()["phase"].text()?.takeIf { PHASE_WORD.matches(it) } ?: return@let given
+            Datum.Fields(given.fields() + ("phase" to Datum.Text(phaseId(phase))))
+        }
         val to = when (val destination = master.kinds.getValue(kind).to) {
             is Destination.Parties -> destination.names.first()
             is Destination.Reply -> replyTo!!.from.value
@@ -398,6 +406,12 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         }
     }
 }
+
+/** KP S5.9 T3: a phase as a walk writes it, `P<n>`. */
+private val PHASE_WORD = Regex("^P[0-9]+$")
+
+/** KP S5.9 T3: a walk's phase `P<n>` as this harness plays it — of its effort, `WALK`. */
+private fun phaseId(phase: String): String = if ('/' in phase) phase else "WALK/$phase"
 
 /** The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold expected. */
 fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles { file -> file.name.endsWith(".yaml") }!!.sorted().mapNotNull { file ->

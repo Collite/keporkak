@@ -3383,10 +3383,15 @@ seat:
         role:
           arg: role
 phase:
+  # KP S5.9 (D-353 to D-356; architecture.md §10.12): a phase handed over by the Admin is `handed_over` — the Principal writes its lists
+  # inside its budgets — and `stopped` at a budget's end, a hold whose release is the Admin's. A phase never handed over stays `open`,
+  # its first state, with today's arrows and guards: no record of it moves, and none of the log before this stage does.
   states:
   - open
   - exit_pending
   - exited
+  - handed_over
+  - stopped
   transitions:
   - from: open
     to: exit_pending
@@ -3455,6 +3460,25 @@ phase:
       args:
         rule: PHASE-05
         failed_guard: "conflict: the push met a conflict outside the office's own files — name a side with settle, or ask Bora"
+  - from: open
+    to: handed_over
+    kind: hand-over
+    guard: 'S5.9 T3 (D-353, D-383): the Admin''s own signed hand-over, no seat''s and not spoken for a role — the file passes its check
+      (handover.passes) and the phase before has exited, its retro delivered (phase.before_exited): the phase opens, the project is
+      committed and pushed, and the Principal is woken with the file'
+    id: PHASE-06
+    'on': message
+    require:
+    - signed: bora
+    - fact: handover.passes
+      phase:
+        arg: phase
+    - fact: phase.before_exited
+      phase:
+        arg: phase
+    effects:
+    - do: project.commit_push
+      with: {}
 presence:
   states:
   - present
