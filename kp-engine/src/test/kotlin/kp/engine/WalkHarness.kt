@@ -415,12 +415,22 @@ private val PHASE_WORD = Regex("^P[0-9]+$")
 /** KP S5.9 T3: a walk's phase `P<n>` as this harness plays it — of its effort, `WALK`. */
 private fun phaseId(phase: String): String = if ('/' in phase) phase else "WALK/$phase"
 
-/** The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold expected. */
-fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles { file -> file.name.endsWith(".yaml") }!!.sorted().mapNotNull { file ->
-    val definition = parseDatum(pythonWalk(file.readText().lines().first { it.startsWith("name: ") }.removePrefix("name: ")).single { it.startsWith("WALK ") }.removePrefix("WALK ")) as Datum.Fields
+/**
+ * The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold
+ * expected. KP S5.9: each walk's steps as the walker reads them, asked once for all (`check-rules.py --definitions`).
+ */
+fun walksThatNeedNoRobot(): List<String> = definitions().mapNotNull { definition ->
     val steps = (definition.fields["steps"] as Datum.Items).items.map { it.fields() }
     val robotic = steps.any { step -> step["by"].text()?.startsWith("robot:") == true || step["event"] != null || step["expect"].fields().keys.any { it in setOf("sends", "wakes", "rules", "held") } }
     definition.fields["name"].text().takeUnless { robotic }
+}
+
+/** KP S5.9: every walk of rules/walks/ as the walker reads it, in one run of it. */
+private fun definitions(): List<Datum.Fields> {
+    val process = ProcessBuilder(File(root, "build/python/bin/python").path, "scripts/check-rules.py", "--definitions").directory(root).redirectErrorStream(true).start()
+    val output = process.inputStream.bufferedReader().readLines()
+    check(process.waitFor() == 0) { output.joinToString("\n") }
+    return output.filter { it.startsWith("WALK ") }.map { parseDatum(it.removePrefix("WALK ")) as Datum.Fields }
 }
 
 /** S5.6 T4: the result a walk's step gives for a performer that waits. */

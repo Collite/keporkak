@@ -40,6 +40,13 @@ RulesLoader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:tru
 def load_yaml(text):
     return yaml.load(text, Loader=RulesLoader)
 
+# KP S5.9: every walk of rules/walks/ as it is written, a `WALK <json>` line each, and nothing checked — what kp-engine's
+# walksThatNeedNoRobot reads of each walk's steps, at once (asked a walk at a time it outran the spec's five minutes).
+if "--definitions" in sys.argv:
+    for path in sorted((ROOT / "rules/walks").glob("*.yaml")):
+        print("WALK "+json.dumps(load_yaml(path.read_text()),sort_keys=True))
+    sys.exit(0)
+
 # Exercise the same command-line validator on small, isolated rule documents.
 if "--self-test" in sys.argv:
     total = failures = 0

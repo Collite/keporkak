@@ -16,7 +16,7 @@
 #
 # The lint's own specs (`just lint` ran them a moment before)
 kp-rules:DecidesNothingSpec              lint
-kp-engine:WalksCoveredSpec               lint · 130 s
+kp-engine:WalksCoveredSpec               lint · 9 s (S5.9: the walks read in one run of the walker)
 kp-mailroom:EveryRobotRuleSpec           lint
 #
 # Over 20 s

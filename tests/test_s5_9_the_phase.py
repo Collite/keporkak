@@ -114,13 +114,13 @@ class ListCheckLevels(unittest.TestCase):
     def test_a_test_with_no_level_is_advice_in_a_phase_never_handed_over(self):
         code, out = self.checked()
         self.assertEqual(code, 0, out)
-        self.assertIn("--   advice: line 13: kp-facts:HandOverFactsSpec carries no level [L1], [L2] or [L3] — a phase handed over would refuse it", out)
+        self.assertIn("--   advice: line 18: kp-facts:HandOverFactsSpec carries no level [L1], [L2] or [L3] — a phase handed over would refuse it", out)
 
     def test_a_test_with_no_level_fails_in_a_phase_handed_over(self):
         (self.folder / "phase-p9.md").write_text("---\n---\n")
         code, out = self.checked()
         self.assertEqual(code, 1, out)
-        self.assertIn("FAIL level: line 13: kp-facts:HandOverFactsSpec carries no level [L1], [L2] or [L3] — its phase was handed over", out)
+        self.assertIn("FAIL level: line 18: kp-facts:HandOverFactsSpec carries no level [L1], [L2] or [L3] — its phase was handed over", out)
 
     def test_every_test_with_its_level_and_the_gate_read(self):
         (self.folder / "phase-p9.md").write_text("---\n---\n")
