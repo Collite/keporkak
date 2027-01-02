@@ -291,14 +291,18 @@ class HeroesSpec : FreeSpec({
         sweep.onMaster shouldBe requirements.size
         sweep.swept shouldBe (requirements - sweep.exceptions.map { it.requirement }.toSet()).size
         sweep.reasons() shouldBe listOf(
-            "100 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
-                "T-01#1-6 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
+            "120 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
+                "T-128#1 (re-plan), T-01#1-7 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
                 "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-96#4-5 (qa-report), T-97#4-5 (qa-report), T-98#4-5 (qa-report), " +
                 "T-99#4-5 (qa-report), T-100#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
                 "T-30#1 (ruling), T-31#1 (ruling), T-126#1,4 (ruling), T-127#1,4 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1-2 (stage-exit), T-47#1 (deploy-done), T-48#1-2 (stage-exit), " +
                 "T-50#3 (deploy-failed), T-51#1-2 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), " +
                 "T-60#1 (re-seated), T-113#1-7 (merge), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-3 (seat-gone), " +
-                "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-4 (phase-exit-request), PHASE-02#1 (approval), PRESENCE-04#1 (gauge-move), PRESENCE-05#1 (budget-set)",
+                "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-5 (phase-exit-request), PHASE-02#1 (approval), PHASE-06#1-5 (hand-over), PHASE-17#1,3 (phase-exit-request), " +
+                "PHASE-09#1 (re-plan), PHASE-10#1 (re-plan), PHASE-11#1 (re-plan), PHASE-12#1 (re-plan), PHASE-15#1-3 (reverse), PHASE-16#1-3 (reverse), PRESENCE-04#1 (gauge-move), PRESENCE-05#1 (budget-set)",
+            // KP S5.9: a phase handed over, the sweep's since its worlds seed the hand-over — T-01#7 and the kind's phase not stopped; PHASE-01#5 a
+            // phase never handed over; PHASE-06 the hand-over's; the re-plan's phase arrows and T-128 (--completed) its kind's `phase.state`;
+            // PHASE-17 the Principal's exit (#2, #4 are swept); PHASE-15 and -16 the reverse's.
             // S6.6 T5: T-126 and T-127, a merge by the Admin's hand — #1 his signature, #4 the pull request merged, which the kind asks in an `any`.
             // KP S5.8 T7, T10: PRESENCE-04 and -05 ask settings.write on the Admin's signed gauge-move and budget-set, each signed as its kind is.
             // S5.17: part A takes the count of STATUS entries out of T-44, T-48, T-51 and PHASE-01; SEAT-67 is judged on seat.start's result.
@@ -312,24 +316,27 @@ class HeroesSpec : FreeSpec({
             // S4.2: T-101 and T-102, a roll and a revert that failed, each beside the roll or revert that ended ok.
             // S4.26: T-104 to T-109, T-111 and T-112, the results of run.keep, office.build and office.swap judged once the stage
             // is exited — T-110, Bora's ruling swap, is a message's and swept. S4.5: T-114 and T-115, the conformance's result.
-            "70 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
+            // KP S5.9 T7: PHASE-14, the re-plan's push that failed.
+            "71 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
                 "T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-89#1-2, T-86#1-2, T-93#1, T-63#1, T-64#1, T-90#1-2, T-87#1-2, T-94#1, " +
                 "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, T-104#1, T-105#1, T-106#1, T-107#1, T-108#1, T-109#1, T-111#1, T-112#1, T-114#1, T-115#1, T-119#1, T-120#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, SEAT-67#1, " +
-                "PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
-            "23 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
-                "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55), T-113#9,11 (T-35)",
+                "PHASE-03#1, PHASE-04#1, PHASE-05#1-2, PHASE-14#1",
+            // KP S5.9 T9: the Admin's re-plan --completed (PHASE-11, -12) is the later candidate beside his re-plan without it (PHASE-09, -10).
+            "25 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
+                "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55), T-113#9,11 (T-35), PHASE-11#2 (PHASE-09), PHASE-12#2 (PHASE-10)",
             // S5.6 T11: FLAG_THREAD-07 (an ask for an act, its default done) and -08 (any other ruling asked) tell a ruling-request apart.
             // KP S5.8 T5: T-24 reads the gauge fix_rounds from below (#3: under it T-21 fires) and the grant's round from above (#4: at it
             // T-29 fires); T-29 and T-34 read the gauge too (#4: under it T-21 fires) — the ladder's arrows stay apart.
-            "24 · it tells two candidates from the same state apart: breaking it fires the other: " +
+            // KP S5.9 T9: in a stopped phase, `completed` tells the Admin's re-plan (PHASE-10) from his recording a stage done (PHASE-12).
+            "25 · it tells two candidates from the same state apart: breaking it fires the other: " +
                 "T-15#1 (T-98), T-96#1 (T-99), T-97#1 (T-100), T-98#1 (T-15), T-99#1 (T-96), T-100#1 (T-97), T-21#3 (T-24), T-24#3 (T-21), T-24#4 (T-29), T-25#1 (T-26), T-26#1 (T-25), " +
                 "T-29#3 (T-34), T-29#4 (T-21), T-34#3 (T-29), T-34#4 (T-21), T-35#8 (T-38), T-35#10 (T-113), T-38#1 (T-35), T-70#1 (T-72), T-72#1 (T-70), T-113#8 (T-38), T-113#10 (T-35), " +
-                "FLAG_THREAD-07#1 (FLAG_THREAD-08), FLAG_THREAD-08#1 (FLAG_THREAD-07)",
+                "FLAG_THREAD-07#1 (FLAG_THREAD-08), FLAG_THREAD-08#1 (FLAG_THREAD-07), PHASE-10#2 (PHASE-12)",
             "5 · judged when a deadline passes, which no message carries: nothing is refused — an expiry that breaks it fires nothing: T-32#1, FLAG_THREAD-04#1-2, FLAG_THREAD-05#1-2",
             "5 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome), budget-set#2 (units)",
             "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
-            // S5.6 T5: SEAT-68, a late job's hold on its seat, is judged on the fact `job.late`.
-            "9 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, SEAT-68#1, PRESENCE-02#1, PRESENCE-03#1",
+            // S5.6 T5: SEAT-68, a late job's hold on its seat, is judged on the fact `job.late`. KP S5.9 T6: PHASE-07 and -08 on `budget.out`.
+            "11 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, SEAT-68#1, PHASE-07#1, PHASE-08#1, PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
             // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
             "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +

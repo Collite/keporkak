@@ -55,6 +55,8 @@ sealed interface Seed {
     data class Sent(
         val key: String, val kind: String, val from: String, val to: String, val args: Map<String, Datum> = emptyMap(), val messageClass: String = "A",
         val signed: Boolean = false, val stage: String? = CASE_STAGE, val read: Boolean = true, val deadline: String? = null,
+        /** KP S5.9: the earlier message it answers, by its key — its thread that message's. */
+        val re: String? = null,
     ) : Seed
 
     /** The flag machine's state of the thread of the message [key]. */
@@ -100,14 +102,16 @@ data class World(
             "subject" to t(subject), "from" to t(from), "to" to t(to), "cause" to t(cause),
             "counted" to counted.takeIf { it.isNotEmpty() }?.let { JsonObject(it.mapValues { (_, value) -> JsonPrimitive(value) }) })
         if (stageState != "planned") move("stage", CASE_STAGE, "planned", stageState, emptyMap())
-        seeds.forEach { seed ->
+        // KP S5.9: a seeded answer after the rest — the message it answers may be seeded again after it (a case's `re`, re-seeded).
+        val (answers, rest) = seeds.partition { it is Seed.Sent && it.re != null }
+        (rest + answers).forEach { seed ->
             when (seed) {
                 is Seed.Move -> move(seed.machine, seed.subject, seed.from, seed.to, seed.counted, seed.cause?.let(ids::getValue) ?: "sweep")
                 is Seed.Sent -> {
                     val id = "m-$OFFICE-%06d".format(next())
                     ids[seed.key] = id
-                    threads[seed.key] = id
-                    line("id" to t(id), "thread" to t(id), "from" to t(seed.from), "to" to t(seed.to), "kind" to t(seed.kind), "stage" to seed.stage?.let(::t),
+                    threads[seed.key] = seed.re?.let(threads::getValue) ?: id
+                    line("id" to t(id), "thread" to t(threads.getValue(seed.key)), "re" to seed.re?.let { t(ids.getValue(it)) }, "from" to t(seed.from), "to" to t(seed.to), "kind" to t(seed.kind), "stage" to seed.stage?.let(::t),
                         "subject" to t(seed.kind), "args" to seed.args.takeIf { it.isNotEmpty() }?.let { json(Datum.Fields(it)) }, "created" to t(EARLIER),
                         "signed" to JsonPrimitive(true).takeIf { seed.signed }, "by" to t(by(seed.from)), "deadline" to seed.deadline?.let(::t))
                     line("event" to t("delivered"), "id" to t(id), "to" to Json.parseToJsonElement("[\"${seed.to}\"]"), "class" to t(seed.messageClass),
