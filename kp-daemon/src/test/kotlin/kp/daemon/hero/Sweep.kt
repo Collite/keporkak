@@ -112,6 +112,8 @@ class Sweep internal constructor(
          * other reason is a failure, as is a requirement no world breaks alone, or one refused naming another requirement.
          */
         val REASONS: List<String> = listOf(
+            // KP S5.10 T3, T10: `undelegate` and `delegation-proposal` — their guards read the rule set's delegations and the ledger.
+            "a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10)",
             // KP S5.5 T6: `top-up` — its guard reads what is left of a budget, from records no world seeds.
             "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)",
             "written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind",
@@ -301,6 +303,7 @@ private class Sweeper(private val root: Path) {
             .sortedBy { if (controls.containsKey(it.id)) 0 else 1 }
         val control = if (targets.isEmpty()) control(kind, null) else targets.firstNotNullOfOrNull { control(kind, it) }
         if (control == null && kind.effects.any { it is kp.rules.Effect.Move }) return except(owned, "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)", kind.name)
+        if (control == null && kind.require.any { reads(it, DELEGATION_FACTS) || reads(it, LEDGER_FACTS) }) return except(owned, "a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10)", kind.name)
         if (control == null) return except(owned, "no world delivers its message and fires its transition: it cannot hold with the rest", targets.joinToString(" or ") { it.id }.ifEmpty { null })
         val broken = breakOnly(owned, control)
         // Only an arg can be unbreakable for its declaration; any other form no world breaks is one the sweep builds no world for (issue #37).
@@ -965,3 +968,14 @@ private class Sweeper(private val root: Path) {
             "thread.open", "thread.hops", "seat.state", "seat.inbox_replayed", "refusals.today", "phase.state")
     }
 }
+
+/** KP S5.10: whether [requirement] — or one it holds — reads a fact of the company's delegations, whose name begins [prefix]. */
+private fun reads(requirement: Requirement, prefix: String): Boolean = when (requirement) {
+    is Requirement.Fact -> requirement.fact.name.startsWith(prefix)
+    is Requirement.Any -> requirement.items.any { reads(it, prefix) }
+    is Requirement.Not -> reads(requirement.item, prefix)
+    else -> false
+}
+
+private const val DELEGATION_FACTS = "delegation."
+private const val LEDGER_FACTS = "ledger."

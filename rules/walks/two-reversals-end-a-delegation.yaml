@@ -1,4 +1,4 @@
-# KP S5.10 T9 (D-369; architecture.md §10.6): two reversals under one delegation end it. The Deputy re-seats two gone coders
+# KP S5.10 T9 (D-369; architecture.md §10.6): two reversals under one delegation end it. The Deputy re-seats a gone coder, twice,
 # for the Admin under the delegation `first` (DEP-17, for_the_admin); he reverses each act — a seat re-seated stays re-seated, and
 # the reversal says so in words. At the second the Deputy's robot tells him the delegation is ended (DEP-16); its file is not
 # edited. The Deputy's next act under it is refused, naming delegation.reversals: it is read from the log, so it stays ended over
@@ -10,7 +10,6 @@ initial: building
 final: building
 seats:
   coder-1: coder
-  coder-2: coder
   deputy-1: deputy
 seats_start: ready
 facts:
@@ -18,7 +17,7 @@ facts:
   seat.protocol_closed: false
   seat.tool_call_open_for: 0
   seat.inbox_replayed: true
-  bora.present: false
+  bora.present: true  # the Deputy acts whether the Admin is here or not
   delegation.admits: true
   delegation.item_open: true
   kind.reserved: false
@@ -114,7 +113,7 @@ steps:
   event:
     fact: seat.process_gone
   trigger:
-    seat: coder-2
+    seat: coder-1
   facts:
     seat.process_gone: true
   expect:
@@ -127,10 +126,10 @@ steps:
   by: robot:POOL-1
   kind: seat-gone
   args:
-    seat: coder-2
+    seat: coder-1
   expect:
     seats:
-      coder-2: gone
+      coder-1: gone
 - operation: seat.reseat
   request: gone-2
   result: failed
@@ -144,7 +143,7 @@ steps:
   by: robot:POOL-22
   kind: ruling-request
   args:
-    seat: coder-2
+    seat: coder-1
     default: reseat
     citation: SEAT-43
   expect:
@@ -159,7 +158,7 @@ steps:
   re: ask-2
   args:
     outcome: reseat
-    seat: coder-2
+    seat: coder-1
   facts:
     seat.process_gone: false
   expect:
@@ -176,10 +175,10 @@ steps:
   by: robot:POOL-14
   kind: re-seated
   args:
-    seat: coder-2
+    seat: coder-1
   expect:
     seats:
-      coder-2: ready
+      coder-1: ready
 - id: reverse-2
   who: bora
   kind: reverse
@@ -210,7 +209,7 @@ steps:
   re: ask-2
   args:
     outcome: reseat
-    seat: coder-2
+    seat: coder-1
   facts:
     delegation.reversals: 2
   expect:

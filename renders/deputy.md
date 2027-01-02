@@ -121,7 +121,7 @@ Named thresholds: flap_events = 2 · flap_window = 1h · median_factor = 2
 - **DEP-5** on seat-gone is delivered: when two seat-gone events within an hour; if bora.present = False and log.count (kind=seat-gone, scope=seat, window=robot.flap_window) ≥ robot.flap_events → send anomaly-stop to pool
 - **DEP-6** on budget.vs_daily_median changes: when consumption above twice the daily median; if bora.present = False and budget.vs_daily_median (subscription=trigger.subscription) > robot.median_factor → send anomaly-stop to pool
 - **DEP-7** on git.stray_changes changes: when a stray change is observed in a main checkout; if bora.present = False and git.stray_changes > 0 → send anomaly-stop to teamlead
-- **DEP-8** on presence turns present: when presence turns present → send digest to bora
+- **DEP-8** on presence turns present: when presence turns present; if bora.present = False → send digest to bora
 - **DEP-16** on reverse is delivered: when the Admin reverses an act of the Deputy's, and the reversals under its delegation reach the number that ends one; if delegation.reversals (kind=reverse, signed_by=delegate) = engagement.delegations.reversals_to_end → send delegation-ended to bora
 - **DEP-17** on ruling-request is delivered: when an item for the Admin that a delegation in force admits is delivered to him; if msg.to = bora and delegation.admits (kind=reverse, signed_by=delegate, ends=engagement.delegations.reversals_to_end) → wake your act mode
 - **DEP-18** on assignment-proposal is delivered: when an item for the Admin that a delegation in force admits is delivered to him; if msg.to = bora and delegation.admits (kind=reverse, signed_by=delegate, ends=engagement.delegations.reversals_to_end) → wake your act mode
