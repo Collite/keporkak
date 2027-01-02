@@ -116,7 +116,7 @@ class ThePinStageOnAFixtureOfficeSpec : FreeSpec({
             answer.rule shouldBe "T-35"
             answer.failed.toString() shouldContain "stage.pin_unannounced"
             // The judgement ends at the guard that failed: stage.moves_the_adapter is not read here (ThePinFactsSpec holds it true).
-            pinned.office.observedOf("merge").filterKeys { it.startsWith("stage.") && !it.startsWith("stage.office_gate") } shouldBe mapOf("stage.pin_unannounced" to "true")
+            pinned.office.observedOf("merge").filterKeys { it.startsWith("stage.") && !it.startsWith("stage.office_gate") && !it.startsWith("stage.builds_the_office") } shouldBe mapOf("stage.pin_unannounced" to "true")
             pinned.office.ops("git.merge").shouldBeEmpty()
             pinned.asked.shouldBeEmpty()
             pinned.office.state() shouldBe "passed"
@@ -133,7 +133,7 @@ class ThePinStageOnAFixtureOfficeSpec : FreeSpec({
             pinned.asked.shouldBeEmpty()
             pinned.office.state() shouldBe "merged"
             pinned.rules() shouldBe listOf("T-35", "T-36")
-            pinned.office.observedOf("merge").filterKeys { it.startsWith("stage.") && !it.startsWith("stage.office_gate") } shouldBe
+            pinned.office.observedOf("merge").filterKeys { it.startsWith("stage.") && !it.startsWith("stage.office_gate") && !it.startsWith("stage.builds_the_office") } shouldBe
                 mapOf("stage.pin_unannounced" to "false", "stage.moves_the_adapter" to "false")
         }
     }

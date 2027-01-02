@@ -64,7 +64,9 @@ class ProjectAndGitFactsSpec : FreeSpec({
             office.send("teamlead", """{"kind": "merge", "stage": "KP/P3/S3.1", "subject": "merge S3.1"}""").status shouldBe Status.DELIVERED
             office.observedOf("merge")["git.stray_changes"] shouldBe "1"
             office.office.state.machine("stage", "KP/P3/S3.1")?.state shouldBe "frozen"
-            office.journal.shouldBeEmpty()
+            // KP S6.7 T7: the merge asks whether the stage builds the office; this office names no checkout of its own, so the fact is
+            // unknown and said once in the journal — and `not` of it lets the merge through, as on an office before the swap.
+            office.journal.filterNot { "stage.builds_the_office" in it }.shouldBeEmpty()
         }
         FactsOffice(beside = walk, states = mapOf("KP/P3/S3.1" to "merged")).use { office ->
             office.edit(office.project, "tasks-p3-s3.1-facts.md") { it.replace("live: Panda", "live: none") }
