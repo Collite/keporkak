@@ -61,9 +61,12 @@ object Rules {
             parsed(COMPANY_SETTINGS)?.let { readSettings(Doc(COMPANY_SETTINGS, report), it, company = true, engagement.gauges, engagement.budgets) },
             parsed(PROJECT_SETTINGS)?.let { readSettings(Doc(PROJECT_SETTINGS, report), it, company = false, engagement.gauges, engagement.budgets) },
         ) }
-        // KP S5.10 T1, T2: each delegation of the company's, read against the kinds and their reserved mark.
+        // KP S5.10 T1, T2: each delegation of the company's, read against the kinds and their reserved mark — and the Admin's limit
+        // (m-dsk-038501): the kinds the guard keeps from every act when a seat asked them, against the seats the office's robots send as.
+        val askedByASeat = engagement?.forTheAdmin?.require.orEmpty().mapNotNull(::askedByASeat).toSet()
+        val officeSeats = robots.values.map { it.role }.toSet() + "mailroom"
         val delegations = kinds?.let { known -> files.keys.mapNotNull { path -> delegationFile.matchEntire(path)?.groupValues?.get(1)?.let { path to it } }.sortedBy { it.second }
-            .mapNotNull { (path, id) -> parsed(path)?.let { readDelegation(Doc(path, report), it, id, known) } }.associateBy { it.id } }
+            .mapNotNull { (path, id) -> parsed(path)?.let { readDelegation(Doc(path, report), it, id, known, askedByASeat, officeSeats) } }.associateBy { it.id } }
         // KP S5.10 T11: the company's `delegable` names kinds reserved per repository, and no other.
         if (kinds != null) settings?.company?.delegable?.keys?.forEach { kind ->
             if (kinds[kind]?.reserved != Reserved.PER_REPOSITORY) report.add(COMPANY_SETTINGS, null, "delegable: '$kind' is no kind reserved per repository")

@@ -571,6 +571,12 @@ facts:
     returns: bool · the item still waits for the Admin, a message to him with an open ticket; one that raises none (a budget's
       light), while neither he nor an act for him has answered it; false once he answered · his word stands (S5.10)
     source: L
+  delegation.asked_by_a_seat:
+    params: kind
+    returns: bool — the item the judged message answers (`re`) is of the kind and a seat asked it — the Principal, the TeamLead, a
+      coder, QA, any seat — not the office (a robot's rule, an effect, an expiry, the mailroom, a rehearsal playing a role with no seat), as its `by` says. The Admin's limit
+      (m-dsk-038501) — a delegation whose pattern could admit such an item is refused at the load (S5.10)
+    source: L
   kind.reserved:
     params: none — the judged message's kind
     returns: bool — the kind asks for the Admin's own signature — reserved, or reserved per repository and the item's stage's

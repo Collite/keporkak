@@ -53,12 +53,26 @@ class TheDelegationsSpec : StringSpec({
             listOf("admin-merge", "as-role", "away", "budget-set", "delegate", "gauge-move", "reset-day", "reverse", "undelegate").filter { kind ->
                 (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet.kinds[kind]?.reserved == Reserved.YES
             }
-        problems(file to delegation("- item: kind\n  in: [ruling-request, gauge-move]\n")) shouldContainExactly
+        problems(file to delegation("- item: kind\n  in: [ruling-request, gauge-move]\n- item: seat\n  eq: pool\n")) shouldContainExactly
             listOf("$file: first: pattern: it could admit 'gauge-move', which is reserved to the Admin's own signature — rule it out")
         problems(file to delegation("- not:\n    item: kind\n    eq: ruling-request\n")).filter { "could admit 'gauge-move'" in it }.size shouldBe 1
-        problems(file to delegation("- any:\n  - item: kind\n    eq: ruling-request\n  - item: seat\n    eq: pool\n")).filter { "could admit" in it }.size shouldBe
+        problems(file to delegation("- any:\n  - item: kind\n    eq: ruling-request\n  - item: seat\n    eq: pool\n")).filter { "which is reserved" in it }.size shouldBe
             (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet.kinds.values.count { it.reserved == Reserved.YES }
         problems(file to delegation(byPool)).shouldBeEmpty()
+    }
+
+    "the Admin's limit (m-dsk-038501): a pattern that could admit a ruling-request a seat asked is refused at the load; a robot's stays delegable" {
+        val refused = "$file: first: pattern: it could admit a 'ruling-request' a seat asked, which only the Admin answers — admit only the seats of the office's robots (deputy, mailroom, pool, qa, reaper, retro, teamlead)"
+        problems(file to delegation("- item: kind\n  eq: ruling-request\n")) shouldContainExactly listOf(refused)
+        problems(file to delegation("- item: kind\n  eq: ruling-request\n- item: stage\n  eq: KP/P5/S5.7\n")) shouldContainExactly listOf(refused)
+        problems(file to delegation("- item: kind\n  eq: ruling-request\n- item: seat\n  in: [pool, principal-1]\n")) shouldContainExactly listOf(refused)
+        problems(file to delegation("- item: kind\n  eq: ruling-request\n- item: seat\n  ne: principal-1\n")) shouldContainExactly listOf(refused)
+        problems(file to delegation("- item: kind\n  eq: ruling-request\n- not:\n    item: seat\n    eq: pool\n")) shouldContainExactly listOf(refused)
+        problems(file to delegation(byPool)).shouldBeEmpty()
+        problems(file to delegation("- item: kind\n  eq: ruling-request\n- item: seat\n  in: [pool, mailroom]\n")).shouldBeEmpty()
+        // His limit: a seat's stage proposal, recut or classify-request may still be delegated (D-369, D-370).
+        problems(file to delegation("- item: kind\n  in: [assignment-proposal, recut-notice, classify-request]\n")).shouldBeEmpty()
+        problems(file to delegation("- item: kind\n  ne: ruling-request\n- item: kind\n  ne: gauge-move\n")).filter { "a seat asked" in it }.shouldBeEmpty()
     }
 
     "T2: every kind the Admin sends says whether it is reserved; no other kind says it" {

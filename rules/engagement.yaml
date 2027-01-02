@@ -255,12 +255,16 @@ second_key:  # U-6: the autonomous merge guard
 # requirement below holds; the first that fails refuses it, named. A reserved kind is never his to send.
 for_the_admin:
   rule: 'the Deputy acts for the Admin under a delegation only while the item waits for him, the kind is not reserved to his own
-    signature, the delegation is in force and not ended by reversals, its pattern admits the item, and its budget has a unit left'
+    signature, the item is no ruling-request a seat asked, the delegation is in force and not ended by reversals, its pattern
+    admits the item, and its budget has a unit left'
   role: deputy
   require:
   - fact: delegation.item_open  # the Admin answered first: his word stands — refused, and not counted (refusals_not_counted)
   - not:
       fact: kind.reserved
+  - not:  # the Admin's limit (m-dsk-038501): a ruling-request a seat asked is his alone; a robot's stays delegable. The loader refuses a pattern that could admit one
+      fact: delegation.asked_by_a_seat
+      kind: ruling-request
   - fact: delegation.in_force
   - fact: delegation.reversals
     kind: reverse

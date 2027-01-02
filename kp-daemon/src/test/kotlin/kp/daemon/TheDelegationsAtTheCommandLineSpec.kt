@@ -13,6 +13,7 @@ import kp.ops.Performed
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
@@ -99,6 +100,17 @@ class TheDelegationsAtTheCommandLineSpec : FreeSpec({
         }
     }
 
+    "the Admin's limit (m-dsk-038501): signed, a delegation that could admit a ruling-request a seat asked is refused at the load — nothing written" {
+        DelegationsOffice().use { office ->
+            val wide = first.replace("- item: seat\n  eq: pool\n", "- item: seat\n  in: [pool, principal-1]\n")
+            check(wide != first)
+            office.kp("delegate", office.file(wide), "--dry").text shouldContain "it could admit a 'ruling-request' a seat asked, which only the Admin answers"
+            val signed = office.kp("delegate", office.file(wide), peer = ROOT).text
+            signed shouldContain "it could admit a 'ruling-request' a seat asked"
+            office.repository.resolve("company/delegations/first.yaml").exists() shouldBe false
+        }
+    }
+
     "sudo kp delegate: signed, written, committed — kp delegations lists it in force; sudo kp undelegate takes it back" {
         DelegationsOffice().use { office ->
             val signed = office.kp("delegate", office.file(first), peer = ROOT).text
@@ -117,17 +129,20 @@ class TheDelegationsAtTheCommandLineSpec : FreeSpec({
 
     "T8, T9: the Deputy's act is in the ledger and in the day's acts of kp inbox with the line that reverses it; reversed, it is counted and kp says what stays" {
         DelegationsOffice().use { office ->
-            val any = "version: 1\nid: asks\nwords: |\n  Answer the rulings the pool asks, as I would.\npattern:\n- item: kind\n  eq: ruling-request\n"
+            val any = "version: 1\nid: asks\nwords: |\n  Answer the rulings the pool asks, as I would.\npattern:\n- item: kind\n  eq: ruling-request\n- item: seat\n  eq: pool\n"
             office.kp("delegate", office.file(any), peer = ROOT).text shouldContain "settings.write: the company's settings at"
-            val asked = office.test.send("pool-1", """{"kind": "ruling-request", "to": "bora", "subject": "a re-seat", "args": {"happened": "The TeamLead is gone.",
-                "work": "Nothing moves.", "type": ["sudo kp rule <n> reseat seat=teamlead-1"], "default": "reseat", "citation": "T-81", "seat": "teamlead-1"}}""")
+            // The pool's robot, played by a rehearsal: a ruling-request a seat asked is never the Deputy's (m-dsk-038501).
+            val asked = (office.test.office.submit(kp.mailroom.Sender.Script("pool", "the-ledger"), kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"kind": "ruling-request", "to": "bora", "subject": "a re-seat", "args": {"happened": "The TeamLead is gone.", "work": "Nothing moves.",
+                "type": ["sudo kp rule <n> reseat seat=teamlead-1"], "default": "reseat", "citation": "T-81", "seat": "teamlead-1"}}""",
+            ) as kotlinx.serialization.json.JsonObject) as kp.mailroom.Offer.Answered).answer
             withClue("$asked") { asked.status shouldBe kp.mailroom.Status.DELIVERED }
             val act = office.test.send("deputy-1", """{"kind": "ruling", "re": "${asked.id}", "under": "asks", "subject": "re-seat", "args": {"outcome": "reseat", "seat": "teamlead-1"}}""")
             withClue("$act") { act.status shouldBe kp.mailroom.Status.DELIVERED }
 
             val ledger = office.kp("delegations").text.lines()
             ledger.first() shouldContain "acts: 1 · reversals: 0"
-            withClue(ledger.joinToString("\n")) { ledger.single { it.startsWith("   ") && act.id in it } } shouldContain "under asks · acted: ruling · item ${asked.id} (ruling-request from pool-1) · you: let it stand · agreed"
+            withClue(ledger.joinToString("\n")) { ledger.single { it.startsWith("   ") && act.id in it } } shouldContain "under asks · acted: ruling · item ${asked.id} (ruling-request from pool) · you: let it stand · agreed"
             val inbox = office.kp("inbox").text.lines()
             withClue(inbox.joinToString("\n")) { inbox.single { "act ${act.id}" in it } } shouldContain "the Deputy, for you, under asks: ruling re ${asked.id}"
             inbox shouldContain "   sudo kp reverse ${act.id} minor"

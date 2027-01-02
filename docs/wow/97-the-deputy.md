@@ -18,7 +18,7 @@
   they plainly cover it. Where they do not, it does not act. `D-369, D-382`
 - **DE-4 The guard holds the Deputy, not its model.** Its act is the kind you would send, in reply to the item and naming
   the delegation. The office lets it through only while the item still waits for you, the kind is not reserved to you,
-  the delegation is in force and not ended by reversals, its pattern admits the item, and its budget has a unit left.
+  the item is no ruling-request a seat asked, the delegation is in force and not ended by reversals, its pattern admits the item, and its budget has a unit left.
   The first that fails refuses the act, named. `D-432`
 - **DE-5 A budget, or the Deputy's own.** A delegation's own budget counts its acts a day — for each asking seat, or in
   all. One with none spends the Deputy's day budget, `deputy_acts`. A spent budget refuses the act and holds nothing:
@@ -50,9 +50,14 @@
   (`reset-day`), your absence (`away`), a delegation given or taken back (`delegate`, `undelegate`), a reversal
   (`reverse`), the Admin's merge where you named no repository (`admin-merge`), and whatever `kp as` sends (`as-role`). A
   delegation whose pattern could admit one is refused when it is loaded; an act of one is refused at the guard,
-  whatever the words say. S5.9 marks its own. The approval of a rule text or a credential has no kind of its own yet:
-  it is given in your answer to a stop, which no delegation should admit — the loader cannot tell it from another
-  ruling (the hand-off's Found line). `D-367, D-369, D-396, D-433`
+  whatever the words say. S5.9 marks its own. The first kind built for the approval of a rule text or a credential
+  carries the mark too. `D-367, D-369, D-396, D-433`
+- **DE-12a A seat's ruling-request is yours.** The Deputy never answers a ruling-request a seat asked — the Principal,
+  the TeamLead, a coder, QA or any other seat: that is where a rule text, a fence or a credential comes to you. A
+  delegation whose pattern could admit one is refused when it is loaded, the reason named; an act on one is refused at
+  the guard. A ruling-request a robot raised stays delegable — the first delegation re-seats on the pool's. This holds
+  for ruling-requests only: a seat's stage proposal, recut or classify-request may still be delegated. `D-367, D-369,
+  D-370; your ruling m-dsk-038501`
 - **DE-13 No restart.** A restart of the office is an act on the service, yours alone: the Deputy never restarts it, and
   a dead daemon is started again by systemd. `D-454`
 

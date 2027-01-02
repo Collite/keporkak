@@ -31,6 +31,7 @@ internal class Delegating(private val evaluation: Evaluation) {
             "delegation.left" -> under?.let(rules.delegations::get)?.let { left(it, param(BUDGET)) }
             "delegation.reversals" -> (under ?: reversedUnder())?.let { delegation -> param(KIND)?.let { Datum.of(reversals(delegation, it, param(SIGNED_BY))) } }
             "delegation.item_open" -> Datum.Bool(itemOpen())
+            "delegation.asked_by_a_seat" -> param(KIND)?.let { kind -> Datum.Bool(item()?.let { it.kind == kind && !raisedByTheOffice(it.by) } == true) }
             "kind.reserved" -> reserved()
             "ledger.agreements_in_a_row" -> param(KIND)?.let { agreements(it, ref) }?.let { Datum.of(it) }
             else -> null
@@ -49,6 +50,13 @@ internal class Delegating(private val evaluation: Evaluation) {
         val answered = state.delivered.values.any { it.re == item.id && it.id != context.message?.id && (it.signed || (it.under != null && rules.kinds[it.kind]?.from?.contains(BORA) == true)) }
         return !answered
     }
+
+    /**
+     * The Admin's limit (m-dsk-038501): an item a seat asked — the Principal, the TeamLead, a coder, QA, any seat — as opposed to one the
+     * office raised: a robot's rule, an effect, an expiry, the mailroom, or a rehearsal playing a role with no seat (contracts.md §12,
+     * Amendment 46). What is not surely the office's is a seat's — the Admin's own `as` of a role included.
+     */
+    private fun raisedByTheOffice(by: String): Boolean = OFFICE_RAISED.any(by::startsWith)
 
     /** The delegation of the act the judged message answers: what a reversal of it counts under. */
     private fun reversedUnder(): String? = context.message?.re?.let(state.delivered::get)?.under
@@ -196,5 +204,7 @@ internal class Delegating(private val evaluation: Evaluation) {
         const val ADVISED_BY = "advised_by"
         const val PROPOSAL = "proposal"
         const val REPOSITORY_FACT = "stage.repository"
+        /** How the `by` of what the office raised begins (kp-model's Validation.kt): a robot's rule, an effect, an expiry, the mailroom, a rehearsal. */
+        val OFFICE_RAISED = listOf("robot:", "effect:", "expiry:", "mailroom", "script:")
     }
 }

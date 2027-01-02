@@ -19,9 +19,13 @@ private val patternForms = setOf(ITEM, "any", "not")
 /**
  * KP S5.10 T1, T2: one delegation's file — `version: 1`, `id` (its file's name), `words`, `pattern`, and, optional, `ends` and `budget`.
  * The pattern reads the item's observed fields alone ([ItemField]): any other form or field is refused with the field named, and so
- * is a pattern that could admit a kind reserved to the Admin ([Reserved.YES]) — a kind it does not rule out.
+ * is a pattern that could admit a kind reserved to the Admin ([Reserved.YES]) — a kind it does not rule out — and one that could admit
+ * an item of a kind in [askedByASeat] that a seat asked, a sender not among the [officeSeats] (the Admin's limit, m-dsk-038501).
  */
-internal fun readDelegation(doc: Doc, node: Node, id: String, kinds: Map<String, Kind>): Delegation? {
+internal fun readDelegation(
+    doc: Doc, node: Node, id: String, kinds: Map<String, Kind>,
+    askedByASeat: Set<String> = emptySet(), officeSeats: Set<String> = emptySet(),
+): Delegation? {
     val fields = doc.fields(doc.mapping(node, id, "a delegation") ?: return null, id)
     doc.version(fields)
     val named = fields["id"]?.let { doc.text(it, id, "id") }
@@ -35,6 +39,9 @@ internal fun readDelegation(doc: Doc, node: Node, id: String, kinds: Map<String,
         kindsNamed(pattern).filterNot { it in kinds }.forEach { doc.problem(id, "pattern: unknown kind '$it'") }
         kinds.values.filter { it.reserved == Reserved.YES }.forEach { kind ->
             if (couldAdmit(pattern, kind.name)) doc.problem(id, "pattern: it could admit '${kind.name}', which is reserved to the Admin's own signature — rule it out")
+        }
+        askedByASeat.filter { couldAdmitFromASeat(pattern, it, officeSeats) }.forEach { kind ->
+            doc.problem(id, "pattern: it could admit a '$kind' a seat asked, which only the Admin answers — admit only the seats of the office's robots (${officeSeats.sorted().joinToString()})")
         }
     } else emptyList()
     val ends = fields["ends"]?.let { doc.text(it, id, "ends") }?.also { ends ->
@@ -122,14 +129,14 @@ private fun admitted(doc: Doc, id: String, node: Node): Boolean {
 }
 
 /** The kinds a pattern names: every literal an `{item: kind}` compares with. */
-internal fun kindsNamed(pattern: List<Requirement>): Set<String> = pattern.flatMap(::kindsIn).toSet()
+internal fun kindsNamed(pattern: List<Requirement>): Set<String> = pattern.flatMap { literalsOf(it, ItemField.KIND) }.toSet()
 
-private fun kindsIn(requirement: Requirement): List<String> = when (requirement) {
-    is Requirement.Item -> if (requirement.field == ItemField.KIND) requirement.comparison?.value?.let(::texts).orEmpty() else emptyList()
-    is Requirement.Any -> requirement.items.flatMap(::kindsIn)
-    is Requirement.Not -> kindsIn(requirement.item)
-    else -> emptyList()
-}
+/** The fact of the guard `for_the_admin` that the Admin's limit is written with: `not: {fact: delegation.asked_by_a_seat, kind: <kind>}`. */
+internal const val ASKED_BY_A_SEAT = "delegation.asked_by_a_seat"
+
+/** The kind a requirement of the guard keeps from every act when a seat asked it; null for any other requirement. */
+internal fun askedByASeat(requirement: Requirement): String? = ((requirement as? Requirement.Not)?.item as? Requirement.Fact)?.fact
+    ?.takeIf { it.name == ASKED_BY_A_SEAT }?.params?.get("kind")?.let { ((it as? Value.Constant)?.literal as? Literal.Text)?.value }
 
 private fun texts(value: Value): List<String> = when (value) {
     is Value.Constant -> listOfNotNull((value.literal as? Literal.Text)?.value)
@@ -141,26 +148,52 @@ private fun texts(value: Value): List<String> = when (value) {
  * KP S5.10 T2: whether [pattern] could admit an item of [kind] — read with the kind known and every other field unknown, three ways:
  * it could unless some requirement is surely false for it. A pattern that does not rule a reserved kind out could admit it.
  */
-fun couldAdmit(pattern: List<Requirement>, kind: String): Boolean = pattern.none { judge(it, kind) == Tri.FALSE }
+fun couldAdmit(pattern: List<Requirement>, kind: String): Boolean = could(pattern, kind, null)
+
+/**
+ * The Admin's limit (m-dsk-038501): whether [pattern] could admit an item of [kind] that a seat asked — a sender none of [officeSeats]:
+ * each seat the pattern names that is not one of them, and a seat it names nowhere, are tried in turn, every other field unknown.
+ */
+fun couldAdmitFromASeat(pattern: List<Requirement>, kind: String, officeSeats: Set<String>): Boolean =
+    (seatsNamed(pattern) - officeSeats + UNNAMED_SEAT).any { could(pattern, kind, it) }
+
+/** A seat no pattern names: what `ne` and `not` of the seats named leave open. */
+private const val UNNAMED_SEAT = "\u0000a seat no pattern names"
+
+private fun could(pattern: List<Requirement>, kind: String, seat: String?): Boolean = pattern.none { judge(it, kind, seat) == Tri.FALSE }
+
+/** The seats a pattern names: every literal an `{item: seat}` compares with. */
+private fun seatsNamed(pattern: List<Requirement>): Set<String> = pattern.flatMap { literalsOf(it, ItemField.SEAT) }.toSet()
+
+private fun literalsOf(requirement: Requirement, field: ItemField): List<String> = when (requirement) {
+    is Requirement.Item -> if (requirement.field == field) requirement.comparison?.value?.let(::texts).orEmpty() else emptyList()
+    is Requirement.Any -> requirement.items.flatMap { literalsOf(it, field) }
+    is Requirement.Not -> literalsOf(requirement.item, field)
+    else -> emptyList()
+}
 
 private enum class Tri { TRUE, FALSE, UNKNOWN }
 
-private fun judge(requirement: Requirement, kind: String): Tri = when (requirement) {
-    is Requirement.Item -> if (requirement.field != ItemField.KIND) Tri.UNKNOWN else compareKind(kind, requirement.comparison)
-    is Requirement.Any -> requirement.items.map { judge(it, kind) }.let { all ->
+private fun judge(requirement: Requirement, kind: String, seat: String?): Tri = when (requirement) {
+    is Requirement.Item -> when (requirement.field) {
+        ItemField.KIND -> compare(kind, requirement.comparison)
+        ItemField.SEAT -> seat?.let { compare(it, requirement.comparison) } ?: Tri.UNKNOWN
+        else -> Tri.UNKNOWN
+    }
+    is Requirement.Any -> requirement.items.map { judge(it, kind, seat) }.let { all ->
         if (Tri.TRUE in all) Tri.TRUE else if (Tri.UNKNOWN in all) Tri.UNKNOWN else Tri.FALSE
     }
-    is Requirement.Not -> when (judge(requirement.item, kind)) { Tri.TRUE -> Tri.FALSE; Tri.FALSE -> Tri.TRUE; Tri.UNKNOWN -> Tri.UNKNOWN }
+    is Requirement.Not -> when (judge(requirement.item, kind, seat)) { Tri.TRUE -> Tri.FALSE; Tri.FALSE -> Tri.TRUE; Tri.UNKNOWN -> Tri.UNKNOWN }
     else -> Tri.UNKNOWN
 }
 
-private fun compareKind(kind: String, comparison: Comparison?): Tri {
+private fun compare(field: String, comparison: Comparison?): Tri {
     comparison ?: return Tri.TRUE
     val values = texts(comparison.value)
     val hit = when (comparison.operator) {
-        Operator.EQ -> values.singleOrNull() == kind
-        Operator.NE -> values.singleOrNull() != kind
-        Operator.IN -> kind in values
+        Operator.EQ -> values.singleOrNull() == field
+        Operator.NE -> values.singleOrNull() != field
+        Operator.IN -> field in values
         else -> return Tri.UNKNOWN
     }
     return if (hit) Tri.TRUE else Tri.FALSE

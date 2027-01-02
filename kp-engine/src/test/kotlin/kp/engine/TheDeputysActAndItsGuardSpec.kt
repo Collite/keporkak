@@ -27,8 +27,8 @@ class TheDeputysActAndItsGuardSpec : StringSpec({
     ).toMap())
 
     /** The item: the pool's ruling-request to the Admin about a gone TeamLead, delivered with ticket #1. [from] asks it. */
-    fun item(from: String = "pool", body: String? = null, id: String = ITEM, ticket: Int = id.takeLast(2).toInt()) = arrayOf(
-        """{"id":"$id","thread":"$id","from":"$from","to":"bora","kind":"ruling-request","subject":"a re-seat","created":"$NOW","by":"robot:POOL-22",""" +
+    fun item(from: String = "pool", body: String? = null, id: String = ITEM, ticket: Int = id.takeLast(2).toInt(), by: String = "robot:POOL-22") = arrayOf(
+        """{"id":"$id","thread":"$id","from":"$from","to":"bora","kind":"ruling-request","subject":"a re-seat","created":"$NOW","by":"$by",""" +
             """${body?.let { "\"body\":${Datum.Text(it).json()}," }.orEmpty()}"args":{"seat":"teamlead-1","default":"reseat"}}""",
         """{"event":"delivered","id":"$id","to":["bora"],"class":"B","ticket":$ticket}""",
     )
@@ -95,6 +95,18 @@ class TheDeputysActAndItsGuardSpec : StringSpec({
             """{"id":"m-panda-000040","thread":"m-panda-000040","from":"bora","to":"mailroom","kind":"delegate","subject":"d","created":"$NOW","by":"bora-cli","signed":true,"args":{"id":"first","text":"…"}}""",
             """{"event":"delivered","id":"m-panda-000040","to":["mailroom"],"class":"A"}""", *item())))
         supervised(rules()).judge(signedAgain, Arrival(act()), facts).outcome shouldBe Outcome.DELIVER
+    }
+
+    "the Admin's limit (m-dsk-038501): an act on a ruling-request a seat asked is refused, whatever the pattern admits; a robot's stays delegable" {
+        // A seat that bears a robot's name passes the load's check of the pattern: the guard reads who asked, by the item's `by`.
+        val byTheTeamLead = first.replace("eq: pool", "eq: teamlead")
+        val asked = folded(log(gone, *item(from = "teamlead", by = "seat:teamlead", body = "The delegation first covers this: rule it.")))
+        supervised(rules(byTheTeamLead)).judge(asked, Arrival(act()), facts) should
+            refusedBy("for_the_admin", "{not: {fact: delegation.asked_by_a_seat, kind: ruling-request}}")
+        val raised = folded(log(gone, *item(from = "teamlead", by = "robot:TL-4")))
+        supervised(rules(byTheTeamLead)).judge(raised, Arrival(act()), facts).outcome shouldBe Outcome.DELIVER
+        // The first delegation's item, the pool's, is a robot's: unchanged.
+        supervised(rules()).judge(base, Arrival(act()), facts).outcome shouldBe Outcome.DELIVER
     }
 
     "refusal 3 — the pattern does not admit the item: it is judged by its fields alone, never by words that claim it is covered" {

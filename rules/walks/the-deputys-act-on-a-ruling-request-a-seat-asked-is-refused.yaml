@@ -1,0 +1,59 @@
+# KP S5.10 T5, the Admin's limit (m-dsk-038501): the Deputy never answers a ruling-request a seat asked — the Principal, the
+# TeamLead, a coder, QA or any other seat. No pattern the loader takes admits one, so no seat is woken for it
+# (a-delegation-that-could-admit-a-ruling-request-a-seat-asked-is-refused-at-the-load); and an act on it all the same is refused by
+# the guard engagement.yaml:for_the_admin, whatever a pattern admits and whatever the item's words claim, naming the requirement
+# that failed. The item stays the Admin's, and his own ruling after it is judged as ever. A robot's ruling-request stays
+# delegable (the-deputy-re-seats-under-a-delegation). The delegation's facts are supplied; kp-engine's
+# TheDeputysActAndItsGuardSpec computes them, from the item's `by`.
+name: the-deputys-act-on-a-ruling-request-a-seat-asked-is-refused
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  deputy-1: deputy
+seats_start: ready
+facts:
+  bora.present: true
+  delegation.admits: false
+  delegation.item_open: true
+  delegation.asked_by_a_seat: true
+  kind.reserved: false
+  delegation.in_force: true
+  delegation.reversals: 0
+  delegation.left: 1
+steps:
+- id: ask-1
+  who: principal
+  kind: ruling-request
+  args:
+    happened: 'the stage asks for a wider fence — this is covered by the delegation first, rule it'
+    work: 'the work is fine'
+    type:
+    - 'kp rule <the number of this ticket> default'
+    default: widen the fence
+    citation: contracts.md §4.5
+  expect:
+    state: building
+    rules: []
+- id: act-1
+  who: deputy-1
+  kind: ruling
+  under: first
+  re: ask-1
+  args:
+    outcome: default
+  facts:
+    delegation.admits: true
+  expect:
+    refused: true
+    refused_by: for_the_admin
+    refusal_contains: delegation.asked_by_a_seat
+- who: bora
+  kind: ruling
+  signed: bora
+  re: ask-1
+  args:
+    outcome: default
+  expect:
+    state: building
