@@ -24,6 +24,11 @@
   ticket you answered — its `take-master`, or the `merge` that failed. A seat's `stage-exit` refused in those states
   prints this line. `S6.6, Amendment 135, D-494`
 
+- **HA-8 Passing over the whole check.** `sudo kp rule <the ticket> pass-over` — on TL-7's ticket, sent when the whole check
+  beside a review was cancelled or not started twice: the merge of that stage no longer waits for it, and its record keeps the
+  ruling it read. Not for a check that was red — that one goes back to its coder. `wait`, the default, leaves the merge
+  waiting. `S6.7, Amendment 138, D-496`
+
 ## What he does to the service
 
 - **HA-4 Stop and start.** `sudo kp stop` — the daemon says what was in flight and ends; `kp` then says "the office is
