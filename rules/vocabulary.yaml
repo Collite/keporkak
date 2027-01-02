@@ -527,8 +527,9 @@ facts:
   pr.whole_check:
     params: stage, sha
     returns: green · red · cancelled · pending · none · not_asked — S6.7 (D-496) — the whole check on that head, found by its head and
-      its workflow — GitHub's newest run of `check-full.yml` on that commit; none when the office started one for the stage and none
-      is on this head; not_asked when the log holds no whole check the office started for the stage. ci.state does not read it
+      its workflow — GitHub's newest run of `check-full.yml` on that commit; none when the office asked one for the stage — its start
+      ended ok, failed or is in flight — and none is on this head; not_asked when the log holds no whole check the office asked
+      to start for the stage. ci.state does not read it
     source: O
   pr.gate:
     params: stage, sha

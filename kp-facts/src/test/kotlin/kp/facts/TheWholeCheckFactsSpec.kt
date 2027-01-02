@@ -57,6 +57,19 @@ class TheWholeCheckFactsSpec : FreeSpec({
         }
     }
 
+    "`pr.whole_check` after a start that failed, or one still in flight, is none on a head with no run — not not_asked (review-098 B2)" {
+        Toy(tempdir()).use { toy ->
+            toy.github.on("/repos/Collite/kp-toy/actions/workflows/check-full.yml/runs", "head_sha" to TOY_HEAD,
+                answer = Answer(200, buildJsonObject { put("total_count", 0); put("workflow_runs", buildJsonArray { }) }.toString()))
+            fun check() = toy.observe("pr.whole_check", "sha" to TOY_HEAD).value
+            check() shouldBe "not_asked"
+            toy.log.lines += kp.model.parseLine("""{"v":1,"seq":1,"at":"2027-01-02T09:00:00Z","event":"op","op":"workflow.dispatch","phase":"requested","cause":"m-panda-000001","with":{"stage":"$TOY_STAGE","workflow":"check-full.yml","purpose":"whole"}}""")
+            check() shouldBe "none"
+            toy.log.lines += kp.model.parseLine("""{"v":1,"seq":2,"at":"2027-01-02T09:00:01Z","event":"op","op":"workflow.dispatch","phase":"failed","cause":"m-panda-000001","reason":"GitHub answered 403"}""")
+            check() shouldBe "none"
+        }
+    }
+
     "`whole.again` counts the runs of a run's failed jobs the office asked; a run asked again is pending until GitHub shows that attempt (T8)" {
         Toy(tempdir()).use { toy ->
             toy.github.on("/repos/Collite/kp-toy/actions/runs/9001", answer = Answer(200, run(9001, "completed", "failure").toString()))

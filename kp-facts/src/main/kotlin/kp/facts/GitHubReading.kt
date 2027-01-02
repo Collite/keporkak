@@ -198,16 +198,18 @@ internal class GitHubReading(
     /**
      * KP S6.7 T6, T7 (Amendment 138): `pr.whole_check` on a sha — the whole check on that head, found by its head and its workflow
      * (`check-full.yml`), never by its time: GitHub's newest run of it on that commit, as [wholeRun] words it; `none` when the office
-     * asked it for the stage and GitHub holds no run on this head; `not_asked` when the log holds no whole check the office started
-     * for the stage — a stage under the rules before S6.7's, which nobody started one for. Two heads in a row are two runs.
+     * asked it for the stage — whether the start ended ok, failed or is in flight — and GitHub holds no run on this head; `not_asked`
+     * when the log holds no whole check the office asked to start for the stage — a stage under the rules before S6.7's, which nobody started one for. Two heads in a row are two runs.
      */
     fun wholeCheck(): Observation {
         val sha = sha("sha")
+        // KP S6.7 review-098 B2: a start asked is a start, however it ended — one that failed, or is still in flight, reads `none`
+        // on a head with no run, and holds the merge; only a stage the office never asked one for is `not_asked`.
         val started = reading.log.counted().filterIsInstance<kp.model.Op>().any { op ->
-            op.op == DISPATCH && op.phase == OK_PHASE && (op.result?.get(PURPOSE) as? JsonPrimitive)?.content == WHOLE &&
-                (op.result?.get(STAGE_KEY) as? JsonPrimitive)?.content == stage.id
+            val said = if (op.phase == REQUESTED_PHASE) op.with else op.result
+            op.op == DISPATCH && (said?.get(PURPOSE) as? JsonPrimitive)?.content == WHOLE && (said?.get(STAGE_KEY) as? JsonPrimitive)?.content == stage.id
         }
-        if (!started) return Observation.Value(NOT_ASKED, "the log holds no whole check the office started for ${stage.id}")
+        if (!started) return Observation.Value(NOT_ASKED, "the log holds no whole check the office asked to start for ${stage.id}")
         val path = "repos/$repository/actions/workflows/$WHOLE_WORKFLOW/runs"
         val runs = pages(path, mapOf("head_sha" to sha), field = "workflow_runs")
         val newest = runs.maxByOrNull { (it["id"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L }

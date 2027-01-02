@@ -23,7 +23,7 @@ import kp.mailroom.Status
  * `a-red-whole-check-is-run-again` and `a-second-red-whole-check` say the same from the rules alone.
  */
 class ARedWholeCheckSpec : StringSpec({
-    class Red(state: String, whole: String = "red", again: Int = 0) : AutoCloseable {
+    class Red(state: String, whole: String = "red", again: Int = 0, sent: List<FixtureLog.Sent> = emptyList()) : AutoCloseable {
         val table = HashMap<String, Datum>(mapOf(
             "bora.present" to Datum.Bool(true), "pr.head" to Datum.Text(HEAD), "pr.review_on" to Datum.Text("approved"), "ci.state" to Datum.Text("green"),
             "pr.evidence_present" to Datum.Bool(true), "list.tasks_open" to Datum.of(0), "project.proof_files" to Datum.of(0), "list.found_untriaged" to Datum.of(0),
@@ -31,7 +31,7 @@ class ARedWholeCheckSpec : StringSpec({
             "stage.office_gate" to Datum.Bool(false), "stage.builds_the_office" to Datum.Bool(true), "pr.whole_check" to Datum.Text(whole),
             "whole.run" to Datum.Text(whole), "whole.again" to Datum.of(again), "whole.red_cases" to Datum.Text(CASES),
         ))
-        val office = PoolOffice(FixtureLog(stages = mapOf(S31 to state))).also { it.seats = FactSource { fact, _ -> table[fact.name] } }
+        val office = PoolOffice(FixtureLog(stages = mapOf(S31 to state), sent = sent)).also { it.seats = FactSource { fact, _ -> table[fact.name] } }
 
         /** The daemon's report of the run's end, as its watch writes it: run [run] ('' for a start GitHub did not make). */
         fun ended(value: String, run: String = RUN) {
@@ -58,6 +58,13 @@ class ARedWholeCheckSpec : StringSpec({
             red.ended("cancelled")
             red.ops("workflow.rerun").size shouldBe 1
         }
+        // review-098 B1: a head that went to re_review — a repair, or master taken in — starts the whole check there too; its end is
+        // acted on there, red and cancelled.
+        for (whole in listOf("red", "cancelled")) Red("re_review", whole = whole).use { red ->
+            red.ended(whole)
+            red.ops("workflow.rerun").size shouldBe 1
+            red.state() shouldBe "re_review"
+        }
         // A run of a head the stage no longer has — its newest run on the head is another — is not asked again.
         Red("passed").use { red ->
             red.table["pr.whole_check"] = Datum.Text("pending")
@@ -67,7 +74,7 @@ class ARedWholeCheckSpec : StringSpec({
     }
 
     "red a second time: the stage goes back to its coder with the red cases and no fix round; from in_review the reviewer is told" {
-        for (from in listOf("ready_for_review", "in_review", "passed")) Red(from, again = 1).use { red ->
+        for (from in listOf("ready_for_review", "in_review", "re_review", "passed")) Red(from, again = 1).use { red ->
             red.ended("red")
             red.state() shouldBe "building"
             red.ops("workflow.rerun").shouldBeEmpty()
@@ -76,7 +83,7 @@ class ARedWholeCheckSpec : StringSpec({
             arg(coder, "rule") shouldBe "T-130"
             arg(coder, "reason") shouldBe CASES
             arg(coder, "failed_guard") shouldContain "no fix round is spent"
-            nudges.count { it.to.value == "reviewer" } shouldBe (if (from == "in_review") 1 else 0)
+            nudges.count { it.to.value == "reviewer" } shouldBe (if (from in setOf("in_review", "re_review")) 1 else 0)
             red.office.office.lines().map { it.entry }.filterIsInstance<kp.model.Transition>().last { it.machine == "stage" }.counted?.get("fix_rounds") shouldBe null
         }
     }
@@ -96,10 +103,17 @@ class ARedWholeCheckSpec : StringSpec({
             arg(principal, "reason") shouldBe CASES
             red.sent("nudge").count { it.to.value == "coder" && arg(it, "rule") == "T-131" } shouldBe 1
         }
+        // review-098 B1: from re_review too — the stage went back to its coder once before (its T-130 nudge on the log).
+        Red("re_review", again = 1, sent = listOf(FixtureLog.Sent("nudge", S31, "mailroom", "coder", mapOf("rule" to "T-130", "failed_guard" to "red twice")))).use { red ->
+            red.ended("red")
+            red.state() shouldBe "stopped"
+            arg(red.sent("nudge").single { it.to.value == "principal" }, "rule") shouldBe "T-131"
+        }
     }
 
     "a start GitHub did not make is asked once more; not started or cancelled after that, the Admin gets a ticket that passes over it in one line" {
-        Red("ready_for_review", whole = "none").use { red ->
+        // review-098 B1: from re_review as from ready_for_review.
+        for (from in listOf("ready_for_review", "re_review")) Red(from, whole = "none").use { red ->
             red.ended("not_started", run = "")
             red.ops("workflow.dispatch").map { it.with.toString() } shouldBe
                 listOf("""{"stage":"$S31","workflow":"check-full.yml","purpose":"whole","again":"not_started"}""")
