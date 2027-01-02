@@ -195,8 +195,8 @@ class Walk(
 
 /**
  * Facts from a walk's table, looked up the walker's way (`check-rules.py`): a plain value, or a map keyed by the first
- * parameter the fact is asked with of `of`, `seat`, `id`, `dimension`, `subscription`, `pointer`, `name`, `phase` (KP S5.9: a
- * hand-over's map, by its phase). A fact not in the
+ * parameter the fact is asked with of `of`, `seat`, `id`, `dimension`, `subscription`, `pointer`, `name`, `phase`, `stage` (KP S5.9: a
+ * hand-over's map by its phase, a list's by its stage). A fact not in the
  * table is unknown.
  */
 class TableFacts(initial: Map<String, Datum> = emptyMap()) : FactSource {
@@ -210,15 +210,15 @@ class TableFacts(initial: Map<String, Datum> = emptyMap()) : FactSource {
     override fun observe(fact: FactRef, stage: String?): Datum? = lookup(table[fact.name], fact)
 
     companion object {
-        private val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name", "phase")
+        private val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name", "phase", "stage")
 
         /** [value] as [fact] reads it: plain, or keyed by the first of its parameters the walker keys by. */
         fun lookup(value: Datum?, fact: FactRef): Datum? {
             if (value !is Datum.Fields) return value
             val key = KEYS.firstNotNullOfOrNull { fact.params[it] } ?: return null
             val named = (key as? Datum.Text)?.value ?: key.json()
-            // KP S5.9 T3: a phase as the walk writes it, `P<n>`, stands for the phase id it is played as.
-            return value.fields[named] ?: value.fields[named.substringAfterLast('/')].takeIf { fact.params["phase"] == key }
+            // KP S5.9 T3, T10: a phase or a stage as the walk writes it, `P<n>` or `S<n.m>`, stands for the id it is played as.
+            return value.fields[named] ?: value.fields[named.substringAfterLast('/')].takeIf { fact.params["phase"] == key || fact.params["stage"] == key }
         }
     }
 }

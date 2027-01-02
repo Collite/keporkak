@@ -58,7 +58,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
 
     /**
      * KP S5.9 T5 (D-353): a turn booked to [stage] is booked to its phase too, when the phase was handed over: its tokens, as units, to
-     * the phase's budget that starts at the hand-over's tokens — the record names no tokens of its own, so that a day's sum of the
+     * the phase's budget that starts at its handing over's tokens — the record names no tokens of its own, so that a day's sum of the
      * turns' tokens counts the turn once. None for a stage whose phase was never handed over.
      */
     fun phaseTurn(stage: String, tokens: Long?, rule: String?): List<Spent> {
@@ -69,7 +69,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
     }
 
     /**
-     * KP S5.9 T5: the phase's budget that starts at the hand-over's days spends one unit for the company's [day] the first time the phase
+     * KP S5.9 T5: the phase's budget that starts at its handing over's days spends one unit for the company's [day] the first time the phase
      * books anything on it — once a day, whatever is booked after. A day on which nothing of the phase is booked is not counted.
      */
     private fun days(phase: String, rule: String?) {
@@ -78,8 +78,8 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
             val opened = entries.any { it.budget == budget.name && it.subject == phase } || state.budgets[budget.name to phase] != null
             if (opened && last == day) return@forEach
             val (ceiling, left, before) = standing(budget, phase)
-            val after = left?.minus(1)
-            record(Spent(budget.name, phase, owner(budget, phase), ceiling, after, light(ceiling, after), day, rule, spent = 1), before, budget)
+            val after = left?.minus(A_DAY)
+            record(Spent(budget.name, phase, owner(budget, phase), ceiling, after, light(ceiling, after), day, rule, spent = A_DAY), before, budget)
         }
     }
 
@@ -169,7 +169,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
             is Allotment.Units -> allotment.units.toLong()
             is Allotment.Cap -> (rules.engagement.caps[allotment.cap] as? Literal.Number)?.value?.toLong()
             is Allotment.MaxFires -> rules.kinds[allotment.kind]?.maxFires?.toLong()
-            // KP S5.9 T5: a phase's budget starts at the number its hand-over carried for the part; none for a phase never handed over.
+            // KP S5.9 T5: a phase's budget starts at the number its handing over carried for the part; none for a phase never handed over.
             is Allotment.Handover -> handedOverOf(state, subject)?.budget?.get(allotment.part)?.toLongOrNull()
             is Allotment.Gauge -> rules.engagement.gauges[allotment.gauge]?.let { gauge ->
                 limitAt(gauge, phaseOf(budget, subject).let { phase -> positionOf(rules, gauge.name, phase, handedOverOf(state, phase)) })?.value?.toLong()
@@ -223,8 +223,10 @@ internal fun localDay(at: String, zone: ZoneId?): String =
 internal fun zoneOf(datum: Datum?): ZoneId? = (datum as? Datum.Text)?.value?.let { runCatching { ZoneId.of(it) }.getOrNull() }
 
 private const val REPORTS_TO = "reports_to"
-/** KP S5.9 T5: the parts of a hand-over's budget a turn's tokens and the company's days are booked to. */
+/** KP S5.9 T5: the parts of a handing over's budget a turn's tokens and the company's days are booked to. */
 private const val TOKENS = "tokens"
 private const val DAYS = "days"
+/** KP S5.9 T5: what a company's day spends of a phase's days — a unit, as a turn is one of a stage's turns. */
+private val A_DAY = java.math.BigInteger.ONE.toLong()
 /** The Admin, as a budget's owner names him. */
 private const val ADMIN = "bora"

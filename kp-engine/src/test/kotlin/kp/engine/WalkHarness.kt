@@ -146,10 +146,10 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         if (ref.name == "now") return Datum.Text(now())
         val value = facts.getValue(current)[ref.name] ?: return null
         if (value !is Datum.Fields) return value
-        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name", "phase").firstNotNullOfOrNull { ref.params[it] } ?: return null
+        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name", "phase", "stage").firstNotNullOfOrNull { ref.params[it] } ?: return null
         val named = key.text() ?: key.json()
-        // KP S5.9 T3: a phase as the walk writes it, `P<n>`, stands for the phase id it is played as.
-        return value.fields[named] ?: value.fields[named.substringAfterLast('/')].takeIf { ref.params["phase"] == key }
+        // KP S5.9 T3, T10: a phase or a stage as the walk writes it, `P<n>` or `S<n.m>`, stands for the id it is played as.
+        return value.fields[named] ?: value.fields[named.substringAfterLast('/')].takeIf { ref.params["phase"] == key || ref.params["stage"] == key }
     }
 
     fun run(): List<TraceStep> {

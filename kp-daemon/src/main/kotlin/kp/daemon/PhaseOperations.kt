@@ -23,6 +23,8 @@ internal class PhaseOperations(
     /** The project committed and pushed for a cause, as `project.commit_push` pushes it — [OfficeOperations]'s own push. */
     private val commitPush: (String) -> Performed,
     private val say: (String) -> Unit,
+    /** The office's fold as it stands: what `done.restore` reads the reversed copy from. */
+    private val state: () -> kp.engine.State? = { null },
 ) {
     /** `replan.commit_push`: the project committed and pushed for the re-plan [request] caused — its result the commit. */
     fun replan(request: OperationRequest): OperationResult {
@@ -51,6 +53,31 @@ internal class PhaseOperations(
         return answer(commitPush("the plan of $phase written again, ${request.cause}"), mapOf(FILE to written.path))
     }
 
+    /**
+     * `done.restore` (S5.9 T10, D-428): the done sentences the copy the reverse [request] caused answers — `done-changed`, its `before`
+     * and `after` by file — put back as they were: in each file the sentences as the re-plan wrote them are replaced by those it
+     * replaced; the rest of the re-plan stays. A file whose sentences changed again since is named, and nothing of it is written.
+     */
+    fun restore(request: OperationRequest): OperationResult {
+        val folded = state() ?: return OperationResult.Failed("the daemon has not read its fold yet")
+        val copy = folded.delivered[request.cause]?.re?.let(folded.delivered::get) ?: return OperationResult.Failed("${request.cause} answers no copy the log holds")
+        fun byFile(arg: String) = (copy.args.fields[arg] as? Datum.Fields)?.fields.orEmpty().mapNotNull { (file, text) -> (text as? Datum.Text)?.value?.let { file to it } }.toMap()
+        val before = byFile(BEFORE)
+        val after = byFile(AFTER)
+        val files = before.keys.filter { it in after }
+        if (files.isEmpty()) return OperationResult.Failed("${copy.id} names no done sentences to put back")
+        val texts = files.associateWith { file ->
+            val path = project.resolve(file).normalize()
+            if (!path.startsWith(project) || !Files.isRegularFile(path)) return OperationResult.Failed("$file is no file of the project checkout")
+            val now = Files.readString(path)
+            if (after.getValue(file) !in now) return OperationResult.Failed("$file: its done sentences changed again since ${copy.id} — nothing was put back")
+            now.replaceFirst(after.getValue(file), before.getValue(file))
+        }
+        texts.forEach { (file, text) -> Files.writeString(project.resolve(file), text) }
+        say("done.restore: the done sentences of ${files.joinToString(", ")} put back, for ${request.cause}")
+        return answer(commitPush("the done sentences put back, ${request.cause}"), mapOf(FILE to files.joinToString(", ")))
+    }
+
     private fun answer(performed: Performed, more: Map<String, String>): OperationResult = when (performed) {
         is Performed.Ok -> OperationResult.Ok(Datum.Fields((performed.result + more).mapValues { Datum.Text(it.value.toString()) }))
         is Performed.Failed -> OperationResult.Failed(performed.reason)
@@ -61,6 +88,9 @@ internal class PhaseOperations(
     companion object {
         const val REPLAN_COMMIT_PUSH = "replan.commit_push"
         const val PLAN_REFRESH = "plan.refresh"
+        const val DONE_RESTORE = "done.restore"
+        private const val BEFORE = "before"
+        private const val AFTER = "after"
         private const val FILE = "file"
         private const val STAGE = "stage"
         private const val PHASE = "phase"

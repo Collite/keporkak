@@ -479,20 +479,22 @@ internal class Views(
     private fun budgetLine(name: String, subject: String, state: State): String {
         val budget = office.rules.ruleSet.engagement.budgets.getValue(name)
         val now = now(name, subject, state)
-        val standing = state.budgets[name to subject]
-        val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "${standing?.tokens ?: 0} tokens, only counted"
+        // KP S5.9 T5: a phase's budget handed over, nothing spent from it yet: its line as the hand-over opened it.
+        val standing = state.budgets[name to subject] ?: return opened(name, subject, state)
+        val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "${standing.tokens} tokens, only counted"
         val light = if (now?.light == true) "light on" else "light off"
-        val end = when {
-            budget.window == kp.rules.Window.DAY && standing != null -> "ends ${time(java.time.LocalDate.parse(standing.day).plusDays(1).atStartOfDay(zone).toInstant().toString())}"
-            budget.window == kp.rules.Window.DAY -> "ends at the company's midnight"
-            // KP S5.9 T5: a phase's budget is kept from its hand-over to its exit.
-            budget.window == kp.rules.Window.PHASE -> "ends with the phase"
-            else -> "ends with the stage"
-        }
+        val end = if (budget.window == kp.rules.Window.DAY) "ends ${time(java.time.LocalDate.parse(standing.day).plusDays(1).atStartOfDay(zone).toInstant().toString())}" else "ends with the stage"
         val refused = state.budgetRefusals[name to subject]?.let { " · $it refused at its cap" }.orEmpty()
         val topUp = if (now?.light == true) " · may top it up: " + (budget.topsUp + "the Admin").joinToString(", ") +
             " — sudo kp budget $name +1" + (subject.takeIf { it != kp.engine.OFFICE_SUBJECT }?.let { " $it" } ?: "") else ""
-        return "$name · $subject · ${now?.owner ?: standing?.owner ?: "-"} · $left · $light · $end$refused$topUp"
+        return "$name · $subject · ${now?.owner ?: standing.owner} · $left · $light · ${if (budget.window == kp.rules.Window.PHASE) PHASE_ENDS else end}$refused$topUp"
+    }
+
+    /** KP S5.9 T5: a phase's budget opened by its hand-over, nothing spent from it yet — its owner, its start, its light and its end. */
+    private fun opened(name: String, subject: String, state: State): String {
+        val now = now(name, subject, state)
+        val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "not read"
+        return "$name · $subject · ${now?.owner ?: "-"} · $left · ${if (now?.light == true) "light on" else "light off"} · $PHASE_ENDS"
     }
 
     /**
@@ -599,8 +601,8 @@ internal class Views(
             else -> datum.json()
         }
         val state = office.state.machine(PHASE_WORD, phase)?.state ?: OPEN_PHASE
-        val n = phase.substringAfterLast("/P").toIntOrNull()
-        val before = n?.takeIf { it > 0 }?.let { "${phase.substringBeforeLast("/P")}/P${it - 1}" }
+        // The effort's first phase, `P0`, has none before it.
+        val before = phase.takeUnless { it.endsWith(FIRST_PHASE) }?.substringAfterLast("/P")?.toIntOrNull()?.let { "${phase.substringBeforeLast("/P")}/P${it.dec()}" }
         val passes = when (fact("handover.passes")) {
             kp.engine.Datum.Bool(true) -> "passes"
             kp.engine.Datum.Bool(false) -> "does not pass — just handover-check $file names each problem"
@@ -954,8 +956,11 @@ internal class Views(
         private const val NO_GAUGE = "the rules name no gauge"
         private const val SHA_SHOWN = 12
         private const val PHASE_WORD = "phase"
-        /** KP S5.9 T3: the state a phase no record moved is in. */
+        /** KP S5.9 T3: the state a phase no record moved is in; the end of an effort's first phase's id. */
         private const val OPEN_PHASE = "open"
+        private const val FIRST_PHASE = "/P0"
+        /** KP S5.9 T5: where a phase's budget's window ends. */
+        private const val PHASE_ENDS = "ends with the phase"
         const val BUDGET = "budget"
         private const val NOTHING_SPENT = "no budget has been spent from yet"
         /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */

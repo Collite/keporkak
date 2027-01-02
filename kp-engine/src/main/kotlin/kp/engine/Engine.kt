@@ -292,6 +292,8 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
 const val CLOCK_ZONE = "clock.zone"
 /** KP S5.8 T12 (D-429): the fact of the company's local day of now. */
 const val CLOCK_TODAY = "clock.today"
+/** KP S5.9 T10: the fact of a decision that stands until the company's day ends. */
+internal const val STANDING_OPEN = "standing.open"
 /** KP S5.8 T11: the fact of what is left of a budget, as its gauge says it. */
 private const val BUDGET_LEFT = "budget.left"
 /** KP S5.5 T2: the day a judgement with no `now` reads — none on a log; a walk's or a check's that supplies none. */
@@ -856,6 +858,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
         call.params.values.forEach(::value)
         // KP S5.8 T11: what is left of a budget is read on the company's day.
         if (call.name == BUDGET_LEFT) needs += Need(CLOCK_ZONE, emptyMap())
+        // KP S5.9 T10: whether a standing decision is still open is read on the company's day of now.
+        if (call.name == STANDING_OPEN) { needs += Need(CLOCK_ZONE, emptyMap()); needs += Need(CLOCK_TODAY, emptyMap()) }
         if (evaluation.answeredByEngine(call.name)) return null
         val params = call.params.mapValues { (_, param) ->
             when (param) {

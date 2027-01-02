@@ -212,12 +212,12 @@ class KpCommands(
      * `hand-over`, signed under sudo, naming the file and the phase. The mailroom judges it as any message: kp decides nothing.
      */
     private fun handover(args: List<String>, peer: Peer, out: Out): Int {
-        val dry = args.count { it == DRY_FLAG }
-        val words = args.filter { it != DRY_FLAG }
-        if (words.size != 1 || dry > 1) return usage(out, HANDOVER_FORM)
-        val (file, phase) = handedOver(words.single())
-            ?: return NOT_FOUND.also { out.line("kp: ${printable(words.single())} is no hand-over of the project: <an effort's folder>/phase-p<n>.md in ${office.project}") }
-        if (dry == 1) return print(out, views.handOverDry(file, phase))
+        val dry = DRY_FLAG in args
+        if (args.filter { it == DRY_FLAG }.drop(1).isNotEmpty()) return usage(out, HANDOVER_FORM)
+        val word = args.filter { it != DRY_FLAG }.singleOrNull() ?: return usage(out, HANDOVER_FORM)
+        val (file, phase) = handedOver(word)
+            ?: return NOT_FOUND.also { out.line("kp: ${printable(word)} is no hand-over of the project: <an effort's folder>/phase-p<n>.md in ${office.project}") }
+        if (dry) return print(out, views.handOverDry(file, phase))
         // KP S5.9 T4, T5: the positions and the budget as the office reads the file now; the guard holds each to the file again.
         val read = listOf(POSITIONS_ARG, BUDGET_ARG).mapNotNull { name -> views.handOverPart(name, phase)?.let { name to Json.parseToJsonElement(it.json()) } }.toMap()
         return submit(out, peer, input(HAND_OVER, args = mapOf(FILE_ARG to JsonPrimitive(file), PHASE_ARG to JsonPrimitive(phase)) + read))
@@ -230,25 +230,26 @@ class KpCommands(
      * The mailroom judges it as any message: kp decides nothing.
      */
     private fun replan(args: List<String>, peer: Peer, out: Out): Int {
-        val completed = args.count { it == COMPLETED_FLAG }
-        val at = args.indexOf(REASON)
-        val reason = if (at < 0) "" else args.drop(at + 1).joinToString(" ")
-        val words = (if (at < 0) args else args.take(at)).filter { it != COMPLETED_FLAG }
-        if (words.size != 1 || completed > 1 || reason.isBlank() || args.drop(at + 1).contains(COMPLETED_FLAG)) return usage(out, REPLAN_FORM)
-        val (file, stage) = listed(words.single())
-            ?: return NOT_FOUND.also { out.line("kp: ${printable(words.single())} is no stage list of the project: <an effort's folder>/tasks-p<n>-s<n.m>-<name>.md in ${office.project}") }
-        val replanArgs = listOfNotNull(FILE_ARG to JsonPrimitive(file), REASON_ARG to JsonPrimitive(reason), if (completed == 1) COMPLETED_ARG to JsonPrimitive(true) else null).toMap()
-        val code = submit(out, peer, input(RE_PLAN, stage = stage, args = replanArgs, body = reason))
-        if (code == OK && completed == 1) out.line("   $stage recorded as done by the Admin's word: the list's guards were skipped, and the log holds his re-plan")
-        return code
+        val before = args.takeWhile { it != REASON }
+        val reason = args.dropWhile { it != REASON }.drop(1).joinToString(" ")
+        val completed = COMPLETED_FLAG in before
+        if (reason.isBlank() || before.filter { it == COMPLETED_FLAG }.drop(1).isNotEmpty()) return usage(out, REPLAN_FORM)
+        val word = before.filter { it != COMPLETED_FLAG }.singleOrNull() ?: return usage(out, REPLAN_FORM)
+        val (file, stage) = listed(word)
+            ?: return NOT_FOUND.also { out.line("kp: ${printable(word)} is no stage list of the project: <an effort's folder>/tasks-p<n>-s<n.m>-<name>.md in ${office.project}") }
+        val replanArgs = listOfNotNull(FILE_ARG to JsonPrimitive(file), REASON_ARG to JsonPrimitive(reason), if (completed) COMPLETED_ARG to JsonPrimitive(true) else null).toMap()
+        val answer = submitted(out, peer, input(RE_PLAN, stage = stage, args = replanArgs, body = reason))
+        if (answer.status == Status.DELIVERED && completed) out.line("   $stage recorded as done by the Admin's word: the list's guards were skipped, and the log holds his re-plan")
+        return if (answer.status == Status.REFUSED) REFUSED else OK
     }
 
     /** KP S5.9 T9: [word] as a stage's list — its path from the project checkout and the stage its folder and name say; null, none. */
     private fun listed(word: String): Pair<String, String>? {
         val (path, effort) = inAnEffort(word) ?: return null
         val (n, m) = LIST_NAME.matchEntire(path.fileName.toString())?.destructured ?: return null
-        if (n.toInt() != m.substringBefore('.').toInt()) return null
-        return office.project.toAbsolutePath().normalize().relativize(path).toString() to "$effort/P${n.toInt()}/S$m"
+        val phase = n.toInt().toString()
+        if (phase != m.substringBefore('.').toInt().toString()) return null
+        return office.project.toAbsolutePath().normalize().relativize(path).toString() to "$effort/P$phase/S$m"
     }
 
     /** KP S5.9 T3, T9: [word] as a path in the project checkout, in a folder an effort of the office's project names — with that effort. */
@@ -723,8 +724,10 @@ class KpCommands(
      * does not hold is answered as `kp rule` answers one: nothing is sent, and the answer says so (Amendment 25).
      */
     private fun reverse(out: Out, peer: Peer, args: List<String>): Int =
-        answer(out, peer, args, 2..2, "kp reverse <digest item> minor|serious", byId = true) { item ->
-            message(REVERSE, item, mapOf(DIGEST_ITEM to JsonPrimitive(args[0]), SEVERITY to JsonPrimitive(args[1])))
+        answer(out, peer, args, 1..2, "kp reverse <digest item> minor|serious · kp reverse <a changed done sentence's copy>", byId = true) { item ->
+            // KP S5.9 T10: one word — the copy of a changed done sentence, answered with no digest item; the mailroom judges which it is.
+            args.getOrNull(1)?.let { severity -> message(REVERSE, item, mapOf(DIGEST_ITEM to JsonPrimitive(args[0]), SEVERITY to JsonPrimitive(severity))) }
+                ?: message(REVERSE, item)
         }
 
     private class Item(val id: String, val stage: String?)
@@ -747,11 +750,14 @@ class KpCommands(
      * `kp` builds only messages — a kind, an item the log names, its stage and args as words (issue #45): input that is
      * no message would be a fault of `kp`'s own, not an answer to Bora's words.
      */
-    private fun submit(out: Out, peer: Peer, input: JsonObject): Int {
+    private fun submit(out: Out, peer: Peer, input: JsonObject): Int = submitted(out, peer, input).let { if (it.status == Status.REFUSED) REFUSED else OK }
+
+    /** [submit]'s answer itself — KP S5.9 T9: what a command says after it reads it. */
+    private fun submitted(out: Out, peer: Peer, input: JsonObject): Answer {
         val answer = (office.submit(Sender.Bora(signed = peer.root), input) as? Offer.Answered)?.answer ?: error("kp built input that is no message: $input")
         out.line(said(answer))
         if (answer.status == Status.REFUSED && !peer.root) out.line("   (unsigned: Bora's answers count only under sudo — sudo kp …)")
-        return if (answer.status == Status.REFUSED) REFUSED else OK
+        return answer
     }
 
     private fun said(answer: Answer): String = when (answer.status) {
@@ -961,6 +967,7 @@ class KpCommands(
             "sudo kp rule <ticket | message id> <outcome> [key=value …] [text]",
             "sudo kp seen <message id>… | all   marks what was told to Bora as seen",
             "sudo kp reverse <digest item> minor|serious",
+            "sudo kp reverse <copy>             a changed done sentence put back, before the company's midnight; the rest of the re-plan stands",
             "sudo kp queue <stage>…             queue-approval for the current wave",
             "sudo kp away",
             "sudo kp tell [--wait] <seat> <text…>   Bora's word to a seat: an idle one reads it now, one in a turn when it ends;",

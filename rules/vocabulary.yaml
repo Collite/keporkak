@@ -579,6 +579,24 @@ facts:
     returns: bool — the phase before the one named, `P<n-1>` of its effort, has exited — its exit asked its retro (PHASE-01); true for an
       effort's `P0` (S5.9)
     source: L
+  done.changed:
+    params: stage
+    returns: bool — the stage's done sentences — its list's DONE section — or its phase's — its hand-over's `done:` — differ in the
+      working tree from the project's last commit (S5.9 T10)
+    source: P
+  done.before:
+    params: stage
+    returns: map of text — by file, the changed done sentences as the last commit holds them (S5.9 T10)
+    source: P
+  done.after:
+    params: stage
+    returns: map of text — by file, the changed done sentences as the working tree holds them (S5.9 T10)
+    source: P
+  standing.open:
+    params: —
+    returns: bool — the decision that stands unless overruled, which the message answers (its `re`), was delivered on the company's
+      day of now and was not reversed yet (S5.9 T10, D-428)
+    source: L
 operations:
   worktree.create:
     requested_by: effect of `approval`/`queued-approval` · of `stage-exit`/`close` (§4.5)
@@ -671,6 +689,11 @@ operations:
     identity: '`kp-merger`'
     results: ok(sha, file) · failed(reason) — the project committed and pushed as `project.commit_push` pushes it, a remote that moved
       merged and never forced; a conflict names the files (S5.9 T7)
+  done.restore:
+    requested_by: effect of `reverse` of a changed done sentence (PHASE-15, PHASE-16)
+    identity: office user
+    results: ok(files) · failed(reason) — the done sentences the reversed copy names put back as they were, by file, the rest of the
+      re-plan left; the project committed and pushed (S5.9 T10)
   plan.refresh:
     requested_by: effect of `re-plan` (PHASE-09 to PHASE-12) · of `hand-over` (PHASE-06)
     identity: office user

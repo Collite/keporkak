@@ -80,6 +80,34 @@ class TheRePlanSpec : FreeSpec({
         (operations.refresh(request("plan.refresh", "phase" to "TOY/P2")) as OperationResult.Failed).reason shouldBe
             "the block of TOY/P2 cannot be written: toy/plan.md#L4: rows of P2 outside the office's block — a phase handed over has its rows written by the office"
     }
+
+    "KP S5.9 T10: done.restore puts back the sentences the reversed copy names, leaves the rest, pushes; sentences changed again since are named" {
+        val project = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "restore-")
+        val list = project.resolve("toy").createDirectories().resolve("tasks-p2-s2.1-format.md")
+        list.writeText("# S2.1 — Format\n## Tasks\n- [x] T1 — a task changed by the re-plan\n## DONE\n- the format is canonical and round-trips\n")
+        val copy = kp.engine.Delivery("m-panda-000007", "done-changed", "mailroom", "bora", "TOY/P2/S2.1", "m-panda-000005", "m-panda-000005", "effect:PHASE-09",
+            Datum.Fields(mapOf("re_plan" to Datum.Text("m-panda-000005"),
+                "before" to Datum.Fields(mapOf("toy/tasks-p2-s2.1-format.md" to Datum.Text("## DONE\n- the format is canonical"))),
+                "after" to Datum.Fields(mapOf("toy/tasks-p2-s2.1-format.md" to Datum.Text("## DONE\n- the format is canonical and round-trips"))))), "C", "2027-01-02T09:00:00Z")
+        val reverse = kp.engine.Delivery("m-panda-000009", "reverse", "bora", "mailroom", "TOY/P2/S2.1", "m-panda-000005", "m-panda-000007", "bora-cli",
+            Datum.Fields(emptyMap()), "B", "2027-01-02T10:00:00Z", signed = true)
+        val state = kp.engine.State(delivered = mapOf(copy.id to copy, reverse.id to reverse))
+        val pushed = ArrayList<String>()
+        val operations = PhaseOperations(project, { mapOf("TOY" to "toy") }, "panda", { cause -> Performed.Ok(mapOf("sha" to "c0ffee")).also { pushed += cause } }, {}, { state })
+
+        operations.restore(OperationRequest("done.restore", "m-panda-000009", Datum.Fields(emptyMap()))).shouldBeOk()
+        list.readText() shouldBe "# S2.1 — Format\n## Tasks\n- [x] T1 — a task changed by the re-plan\n## DONE\n- the format is canonical\n"
+        pushed shouldBe listOf("the done sentences put back, m-panda-000009")
+        (operations.restore(OperationRequest("done.restore", "m-panda-000009", Datum.Fields(emptyMap()))) as OperationResult.Failed).reason shouldBe
+            "toy/tasks-p2-s2.1-format.md: its done sentences changed again since m-panda-000007 — nothing was put back"
+    }
+
+    "KP S5.9 T10: kp reverse with one word sends the Admin's reverse of that copy, with no digest item; two words, as before" {
+        TestOffice().use { office ->
+            office.kp("reverse", peer = ROOT).text shouldStartWith "kp: kp reverse <digest item> minor|serious · kp reverse <a changed done sentence's copy>"
+            office.kp("reverse", "m-panda-999999", peer = ROOT).text shouldContain "kp: no message m-panda-999999"
+        }
+    }
 })
 
 private fun OperationResult.shouldBeOk() = (this is OperationResult.Ok) shouldBe true

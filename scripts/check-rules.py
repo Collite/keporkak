@@ -1420,6 +1420,12 @@ class Walk:
         params={key:self.value(value) for key,value in ref.items() if key not in COMPARISONS|{"fact"}}
         if name=="stage.state":return self.state("stage")
         if name=="phase.state":return self.phases.get(self.phase_key(params.get("phase")),"open")
+        # KP S5.9 T10: the copy the message answers was delivered on the walk's day of now, and no other message of its kind answered it.
+        if name=="standing.open":
+            copy=self.messages.get(self.ctx.get("reply_id")) if isinstance(self.ctx.get("reply_id"),str) else None
+            if copy is None:return MISSING
+            answered=any(record.get("reply_id")==self.ctx.get("reply_id") and record.get("kind")==self.ctx.get("kind") and record.get("status")=="delivered" for record in self.history)
+            return copy.get("day")==self.walk_day() and not answered
         # KP S5.9 T3: the phase before the one named has exited — `P0` has none before it — as kp-engine's Answers says it.
         if name=="phase.before_exited":
             phase=params.get("phase")
@@ -1476,7 +1482,7 @@ class Walk:
             if verdicts:return [item["id"] for item in verdicts[-1]["args"].get("blockers",[])]
         observed=self.current["facts"].get(name,MISSING)
         if isinstance(observed,dict):
-            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer","name","phase") if field in params),None)
+            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer","name","phase","stage") if field in params),None)
             return observed.get(str(key),MISSING)
         return observed
     def value(self,value):
@@ -1718,7 +1724,8 @@ class Walk:
             if error:raise Refusal(kind_name,error)
             reply_id=step.get("re")
             reply=self.messages.get(reply_id,{}) if isinstance(reply_id,str) else (reply_id or {})
-            self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":args,"signed":step.get("signed"),"stage":self.stage,"re":reply,"reply_id":reply_id,"trigger":{"args":args,"from":who,"stage":self.stage}}
+            self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":args,"signed":step.get("signed"),"stage":self.stage,"re":reply,"reply_id":reply_id,"trigger":{"args":args,"from":who,"stage":self.stage},
+                      "day":self.walk_day()}
             destination=kind["to"]
             # S5.4 T3: `to: {manager: from}` is the sender's manager — its role's asks_first, else its reports_to.
             if isinstance(destination,dict) and destination.get("manager")=="from":default=manager_of(role)

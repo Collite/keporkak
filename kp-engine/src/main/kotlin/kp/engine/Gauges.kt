@@ -18,7 +18,7 @@ data class Seen(val gauge: String, val position: String, val scope: String) {
 }
 
 /**
- * KP S5.9 T4: a phase's last hand-over, as the state holds it — when it was delivered ([at]) and the positions its file set ([positions],
+ * KP S5.9 T4: a phase's last handing over, as the state holds it — when it was delivered ([at]) and the positions its file set ([positions],
  * gauge to position), as the message carried them and its guard held them to the file.
  */
 data class HandedOver(val at: String, val positions: Map<String, String>, val budget: Map<String, String> = emptyMap())
@@ -26,11 +26,11 @@ data class HandedOver(val at: String, val positions: Map<String, String>, val bu
 /**
  * KP S5.8 T6, T8; KP S5.9 T4 (D-420, D-455): the position of [gauge] in force at a judgement about [phase] — the phase's own, else the
  * project's, else the company's, else the first preset. The phase's own is the latest of: its move said `--now`; for a phase [handedOver],
- * the position its hand-over set, and a move of its own said without `--now` before that hand-over, each in force from the hand-over. A
+ * the position its handing over set, and a move of its own said without `--now` before it, each in force from the handing over. A
  * `--now` move of the project or the company later than the phase's own reaches the running phase: it then reads the project's, else
- * the company's. A move of the project or the company said without `--now` waits for the next hand-over: it is in force for a phase
+ * the company's. A move of the project or the company said without `--now` waits for the next handing over: it is in force for a phase
  * handed over at or after it, and passed over for a phase handed over before it or never — that phase reads the scope below, as it did.
- * The rules' settings are those of the commit in force; the hand-over is the state's: nothing here reads a file or a clock.
+ * The rules' settings are those of the commit in force; the handing over is the state's: nothing here reads a file or a clock.
  */
 fun positionOf(rules: RuleSet, gauge: String, phase: String?, handedOver: HandedOver? = null): Seen {
     val project = rules.settings.project
@@ -51,12 +51,14 @@ fun positionOf(rules: RuleSet, gauge: String, phase: String?, handedOver: Handed
 }
 
 /**
- * KP S5.9 T4: [phase]'s last hand-over in [state] — the last delivered `hand-over` that names it, when the phase has left `open` —
- * or null for a phase never handed over, and for none.
+ * KP S5.9 T4: [phase]'s last handing over in [state] — the last delivered message that names it in `args.phase` and carries its
+ * positions and its budget, when the phase has left `open` — or null for a phase never handed over, and for none.
  */
 fun handedOverOf(state: State, phase: String?): HandedOver? {
     if (phase == null || state.machine(PHASE_MACHINE, phase) == null) return null
-    val delivery = state.delivered.values.lastOrNull { it.kind == HAND_OVER && (it.args.fields[PHASE_MACHINE] as? Datum.Text)?.value == phase } ?: return null
+    val delivery = state.delivered.values.lastOrNull { delivered ->
+        (delivered.args.fields[PHASE_MACHINE] as? Datum.Text)?.value == phase && delivered.args.fields[POSITIONS] is Datum.Fields && delivered.args.fields[BUDGET_ARG] is Datum.Fields
+    } ?: return null
     fun texts(arg: String) = (delivery.args.fields[arg] as? Datum.Fields)?.fields.orEmpty().mapNotNull { (key, value) ->
         when (value) {
             is Datum.Text -> key to value.value
@@ -67,10 +69,8 @@ fun handedOverOf(state: State, phase: String?): HandedOver? {
     return HandedOver(delivery.at, texts(POSITIONS), texts(BUDGET_ARG))
 }
 
-/** KP S5.9 T4: the kind that hands a phase over, and the arg its positions stand in. */
-internal const val HAND_OVER = "hand-over"
+/** KP S5.9 T4, T5: the args a phase's handing over carries its positions and its budget in. */
 internal const val POSITIONS = "positions"
-/** KP S5.9 T5: the arg the hand-over's budget stands in. */
 internal const val BUDGET_ARG = "budget"
 
 /**

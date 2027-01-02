@@ -1959,7 +1959,8 @@ kinds:
     cc:
     - mailroom
     fires: '-'
-    guard: signed by Bora's CLI · names a digest item · severity ∈ {minor, serious}
+    guard: 'signed by Bora''s CLI · names a digest item, severity ∈ {minor, serious} — or, S5.9 T10, answers a changed done sentence
+      (done-changed) before the company''s day ends (PHASE-15): those sentences put back'
     class:
       default: B
       cases: []
@@ -1978,16 +1979,26 @@ kinds:
           - floors_checked
       digest_item:
         type: string
-        required: true
       severity:
         enum:
         - minor
         - serious
-        required: true
     window: stage
     require:
     - signed: bora
-    - arg: digest_item
+    - any:  # S5.9 T10: a digest item and its severity — or a changed done sentence it answers
+      - re: kind
+        eq: done-changed
+      - arg: digest_item
+    - any:
+      - re: kind
+        eq: done-changed
+      - arg: severity
+    - any:  # S5.9 T10 (D-428): a changed done sentence is put back only before the company's day ends, once
+      - not:
+          re: kind
+          eq: done-changed
+      - fact: standing.open
     expiry: []
   away:
     from: bora
@@ -3239,7 +3250,7 @@ kinds:
     expiry: []
   list-changed:  # S5.9 T7 (architecture.md §10.5, R1): a re-plan changed the list of a stage at work — its coder is woken with the change, whose push follows
     from: mailroom
-    to: coder
+    to: coder | principal
     fires: '-'
     guard: 'a re-plan of the stage''s list is delivered and the stage is at work (PHASE-09 to PHASE-12): its coder is told the re-plan —
       no pull on the office and no tell by hand follow it'
@@ -3255,6 +3266,37 @@ kinds:
     args:
       re_plan:
         type: string
+        required: true
+    window: stage
+    require: []
+    expiry: []
+  done-changed:  # S5.9 T10 (D-428; architecture.md §10.5): a decision that stands unless overruled — a re-plan changed a done sentence
+    from: mailroom
+    to: bora
+    fires: '-'
+    guard: 'a re-plan changed a done sentence, a stage''s or its phase''s (done.changed): it takes effect at once, and is copied to the
+      Admin with both wordings; `sudo kp reverse <it>` before the company''s day ends puts those sentences back (PHASE-15); at the day''s
+      end the item closes, and nothing else happens'
+    class:
+      default: C
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: reverse, before the company's midnight
+    replies:
+    - reverse
+    note: 're_plan: the re-plan''s id; before and after: by file, its done sentences as the last commit held them and as the re-plan
+      wrote them'
+    args:
+      re_plan:
+        type: string
+        required: true
+      before:
+        type: object
+        required: true
+      after:
+        type: object
         required: true
     window: stage
     require: []

@@ -388,6 +388,16 @@ exceptions:
     line: 'const val GAUGE_KIND = "gauge-move"'
     reason: 'S5.8 T7 (Amendment 132): the command `kp gauge` submits the Admin''s kind `gauge-move` as he typed it — a command''s name and its kind, as `approve` sends `approval`; the mailroom judges it'
   - shape: kind
+    in: KpCommands.Companion.HAND_OVER
+    code: '"hand-over"'
+    line: 'const val HAND_OVER = "hand-over"'
+    reason: 'S5.9 T3 (Amendment 136): the command `kp handover` submits the Admin''s kind `hand-over` naming the file he typed — a command''s name and its kind, as `approve` sends `approval`; the mailroom judges it'
+  - shape: kind
+    in: KpCommands.Companion.RE_PLAN
+    code: '"re-plan"'
+    line: 'const val RE_PLAN = "re-plan"'
+    reason: 'S5.9 T9 (Amendment 136): the command `kp replan` submits the Admin''s kind `re-plan` naming the list he typed — a command''s name and its kind, as `approve` sends `approval`; the mailroom judges it'
+  - shape: kind
     in: KpCommands.Companion.BUDGET_SET
     code: '"budget-set"'
     line: 'const val BUDGET_SET = "budget-set"'

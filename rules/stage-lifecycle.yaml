@@ -3579,6 +3579,23 @@ phase:
         not:
           fact: stage.state
           in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
   - from: stopped
     to: handed_over
     kind: re-plan
@@ -3620,6 +3637,23 @@ phase:
         not:
           fact: stage.state
           in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
   - from: handed_over
     to: handed_over
     kind: re-plan
@@ -3651,6 +3685,23 @@ phase:
         not:
           fact: stage.state
           in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
   - from: stopped
     to: handed_over
     kind: re-plan
@@ -3681,6 +3732,23 @@ phase:
         not:
           fact: stage.state
           in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
   - from: handed_over
     to: handed_over
     kind: re-plan
@@ -3700,6 +3768,45 @@ phase:
           send the re-plan again'
         reason:
           trigger: reason
+  - from: handed_over
+    to: handed_over
+    kind: reverse
+    guard: 'S5.9 T10 (D-428): the Admin''s reverse of a changed done sentence, before the company''s day ends — those sentences are put back
+      (done.restore), the rest of the re-plan stands, the Principal is told'
+    id: PHASE-15
+    'on': message
+    require:
+    - signed: bora
+    - re: kind
+      eq: done-changed
+    - fact: standing.open
+    effects:
+    - do: done.restore
+      with: {}
+    - emit: list-changed
+      to: principal
+      args:
+        re_plan:
+          msg: thread
+  - from: stopped
+    to: stopped
+    kind: reverse
+    guard: 'S5.9 T10: the same, of a phase stopped at a budget''s end'
+    id: PHASE-16
+    'on': message
+    require:
+    - signed: bora
+    - re: kind
+      eq: done-changed
+    - fact: standing.open
+    effects:
+    - do: done.restore
+      with: {}
+    - emit: list-changed
+      to: principal
+      args:
+        re_plan:
+          msg: thread
 presence:
   states:
   - present

@@ -135,6 +135,8 @@ class OfficeOperations(
             // KP S5.9 T7, T8: a re-plan's list committed and pushed; a phase's block of its plan written again.
             PhaseOperations.REPLAN_COMMIT_PUSH -> synchronized(onProject) { phases.replan(request) }
             PhaseOperations.PLAN_REFRESH -> synchronized(onProject) { phases.refresh(request) }
+            // KP S5.9 T10: a changed done sentence put back by the Admin's reverse.
+            PhaseOperations.DONE_RESTORE -> synchronized(onProject) { phases.restore(request) }
             TESTS_CONTAINERS -> contained(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
@@ -224,7 +226,7 @@ class OfficeOperations(
     }
 
     /** KP S5.9 T7, T8, T11: the operations of a phase handed over, on the project checkout. */
-    private val phases by lazy { PhaseOperations(project, { entry()?.project?.efforts }, office, { cause -> committing().commitPush(cause) }, say) }
+    private val phases by lazy { PhaseOperations(project, { entry()?.project?.efforts }, office, { cause -> committing().commitPush(cause) }, say, { reading?.state }) }
 
     private fun indicateNow() {
         reading?.state?.let(::indicate)
@@ -818,7 +820,7 @@ class OfficeOperations(
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
             WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP, OFFICE_CONFORMANCE, TESTS_CONTAINERS -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
-            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP, SETTINGS_WRITE, PhaseOperations.REPLAN_COMMIT_PUSH, PhaseOperations.PLAN_REFRESH -> "the project checkout"
+            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP, SETTINGS_WRITE, PhaseOperations.REPLAN_COMMIT_PUSH, PhaseOperations.PLAN_REFRESH, PhaseOperations.DONE_RESTORE -> "the project checkout"
             else -> null
         }
     }

@@ -24,6 +24,9 @@ internal class Answers(private val evaluation: Evaluation) {
             // KP S5.9 T3 (architecture.md §10.12): the phase before the one named — `P<n-1>` of its effort — has exited, which its exit
             // asked with its retro delivered (PHASE-01); the first phase of an effort, `P0`, has none before it.
             "phase.before_exited" -> param("phase")?.let(::beforeExited)
+            // KP S5.9 T10 (D-428): the decision that stands unless overruled, which this message answers, is still open — delivered on
+            // the company's day of now, and not reversed yet.
+            "standing.open" -> context.message?.re?.let(::standingOpen)
             "seat.state" -> param("seat")?.let { machines.state(SEAT_MACHINE, it) }?.let(Datum::Text)
             "seat.inbox_replayed" -> param("seat")?.let { Datum.Bool(state.unread(it).isEmpty()) }
             "bora.present" -> Datum.Bool(machines.state(PRESENCE_MACHINE, BORA) == PRESENT)
@@ -61,12 +64,25 @@ internal class Answers(private val evaluation: Evaluation) {
         }
     }
 
+    /**
+     * KP S5.9 T10: whether the copy [re] — a decision that stands until the company's day ends — was delivered on the company's day of
+     * now, and no other message of this kind answered it yet; unknown with no such delivery, or no now.
+     */
+    private fun standingOpen(re: String): Datum? {
+        val copy = state.delivered[re] ?: return null
+        val now = now() ?: return null
+        val zone = zoneOf(evaluation.fact(FactCall(CLOCK_ZONE, emptyMap())))
+        val today = (evaluation.fact(FactCall(CLOCK_TODAY, emptyMap())) as? Datum.Text)?.value ?: localDay(now, zone)
+        val answered = state.delivered.values.any { it.re == re && it.kind == context.kind && it.id != context.message?.id }
+        return Datum.Bool(localDay(copy.at, zone) == today && !answered)
+    }
+
     /** KP S5.9 T3: whether the phase before [phase] has exited — true for an effort's `P0`; unknown for no phase id. */
     private fun beforeExited(phase: String): Datum? {
         if (!PHASE_ID.matches(phase)) return null
         val n = phase.substringAfterLast("/P").toIntOrNull() ?: return null
         if (n == 0) return Datum.Bool(true)
-        return Datum.Bool(machines.state(PHASE_MACHINE, "${phase.substringBeforeLast("/P")}/P${n - 1}") == EXITED_PHASE)
+        return Datum.Bool(machines.state(PHASE_MACHINE, "${phase.substringBeforeLast("/P")}/P${n.dec()}") == EXITED_PHASE)
     }
 
     /** KP S5.5 T6: the Admin may add to any budget the rules name; another sender, when a role it holds is one the budget's `tops_up` names. */

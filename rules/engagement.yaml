@@ -246,7 +246,8 @@ mailroom_declared_effects:  # the only kinds the mailroom itself sends; each is 
 - found-batch  # fan-out of the Found lines carried by a review-request
 - grant-request  # the third FIX FIRST (stage-lifecycle: re_review → grant_pending)
 - ruling-request  # the fourth FIX FIRST (re_review → ruling_pending)
-- list-changed  # S5.9 T7: a re-plan's list, told to the stage's coder at work (PHASE-09 to PHASE-12)
+- list-changed  # S5.9 T7: a re-plan's list, told to the stage's coder at work (PHASE-09 to PHASE-12); T10: a reverse, to the Principal
+- done-changed  # S5.9 T10: a re-plan's changed done sentence, copied to the Admin (PHASE-09 to PHASE-12)
 second_key:  # U-6: the autonomous merge guard
   rule: 'v1 (D-45): a different seat, a fresh session, (model, effort) at or above the coder''s, model at least
     the roster''s review floor'

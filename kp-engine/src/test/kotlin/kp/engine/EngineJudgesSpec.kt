@@ -117,6 +117,8 @@ class EngineJudgesSpec : StringSpec({
         // S5.9 T7, T9: a re-plan refused uncounted, delivered counted, completed the Admin's alone; none before a hand-over.
         engineTrace("a-re-plan-of-a-phase-handed-over-is-pushed-and-told") shouldBe walkerTrace("a-re-plan-of-a-phase-handed-over-is-pushed-and-told")
         engineTrace("a-re-plan-waits-for-a-hand-over") shouldBe walkerTrace("a-re-plan-waits-for-a-hand-over")
+        // S5.9 T10: the Admin's reverse of a changed done sentence before midnight, refused twice and after it.
+        engineTrace("a-changed-done-sentence-stands-until-midnight") shouldBe walkerTrace("a-changed-done-sentence-stands-until-midnight")
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")

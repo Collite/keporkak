@@ -1,0 +1,137 @@
+# S5.9 T10 (contracts.md §4 "For S5.9", Amendment 136; D-428; architecture.md §10.5): a decision that stands unless overruled. A
+# re-plan that changes a done sentence takes effect at once and is copied to the Admin with both wordings (done-changed). His signed
+# reverse of the copy, before the company's day ends, puts those sentences back (done.restore) and tells the Principal; the rest of
+# the re-plan stands; a second reverse of it is refused. A copy of the day before — the company's midnight passed in Prague, at
+# eleven UTC — is closed: its reverse is refused, and nothing else happens.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-changed-done-sentence-stands-until-midnight
+stage: S1.1
+initial: building
+final: building
+phases:
+  P0: exited
+seats:
+  coder-1: coder
+  principal-1: principal
+facts:
+  now: '2027-01-02T09:00:00Z'
+  clock.zone: Europe/Prague
+  handover.passes: true
+  handover.positions:
+    P1: {}
+  handover.budget:
+    P1: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  list.fence_complete: true
+  list.tasks_total: 8
+  list.lines: 120
+  done.changed: true
+  done.before:
+    S1.1: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors"}
+  done.after:
+    S1.1: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors, by the contract's words"}
+  seat.name:
+    coder: coder-1
+    principal: principal-1
+steps:
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p1.md
+    phase: P1
+    positions: {}
+    budget: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  expect:
+    state: building
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect: {state: building}
+- operation: plan.refresh
+  request: hand
+  expect: {state: building}
+- id: re-1
+  who: principal
+  kind: re-plan
+  args:
+    file: tasks-p1-s1.1-parse.md
+    reason: the contract names the parser's errors now
+  expect:
+    state: building
+    transitions:
+    - PHASE-09
+- operation: replan.commit_push
+  request: re-1
+  expect: {state: building}
+- operation: plan.refresh
+  request: re-1
+  expect: {state: building}
+- id: copy-1
+  who: mailroom
+  kind: done-changed
+  re: re-1
+  args:
+    re_plan: re-1
+    before: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors"}
+    after: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors, by the contract's words"}
+  expect: {state: building}
+- id: back
+  who: bora
+  kind: reverse
+  signed: bora
+  re: copy-1
+  args: {}
+  expect:
+    state: building
+    transitions:
+    - PHASE-15
+- operation: done.restore
+  request: back
+  expect: {state: building}
+- who: bora
+  kind: reverse
+  signed: bora
+  re: copy-1
+  args: {}
+  expect:
+    refused: true
+    refused_by: reverse
+    state: building
+- id: re-2
+  who: principal
+  kind: re-plan
+  args:
+    file: tasks-p1-s1.1-parse.md
+    reason: the contract's words, once more
+  expect:
+    state: building
+    transitions:
+    - PHASE-09
+- operation: replan.commit_push
+  request: re-2
+  expect: {state: building}
+- operation: plan.refresh
+  request: re-2
+  expect: {state: building}
+- id: copy-2
+  who: mailroom
+  kind: done-changed
+  re: re-2
+  args:
+    re_plan: re-2
+    before: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors"}
+    after: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors, by the contract's words"}
+  expect: {state: building}
+- who: bora
+  kind: reverse
+  signed: bora
+  re: copy-2
+  args: {}
+  facts:
+    now: '2027-01-02T23:30:00Z'
+  expect:
+    refused: true
+    refused_by: reverse
+    state: building

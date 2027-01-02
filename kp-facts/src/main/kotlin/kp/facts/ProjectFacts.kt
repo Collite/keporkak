@@ -238,6 +238,10 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("handover.planned_under", listOf("phase")),
             // KP S5.9 T2, T3: the hand-over passes its check — what the hand-over's guard asks, as `just handover-check` reads it.
             Fact("handover.passes", listOf("phase")),
+            // KP S5.9 T10: what a re-plan changes of the done sentences, the stage's and its phase's, against the last commit.
+            Fact("done.changed", listOf("stage")),
+            Fact("done.before", listOf("stage")),
+            Fact("done.after", listOf("stage")),
         ).associateBy { it.name }
 
         /**
@@ -297,6 +301,9 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "handover.positions" to Reading::handOverPositions,
             "handover.planned_under" to Reading::handOverPlannedUnder,
             "handover.passes" to Reading::handOverPasses,
+            "done.changed" to Reading::doneChanged,
+            "done.before" to Reading::doneBefore,
+            "done.after" to Reading::doneAfter,
         )
     }
 }
