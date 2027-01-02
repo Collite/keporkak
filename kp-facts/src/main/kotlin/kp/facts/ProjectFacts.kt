@@ -246,6 +246,9 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("list.kind", listOf("stage")),
             Fact("plan.testing_exited", listOf("phase"), readsTheLog = true),
             Fact("handover.done_answered", listOf("phase", "ids")),
+            // KP S5.9 T13: the level of each test a list names, and the tests of its gate.
+            Fact("list.tests_without_level", listOf("stage")),
+            Fact("list.gate_tests", listOf("stage")),
         ).associateBy { it.name }
 
         /**
@@ -311,6 +314,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "list.kind" to Reading::listKind,
             "plan.testing_exited" to Reading::testingExited,
             "handover.done_answered" to Reading::doneAnswered,
+            "list.tests_without_level" to Reading::testsWithoutLevel,
+            "list.gate_tests" to Reading::gateTests,
         )
     }
 }

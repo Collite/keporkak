@@ -3601,6 +3601,8 @@ phase:
     - fact: list.lines
       lte:
         cap: stage_list_lines
+    - fact: list.tests_without_level  # S5.9 T13 (D-362): in a phase handed over, every test the list names carries its level
+      eq: 0
     effects:
     - do: replan.commit_push
       with:
@@ -3665,6 +3667,8 @@ phase:
     - fact: list.lines
       lte:
         cap: stage_list_lines
+    - fact: list.tests_without_level  # S5.9 T13 (D-362): in a phase handed over, every test the list names carries its level
+      eq: 0
     effects:
     - do: replan.commit_push
       with:

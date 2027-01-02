@@ -612,6 +612,15 @@ facts:
     params: phase, ids
     returns: bool — each `done` sentence of the phase's hand-over is among the ids the exit's request answers (S5.9 T11)
     source: P
+  list.tests_without_level:
+    params: stage
+    returns: int — the tests the list names — `<module>:<SpecClass>` or `python:<module>` between backquotes — with no level `[L1]`,
+      `[L2]` or `[L3]` after them (S5.9 T13, architecture.md §10.13)
+    source: P
+  list.gate_tests:
+    params: stage
+    returns: list of text — the tests the head's line that begins `gate:` names, what the office hands the gate's run (S5.9 T13)
+    source: P
   standing.open:
     params: —
     returns: bool — the decision that stands unless overruled, which the message answers (its `re`), was delivered on the company's

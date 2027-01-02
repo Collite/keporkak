@@ -31,6 +31,7 @@ facts:
   list.kind: build
   list.tasks_total: 40
   list.lines: 280
+  list.tests_without_level: 0
   seat.name:
     principal: principal-1
 steps:

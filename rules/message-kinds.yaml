@@ -80,6 +80,11 @@ kinds:
     - fact: list.lines
       lte:
         cap: stage_list_lines
+    - any:  # S5.9 T13 (D-362): in a phase handed over every test the list names carries its level; in any other, a line of advice
+      - not:
+          fact: phase.handed_over
+      - fact: list.tests_without_level
+        eq: 0
     expiry:
     - transition: T-07
   queue-approval:

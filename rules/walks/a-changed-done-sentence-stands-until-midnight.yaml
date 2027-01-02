@@ -24,6 +24,7 @@ facts:
   list.fence_complete: true
   list.tasks_total: 8
   list.lines: 120
+  list.tests_without_level: 0
   done.changed: true
   done.before:
     S1.1: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors"}
