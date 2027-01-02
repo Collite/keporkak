@@ -1,5 +1,6 @@
 package kp.daemon
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -53,6 +54,10 @@ class KpCommands(
             // KP S5.8 T7, T9, T13: a gauge moved, or a dry move; the settings in force.
             GAUGE_COMMAND -> gauge(args, peer, out)
             SETTINGS -> if (args.isNotEmpty()) usage(out, "kp settings") else print(out, table.view(Views.SETTINGS)!!.text())
+            // KP S5.9 T3: a phase handed over, or what its hand-over would do.
+            HANDOVER -> handover(args, peer, out)
+            // KP S5.9 T9: the Admin's re-plan — a list of a phase handed over, or a stage recorded as done by his word.
+            REPLAN -> replan(args, peer, out)
             // KP S5.10 T3, T8, T11: a delegation signed, tried dry or taken back; those in force and the ledger; the Admin's merge.
             DELEGATE -> delegate(args, peer, out)
             UNDELEGATE -> args.singleOrNull()?.let { id -> written(out, peer, input(UNDELEGATE, args = mapOf(ID_ARG to JsonPrimitive(id)))) } ?: usage(out, "kp undelegate <id>")
@@ -165,16 +170,19 @@ class KpCommands(
         args.getOrNull(3)?.let { return usage(out, BUDGET_FORM) }
         val subject = args.getOrNull(2)
         val stage = subject?.takeIf { STAGE_ID.matches(it) }
-        val seat = subject?.takeUnless { STAGE_ID.matches(it) }
-        val words = mapOf(BUDGET_ARG to JsonPrimitive(name), UNITS_ARG to JsonPrimitive(units.toLong())) + listOfNotNull(seat?.let { SEAT_ARG to JsonPrimitive(it) })
+        // KP S5.9 T6: a phase's budget is named by its phase, `KP/P7`.
+        val phase = subject?.takeIf { PHASE_ID.matches(it) }
+        val seat = subject?.takeUnless { STAGE_ID.matches(it) || PHASE_ID.matches(it) }
+        val words = mapOf(BUDGET_ARG to JsonPrimitive(name), UNITS_ARG to JsonPrimitive(units.toLong())) + listOfNotNull(seat?.let { SEAT_ARG to JsonPrimitive(it) },
+            phase?.let { PHASE_ARG to JsonPrimitive(it) })
         return submit(out, peer, input(TOP_UP, stage = stage, args = words))
     }
 
     /**
      * KP S5.8 T7, T8, T9 (D-420, D-422, D-455): `kp gauge <name> <position> [--project | --phase <phase>] [--now] [--dry]` — with
      * `--dry`, what the move would change, and nothing sent; without it the kind `gauge-move`, signed under sudo, for the company's settings,
-     * the project's, or a phase's in the project's; `--now` reaches a running phase, and a company's or a project's move needs it
-     * until S5.9 (m-dsk-036048). The mailroom judges it as any message, and its
+     * the project's, or a phase's in the project's; `--now` reaches a running phase, and without it the move waits for the next
+     * hand-over (KP S5.9 T4, D-455). The mailroom judges it as any message, and its
      * answer is followed by what its `settings.write` gave — the commit in force, or why nothing was written. kp decides nothing.
      */
     private fun gauge(args: List<String>, peer: Peer, out: Out): Int {
@@ -197,11 +205,78 @@ class KpCommands(
             ?: NOT_FOUND.also { out.line("kp: the rules name no gauge ${printable(name)} — kp settings lists them") }
         val gaugeArgs = listOfNotNull(GAUGE_ARG to JsonPrimitive(name), POSITION_ARG to JsonPrimitive(position), SCOPE_ARG to JsonPrimitive(scope),
             phase?.let { PHASE_ARG to JsonPrimitive(it) }, if (now) NOW_ARG to JsonPrimitive(true) else null).toMap()
-        // The Admin's ruling m-dsk-036048: until S5.9's hand-over record the rules refuse a company's or a project's move said without
-        // --now; its refusal is followed by the line he types instead. The mailroom refused it; kp only says what to type.
-        val instead = if (now || scope == PHASE) null else "   (until S5.9's hand-over, a company's or a project's move is said --now: sudo kp gauge " +
-            "${printable(name)} ${printable(position)}${if (scope == PROJECT) " $PROJECT_FLAG" else ""} $NOW_FLAG)"
-        return written(out, peer, input(GAUGE_KIND, args = gaugeArgs), instead)
+        // KP S5.9 T4 (D-455): a move said without --now is written and waits for the next hand-over; kp says so, and decides nothing.
+        val waits = if (now) null else "   said without --now: it waits for the next hand-over — a running phase reads what it read"
+        return written(out, peer, input(GAUGE_KIND, args = gaugeArgs), waits = waits)
+    }
+
+    /**
+     * KP S5.9 T3 (D-353, D-383; architecture.md §10.12): `kp handover <file> [--dry]` — [file] the hand-over's path, in the project
+     * checkout or from it (`toy/phase-p2.md`), in an effort's folder and named `phase-p<n>.md`. With `--dry`, what the hand-over would
+     * do — its check, the phase and the phase before, its budgets and its positions — and nothing sent; without it the kind
+     * `hand-over`, signed under sudo, naming the file and the phase. The mailroom judges it as any message: kp decides nothing.
+     */
+    private fun handover(args: List<String>, peer: Peer, out: Out): Int {
+        val dry = DRY_FLAG in args
+        if (args.filter { it == DRY_FLAG }.drop(1).isNotEmpty()) return usage(out, HANDOVER_FORM)
+        val word = args.filter { it != DRY_FLAG }.singleOrNull() ?: return usage(out, HANDOVER_FORM)
+        val (file, phase) = handedOver(word)
+            ?: return NOT_FOUND.also { out.line("kp: ${printable(word)} is no hand-over of the project: <an effort's folder>/phase-p<n>.md in ${office.project}") }
+        if (dry) return print(out, views.handOverDry(file, phase))
+        // KP S5.9 T4, T5: the positions and the budget as the office reads the file now; the guard holds each to the file again.
+        val read = listOf(POSITIONS_ARG, BUDGET_ARG).mapNotNull { name -> views.handOverPart(name, phase)?.let { name to Json.parseToJsonElement(it.json()) } }.toMap()
+        return submit(out, peer, input(HAND_OVER, args = mapOf(FILE_ARG to JsonPrimitive(file), PHASE_ARG to JsonPrimitive(phase)) + read))
+    }
+
+    /**
+     * KP S5.9 T9 (D-427): `kp replan <file> --reason <text…> [--completed]` — [file] a list of a phase handed over, in the project
+     * checkout or from it: `<effort's folder>/tasks-p<n>-s<n.m>-<name>.md`. The kind `re-plan`, signed under sudo, about the list's stage;
+     * with `--completed`, the stage is recorded as done by the Admin's word and the list's guards are skipped — the log holds it so.
+     * The mailroom judges it as any message: kp decides nothing.
+     */
+    private fun replan(args: List<String>, peer: Peer, out: Out): Int {
+        val before = args.takeWhile { it != REASON }
+        val reason = args.dropWhile { it != REASON }.drop(1).joinToString(" ")
+        val completed = COMPLETED_FLAG in before
+        if (reason.isBlank() || before.filter { it == COMPLETED_FLAG }.drop(1).isNotEmpty()) return usage(out, REPLAN_FORM)
+        val word = before.filter { it != COMPLETED_FLAG }.singleOrNull() ?: return usage(out, REPLAN_FORM)
+        val (file, stage) = listed(word)
+            ?: return NOT_FOUND.also { out.line("kp: ${printable(word)} is no stage list of the project: <an effort's folder>/tasks-p<n>-s<n.m>-<name>.md in ${office.project}") }
+        val replanArgs = listOfNotNull(FILE_ARG to JsonPrimitive(file), REASON_ARG to JsonPrimitive(reason), if (completed) COMPLETED_ARG to JsonPrimitive(true) else null).toMap()
+        val answer = submitted(out, peer, input(RE_PLAN, stage = stage, args = replanArgs, body = reason))
+        if (answer.status == Status.DELIVERED && completed) out.line("   $stage recorded as done by the Admin's word: the list's guards were skipped, and the log holds his re-plan")
+        return if (answer.status == Status.REFUSED) REFUSED else OK
+    }
+
+    /** KP S5.9 T9: [word] as a stage's list — its path from the project checkout and the stage its folder and name say; null, none. */
+    private fun listed(word: String): Pair<String, String>? {
+        val (path, effort) = inAnEffort(word) ?: return null
+        val (n, m) = LIST_NAME.matchEntire(path.fileName.toString())?.destructured ?: return null
+        val phase = n.toInt().toString()
+        if (phase != m.substringBefore('.').toInt().toString()) return null
+        return office.project.toAbsolutePath().normalize().relativize(path).toString() to "$effort/P$phase/S$m"
+    }
+
+    /** KP S5.9 T3, T9: [word] as a path in the project checkout, in a folder an effort of the office's project names — with that effort. */
+    private fun inAnEffort(word: String): Pair<java.nio.file.Path, String>? {
+        val given = runCatching { java.nio.file.Path.of(word) }.getOrNull() ?: return null
+        val project = office.project.toAbsolutePath().normalize()
+        val path = (if (given.isAbsolute) given else project.resolve(given)).normalize()
+        if (!path.startsWith(project)) return null
+        val folder = project.relativize(path).parent?.toString().orEmpty()
+        val efforts = office.rules.ruleSet.pool.offices[office.name]?.project?.efforts.orEmpty()
+        val effort = efforts.entries.firstOrNull { (_, named) -> java.nio.file.Path.of(named).normalize().toString().let { if (it == ".") "" else it } == folder }?.key ?: return null
+        return path to effort
+    }
+
+    /**
+     * KP S5.9 T3: [word] as a hand-over's file — its path from the project checkout, and the phase its effort's folder and its name
+     * say, `<effort>/P<n>`; null when it is no `phase-p<n>.md` in a folder an effort of the office's project names.
+     */
+    private fun handedOver(word: String): Pair<String, String>? {
+        val (path, effort) = inAnEffort(word) ?: return null
+        val n = HANDOVER_NAME.matchEntire(path.fileName.toString())?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        return office.project.toAbsolutePath().normalize().relativize(path).toString() to "$effort/P$n"
     }
 
     /**
@@ -243,7 +318,7 @@ class KpCommands(
      * answer and, delivered, with what its `settings.write` gave: the scope and the commit in force, and whether it was pushed; or why
      * nothing was written — the loader's words. It waits for the result at most as long as a hand on a seat does.
      */
-    private fun written(out: Out, peer: Peer, input: JsonObject, instead: String? = null): Int {
+    private fun written(out: Out, peer: Peer, input: JsonObject, instead: String? = null, waits: String? = null): Int {
         val version = office.changes.version()
         val answer = (office.submit(Sender.Bora(signed = peer.root), input) as? Offer.Answered)?.answer ?: error("kp built input that is no message: $input")
         out.line(said(answer))
@@ -258,6 +333,7 @@ class KpCommands(
                 val fields = result.result.orEmpty().mapValues { (it.value as? JsonPrimitive)?.content }
                 return if (result.phase == OK_PHASE) OK.also {
                     out.line("   settings.write: the ${fields[SCOPE_ARG]}'s settings at ${fields[COMMIT]?.take(SHA_SHOWN)}, in force from now")
+                    waits?.let(out::line)
                     if (fields[PUSHED] != "true") out.line("   its push was refused: ${printable(fields[REASON_FIELD].orEmpty())} — the commit is in force here, and the office's next push of the project takes it")
                 } else REFUSED.also { out.line("   settings.write: failed — ${printable(result.reason.orEmpty())}; the set in force stays") }
             }
@@ -694,6 +770,8 @@ class KpCommands(
      * `kp reverse <digest item> minor|serious`. KP S5.10 T9: of the Deputy's act for the Admin — a message that names a delegation —
      * the reversal carries what the act added to a budget, where it moved units (its kind's `move`), so that its effect spends them
      * again; what has no undo stays, and kp says so in words. Whether it is counted, and ends the delegation, is the rules'.
+     * KP S5.9 T10: `kp reverse <copy>`, one word — the copy of a changed done sentence, answered with no digest item; the mailroom
+     * judges which it is.
      */
     private fun reverse(out: Out, peer: Peer, args: List<String>): Int {
         val act = args.firstOrNull()?.let { office.state.delivered[it] }?.takeIf { it.under != null }
@@ -706,8 +784,9 @@ class KpCommands(
             ).toMap()
         }.orEmpty()
         return said(out, act, undo,
-            answer(out, peer, args, 2..2, "kp reverse <digest item> minor|serious", byId = true) { item ->
-                message(REVERSE, item, mapOf(DIGEST_ITEM to JsonPrimitive(args[0]), SEVERITY to JsonPrimitive(args[1])) + undo)
+            answer(out, peer, args, 1..2, "kp reverse <digest item> minor|serious · kp reverse <a changed done sentence's copy>", byId = true) { item ->
+                args.getOrNull(1)?.let { severity -> message(REVERSE, item, mapOf(DIGEST_ITEM to JsonPrimitive(args[0]), SEVERITY to JsonPrimitive(severity)) + undo) }
+                    ?: message(REVERSE, item)
             })
     }
 
@@ -741,11 +820,14 @@ class KpCommands(
      * `kp` builds only messages — a kind, an item the log names, its stage and args as words (issue #45): input that is
      * no message would be a fault of `kp`'s own, not an answer to Bora's words.
      */
-    private fun submit(out: Out, peer: Peer, input: JsonObject): Int {
+    private fun submit(out: Out, peer: Peer, input: JsonObject): Int = submitted(out, peer, input).let { if (it.status == Status.REFUSED) REFUSED else OK }
+
+    /** [submit]'s answer itself — KP S5.9 T9: what a command says after it reads it. */
+    private fun submitted(out: Out, peer: Peer, input: JsonObject): Answer {
         val answer = (office.submit(Sender.Bora(signed = peer.root), input) as? Offer.Answered)?.answer ?: error("kp built input that is no message: $input")
         out.line(said(answer))
         if (answer.status == Status.REFUSED && !peer.root) out.line("   (unsigned: Bora's answers count only under sudo — sudo kp …)")
-        return if (answer.status == Status.REFUSED) REFUSED else OK
+        return answer
     }
 
     private fun said(answer: Answer): String = when (answer.status) {
@@ -860,7 +942,7 @@ class KpCommands(
         const val BUDGET_ARG = "budget"
         const val UNITS_ARG = "units"
         const val SEAT_ARG = "seat"
-        const val BUDGET_FORM = "kp budget <name> [<stage | seat>] · kp budget <name> +<n> [<stage | seat>] · kp budget reset-day · kp budget set <name> <n>"
+        const val BUDGET_FORM = "kp budget <name> [<stage | seat | phase>] · kp budget <name> +<n> [<stage | seat | phase>] · kp budget reset-day · kp budget set <name> <n>"
         /** KP S5.8 T7, T9, T10, T13: the commands of the settings, their kinds and their words. */
         const val GAUGE_COMMAND = "gauge"
         const val SETTINGS = Views.SETTINGS
@@ -900,6 +982,20 @@ class KpCommands(
         const val REASON_FIELD = "reason"
         const val SHA_SHOWN = 12
         const val GAUGE_FORM = "kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now] [--dry]"
+        /** KP S5.9 T3: the Admin's hand-over of a phase — the command, its kind, its args, its file's name and its words. */
+        const val HANDOVER = "handover"
+        const val HAND_OVER = "hand-over"
+        const val FILE_ARG = "file"
+        const val POSITIONS_ARG = "positions"
+        val HANDOVER_NAME = Regex("^phase-p([0-9]{1,6})\\.md$")
+        const val HANDOVER_FORM = "kp handover <file> [--dry] — the file is <an effort's folder>/phase-p<n>.md in the project checkout"
+        /** KP S5.9 T9: the Admin's re-plan — the command, its kind, its args and its words. */
+        const val REPLAN = "replan"
+        const val RE_PLAN = "re-plan"
+        const val COMPLETED_ARG = "completed"
+        const val COMPLETED_FLAG = "--completed"
+        val LIST_NAME = Regex("^tasks-p([0-9]{1,6})-s([0-9]{1,6}\\.[0-9]{1,6})-.+\\.md$")
+        const val REPLAN_FORM = "kp replan <file> [--completed] --reason <text…> — the file is <an effort's folder>/tasks-p<n>-s<n.m>-<name>.md in the project checkout"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
         val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS, LOG, DELEGATIONS)
@@ -935,8 +1031,15 @@ class KpCommands(
             "sudo kp budget set <name> <n>      the budget's starting allotment, from its next window — a setting, committed",
             "kp settings                        each gauge's position by scope, who moved it and when, its preset; the zone; stray changes",
             "sudo kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now]",
-            "                                   moves a gauge — the company's, the project's or a phase's; --now reaches a running phase",
+            "                                   moves a gauge — the company's, the project's or a phase's; --now reaches a running phase,",
+            "                                   and without it the move waits for the next hand-over",
             "kp gauge <name> <position> [--project | --phase <p>] --dry   what the move would change; nothing is sent",
+            "sudo kp handover <file>            hands a phase over: its file, <effort's folder>/phase-p<n>.md, checked; the phase opens, its",
+            "                                   budgets and positions from the file; the Principal writes its lists and is woken with it",
+            "kp handover <file> --dry           what the hand-over would do: its check, the phase before, the budgets, the positions",
+            "sudo kp replan <file> [--completed] --reason <text…>",
+            "                                   the Admin's re-plan of a list of a phase handed over: committed, pushed, its coder told;",
+            "                                   --completed records its stage as done by his word, the list's guards skipped",
             "kp show h-<seq>                    one hold's page: its chain, then each link on a line of its own",
             "kp transcript <seat> [--tail <n>] [--follow]",
             "                                   the seat's transcript; --follow then each line as it is written",
@@ -948,6 +1051,7 @@ class KpCommands(
             "sudo kp rule <ticket | message id> <outcome> [key=value …] [text]",
             "sudo kp seen <message id>… | all   marks what was told to Bora as seen",
             "sudo kp reverse <digest item> minor|serious   a Deputy's act among them: recorded, and counted against its delegation",
+            "sudo kp reverse <copy>             a changed done sentence put back, before the company's midnight; the rest of the re-plan stands",
             "kp delegations                     the delegations in force: words, end, budget left, acts, reversals; then the ledger",
             "kp delegate <file> --dry           what the delegation would admit, in plain words, and the items open now it would cover",
             "sudo kp delegate <file>            signs the delegation: the Deputy acts under it, for you, from its commit on",

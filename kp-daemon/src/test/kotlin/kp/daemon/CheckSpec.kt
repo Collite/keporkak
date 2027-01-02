@@ -53,7 +53,8 @@ class CheckSpec : FreeSpec({
             check.text.lines().filter { proposal in it } shouldBe listOf(
                 "$copy/KP/p2-s2.1.jsonl:1 $proposal assignment-proposal: recorded delivered T-01 · stage KP/P2/S2.1 planned→proposed by T-01 proposals=1 · class B · ticket" +
                     " · deadline 2026-11-18T09:00:00Z · counted proposals=1; re-judged refused assignment-proposal: " + office.office.rules.ruleSet.kinds.getValue("assignment-proposal").guard +
-                    """ · failed {"fact":"list.tasks_total","gte":{"cap":"stage_tasks_min"}}""",
+                    // KP S5.9 T12: a testing stage has no cap of tasks — the requirement that failed is the any of the two.
+                    """ · failed {"any":[{"fact":"list.kind","eq":"testing"},{"fact":"list.tasks_total","gte":{"cap":"stage_tasks_min"}}]}""",
             )
             check.text.lines() shouldContain "1 message re-judged: 1 differs"
         }
@@ -217,19 +218,17 @@ private fun handLog(name: String, lines: String): Path =
 @OptIn(kotlin.io.path.ExperimentalPathApi::class)
 private fun copyOf(mail: Path): Path = Files.createTempDirectory(checkout.resolve("build"), "copy-").resolve("mail").also { mail.copyToRecursively(it, followLinks = false, overwrite = false) }
 
-/** In a copy of the rules: the proposal and T-01 read no fact, so a hand log can move a stage out of `planned`. */
+/**
+ * In a copy of the rules: the proposal and T-01 read no fact, so a hand log can move a stage out of `planned`. KP S5.9: each
+ * requirement block is taken out whole — T-01's from its `require:` to its effects, the kind's to its expiry — as its lines stand.
+ */
 private fun proposalsReadNoFact(rules: Path) {
-    fun replace(file: String, from: String, to: String) {
+    fun replace(file: String, from: Regex, to: String) {
         val path = rules.resolve(file)
         val text = path.toFile().readText()
-        check(text.split(from).size == 2) { "'${from.lines().first()}…' is not once in $file" }
+        check(from.findAll(text).count() == 1) { "'${from.pattern.lines().first()}…' is not once in $file" }
         path.toFile().writeText(text.replace(from, to))
     }
-    val facts = "  - fact: plan.predecessors_exited\n  - fact: pool.seat_available\n    role:\n      arg: role\n    level:\n      arg: level\n" +
-        "  - fact: budget.slot_open\n    dimension: office\n  - fact: budget.slot_open\n    dimension: subscription\n  - fact: budget.slot_open\n    dimension: effort\n" +
-        "  - fact: list.fence_complete\n"
-    replace("rules/stage-lifecycle.yaml", "  require:\n$facts  effects:\n  - count: proposals\n", "  require: []\n  effects:\n  - count: proposals\n")
-    val sizes = "    - fact: list.tasks_total\n      gte:\n        cap: stage_tasks_min\n    - fact: list.tasks_total\n      lte:\n        cap: stage_tasks_max\n" +
-        "    - fact: list.lines\n      lte:\n        cap: stage_list_lines\n"
-    replace("rules/message-kinds.yaml", "    require:\n" + facts.lines().filter { it.isNotEmpty() }.joinToString("") { "  $it\n" } + sizes + "    expiry:\n    - transition: T-07\n", "    require: []\n    expiry:\n    - transition: T-07\n")
+    replace("rules/stage-lifecycle.yaml", Regex("(  id: T-01\n  'on': message\n)  require:\n(?:  [- ].*\n)+?(  effects:\n  - count: proposals\n)"), "$1  require: []\n$2")
+    replace("rules/message-kinds.yaml", Regex("(  assignment-proposal:\n(?:    .*\n|      .*\n)*?)    require:\n(?:    [- ].*\n)+?(    expiry:\n    - transition: T-07\n)"), "$1    require: []\n$2")
 }

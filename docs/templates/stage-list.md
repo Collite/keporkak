@@ -1,6 +1,7 @@
 # <effort>-<repo>-P<n> · S<n.m> — <title>            (PR: feat/<effort>-<repo>-p<n>-s<n.m>-<short>)
 Realizes: D-… · Contract: contracts.md §… (every section the tasks touch, walked) · Pins: <producer> <version> (master's at branch time)
-rolls: none | <image or artefact>  ·  live: none | <target>  ·  touches: none | contracts | architecture | UX | infra
+rolls: none | <image or artefact>  ·  live: none | <target>  ·  touches: none | contracts | architecture | UX | infra  [·  after: <S<n.m>, …>]  [·  kind: testing]
+gate: `<module>:<SpecClass>` [L1] · `python:<test module>` [L1]   (the tests of the pull request's gate — what the office hands its run)
 
 ## Scope fence
 - In scope: <one sentence — the deliverable of this stage>
@@ -15,7 +16,10 @@ rolls: none | <image or artefact>  ·  live: none | <target>  ·  touches: none 
 - [ ] <previous stage merged / release available / branch from master>
 
 ## Tasks (tick right after landing; append one line `done <sha>` per task; edit nothing else)
-- [ ] T1 — Specs. Seam: <the interface the specs observe>. Each named as its sentence: <≤ 5 behaviours, one line each>
+- [ ] T1 — Specs. Seam: <the interface the specs observe>. Each named as its sentence: <≤ 5 behaviours, one line each>;
+      each test named with its level: `<module>:<SpecClass>` [L1] (unit, the gate) · `<module>:<SpecClass>` [L2] (the component
+      run, QA's) · `<test>` [L3] (the live target, in the phase's testing stage). In a phase handed over a test with no level fails
+      `just list-check`; in any other it is a line of advice. `kind: testing` — the phase's last stage — has no cap of tasks.
 - [ ] T2 — …                                     (6–16 tasks)
 - [ ] T<n> — [QA] <a live check: what to verify, the fixture to save> (send `qa-request`; only QA touches the live target)
 

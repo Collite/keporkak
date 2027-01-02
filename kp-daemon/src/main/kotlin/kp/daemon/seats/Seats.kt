@@ -1192,8 +1192,19 @@ class Seats(
         rules()?.pool?.offices?.get(officeName)?.scheduled?.seats.orEmpty().firstOrNull { it.seat == seat }?.job?.notes
             ?.let { listOf(project.resolve(it).normalize().toString()) }.orEmpty()
 
-    /** What [role] may write in the project besides an own file, as globs, of each effort the office's project names ([ownGlobs]). */
-    private fun ownGlobs(role: String): List<String> = ownGlobs(role, project, efforts().values)
+    /**
+     * What [role] may write in the project besides an own file, as globs, of each effort the office's project names ([ownGlobs]). KP S5.9
+     * T7 (the triage of SC-8, m-dsk-038543): the Principal also writes the plan's rows, `plan.md`, of an effort with a phase handed over
+     * ([plansHandedOver]) — of no other effort, P5's among them. Read when the seat's home is built: at its start and at a re-seat.
+     */
+    private fun ownGlobs(role: String): List<String> = ownGlobs(role, project, efforts().values) + if (role == PRINCIPAL) plansHandedOver() else emptyList()
+
+    /**
+     * KP S5.9 T7: the `plan.md` of each effort the office's project names that has a phase handed over — one whose last hand-over the
+     * state holds — as absolute paths; none before the office's fold is read. Not an office's own file: a push that meets the Planner's
+     * change of it names it, and settles nothing of it.
+     */
+    private fun plansHandedOver(): List<String> = office?.state?.let { plansHandedOver(it, project, efforts()) }.orEmpty()
 
     private fun efforts(): Map<String, String> = rules()?.pool?.offices?.get(officeName)?.project?.efforts.orEmpty() + moreEfforts
 
@@ -1521,6 +1532,9 @@ class Seats(
         private const val REVIEWER = "reviewer"
         private const val TEAMLEAD = "teamlead"
         private const val PRINCIPAL = "principal"
+        /** KP S5.9 T7: the phase machine, and an effort's plan. */
+        private const val PHASE = "phase"
+        private const val PLAN = "plan.md"
         private const val POOL = "pool"
         private const val QA = "qa"
         private const val RETRO = "retro"
@@ -1545,6 +1559,15 @@ class Seats(
          * and its stages' lists; the Principal its stages' lists and its `_closed/` folder; QA its `fixtures` folder. None for another
          * role, and none on an office whose project names no effort.
          */
+        /**
+         * KP S5.9 T7: the `plan.md` of each effort of [efforts] (effort to folder) that has a phase handed over in [state] — one whose
+         * last hand-over the state holds — as absolute paths of the [project] checkout.
+         */
+        internal fun plansHandedOver(state: kp.engine.State, project: Path, efforts: Map<String, String>): List<String> {
+            val handedOver = state.machines[PHASE].orEmpty().keys.filter { kp.engine.handedOverOf(state, it) != null }.map { it.substringBefore('/') }.toSet()
+            return efforts.filterKeys { it in handedOver }.values.map { project.resolve(it).normalize().resolve(PLAN).toString() }.distinct()
+        }
+
         internal fun ownGlobs(role: String, project: Path, efforts: Collection<String>): List<String> = OWN_GLOBS[role].orEmpty().let { globs ->
             efforts.map { project.resolve(it).normalize() }.distinct().flatMap { folder -> globs.map { folder.resolve(it).toString() } }
         }

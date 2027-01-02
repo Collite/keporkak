@@ -17,6 +17,10 @@ ref whose path ends with it; `project/…`, and a name the ref does not hold, in
 ~/Dev/keporkak/project) as it stands. A line past a file's end fails, and so does a path found nowhere or found twice.
 What is between backticks is a path when it holds no space and ends with a file's extension, with `/`, or is a name such as
 `justfile`; a word with a `/` and neither — `Collite/keporkak` — is looked for, and not failed when it is not found.
+S5.9 T12, T13 (architecture.md §10.13): a list whose `rolls:` line says `kind: testing` has no cap of tasks, as the rules'
+`any` says; every test the list names — `<module>:<SpecClass>` or `python:<module>` between backticks — carries its level, `[L1]`,
+`[L2]` or `[L3]`, right after it, and the head's line that begins `gate:` names the tests of its pull request's gate. In a phase
+handed over — its effort's folder holds `phase-p<n>.md` — a test with no level fails the check; in any other it is a line of advice.
 It writes nothing. Exit: 0 the list passes · 1 it does not · 2 the list or the ref cannot be read.
 Usage: python3 scripts/list-check.py [--from DIR] <list> [--on <ref>] [--project DIR]
 """
@@ -35,7 +39,11 @@ SC = re.compile(r"\bSC-[0-9]+\b")
 TASK = re.compile(r"^- \[([ x])\] T([0-9]+)(?![0-9])")
 FENCE, TASKS, ROLLS = "Scope fence", "Tasks", "rolls"
 # The list's own facts among assignment-proposal's requirements; every other is the world's.
-LIST_FACTS = ("list.fence_complete", "list.tasks_total", "list.lines")
+LIST_FACTS = ("list.fence_complete", "list.tasks_total", "list.lines", "list.kind", "list.tests_without_level")
+# S5.9 T13 (Levels.kt, as kp-facts reads them): a test named, and its level right after it; the head's gate line.
+TEST = re.compile(r"`((?:python|[a-z][a-z0-9-]*):[A-Za-z_][A-Za-z0-9_.]*(?:/[^`]+)?)`(?:\s*\[(L[123])])?")
+GATE = "gate:"
+LIST_NAME = re.compile(r"^tasks-p([0-9]+)-s[0-9]+\.[0-9]+-")
 EXTENSIONS = {"kt", "kts", "py", "yaml", "yml", "md", "json", "jsonl", "toml", "properties", "sh", "txt", "diff", "patch",
               "service", "java", "gradle", "cfg", "ini", "xml", "html", "js", "mjs", "ts", "lock"}
 NAMES = {"justfile", "Dockerfile", "LICENSE", "gradlew", "Makefile"}
@@ -111,6 +119,39 @@ def fence_complete(lines):
     if not stops:
         return False, f"the section '{FENCE}' (line {fence[0] + 1}) names no stop condition"
     return True, " · ".join(f"{label}: {value}" for label, value in values.items()) + "; " + ", ".join(stops)
+
+
+def list_kind(lines):
+    """`list.kind` (S5.9 T12): `testing` where the `rolls:` line says `kind: testing`, else `build`."""
+    rolled = [line for line in lines if line.startswith(ROLLS + ":")]
+    said = next((part.strip().removeprefix("kind:").strip() for part in (rolled[0].split(" · ") if len(rolled) == 1 else []) if part.strip().startswith("kind:")), None)
+    if said is not None and said not in ("build", "testing"):
+        raise Unreadable(f"'kind: {said}' — a list is of the kind build or testing")
+    return said or "build", f"kind {said or 'build'}"
+
+
+def tests(lines):
+    """Each test the list names, with its line (from 0) and its level — None where it says none."""
+    return [(match.group(1), at, match.group(2)) for at, line in enumerate(lines) for match in TEST.finditer(line)]
+
+
+def gate_tests(lines):
+    """The tests the head's line that begins `gate:` names, and that line (from 0); none when the head has none."""
+    head = []
+    for line in lines:
+        if line.startswith("## "):
+            break
+        head.append(line)
+    gates = [at for at, line in enumerate(head) if line.startswith(GATE)]
+    if len(gates) > 1:
+        raise Unreadable(f"{len(gates)} lines of the head begin '{GATE}'")
+    return ([match.group(1) for match in TEST.finditer(lines[gates[0]])], gates[0]) if gates else ([], None)
+
+
+def handed_over(listed):
+    """Whether the list's phase was handed over — its effort's folder, the list's own, holds the hand-over `phase-p<n>.md`."""
+    match = LIST_NAME.match(listed.name)
+    return bool(match) and (listed.parent / f"phase-p{int(match.group(1))}.md").is_file()
 
 
 def tasks_total(lines):
@@ -399,23 +440,57 @@ def main(argv):
     else:
         after = " | ".join(lines[at + 1:at + 3]) or "nothing"
         print(f"ok   title: line {at + 1}, {lines[at]}" + (f" (after {at} line(s) of front matter)" if at else "") + f"; then: {after}")
+    named = tests(lines)
+    bare = [(test, at) for test, at, level in named if level is None]
     readers = {"list.fence_complete": lambda: fence_complete(lines), "list.tasks_total": lambda: tasks_total(lines),
-               "list.lines": lambda: (len(lines), f"{len(lines)} lines")}
-    for requirement in proposal.get("require") or []:
+               "list.lines": lambda: (len(lines), f"{len(lines)} lines"), "list.kind": lambda: list_kind(lines),
+               "list.tests_without_level": lambda: (len(bare), ", ".join(test for test, _ in bare) or "each test carries its level")}
+
+    def judged(requirement):
+        """A requirement of the list's own facts, read as the rules read it: (holds, words); None for one of the world's."""
+        if "any" in requirement:
+            items = [item for item in requirement["any"] if item.get("fact") in LIST_FACTS]
+            if len(items) != len(requirement["any"]):
+                return None
+            read = [judged(item) for item in items]
+            return any(holds for holds, _ in read), " or ".join(words for _, words in read)
         fact = requirement.get("fact")
         if fact not in LIST_FACTS:
-            print(f"--   {fact}: the world's, not the list's — not read here")
-            continue
-        try:
-            value, evidence = readers[fact]()
-        except Unreadable as missing:
-            failures.append(fact)
-            print(f"FAIL {fact}: {missing}")
-            continue
+            return None
+        value, evidence = readers[fact]()
         holds, against = compared(value, requirement, caps)
-        print(("ok   " if holds else "FAIL ") + f"{fact} = {value} — {against}: {evidence}")
+        return holds, f"{fact} = {value} — {against}: {evidence}"
+
+    for requirement in proposal.get("require") or []:
+        try:
+            read = judged(requirement)
+        except Unreadable as missing:
+            failures.append(str(requirement))
+            print(f"FAIL {requirement.get('fact') or 'any'}: {missing}")
+            continue
+        if read is None:
+            print(f"--   {requirement.get('fact') or 'any'}: the world's, not the list's — not read here")
+            continue
+        holds, words = read
+        print(("ok   " if holds else "FAIL ") + words)
         if not holds:
-            failures.append(fact)
+            failures.append(words)
+    # S5.9 T13: every test named carries its level — a failure in a phase handed over, a line of advice in any other.
+    phase_handed_over = handed_over(listed)
+    for test, at in bare:
+        if phase_handed_over:
+            failures.append(f"level of {test}")
+            print(f"FAIL level: line {at + 1}: {test} carries no level [L1], [L2] or [L3] — its phase was handed over")
+        else:
+            print(f"--   advice: line {at + 1}: {test} carries no level [L1], [L2] or [L3] — a phase handed over would refuse it")
+    if named and not bare:
+        print(f"ok   levels: each of the {len(named)} tests named carries its level")
+    try:
+        gated, at = gate_tests(lines)
+        print(f"ok   gate: line {at + 1}, " + (", ".join(gated) or "no test") if at is not None else "--   gate: the head names no line 'gate:' — the gate runs the repository's own")
+    except Unreadable as missing:
+        failures.append("gate")
+        print(f"FAIL gate: {missing}")
     # KP S6.7 T3: the stage's row and the whole plan of its effort, as the office will read them.
     planned, said = check_plan(listed)
     for line in said:

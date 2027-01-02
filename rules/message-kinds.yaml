@@ -50,6 +50,9 @@ kinds:
     window: stage
     require:
     - fact: plan.predecessors_exited
+    - not:  # S5.9 T6: a phase stopped at a budget's end proposes nothing new
+        fact: phase.state
+        eq: stopped
     - fact: pool.seat_available
       role:
         arg: role
@@ -62,15 +65,26 @@ kinds:
     - fact: budget.slot_open
       dimension: effort
     - fact: list.fence_complete
-    - fact: list.tasks_total
-      gte:
-        cap: stage_tasks_min
-    - fact: list.tasks_total
-      lte:
-        cap: stage_tasks_max
+    - any:  # S5.9 T12 (D-364): a testing stage has no cap of tasks — its tasks are added by re-plan as QA finds
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        gte:
+          cap: stage_tasks_min
+    - any:
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        lte:
+          cap: stage_tasks_max
     - fact: list.lines
       lte:
         cap: stage_list_lines
+    - any:  # S5.9 T13 (D-362): in a phase handed over every test the list names carries its level; in any other, a line of advice
+      - not:
+          fact: phase.handed_over
+      - fact: list.tests_without_level
+        eq: 0
     expiry:
     - transition: T-07
   queue-approval:
@@ -1989,10 +2003,11 @@ kinds:
     - mailroom
     reserved: true  # S5.10 T2, T9: a reversal is the Admin's check on the Deputy — his own signature only
     fires: '-'
-    guard: 'signed by Bora''s CLI · names a digest item · severity ∈ {minor, serious} · S5.10 T9: of the Deputy''s act for him, it is
-      counted against the act''s delegation — two end it (DEP-16) — and undoes what has an undo: units the act added to a budget are
-      taken back, moved by the Admin as a negative number (undo_budget, undo_units, seat, which `kp reverse` copies from the act);
-      what has none stays, and kp says so'
+    guard: 'signed by Bora''s CLI · names a digest item · severity ∈ {minor, serious} — or, S5.9 T10, answers a changed done
+      sentence (done-changed) before the company''s day ends (PHASE-15): those sentences put back · S5.10 T9: of the Deputy''s act
+      for him, it is counted against the act''s delegation — two end it (DEP-16) — and undoes what has an undo: units the act added
+      to a budget are taken back, moved by the Admin as a negative number (undo_budget, undo_units, seat, which `kp reverse` copies
+      from the act); what has none stays, and kp says so'
     class:
       default: B
       cases: []
@@ -2011,12 +2026,10 @@ kinds:
           - floors_checked
       digest_item:
         type: string
-        required: true
       severity:
         enum:
         - minor
         - serious
-        required: true
       undo_budget:  # S5.10 T9: the budget the reversed act added units to — copied from the act by `kp reverse`
         type: string
       undo_units:  # the units it added, as a negative number: they are taken back
@@ -2026,7 +2039,19 @@ kinds:
     window: stage
     require:
     - signed: bora
-    - arg: digest_item
+    - any:  # S5.9 T10: a digest item and its severity — or a changed done sentence it answers
+      - arg: digest_item
+      - re: kind
+        eq: done-changed
+    - any:
+      - arg: severity
+      - re: kind
+        eq: done-changed
+    - any:  # S5.9 T10 (D-428): a changed done sentence is put back only before the company's day ends, once
+      - not:
+          re: kind
+          eq: done-changed
+      - fact: standing.open
     effects:  # S5.10 T9: what has an undo is undone — the units the act added are taken back by the Admin's signed move
     - move:
         arg: undo_budget
@@ -2960,10 +2985,12 @@ kinds:
     require: []
     expiry: []
   phase-exit-request:
-    from: teamlead
+    from: teamlead | principal
     to: bora
-    fires: phase open→exit_pending
-    guard: chart refreshed · STATUS rolled · reader floor checked · retro-report delivered
+    fires: phase open→exit_pending (the TeamLead's) · handed_over→exit_pending (the Principal's, S5.9 T11)
+    guard: 'a phase never handed over, the TeamLead''s: chart refreshed · STATUS rolled · reader floor checked · retro-report delivered
+      (PHASE-01) · S5.9 T11: a phase handed over, the Principal''s: each done sentence answered · the phase retro delivered · the testing
+      stage exited (PHASE-17)'
     class:
       default: B
       cases: []
@@ -2981,17 +3008,36 @@ kinds:
           - done_lines_hold
           - introduced_by_fix
           - floors_checked
+      answered:  # S5.9 T11: the ids of the hand-over's done sentences the request answers, each answer in the body
+        type: array
+        items:
+          type: string
     window: stage
     require:
-    - fact: plan.last_stage_exited
-    - fact: plan.chart_fresh
-    - attest: floors_checked
+    - any:  # S5.9 T11: a phase handed over has its exit's guard in PHASE-17; a phase never handed over, today's
+      - fact: phase.handed_over
+      - fact: plan.last_stage_exited
+    - any:
+      - fact: phase.handed_over
+      - fact: plan.chart_fresh
+    - any:
+      - fact: phase.handed_over
+      - attest: floors_checked
     - fact: log.count
       kind: retro-report
       scope: phase
       where:
         mode: phase-retro
       gt: 0
+    - any:  # S5.9 T11: a phase handed over, the Principal asks its exit; any other, the TeamLead, as today
+      - not:
+          fact: phase.handed_over
+      - fact: sender.holds
+        role: principal
+    - any:
+      - fact: phase.handed_over
+      - fact: sender.holds
+        role: teamlead
     expiry:
     - report: bora
       class: C
@@ -3104,6 +3150,8 @@ kinds:
         required: true
       seat:
         type: string
+      phase:  # S5.9 T6: the phase a phase's budget is kept for, KP/P7 — its top-up by the Admin opens a stopped phase (PHASE-08)
+        type: string
     effects:
     - move:
         arg: budget
@@ -3169,7 +3217,8 @@ kinds:
     reply: none
     replies: []
     note: 'gauge: a name of engagement.yaml:gauges; position: a column its table builds; scope: company (the default), project or
-      phase — with phase: KP/P5; now: the move reaches a running phase — without it a phase''s own waits for its next hand-over; a company''s or a project''s is refused without it until S5.9''s hand-over record (the Admin''s ruling m-dsk-036048)'
+      phase — with phase: KP/P5; now: the move reaches a running phase — without it, the move waits for the next hand-over: a phase handed
+      over after it reads it, one handed over before it or never reads what it read (S5.9 T4, D-455)'
     args:
       gauge:
         type: string
@@ -3195,11 +3244,154 @@ kinds:
           arg: scope
           eq: phase
       - arg: phase
-    - any:  # S5.8 (the Admin's ruling m-dsk-036048): until S5.9's hand-over record, a company's or a project's move is said --now
-      - arg: now
-        eq: true
-      - arg: scope
-        eq: phase
+    expiry: []
+  hand-over:  # S5.9 T3 (D-353, D-383; architecture.md §10.12): the Admin hands a phase over — `sudo kp handover <file>`
+    from: bora
+    to: principal
+    reserved: true  # S5.10 T2: the Admin's own signature only — never a Deputy's act for him
+    fires: phase open→handed_over
+    guard: 'signed by the Admin''s CLI: no seat sends it, and `kp as` speaks it for no role · the file, `phase-p<n>.md` in the effort''s
+      folder, passes its check (handover.passes — `just handover-check` reads it the same) · the phase before has exited, its retro
+      delivered (phase.before_exited) · the phase was never handed over (PHASE-06 leaves `open` only)'
+    class:
+      default: A
+      cases: []
+    max_fires: 12
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'file: the hand-over''s path in the project checkout, `<effort''s folder>/phase-p<n>.md`; phase: the phase it hands over, KP/P7;
+      positions and budget: the file''s, as `kp handover` read them — the guard holds each to the file. Its delivery wakes the Principal
+      with the file; the phase''s positions stand from it (S5.9 T4) and its budgets open (T5)'
+    args:
+      file:
+        type: string
+        required: true
+      phase:
+        type: string
+        required: true
+      positions:
+        type: object
+        required: true
+      budget:
+        type: object
+        required: true
+    window: day
+    require:
+    - signed: bora
+    - fact: handover.passes
+      phase:
+        arg: phase
+    - fact: phase.before_exited
+      phase:
+        arg: phase
+    - arg: positions  # S5.9 T4: the positions the office records are the file's, as the guard reads them
+      eq:
+        fact: handover.positions
+        phase:
+          arg: phase
+    - arg: budget  # S5.9 T5: the budgets the phase opens with are the file's
+      eq:
+        fact: handover.budget
+        phase:
+          arg: phase
+    expiry: []
+  re-plan:  # S5.9 T7, T9 (D-427; architecture.md §10.5, §10.12): a list of a phase handed over, written in the project checkout
+    from: principal | bora
+    to: mailroom
+    reserved: true  # S5.10 T2: the Admin's re-plan is his own signature only — never a Deputy's act for him
+    fires: phase handed_over→handed_over (PHASE-09; the Admin's from stopped, PHASE-10) · with completed, stage planned→exited (T-132)
+    guard: 'the stage''s phase was handed over (handed_over, or stopped for the Admin''s) · `completed` is the Admin''s word alone ·
+      the list is counted as a proposal''s is (PHASE-09, PHASE-10) — but with completed, whose guards are skipped'
+    class:
+      default: A
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'file: the list''s path in the project checkout, `<effort''s folder>/tasks-p<n>-s<n.m>-<name>.md`, its stage the message''s;
+      reason: why, in a line; completed: the Admin''s `sudo kp replan <file> --completed` — the stage recorded as done by his word.
+      The office commits and pushes the list (replan.commit_push), wakes the stage''s coder with the change (list-changed) and writes
+      the phase''s overview and chart again (plan.refresh)'
+    args:
+      file:
+        type: string
+        required: true
+      reason:
+        type: string
+        required: true
+      completed:
+        type: boolean
+    window: day
+    require:
+    - fact: phase.state
+      in: [handed_over, stopped]
+    - any:  # the Admin's own re-plan counts only signed, as every hand of his
+      - not:
+          msg: from
+          eq: bora
+      - signed: bora
+    - any:
+      - not:
+          arg: completed
+          eq: true
+      - signed: bora
+    expiry: []
+  list-changed:  # S5.9 T7 (architecture.md §10.5, R1): a re-plan changed the list of a stage at work — its coder is woken with the change, whose push follows
+    from: mailroom
+    to: coder | principal
+    fires: '-'
+    guard: 'a re-plan of the stage''s list is delivered and the stage is at work (PHASE-09 to PHASE-12): its coder is told the re-plan —
+      no pull on the office and no tell by hand follow it'
+    class:
+      default: A
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 're_plan: the re-plan''s thread — its id, the re-plan being no reply — whose reason and file it carries: the list changed in the project checkout, pushed'
+    args:
+      re_plan:
+        type: string
+        required: true
+    window: stage
+    require: []
+    expiry: []
+  done-changed:  # S5.9 T10 (D-428; architecture.md §10.5): a decision that stands unless overruled — a re-plan changed a done sentence
+    from: mailroom
+    to: bora
+    fires: '-'
+    guard: 'a re-plan changed a done sentence, a stage''s or its phase''s (done.changed): it takes effect at once, and is copied to the
+      Admin with both wordings; `sudo kp reverse <it>` before the company''s day ends puts those sentences back (PHASE-15); at the day''s
+      end the item closes, and nothing else happens'
+    class:
+      default: C
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: reverse, before the company's midnight
+    replies:
+    - reverse
+    note: 're_plan: the re-plan''s id; before and after: by file, its done sentences as the last commit held them and as the re-plan
+      wrote them'
+    args:
+      re_plan:
+        type: string
+        required: true
+      before:
+        type: object
+        required: true
+      after:
+        type: object
+        required: true
+    window: stage
+    require: []
     expiry: []
   budget-set:  # S5.8 (D-406, D-415): the Admin sets a budget's starting allotment — `sudo kp budget set <name> <n>`
     from: bora

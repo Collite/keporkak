@@ -1,0 +1,107 @@
+# S5.9 T11 (contracts.md §4, §7 "For S5.9", Amendment 136; D-364, D-387; architecture.md §10.12): the TeamLead asked every phase's
+# exit. Now the Principal asks the exit of a phase handed over — the TeamLead's is refused there — and its guard reads each done
+# sentence answered, the phase retro delivered and the testing stage exited (PHASE-17). The Admin's approval then goes as any phase's:
+# the register rebuilt, the phase's records put into the project (phase.close_records), the project committed and pushed, exited.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-phase-handed-over-exits-by-the-principals-request
+stage: S1.9
+initial: exited
+final: exited
+phases:
+  P0: exited
+seats:
+  principal-1: principal
+  teamlead-1: teamlead
+  retro-1: retro
+facts:
+  handover.passes: true
+  handover.positions:
+    P1: {}
+  handover.budget:
+    P1: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  handover.done_answered: false
+  plan.testing_exited: true
+  plan.last_stage_exited: true
+  plan.chart_fresh: true
+  seat.name:
+    principal: principal-1
+    teamlead: teamlead-1
+steps:
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p1.md
+    phase: P1
+    positions: {}
+    budget: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  expect:
+    state: exited
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect: {state: exited}
+- operation: plan.refresh
+  request: hand
+  expect: {state: exited}
+- who: retro-1
+  kind: retro-report
+  args:
+    mode: phase-retro
+    report: retro-p1.md
+    candidates: []
+  expect: {state: exited}
+- who: teamlead
+  kind: phase-exit-request
+  args:
+    attest: [floors_checked]
+  expect:
+    refused: true
+    refused_by: phase-exit-request
+    state: exited
+- who: principal
+  kind: phase-exit-request
+  args:
+    answered: [D1]
+  expect:
+    refused: true
+    refused_by: PHASE-17
+    state: exited
+- id: exit
+  who: principal
+  kind: phase-exit-request
+  args:
+    answered: [D1, D2]
+  facts:
+    handover.done_answered: true
+  expect:
+    state: exited
+    transitions:
+    - PHASE-17
+- id: yes
+  who: bora
+  kind: approval
+  signed: bora
+  re: exit
+  args: {}
+  expect:
+    state: exited
+    transitions:
+    - PHASE-02
+- operation: register.rebuild
+  request: yes
+  expect:
+    state: exited
+    transitions:
+    - PHASE-04
+- operation: phase.close_records
+  request: yes
+  expect: {state: exited}
+- operation: project.commit_push
+  request: yes
+  expect:
+    state: exited
+    transitions:
+    - PHASE-03

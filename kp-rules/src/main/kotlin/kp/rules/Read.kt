@@ -416,7 +416,8 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     // S5.4 T12: the replies to some kinds have a cap of their own, apart from the others'.
     val inReplyTo = doc.mapping(fields["max_fires_in_reply_to"], name, "max_fires_in_reply_to")?.entries
         ?.mapNotNull { (replied, cap) -> doc.whole(cap, name, "max_fires_in_reply_to.$replied")?.let { replied to it } }?.toMap() ?: emptyMap()
-    val window = Window.entries.firstOrNull { it.key == (fields["window"] as? Node.Scalar)?.text }
+    // KP S5.9 T5: `phase` is a phase's budget's window only, never a kind's.
+    val window = Window.entries.firstOrNull { it.key == (fields["window"] as? Node.Scalar)?.text }?.takeIf { it != Window.PHASE }
     if (window == null) doc.problem(name, "invalid window")
     val deadline = doc.duration(fields["deadline"], name, "deadline")
     val expiry = (doc.sequence(fields["expiry"], name, "expiry") ?: emptyList()).mapNotNull(forms::expiry)
@@ -673,24 +674,30 @@ private const val CLASS_WORD = "class"
 internal const val NOT_BUILT = "not built"
 
 /**
- * KP S5.5 T1: one budget of `engagement.yaml:budgets` — `per` (stage, seat, office), `roles` (a list; for a stage's, the role that
- * spends it), `owner` (a role, `bora` or `reports_to`), `allotment` (a whole number, `{cap: …}` or `{max_fires: <kind>}`; absent, the
- * budget is only counted), `window` (stage or day), `tops_up` (a list of roles or `reports_to`) and `from` (a budget). Whether a
+ * KP S5.5 T1: one budget of `engagement.yaml:budgets` — `per` (stage, seat, office; KP S5.9 T5: phase), `roles` (a list; for a stage's,
+ * the role that spends it), `owner` (a role, `bora` or `reports_to`), `allotment` (a whole number, `{cap: …}` or `{max_fires: <kind>}`;
+ * a phase's, `{handover: <part>}`; absent, the budget is only counted), `window` (stage or day; a phase's, phase), `tops_up` (a list of roles or `reports_to`) and `from` (a budget). Whether a
  * `max_fires` names a kind is the rule set's to say ([kp.rules.check]).
  */
 private fun budget(doc: Doc, name: String, node: Node, roles: Map<String, Role>, caps: Map<String, Literal>): Budget? {
     val owner = "budgets.$name"
     val read = doc.fields(doc.mapping(node, null, owner) ?: return null, null)
     fun problem(message: String) = doc.problem(null, "$owner: $message")
-    val per = BudgetScope.entries.firstOrNull { it.key == (read["per"] as? Node.Scalar)?.text }.also { if (it == null) problem("per must be stage, seat or office") }
+    val per = BudgetScope.entries.firstOrNull { it.key == (read["per"] as? Node.Scalar)?.text }.also { if (it == null) problem("per must be stage, seat, office or phase") }
     val spenders = read["roles"]?.let { doc.texts(it, null, "$owner.roles") }.orEmpty()
     spenders.filterNot { it in roles }.forEach { problem("roles names unknown role '$it'") }
-    if (per != null && per != BudgetScope.OFFICE && spenders.isEmpty()) problem("a budget of a ${per.key} names the roles that spend it")
+    // KP S5.9 T5: a phase's budget is spent by what is booked to the phase — a proposal of its stages, their turns, its days — not by a role.
+    if (per != null && per != BudgetScope.OFFICE && per != BudgetScope.PHASE && spenders.isEmpty()) problem("a budget of a ${per.key} names the roles that spend it")
     val whose = read["owner"]?.let { doc.text(it, null, "$owner.owner") }.also { if (it == null) problem("missing owner") }
     whose?.takeIf { it != REPORTS_TO && it != BORA_ROLE && it !in roles }?.let { problem("owner names unknown role '$it'") }
     val allotment = read["allotment"]?.let { allotment(it, caps, ::problem) }
-    val window = Window.entries.firstOrNull { it.key == (read["window"] as? Node.Scalar)?.text }?.takeIf { it == Window.STAGE || it == Window.DAY }
-        .also { if (it == null) problem("window must be stage or day") }
+    // KP S5.9 T5 (the triage of SC-8, m-dsk-038543): a phase's budget runs from its hand-over to its exit, and starts at its hand-over's number.
+    val phase = per == BudgetScope.PHASE
+    val window = Window.entries.firstOrNull { it.key == (read["window"] as? Node.Scalar)?.text }
+        ?.takeIf { if (phase) it == Window.PHASE else it == Window.STAGE || it == Window.DAY }
+        .also { if (it == null) problem(if (phase) "a budget of a phase has the window phase" else "window must be stage or day") }
+    if (phase && allotment !is Allotment.Handover) problem("a budget of a phase starts at its hand-over's number: allotment {handover: stages | reserve | tokens | days}")
+    if (!phase && allotment is Allotment.Handover) problem("allotment {handover: …} is a phase's budget's only")
     val topsUp = read["tops_up"]?.let { doc.texts(it, null, "$owner.tops_up") }.orEmpty()
     topsUp.filterNot { it == REPORTS_TO || it in roles }.forEach { problem("tops_up names unknown role '$it'") }
     val from = read["from"]?.let { doc.text(it, null, "$owner.from") }
@@ -704,7 +711,7 @@ private fun budget(doc: Doc, name: String, node: Node, roles: Map<String, Role>,
 private fun allotment(node: Node, caps: Map<String, Literal>, problem: (String) -> Unit): Allotment? {
     (node as? Node.Scalar)?.literal?.let { literal ->
         val units = (literal as? Literal.Number)?.value?.takeIf { it.signum() > 0 && it.stripTrailingZeros().scale() <= 0 }?.toInt()
-        return units?.let(Allotment::Units) ?: null.also { problem("allotment must be a whole number above zero, {cap: …}, {max_fires: …} or {gauge: …}") }
+        return units?.let(Allotment::Units) ?: null.also { problem("allotment must be a whole number above zero, {cap: …}, {max_fires: …}, {gauge: …} or {handover: …}") }
     }
     val entry = (node as? Node.Mapping)?.entries?.entries?.singleOrNull()
     val target = (entry?.value as? Node.Scalar)?.text
@@ -713,9 +720,15 @@ private fun allotment(node: Node, caps: Map<String, Literal>, problem: (String) 
         entry?.key == "max_fires" && target != null -> Allotment.MaxFires(target)
         // KP S5.8 T11: a budget whose limit a gauge sets starts at the value of the position in force.
         entry?.key == "gauge" && target != null -> Allotment.Gauge(target)
-        else -> null.also { problem("allotment must be a whole number above zero, {cap: …}, {max_fires: …} or {gauge: …}") }
+        // KP S5.9 T5: a phase's budget starts at the number its hand-over gives for one of its four parts.
+        entry?.key == "handover" && target != null -> if (target in HANDOVER_PARTS) Allotment.Handover(target)
+            else null.also { problem("allotment {handover: $target} is no part of a hand-over's budget: stages, reserve, tokens or days") }
+        else -> null.also { problem("allotment must be a whole number above zero, {cap: …}, {max_fires: …}, {gauge: …} or {handover: …}") }
     }
 }
+
+/** KP S5.9 T5: the parts of a hand-over's `budget:` a phase's budget may start at. */
+private val HANDOVER_PARTS = setOf("stages", "reserve", "tokens", "days")
 
 /** KP S5.5 T1: the Admin, as a budget's owner names him — he owns what nobody above its spender does. */
 internal const val BORA_ROLE = "bora"

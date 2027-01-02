@@ -152,7 +152,7 @@ class FakeFacts : FactSource {
     override fun observe(fact: FactRef, stage: String?): Datum? {
         val value = stage?.let { byStage[it]?.get(fact.name) } ?: table[fact.name] ?: return null
         if (value !is Datum.Fields) return value
-        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer").firstNotNullOfOrNull { fact.params[it] } ?: return null
+        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "phase").firstNotNullOfOrNull { fact.params[it] } ?: return null
         return value.fields[(key as? Datum.Text)?.value ?: key.json()]
     }
 }
@@ -392,6 +392,8 @@ class Office(
     rules: Texts.() -> Unit = {},
     /** KP S5.5 T8: the company's time zone the mailroom answers `clock.zone` with — UTC unless a spec says otherwise, as before S5.5. */
     val zone: java.time.ZoneId = java.time.ZoneOffset.UTC,
+    /** KP S5.9: phases in another state than `open` before the mailroom starts — a phase before exited. */
+    phases: Map<String, String> = emptyMap(),
 ) {
     val project: Path = throwawayProject()
     val texts = Texts()
@@ -424,6 +426,7 @@ class Office(
                 line("""{"event":"transition","machine":"stage","subject":"$stage","from":"planned","to":"$state","cause":"$SEEDED","counted":${otherCounters[stage] ?: "{}"}}""")
             }
             seats.forEach { line("""{"event":"transition","machine":"seat","subject":"$it","from":"provisioned","to":"${seatStates[it] ?: "ready"}","cause":"$SEEDED"}""") }
+            phases.forEach { (phase, state) -> line("""{"event":"transition","machine":"phase","subject":"$phase","from":"open","to":"$state","cause":"$SEEDED"}""") }
             if (log.last > 0) judgement.close(at)
         }
         start()

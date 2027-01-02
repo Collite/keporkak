@@ -398,6 +398,16 @@ exceptions:
     line: 'const val GAUGE_KIND = "gauge-move"'
     reason: 'S5.8 T7 (Amendment 132): the command `kp gauge` submits the Admin''s kind `gauge-move` as he typed it — a command''s name and its kind, as `approve` sends `approval`; the mailroom judges it'
   - shape: kind
+    in: KpCommands.Companion.HAND_OVER
+    code: '"hand-over"'
+    line: 'const val HAND_OVER = "hand-over"'
+    reason: 'S5.9 T3 (Amendment 136): the command `kp handover` submits the Admin''s kind `hand-over` naming the file he typed — a command''s name and its kind, as `approve` sends `approval`; the mailroom judges it'
+  - shape: kind
+    in: KpCommands.Companion.RE_PLAN
+    code: '"re-plan"'
+    line: 'const val RE_PLAN = "re-plan"'
+    reason: 'S5.9 T9 (Amendment 136): the command `kp replan` submits the Admin''s kind `re-plan` naming the list he typed — a command''s name and its kind, as `approve` sends `approval`; the mailroom judges it'
+  - shape: kind
     in: KpCommands.Companion.BUDGET_SET
     code: '"budget-set"'
     line: 'const val BUDGET_SET = "budget-set"'
@@ -553,9 +563,9 @@ exceptions:
     reason: '`kp seen`: whether its words are message ids, or the one word `all` alone (contracts.md §6, Amendment 62)'
   - shape: comparison
     in: KpCommands.reverse
-    code: 2..2
-    line: answer(out, peer, args, 2..2, "kp reverse <digest item> minor|serious", byId = true) { item ->
-    reason: '`kp reverse`: how many words the command takes (S2.7 T6: it names its item as `kp rule` does)'
+    code: 1..2
+    line: 'answer(out, peer, args, 1..2, "kp reverse <digest item> minor|serious · kp reverse <a changed done sentence''s copy>", byId = true) { item ->'
+    reason: '`kp reverse`: how many words the command takes (S2.7 T6: it names its item as `kp rule` does; S5.9 T10: one word, the copy of a changed done sentence)'
   - shape: kind
     in: KpCommands.Companion.APPROVAL
     code: '"approval"'

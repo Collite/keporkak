@@ -118,6 +118,12 @@ data class Checkouts(
      * install owed; null — the office names none, and the repository alone decides.
      */
     val installs: String? = null,
+    /**
+     * KP S5.9 T2: the gauges of the rules in force and the positions each table builds (`rules/engagement.yaml:gauges`), handed
+     * over by the daemon as `kp-facts` reads no YAML — what `handover.passes` holds a hand-over's positions against; null — not
+     * handed, and it says so.
+     */
+    val gauges: Map<String, Set<String>>? = null,
 )
 
 /**
@@ -223,6 +229,28 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("stage.moves_the_adapter", listOf("stage")),
             // S5.6 T14 (Amendment 130, RET-3): the phase's row of the plan says open-ended — a lane, whose phase retro comes once.
             Fact("plan.open_ended", listOf("phase")),
+            // KP S5.9 T1 (Amendment 136): a phase's hand-over, `phase-p<n>.md` in its effort's folder, as the office reads its front matter.
+            Fact("handover.goal", listOf("phase")),
+            Fact("handover.done", listOf("phase")),
+            Fact("handover.stages", listOf("phase")),
+            Fact("handover.border", listOf("phase")),
+            Fact("handover.checks", listOf("phase")),
+            Fact("handover.budget", listOf("phase")),
+            Fact("handover.positions", listOf("phase")),
+            Fact("handover.planned_under", listOf("phase")),
+            // KP S5.9 T2, T3: the hand-over passes its check — what the hand-over's guard asks, as `just handover-check` reads it.
+            Fact("handover.passes", listOf("phase")),
+            // KP S5.9 T10: what a re-plan changes of the done sentences, the stage's and its phase's, against the last commit.
+            Fact("done.changed", listOf("stage")),
+            Fact("done.before", listOf("stage")),
+            Fact("done.after", listOf("stage")),
+            // KP S5.9 T11, T12: a list's kind; the phase's testing stage exited; the hand-over's done sentences answered.
+            Fact("list.kind", listOf("stage")),
+            Fact("plan.testing_exited", listOf("phase"), readsTheLog = true),
+            Fact("handover.done_answered", listOf("phase", "ids")),
+            // KP S5.9 T13: the level of each test a list names, and the tests of its gate.
+            Fact("list.tests_without_level", listOf("stage")),
+            Fact("list.gate_tests", listOf("stage")),
         ).associateBy { it.name }
 
         /**
@@ -274,6 +302,23 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "office.swap_owed" to Reading::swapOwed,
             "list.moves_pin" to Reading::movesPin,
             "stage.moves_the_adapter" to Reading::movesTheAdapter,
+            "handover.goal" to Reading::handOverGoal,
+            "handover.done" to Reading::handOverDone,
+            "handover.stages" to Reading::handOverStages,
+            "handover.border" to Reading::handOverBorder,
+            "handover.checks" to Reading::handOverChecks,
+            "handover.budget" to Reading::handOverBudget,
+            "handover.positions" to Reading::handOverPositions,
+            "handover.planned_under" to Reading::handOverPlannedUnder,
+            "handover.passes" to Reading::handOverPasses,
+            "done.changed" to Reading::doneChanged,
+            "done.before" to Reading::doneBefore,
+            "done.after" to Reading::doneAfter,
+            "list.kind" to Reading::listKind,
+            "plan.testing_exited" to Reading::testingExited,
+            "handover.done_answered" to Reading::doneAnswered,
+            "list.tests_without_level" to Reading::testsWithoutLevel,
+            "list.gate_tests" to Reading::gateTests,
         )
     }
 }

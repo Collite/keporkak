@@ -151,9 +151,11 @@ class Engine(private val rules: RuleSet) {
      * KP S5.5 T3, T9: what [asks] spend — a robot's rule that acts, a turn booked at its end — read against [state] on the company's
      * local day of [now] in [zone]: one `budget` record each, in order. A budget the rules do not name spends nothing.
      */
-    fun spent(state: State, asks: List<BudgetAsk>, now: String, zone: String?): List<Spent> {
+    fun spent(state: State, asks: List<BudgetAsk>, now: String, zone: String?, turnOf: String? = null): List<Spent> {
         val budgeting = Budgeting(rules, state, localDay(now, zoneOf(zone?.let(Datum::Text))))
         asks.forEach { ask -> budgeting.spend(ask.budget, ask.subject, ask.units, ask.rule, ask.tokens) }
+        // KP S5.9 T5: a turn of the stage [turnOf] is booked to its phase too, where the phase was handed over.
+        turnOf?.let { stage -> asks.forEach { ask -> budgeting.phaseTurn(stage, ask.tokens, ask.rule) } }
         return budgeting.entries.toList()
     }
 
@@ -173,7 +175,8 @@ class Engine(private val rules: RuleSet) {
     fun limit(state: State, gauge: String, subject: String, day: String): Long? {
         val table = rules.engagement.gauges[gauge] ?: return null
         val budget = (table.sets as? kp.rules.GaugeSets.Limit)?.budget?.let(rules.engagement.budgets::get) ?: return null
-        val limit = limitAt(table, positionOf(rules, gauge, subject.takeIf { budget.per == kp.rules.BudgetScope.STAGE }?.let(::phaseOf))) ?: return null
+        val phase = subject.takeIf { budget.per == kp.rules.BudgetScope.STAGE }?.let(::phaseOf)
+        val limit = limitAt(table, positionOf(rules, gauge, phase, handedOverOf(state, phase))) ?: return null
         if (limit.decides == kp.rules.Decides.CAP) return limit.value.toLong()
         return Budgeting(rules, state, day).ceiling(budget.name, subject) ?: limit.value.toLong()
     }
@@ -309,6 +312,8 @@ private class TurnGating(private val rules: RuleSet, private val state: State, s
 const val CLOCK_ZONE = "clock.zone"
 /** KP S5.8 T12 (D-429): the fact of the company's local day of now. */
 const val CLOCK_TODAY = "clock.today"
+/** KP S5.9 T10: the fact of a decision that stands until the company's day ends. */
+internal const val STANDING_OPEN = "standing.open"
 /** KP S5.8 T11: the fact of what is left of a budget, as its gauge says it. */
 private const val BUDGET_LEFT = "budget.left"
 /** KP S5.5 T2: the day a judgement with no `now` reads — none on a log; a walk's or a check's that supplies none. */
@@ -729,7 +734,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val name = (evaluation.value(value) as? Datum.Text)?.value ?: return null
         val budget = rules.engagement.budgets[name] ?: return null
         val seat = (context.args.fields[SEAT_FIELD] as? Datum.Text)?.value ?: context.message?.from
-        return subjectOf(budget, context.stage, seat)?.let { name to it }
+        val phase = (context.args.fields[PHASE_MACHINE] as? Datum.Text)?.value?.takeIf { PHASE_ID.matches(it) }
+        return subjectOf(budget, context.stage, seat, phase)?.let { name to it }
     }
 
     /** KP S5.5 T3: a count of units as the rule writes it; none when it is no whole number. */
@@ -794,6 +800,8 @@ internal fun fires(
         Window.DAY -> today(bySender)
         Window.RETURN -> state.machine(PRESENCE_MACHINE, BORA)?.since?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
         Window.SESSION -> state.sessions[from]?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
+        // KP S5.9 T5: no kind's window is a phase — the loader refuses one; were it read, the stage's count.
+        Window.PHASE -> earlier.count { it.stage == stage }
     }
 }
 
@@ -914,6 +922,8 @@ internal class Needs(private val rules: RuleSet, private val state: State, priva
         call.params.values.forEach(::value)
         // KP S5.8 T11: what is left of a budget is read on the company's day.
         if (call.name == BUDGET_LEFT) needs += Need(CLOCK_ZONE, emptyMap())
+        // KP S5.9 T10: whether a standing decision is still open is read on the company's day of now.
+        if (call.name == STANDING_OPEN) { needs += Need(CLOCK_ZONE, emptyMap()); needs += Need(CLOCK_TODAY, emptyMap()) }
         // KP S5.10: a delegation's end and budget are read on the company's day, and its pattern and the reserved mark read the
         // repository of the item's stage — the item the message answers, else the message a robot hears.
         if (call.name in ITEM_READERS) {

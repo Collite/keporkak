@@ -75,6 +75,9 @@ class Script(
 
     fun stageId(name: String): String = stages.getValue(name)
 
+    /** KP S5.9 T3: a phase as the walk writes it, `P<n>`, as it is played — `<effort>/P<n>`; a whole id is played as itself. */
+    fun phaseId(name: String): String = if ('/' in name) name else "$effort/$name"
+
     /**
      * S4.34 (Amendment 121): `office.work_in_flight` is the engine's, read from the stage machine, not from a table. Where the
      * walk's table — or a stage's — gives it true, the player's own office holds a second stage in flight, this one, `building`
@@ -109,6 +112,8 @@ class Script(
             }
         }
         inFlight?.let { move(STAGE, it, Walk.PLANNED, BUILDING) }
+        // KP S5.9 T3: each phase the walk's `phases:` starts elsewhere than `open`, by the phase id it is played as.
+        walk.phases.forEach { (phase, state) -> if (state != OPEN_PHASE) move(PHASE, phaseId(phase), OPEN_PHASE, state) }
         if (moved) judgement.close(at)
     }
 
@@ -185,6 +190,9 @@ class Script(
         private const val BUILDING = "building"
         private const val STAGE = "stage"
         private const val SEAT = "seat"
+        /** KP S5.9 T3: the phase machine, and the state a phase no record moved is in. */
+        private const val PHASE = "phase"
+        private const val OPEN_PHASE = "open"
         private const val SEAT_NAME = "seat.name"
         private const val OF = "of"
         private const val CODER = "coder"
@@ -608,7 +616,9 @@ class Player internal constructor(
             is Datum.Fields -> Datum.Fields(value.fields.mapValues { played(it.value) })
             else -> value
         }
-        return played(Datum.Fields(step.fields(ARGS))) as Datum.Fields
+        // KP S5.9 T3: a phase the step names in `args.phase` as the walk writes it, `P<n>`, is played as its phase id.
+        val named = step.fields(ARGS).let { args -> (args[PHASE_ARG] as? Datum.Text)?.value?.takeIf { PHASE_WORD.matches(it) }?.let { args + (PHASE_ARG to Datum.Text(script.phaseId(it))) } ?: args }
+        return played(Datum.Fields(named)) as Datum.Fields
     }
 
     /** Bora's message: asked of [bora]; the step is about the message from him of its kind that is then on the log. */
@@ -1116,6 +1126,9 @@ class Player internal constructor(
 
     private companion object {
         const val STAGE = "stage"
+        /** KP S5.9 T3: the arg that names a phase, and a phase as a walk writes it. */
+        const val PHASE_ARG = "phase"
+        val PHASE_WORD = Regex("^P[0-9]+$")
         const val KIND = "kind"
         const val SUBJECT = "subject"
         const val ARGS = "args"

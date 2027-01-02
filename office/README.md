@@ -1989,6 +1989,27 @@ failed; a ticket answered once refuses a second answer.
 `exited`. Its exit's build of the office finds no `git.merge` of the stage that ended `ok` — the merge was yours, not the
 office's — and says so; you install by hand, as the list of S6.6 says.
 
+## 31. The phase (S5.9, Amendment 136)
+
+**What changed (S5.9, D-353 to D-356, D-364, D-383, D-387, D-427, D-428).** You approved every stage, and the Planner wrote
+every list. Now a phase can be handed over to the office as one file, `phase-p<n>.md` in the effort's folder: its goal, its
+`done` sentences, its first stages, its budget in stages, tokens and days and a reserve. Inside that budget the Principal
+writes and changes the lists itself, by `re-plan`, and the office writes the phase's overview and chart in the plan. You
+still approve each stage (S5.12 changes it). A phase never handed over keeps today's rules — P5 itself ends as it began.
+Your four lines:
+
+    kp handover <file> --dry
+    sudo kp handover <file>
+    sudo kp replan <file> [--completed] --reason <text…>
+    sudo kp reverse <copy>
+
+**What you will notice.** `kp status` has a line `phases:` and `kp plan` a phase's line with what is left of its budgets;
+`kp budgets` shows each. At a budget's last quarter the Principal is woken and owes you a re-plan; at its end the phase
+stops — a hold of yours, in `kp holds` — until you top it up (`sudo kp budget phase_tokens +<n> <phase>`) or sign a
+re-plan. A re-plan that changes a `done` sentence reaches your inbox with both wordings; `sudo kp reverse <it>` puts them
+back until the company's midnight. A gauge moved without `--now` now waits for the next hand-over instead of being
+refused. What each is: `docs/wow/97-the-phase.md` (PH-1 to PH-5).
+
 **What not to do.** Do not send this for a stage the office can still merge: a passed stage whose master moved takes master
 in (§27). Do not name a commit other than the merge's: the office reads that the pull request is merged, not which commit
 merged it.

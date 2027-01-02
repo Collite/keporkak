@@ -88,8 +88,9 @@ class ProjectAndGitFactsSpec : FreeSpec({
 
             office.send("teamlead", """{"kind": "phase-exit-request", "stage": "KP/P3/S3.1", "subject": "P3 exits", "args": {"attest": ["floors_checked"]}}""") should
                 refusedBy("phase-exit-request", """{"fact":"log.count","kind":"retro-report","scope":"phase","where":{"mode":"phase-retro"},"gt":0}""")
+            // KP S5.9 T11: and whether the phase was handed over — the engine's, from the fold: never, here.
             office.observedOf("phase-exit-request").filterKeys { !it.startsWith("log.") } shouldBe
-                mapOf("plan.last_stage_exited" to "true", "plan.chart_fresh" to "true")
+                mapOf("phase.handed_over" to "false", "plan.last_stage_exited" to "true", "plan.chart_fresh" to "true")
             office.journal.shouldBeEmpty()
         }
     }

@@ -40,6 +40,13 @@ RulesLoader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:tru
 def load_yaml(text):
     return yaml.load(text, Loader=RulesLoader)
 
+# KP S5.9: every walk of rules/walks/ as it is written, a `WALK <json>` line each, and nothing checked — what kp-engine's
+# walksThatNeedNoRobot reads of each walk's steps, at once (asked a walk at a time it outran the spec's five minutes).
+if "--definitions" in sys.argv:
+    for path in sorted((ROOT / "rules/walks").glob("*.yaml")):
+        print("WALK "+json.dumps(load_yaml(path.read_text()),sort_keys=True))
+    sys.exit(0)
+
 # Exercise the same command-line validator on small, isolated rule documents.
 if "--self-test" in sys.argv:
     total = failures = 0
@@ -856,11 +863,12 @@ def check_engagement_budgets():
         for key in budget:
             if key not in BUDGET_FIELDS: fail(f"{label}: unknown field '{key}'")
         per = budget.get("per")
-        if per not in ("stage", "seat", "office"): fail(f"{label}: per must be stage, seat or office")
+        if per not in ("stage", "seat", "office", "phase"): fail(f"{label}: per must be stage, seat, office or phase")
         spenders = budget.get("roles") or []
         for role in spenders:
             if role not in roles: fail(f"{label}: roles names unknown role '{role}'")
         if per in ("stage", "seat") and not spenders: fail(f"{label}: a budget of a {per} names the roles that spend it")
+        handover = isinstance(budget.get("allotment"), dict) and len(budget["allotment"]) == 1 and "handover" in budget["allotment"]
         owner = budget.get("owner")
         if owner is None: fail(f"{label}: missing owner")
         elif owner != "reports_to" and owner not in known: fail(f"{label}: owner names unknown role '{owner}'")
@@ -875,9 +883,18 @@ def check_engagement_budgets():
                 # KP S5.8 T11: a budget whose limit a gauge sets starts at the value of the position in force.
                 if (GAUGES.get(allotment["gauge"]) or {}).get("limits") != name:
                     fail(f"{label}: allotment {{gauge: {allotment['gauge']}}} names no gauge of its limit")
+            elif handover:
+                # KP S5.9 T5: a phase's budget starts at the number its hand-over gives for one of its four parts — as kp-rules' Read.kt.
+                if allotment["handover"] not in ("stages", "reserve", "tokens", "days"):
+                    fail(f"{label}: allotment {{handover: {allotment['handover']}}} is no part of a hand-over's budget: stages, reserve, tokens or days")
             elif not (isinstance(allotment, int) and not isinstance(allotment, bool) and allotment > 0):
-                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}}, {{max_fires: …}} or {{gauge: …}}")
-        if budget.get("window") not in ("stage", "day"): fail(f"{label}: window must be stage or day")
+                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}}, {{max_fires: …}}, {{gauge: …}} or {{handover: …}}")
+        if per == "phase":
+            if budget.get("window") != "phase": fail(f"{label}: a budget of a phase has the window phase")
+            if not handover: fail(f"{label}: a budget of a phase starts at its hand-over's number: allotment {{handover: stages | reserve | tokens | days}}")
+        else:
+            if budget.get("window") not in ("stage", "day"): fail(f"{label}: window must be stage or day")
+            if handover: fail(f"{label}: allotment {{handover: …}} is a phase's budget's only")
         for role in budget.get("tops_up") or []:
             if role != "reports_to" and role not in roles: fail(f"{label}: tops_up names unknown role '{role}'")
         source = budget.get("from")
@@ -1228,7 +1245,13 @@ class Walk:
         self.name=definition["name"]
         self.stage=definition.get("stage","fixture-stage")
         self.contexts={}
-        self.shared={"presence":"present","phase":"open"}
+        self.shared={"presence":"present"}
+        # KP S5.9 T3: each phase's state, as the engine keeps one per phase — by the phase a message names in `args.phase`, else its
+        # stage's (`P<n>` of `S<n.m>`); a phase no step has moved is `open`, or what the walk's `phases:` starts it in.
+        self.phases=dict(definition.get("phases",{}) or {})
+        # KP S5.9 T4: each phase's last hand-over — its time (the walk's `now` then) and the positions it carried — as kp-engine's
+        # handedOverOf reads it from the state.
+        self.handed={}
         self.history=[]
         self.messages={}
         self.pending={}
@@ -1302,7 +1325,17 @@ class Walk:
         if machine=="found_item":return self.current["found_items"].get(self.ctx.get("args",{}).get("found","default"),"found")
         if machine=="seat":return self.seat_state(self.subject) if self.subject is not None else None
         if machine=="flag_thread":return self.flag_threads.get(self.thread_key(),{}).get("state","asked")
+        if machine=="phase":return self.phases.get(self.phase_key(),"open")
         return self.shared[machine] if machine in self.shared else self.current["states"].get(machine)
+    def phase_key(self,named=None):
+        """KP S5.9 T3: the phase a message is about, as kp-engine's Machines reads it — the phase its `args.phase` names, else its
+        stage's: `<effort>/P<n>` of a whole id, `P<n>` of a walk's `S<n.m>`."""
+        phase=named if named is not None else self.ctx.get("args",{}).get("phase",self.ctx.get("trigger",{}).get("phase"))
+        if isinstance(phase,str) and re.match(r"^([A-Z][A-Z0-9-]*/)?P[0-9]+$",phase):return phase
+        stage=str(self.ctx.get("stage",self.stage))
+        if "/" in stage:return stage.rsplit("/",1)[0]
+        match=re.match(r"^S([0-9]+)\.",stage)
+        return f"P{match.group(1)}" if match else stage
     def thread_key(self):
         """The thread of the message being read: the first message of its chain of replies, as the mailroom gives a reply its
         reply's thread (contracts.md §2.1, §2.2) — a message that answers none is its own."""
@@ -1324,6 +1357,13 @@ class Walk:
             self.bound[self.subject]=self.ctx.get("stage",self.stage)
             if self.subject not in self.first_moved:self.first_moved.append(self.subject)
             return
+        if machine=="phase":
+            self.phases[self.phase_key()]=state
+            if self.ctx.get("kind")=="hand-over":
+                positions=self.ctx.get("args",{}).get("positions");budget=self.ctx.get("args",{}).get("budget")
+                self.handed[self.phase_key()]={"at":self.current["facts"].get("now"),"positions":positions if isinstance(positions,dict) else {},
+                                               "budget":budget if isinstance(budget,dict) else {}}
+            return
         if machine in self.shared:self.shared[machine]=state
         else:self.current["states"][machine]=state
     def counter(self,name):
@@ -1331,19 +1371,41 @@ class Walk:
         return (self.shared_counters if declaration.get("scope")=="effort" else self.current["counters"]).get(name,0)
     # KP S5.8 T5, T6, T11: a gauge's position in force, its limit, and the budgets it sets — as kp-engine's Gauges and Budgeting read them.
     def position(self,gauge):
-        """The position of [gauge] at this step: the phase's own said --now (unless a later --now of the project or the company), else
-        the project's, else the company's, else the first preset; a gauge of a budget kept for a seat or the office reads no phase."""
+        """The position of [gauge] at this step, as kp-engine's positionOf reads it (KP S5.8 T6; S5.9 T4): the phase's own — the latest of
+        its move said --now and, for a phase handed over, the position its hand-over set and a move of its own said without --now before
+        it — unless a later --now of the project or the company; else the project's, else the company's, each said --now or, for a phase
+        handed over at or after it, without; else the first preset. A gauge of a budget kept for a seat or the office reads no phase."""
         company=self.settings.get("company") or {};project=self.settings.get("project") or {}
         budget=E.get("budgets",{}).get(GAUGES.get(gauge,{}).get("limits"))
-        phase=None if budget is not None and budget.get("per")!="stage" else self.stage.rsplit("/",1)[0] if "/" in str(self.stage) else None
+        phase=None if budget is not None and budget.get("per")!="stage" else self.stage_phase()
+        handed=self.handed.get(phase) if phase in self.phases else None
+        start=handed.get("at") if handed else None
+        def later(move,than):
+            at=move.get("at") if move else None
+            if not at:return False
+            return not than.get("at") or str(at)>str(than.get("at"))
+        candidates=[]
         own=((project.get("phases") or {}).get(phase) or {}).get(gauge) if phase else None
-        if own and own.get("now"):
+        if own and own.get("now"):candidates.append(own)
+        if handed and gauge in handed["positions"]:candidates.append({"position":handed["positions"][gauge],"at":start,"now":True})
+        waited=((project.get("waiting") or {}).get(phase) or {}).get(gauge) if phase else None
+        if waited and start is not None and not later(waited,{"at":start}):candidates.append({**waited,"at":start,"now":True})
+        chosen=None
+        for candidate in candidates:
+            if chosen is None or later(candidate,chosen):chosen=candidate
+        if chosen:
             wider=[entry for entry in ((project.get("gauges") or {}).get(gauge),(company.get("gauges") or {}).get(gauge)) if entry]
-            if not any(entry.get("now") and str(entry.get("at",""))>str(own.get("at","")) and entry.get("at") for entry in wider):return own["position"]
+            if not any(entry.get("now") and later(entry,chosen) for entry in wider):return chosen["position"]
         for scope in (project,company):
             entry=(scope.get("gauges") or {}).get(gauge)
-            if entry:return entry["position"]
+            if entry and (entry.get("now") or start is not None and not later(entry,{"at":start})):return entry["position"]
         return (E.get("presets") or [None])[0]
+    def stage_phase(self):
+        """The phase of the stage being played, as kp-engine's phaseOf: `<effort>/P<n>` of a whole id, `P<n>` of a walk's `S<n.m>`."""
+        stage=str(self.stage)
+        if "/" in stage:return stage.rsplit("/",1)[0]
+        match=re.match(r"^S([0-9]+)\.",stage)
+        return f"P{match.group(1)}" if match else None
     def limit(self,gauge):
         """The limit of [gauge] in the position in force: {value, decides}; None for a gauge of classes or none."""
         position=(GAUGES.get(gauge,{}).get("positions") or {}).get(self.position(gauge))
@@ -1351,6 +1413,8 @@ class Walk:
     def budget_subject(self,budget):
         per=E.get("budgets",{}).get(budget,{}).get("per")
         if per=="stage":return self.stage
+        # KP S5.9 T5: a phase's budget is kept for the stage's phase, or the phase a message names.
+        if per=="phase":return self.stage_phase() if self.ctx.get("stage") is not None or "phase" not in self.ctx.get("args",{}) else self.phase_key()
         if per=="seat":return self.ctx.get("args",{}).get("seat",self.ctx.get("trigger",{}).get("seat",self.ctx.get("from")))
         return "office"
     def book(self,budget,subject):
@@ -1358,13 +1422,17 @@ class Walk:
         definition=E.get("budgets",{}).get(budget,{})
         key=(budget,subject,self.walk_day() if definition.get("window")=="day" else None)
         if key not in self.books:
-            start=self.allotment(budget)
+            start=self.allotment(budget,subject)
             self.books[key]=[start,start]
         return self.books[key]
-    def allotment(self,budget):
+    def allotment(self,budget,subject=None):
         set_by=((self.settings.get("company") or {}).get("allotments") or {}).get(budget)
         if set_by:return set_by["units"]
         allotment=E.get("budgets",{}).get(budget,{}).get("allotment")
+        # KP S5.9 T5: a phase's budget starts at the number its hand-over carried for the part.
+        if isinstance(allotment,dict) and "handover" in allotment:
+            number=str(((self.handed.get(subject) or {}).get("budget") or {}).get(allotment["handover"],""))
+            return int(number) if number.isdigit() else None
         if isinstance(allotment,dict) and "gauge" in allotment:return (self.limit(allotment["gauge"]) or {}).get("value")
         if isinstance(allotment,dict) and "cap" in allotment:return E.get("caps",{}).get(allotment["cap"])
         if isinstance(allotment,dict) and "max_fires" in allotment:return K.get(allotment["max_fires"],{}).get("max_fires")
@@ -1388,6 +1456,8 @@ class Walk:
         return MISSING if left is None else left
     def spend(self,budget,units):
         if budget not in E.get("budgets",{}):return
+        # KP S5.9 T5: a phase's budget is spent only for a phase handed over, as kp-engine's Budgeting.
+        if E["budgets"][budget].get("per")=="phase" and self.budget_subject(budget) not in self.handed:return
         entry=self.book(budget,self.budget_subject(budget))
         if entry[1] is not None:entry[1]-=units
     def move(self,budget,units):
@@ -1409,7 +1479,25 @@ class Walk:
         name=ref["fact"]
         params={key:self.value(value) for key,value in ref.items() if key not in COMPARISONS|{"fact"}}
         if name=="stage.state":return self.state("stage")
-        if name=="phase.state":return self.state("phase")
+        if name=="phase.state":return self.phases.get(self.phase_key(params.get("phase")),"open")
+        # KP S5.9 T11: the sender holds the role named; the phase named, else the stage's, was handed over — as kp-engine's Answers.
+        if name=="sender.holds":
+            sender=self.ctx.get("from")
+            return isinstance(sender,str) and (sender==params.get("role") or sender.startswith(f"{params.get('role')}-") or self.ctx.get("role")==params.get("role"))
+        if name=="phase.handed_over":return self.phase_key(params.get("phase") if params.get("phase") is not None else self.stage_phase()) in self.handed
+        # KP S5.9 T10: the copy the message answers was delivered on the walk's day of now, and no other message of its kind answered it.
+        if name=="standing.open":
+            copy=self.messages.get(self.ctx.get("reply_id")) if isinstance(self.ctx.get("reply_id"),str) else None
+            if copy is None:return MISSING
+            answered=any(record.get("reply_id")==self.ctx.get("reply_id") and record.get("kind")==self.ctx.get("kind") and record.get("status")=="delivered" for record in self.history)
+            return copy.get("day")==self.walk_day() and not answered
+        # KP S5.9 T3: the phase before the one named has exited — `P0` has none before it — as kp-engine's Answers says it.
+        if name=="phase.before_exited":
+            phase=params.get("phase")
+            match=re.match(r"^(.*?)P([0-9]+)$",phase) if isinstance(phase,str) else None
+            if match is None:return MISSING
+            n=int(match.group(2))
+            return n==0 or self.phases.get(f"{match.group(1)}P{n-1}","open")=="exited"
         if name=="budget.left":return self.budget_left(params.get("budget"))
         # KP S5.8 T11: whether the sender may add to the budget, as kp-engine's Answers says it — the Admin any the rules name; another
         # sender when its role is one the budget's tops_up names (`reports_to`: the manager of the budget's first role).
@@ -1460,7 +1548,7 @@ class Walk:
             if verdicts:return [item["id"] for item in verdicts[-1]["args"].get("blockers",[])]
         observed=self.current["facts"].get(name,MISSING)
         if isinstance(observed,dict):
-            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer","name") if field in params),None)
+            key=next((params[field] for field in ("of","seat","id","dimension","subscription","pointer","name","phase","stage") if field in params),None)
             return observed.get(str(key),MISSING)
         return observed
     def value(self,value):
@@ -1468,7 +1556,8 @@ class Walk:
         if not isinstance(value,dict):return value
         if "fact" in value:return self.fact(value)
         if set(value)=={"arg"}:return path_value(self.ctx.get("args",{}),value["arg"])
-        if set(value)=={"msg"}:return self.ctx.get(value["msg"],MISSING)
+        # KP S5.9 T7: `{msg: thread}` is the message's thread, as the engine reads it — the first message of its chain of replies.
+        if set(value)=={"msg"}:return self.thread_key() if value["msg"]=="thread" and "thread" not in self.ctx else self.ctx.get(value["msg"],MISSING)
         if set(value)=={"trigger"}:return path_value(self.ctx.get("trigger",{}),value["trigger"])
         if set(value)=={"cap"}:return E["caps"].get(value["cap"],MISSING)
         if set(value)=={"gauge"}:return self.gauge_value(value["gauge"])
@@ -1721,6 +1810,7 @@ class Walk:
             reply_id=step.get("re")
             reply=self.messages.get(reply_id,{}) if isinstance(reply_id,str) else (reply_id or {})
             self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":args,"signed":step.get("signed"),"stage":self.stage,"re":reply,"reply_id":reply_id,"trigger":{"args":args,"from":who,"stage":self.stage},
+                      "day":self.walk_day(),
                       **({"under":under,"for_the_admin":True} if for_the_admin else {"under":under} if under is not None else {})}
             destination=kind["to"]
             # S5.4 T3: `to: {manager: from}` is the sender's manager — its role's asks_first, else its reports_to.
@@ -2011,7 +2101,7 @@ class Walk:
              "no rule reads it, though a requirement `msg: by` could",
         "rule":"which robot rule woke a seat, as `by` — the robot is the wake's `role`, which is held",
     }
-    HELD={"contexts","shared","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads","held_back"}
+    HELD={"contexts","shared","phases","handed","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads","held_back"}
     def ended(self,order,error):
         """An order's end, printed as `END` with the order, and the walk's verdict on it: (passed, the line to print). The
         end holds everything the walk keeps but what LEFT_OUT and the two lists after it name, each with its reason
@@ -2026,7 +2116,7 @@ class Walk:
         (`waiting`). A record is held whole but for the fields LEFT_OUT_OF_A_RECORD names."""
         unnamed=sorted(set(self.__dict__)-self.HELD-set(self.LEFT_OUT))
         unnamed+=sorted({f"contexts.{key}" for context in self.contexts.values() for key in context if key not in ("states","previous","found_items","counters","facts")})
-        unnamed+=sorted(f"shared.{key}" for key in self.shared if key not in ("presence","phase"))
+        unnamed+=sorted(f"shared.{key}" for key in self.shared if key not in ("presence",))
         if unnamed:raise RuntimeError(f"walk {self.name}: its end neither holds nor leaves out {', '.join(unnamed)}")
         counters={stage:{name:value for name,value in sorted(context["counters"].items()) if value} for stage,context in self.contexts.items()}
         counters={stage:values for stage,values in counters.items() if values}
@@ -2047,7 +2137,7 @@ class Walk:
              "found":{stage:dict(sorted(context["found_items"].items())) for stage,context in self.contexts.items() if context["found_items"]},
              **({"machines":{stage:states for stage,states in others.items() if states}} if any(others.values()) else {}),
              "facts":{stage:context["facts"] for stage,context in self.contexts.items()},
-             "presence":self.shared["presence"],"phase":self.shared["phase"],"counters":counters,
+             "presence":self.shared["presence"],"phases":dict(sorted(self.phases.items())),"handed":dict(sorted(self.handed.items())),"counters":counters,
              "fires":{json.dumps(key):count for key,count in sorted(self.kind_fires.items(),key=lambda item:json.dumps(item[0]))},
              "log":sorted(described(record) for record in self.history),
              "messages":sorted(described(message) for message in self.messages.values()),

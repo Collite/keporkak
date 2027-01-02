@@ -203,6 +203,29 @@ budgets:
     roles: [coder]
     owner: reports_to
     window: stage
+  # S5.9 T5, T6 (D-353, D-364; architecture.md §10.12): a phase handed over has budgets of its own, each started at its hand-over's
+  # number and kept from the hand-over to the phase's exit; a phase never handed over has none. The Principal owns them: a light
+  # wakes it, and it owes the Admin a re-plan; at the end of any the phase stops (PHASE-07) until the Admin tops it up.
+  phase_stages:  # the stages the phase may propose: a stage's proposal spends one (T-01)
+    per: phase
+    owner: principal
+    allotment: {handover: stages}
+    window: phase
+  phase_reserve:  # what the phase's testing stage may cost, in stages (T12)
+    per: phase
+    owner: principal
+    allotment: {handover: reserve}
+    window: phase
+  phase_tokens:  # the tokens of the phase's turns: a turn booked to a stage of the phase is booked here too, its tokens as units
+    per: phase
+    owner: principal
+    allotment: {handover: tokens}
+    window: phase
+  phase_days:  # the company's days the phase books anything on: the first booking of a day spends one
+    per: phase
+    owner: principal
+    allotment: {handover: days}
+    window: phase
   deputy_acts:  # S5.10 (D-370): the Deputy's acts of a day under a delegation that has no budget of its own; the Admin's
     per: office
     owner: bora
@@ -231,6 +254,8 @@ mailroom_declared_effects:  # the only kinds the mailroom itself sends; each is 
 - found-batch  # fan-out of the Found lines carried by a review-request
 - grant-request  # the third FIX FIRST (stage-lifecycle: re_review → grant_pending)
 - ruling-request  # the fourth FIX FIRST (re_review → ruling_pending)
+- list-changed  # S5.9 T7: a re-plan's list, told to the stage's coder at work (PHASE-09 to PHASE-12); T10: a reverse, to the Principal
+- done-changed  # S5.9 T10: a re-plan's changed done sentence, copied to the Admin (PHASE-09 to PHASE-12)
 second_key:  # U-6: the autonomous merge guard
   rule: 'v1 (D-45): a different seat, a fresh session, (model, effort) at or above the coder''s, model at least
     the roster''s review floor'

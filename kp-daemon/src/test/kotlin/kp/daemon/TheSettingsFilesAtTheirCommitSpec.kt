@@ -62,7 +62,7 @@ class TheSettingsFilesAtTheirCommitSpec : StringSpec({
         return git(project, "rev-parse", "HEAD")
     }
 
-    val careful = "version: 1\ngauges:\n  stops: {position: careful, by: bora, at: '2027-01-02T08:00:00Z'}\n"
+    val careful = "version: 1\ngauges:\n  stops: {position: careful, by: bora, at: '2027-01-02T08:00:00Z', now: true}\n"
 
     "T1: with no commit named no settings are read; with one, the file as it holds it — and the hash covers it" {
         val project = project()

@@ -1,0 +1,55 @@
+# S5.9 T4 (contracts.md §4 "For S5.9", Amendment 136; D-455): S5.8 refused a company's or a project's move of a gauge said without
+# --now, for want of a hand-over to wait for. Now it is written, and waits for the next hand-over: the company moved `stops` to careful
+# without --now, and this stage's phase, never handed over, reads what it read — Bora's column, where the budget decides: two stops,
+# the Admin's unit, and the third stop delivered. Its pair, a-move-said-without-now-is-in-force-from-the-hand-over, hands the phase over
+# after the move, and the third stop is refused there.
+# Supplied observations; this walk never runs external actions.
+name: a-move-said-without-now-waits-for-the-next-hand-over
+stage: S1.1
+initial: building
+final: stopped
+seats:
+  coder-1: coder
+facts:
+  now: '2027-01-01T09:00:00Z'
+  clock.zone: Europe/Prague
+  list.stop_conditions:
+  - SC-2
+  list.found_untriaged: 0
+  list.tasks_total: 8
+  list.sections_changed:
+  - Found while doing
+settings:
+  company:
+    gauges:
+      stops: {position: careful, by: bora, at: '2027-01-01T08:00:00Z'}
+steps:
+- id: stop-1
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-1
+  args: {outcome: resume, found: need-1, since: stop-1}
+  expect: {state: building}
+- id: stop-2
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-2
+  args: {outcome: resume, found: need-2, since: stop-2}
+  expect: {state: building}
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: stops, units: 1}
+  expect: {state: building}
+- who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}

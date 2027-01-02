@@ -20,9 +20,9 @@ class ThePositionByScopeSpec : StringSpec({
     }
 
     "the company's, else: the project's over it, and a phase's own said --now over both" {
-        val company = "gauges:\n  stops: {position: careful, by: bora, at: '2027-01-02T08:00:00Z'}\n"
+        val company = "gauges:\n  stops: {position: careful, by: bora, at: '2027-01-02T08:00:00Z', now: true}\n"
         positionOf(rules(company), "stops", "KP/P5") shouldBe Seen("stops", "careful", COMPANY_SCOPE)
-        positionOf(rules(company, "gauges:\n  stops: {position: bora}\n"), "stops", "KP/P5") shouldBe Seen("stops", "bora", PROJECT_SCOPE)
+        positionOf(rules(company, "gauges:\n  stops: {position: bora, now: true}\n"), "stops", "KP/P5") shouldBe Seen("stops", "bora", PROJECT_SCOPE)
         val phase = "phases:\n  KP/P5:\n    stops: {position: bora, now: true, by: bora, at: '2027-01-02T09:00:00Z'}\n"
         positionOf(rules(company, phase), "stops", "KP/P5") shouldBe Seen("stops", "bora", "$PHASE_SCOPE KP/P5")
         // Another phase reads the company's.

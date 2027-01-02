@@ -91,7 +91,8 @@ data class Lifecycle(
 
 // rules/message-kinds.yaml (contracts.md §4.2)
 
-enum class Window(val key: String) { STAGE("stage"), DAY("day"), RETURN("return"), SESSION("session") }
+/** KP S5.9 T5: [PHASE] is a phase's budget's window only — from its hand-over to its exit; no kind's window is a phase. */
+enum class Window(val key: String) { STAGE("stage"), DAY("day"), RETURN("return"), SESSION("session"), PHASE("phase") }
 
 sealed interface Destination {
     /** One or more roles or parties (`teamlead | pool`). */
@@ -362,8 +363,8 @@ data class Moved(val position: String, val by: String? = null, val at: String? =
 /** KP S5.8 T10: a starting allotment as `kp budget set` wrote it. */
 data class Allotted(val units: Int, val by: String? = null, val at: String? = null)
 
-/** KP S5.5 T1: what one budget of a name is kept for — each stage, each seat of its roles, or the office. */
-enum class BudgetScope(val key: String) { STAGE("stage"), SEAT("seat"), OFFICE("office") }
+/** KP S5.5 T1: what one budget of a name is kept for — each stage, each seat of its roles, or the office; KP S5.9 T5: each phase handed over. */
+enum class BudgetScope(val key: String) { STAGE("stage"), SEAT("seat"), OFFICE("office"), PHASE("phase") }
 
 /**
  * KP S5.5 T1: a budget's starting allotment as the file writes it — a whole number, the cap `{cap: <name>}` of the engagement, or a
@@ -375,6 +376,11 @@ sealed interface Allotment {
     data class MaxFires(val kind: String) : Allotment
     /** KP S5.8 T11: `{gauge: <name>}` — the value of the position in force: where the gauge says the budget decides, it starts there. */
     data class Gauge(val gauge: String) : Allotment
+    /**
+     * KP S5.9 T5: `{handover: <part>}` — a phase's budget starts at the number its hand-over's `budget:` gives for [part]: `stages`,
+     * `reserve`, `tokens` or `days`. A phase's budget only, and a phase's budget starts only so.
+     */
+    data class Handover(val part: String) : Allotment
 }
 
 /**

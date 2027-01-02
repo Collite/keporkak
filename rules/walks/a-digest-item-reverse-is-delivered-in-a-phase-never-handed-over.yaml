@@ -1,0 +1,32 @@
+# S5.9 at the merge of S5.10, the Admin's word on SC-10 (m-dsk-040166; review-099 C1): the Admin's reverse of a digest item (S2.7)
+# in a phase never handed over is delivered as before S5.9 gave the kind `reverse` arrows of the phase — it moves no phase, and
+# PRESENCE-08 keeps him where he is. The stage it is about stays where it is.
+# Supplied observations; this walk never runs external actions.
+name: a-digest-item-reverse-is-delivered-in-a-phase-never-handed-over
+stage: S1.1
+initial: assigned
+final: building
+seats:
+  coder-1: coder
+facts:
+  bora.present: true
+  git.branch_exists: true
+steps:
+- id: item-1
+  who: coder-1
+  kind: started
+  expect:
+    state: building
+    transitions:
+    - T-08
+- who: bora
+  kind: reverse
+  signed: bora
+  re: item-1
+  args:
+    digest_item: item-1
+    severity: minor
+  expect:
+    state: building
+    transitions:
+    - PRESENCE-08

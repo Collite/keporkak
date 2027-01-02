@@ -283,6 +283,11 @@ private class Sweeper(private val root: Path) {
             val params = mapOf("repo" to Datum.Text("kp-toy"), "run" to Datum.Text("19911"))
             return Sweep.Control(transition.id, satisfied(transition.require.drop(1), world), World.Trigger.Changed(requirement.fact.name, value, params, CASE_STAGE))
         }
+        // KP S5.9 T6: a phase's budget that ran out, or came back, is reported as the mailroom reports it — its budget, its phase and whose.
+        if (requirement.fact.name == "budget.out") {
+            val params = mapOf("budget" to Datum.Text("phase_stages"), "subject" to Datum.Text(CASE_PHASE), "phase" to Datum.Text(CASE_PHASE), "owner" to Datum.Text("principal"))
+            return Sweep.Control(transition.id, world, World.Trigger.Changed(requirement.fact.name, value, params, CASE_STAGE))
+        }
         // KP S6.7 T8: the whole check's run is reported about the case's stage with its repository and its run — '' for a start
         // GitHub did not make; the rest of T-128 to T-131 is made to hold.
         if (requirement.fact.name == "whole.run") {
@@ -341,7 +346,7 @@ private class Sweeper(private val root: Path) {
     /** A world that breaks only [owned] and is delivered, firing another transition of its machine; null when none is. */
     private fun delivered(owned: Owned, control: World): World? {
         val machine = owned.machine ?: return null
-        return make(owned.requirement, holds = false, control).firstOrNull { way ->
+        return make(owned.requirement, holds = false, control).map { aside(owned, it) ?: it }.firstOrNull { way ->
             val decision = way.judge(rules)
             decision.outcome == Outcome.DELIVER && decision.moves.any { move -> move.rule != owned.owner && machine.transitions.any { it.id == move.rule } }
         }
@@ -441,7 +446,8 @@ private class Sweeper(private val root: Path) {
                 val replied = if (world.re == null) replyingTo(world, defaultEarlier(rules.kinds.getValue(world.kind))) else world
                 if (from != machine.states.keys.first()) replied.seeded(Seed.Thread(replied.re!!, from)) else replied
             }
-            "phase" -> if (from != machine.states.keys.first()) world.seeded(Seed.Move("phase", "SWEEP/P1", machine.states.keys.first(), from)) else world
+            // KP S5.9: a phase handed over or stopped, by a hand-over the log holds.
+            "phase" -> if (from != machine.states.keys.first()) phaseIn(world, CASE_PHASE, from) else world
             "presence" -> if (from != machine.states.keys.first()) world.seeded(Seed.Move("presence", "bora", machine.states.keys.first(), from)) else world
             else -> world
         }
@@ -467,6 +473,8 @@ private class Sweeper(private val root: Path) {
     private fun candidates(world: World, machine: Machine, kind: String): List<Transition> {
         val state = when (machine.name) {
             "stage" -> world.stageState
+            // KP S5.9: a phase's candidates are those from its state — PHASE-10 before PHASE-12, both from `stopped`.
+            "phase" -> phaseState(world, CASE_PHASE)
             else -> null
         }
         return machine.transitions.filter { it.kind == kind && it.on == Event.MESSAGE && (state == null || it.from == state || it.from == "*" || (it.from == "*active" && state in rules.lifecycle.activeStates)) }
@@ -492,6 +500,7 @@ private class Sweeper(private val root: Path) {
                 val seat = (world.args["seat"] as? Datum.Text)?.value ?: "coder-1"
                 (world.seeds.filterIsInstance<Seed.Move>().lastOrNull { it.machine == "seat" && it.subject == seat }?.to ?: machine.states.keys.first()) == from
             }
+            "phase" -> phaseState(world, CASE_PHASE) == from
             else -> true
         }
     }
@@ -550,7 +559,8 @@ private class Sweeper(private val root: Path) {
      * subject is first put where nothing of the kind leaves it, so that the message is judged on [owned]'s machine alone.
      */
     private fun breakOnly(owned: Owned, control: World): World? {
-        val ways = make(owned.requirement, holds = false, control).flatMap { listOfNotNull(it, parked(owned, it)) }
+        // KP S5.9: a world whose stage another machine's requirement puts aside is judged there only — else the stage's twin names it.
+        val ways = make(owned.requirement, holds = false, control).map { aside(owned, it) ?: it }.flatMap { listOfNotNull(it, parked(owned, it)) }
         val judged = ways.map { it to it.judge(rules) }.let { judged ->
             // Where the control holds two requirements of its owner by the same branch of their `any` — `session-request`'s two by
             // `action: remove` (S4.13) — breaking one breaks the other: its owner's other requirements are made to hold again.
@@ -563,6 +573,19 @@ private class Sweeper(private val root: Path) {
         return (judged.firstOrNull { (_, decision) -> names(decision, owned) }
             ?: judged.firstOrNull { (_, decision) -> decision.outcome == Outcome.REFUSE && decision.failed == owned.form }
             ?: judged.firstOrNull { (_, decision) -> decision.outcome == Outcome.REFUSE } ?: judged.firstOrNull())?.first
+    }
+
+    /**
+     * KP S5.9: [world] with its stage put in a state no stage transition of the message's kind leaves, when [owned] is another
+     * machine's — a `re-plan` moves the phase (PHASE-09 to -12) and, `--completed`, a stage not started (T-132), which the engine
+     * judges first: a refusal of both names the stage's. Null when [owned] is the stage's, or no such state is.
+     */
+    private fun aside(owned: Owned, world: World): World? {
+        if (owned.machine == null || owned.machine.name == "stage") return null
+        val leaving = rules.lifecycle.stage.transitions.filter { it.kind == world.kind && it.on == Event.MESSAGE }.map { it.from }
+        if (leaving.isEmpty() || "*" in leaving) return null
+        val still = rules.lifecycle.stage.states.keys.firstOrNull { it !in leaving && !(it in rules.lifecycle.activeStates && "*active" in leaving) } ?: return null
+        return world.copy(stageState = still).takeIf { it != world }
     }
 
     /** The other requirements of [owned]'s owner. */
@@ -700,9 +723,66 @@ private class Sweeper(private val root: Path) {
                 values(comparison?.operator, target, holds).mapNotNull { (it as? Datum.Number)?.value?.toLong() }.filter { it >= 0 }
                     .map { count -> world.copy(seeds = world.seeds.filterNot { it is Seed.Refusals }).let { if (count > 0) it.seeded(Seed.Refusals(seat, count)) else it } }
             }
-            "review.open_blockers", "bora.absent_since", "thread.open", "thread.hops", "phase.state" -> emptyList()
+            // KP S5.9: a phase's state, a move of the phase machine; one handed over or stopped is so by its hand-over, which is seeded with it.
+            "phase.state" -> {
+                val phase = params["phase"]?.let { value(it, world) as? Datum.Text }?.value ?: CASE_PHASE
+                val machine = rules.lifecycle.machines.values.first { it.name == "phase" }
+                val named = when (val value = comparison?.value) {
+                    is Value.Constant -> listOf((value.literal as Literal.Text).value)
+                    is Value.Items -> value.items.map { ((it as Value.Constant).literal as Literal.Text).value }
+                    else -> return emptyList()
+                }
+                if (comparison.operator != Operator.EQ && comparison.operator != Operator.IN) return emptyList()
+                val current = phaseState(world, phase)
+                val wanted = if (holds) named else (listOf(current) + machine.states.keys).filter { it !in named }.distinct()
+                wanted.take(WAYS).map { if (it == current) world else phaseIn(world, phase, it) }
+            }
+            // KP S5.9 T4: handed over — its phase left `open` by a hand-over the log holds.
+            "phase.handed_over" -> {
+                val phase = params["phase"]?.let { value(it, world) as? Datum.Text }?.value ?: CASE_PHASE
+                listOf(if (truth()) phaseIn(world, phase, HANDED_OVER) else phaseIn(world, phase, phaseState(world, phase).takeIf { it != HANDED_OVER && it != STOPPED } ?: OPEN))
+            }
+            // KP S5.9 T3: the phase before exited — `P<n-1>` of the effort in `exited`; `P0` has none, and cannot be broken.
+            "phase.before_exited" -> {
+                val phase = params["phase"]?.let { value(it, world) as? Datum.Text }?.value ?: return emptyList()
+                val n = phase.substringAfterLast("/P").toIntOrNull() ?: return emptyList()
+                if (n == 0) return if (truth()) listOf(world) else emptyList()
+                val before = "${phase.substringBeforeLast("/P")}/P${n - 1}"
+                val clean = world.copy(seeds = world.seeds.filterNot { it is Seed.Move && it.machine == "phase" && it.subject == before })
+                listOf(if (truth()) clean.seeded(Seed.Move("phase", before, OPEN, EXITED)) else clean)
+            }
+            // KP S5.9 T10: a copy stands on the company's day it was sent — the seeds' and the case's — until it is answered: broken, by
+            // an earlier message of the case's kind about it (the mailroom gives the day from its clock, so the day cannot be moved).
+            "standing.open" -> {
+                val re = world.re ?: return emptyList()
+                val clean = world.without(ANSWERED)
+                listOf(if (truth()) clean else clean.seeded(Seed.Sent(ANSWERED, world.kind, world.sender, "mailroom", world.args, "B", signed = world.signed, re = re)))
+            }
+            // KP S5.9 T11: the sender holds a role — a sender of it, or of the kind's other role.
+            "sender.holds" -> {
+                val role = ((params["role"] as? Value.Constant)?.literal as? Literal.Text)?.value ?: return emptyList()
+                if (truth()) listOf(world.copy(sender = seatOf(role)))
+                else rules.kinds.getValue(world.kind).from.filter { it != role }.map { world.copy(sender = seatOf(it)) }.take(WAYS)
+            }
+            "review.open_blockers", "bora.absent_since", "thread.open", "thread.hops" -> emptyList()
             else -> null
         }
+    }
+
+    /** KP S5.9: [phase]'s state in [world] — its last seeded move, else the machine's first. */
+    private fun phaseState(world: World, phase: String): String =
+        world.seeds.filterIsInstance<Seed.Move>().lastOrNull { it.machine == "phase" && it.subject == phase }?.to ?: OPEN
+
+    /**
+     * KP S5.9: [world] with [phase] in [state] — a phase that left `open` for `handed_over` or `stopped` by the Admin's hand-over, seeded
+     * before the move with its positions and budget (the engine reads a phase handed over from it); any other, with no hand-over.
+     */
+    private fun phaseIn(world: World, phase: String, state: String): World {
+        val clean = world.copy(seeds = world.seeds.filterNot { it is Seed.Move && it.machine == "phase" && it.subject == phase && it.counted.isEmpty() || it is Seed.Sent && it.key == HAND_OVER })
+        if (state == OPEN) return clean
+        if (state != HANDED_OVER && state != STOPPED) return clean.seeded(Seed.Move("phase", phase, OPEN, state))
+        val args = mapOf("phase" to Datum.Text(phase), "file" to Datum.Text("phase.md"), "positions" to Datum.Fields(emptyMap()), "budget" to Datum.Fields(emptyMap()))
+        return clean.seeded(Seed.Sent(HAND_OVER, HAND_OVER, World.BORA, "principal", args, "B", signed = true, stage = null)).seeded(Seed.Move("phase", phase, OPEN, state, cause = HAND_OVER))
     }
 
     /** A fact's parameters made known: an arg the kind declares given a value, a fact given one. */
@@ -738,6 +818,8 @@ private class Sweeper(private val root: Path) {
         name.endsWith("_at") || name.endsWith("since") -> Datum.Text(EARLIER)
         name.contains("rank") || name.contains("count") -> Datum.Number(BigDecimal.ONE)
         name == "pr.head" -> Datum.Text("head-1")
+        // KP S5.9 T4: what a hand-over's file says of its positions and its budget, each an object — none.
+        name == "handover.positions" || name == "handover.budget" -> Datum.Fields(emptyMap())
         else -> Datum.Text("$name-value")
     }
 
@@ -915,6 +997,8 @@ private class Sweeper(private val root: Path) {
     private fun sample(spec: ArgSpec, name: String): Datum = when (name) {
         "seat" -> Datum.Text("coder-1")
         "reviewer" -> Datum.Text("reviewer-1")
+        // KP S5.9: a phase the message names, the case's own.
+        "phase" -> Datum.Text(CASE_PHASE)
         else -> sample(spec)
     }
 
@@ -973,10 +1057,19 @@ private class Sweeper(private val root: Path) {
         const val ANOTHER = "refused, but naming another requirement"
         const val SEARCH = 40
         const val WAYS = 6
-        val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer")
+        val KEYS = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "phase")
         val CLASSES = listOf("A", "B", "C")
         val LOG = setOf("review.open_blockers", "bora.absent_since", "stage.state", "bora.present", "queue.names", "request.open", "log.count", "thread.state",
-            "thread.open", "thread.hops", "seat.state", "seat.inbox_replayed", "refusals.today", "phase.state")
+            "thread.open", "thread.hops", "seat.state", "seat.inbox_replayed", "refusals.today", "phase.state", "phase.handed_over", "phase.before_exited", "standing.open", "sender.holds")
+
+        /** KP S5.9: the case's phase, the phase machine's states a hand-over leaves it in, and the key of a copy's earlier answer. */
+        const val CASE_PHASE = "SWEEP/P1"
+        const val OPEN = "open"
+        const val HANDED_OVER = "handed_over"
+        const val STOPPED = "stopped"
+        const val EXITED = "exited"
+        const val HAND_OVER = "hand-over"
+        const val ANSWERED = "answered"
     }
 }
 

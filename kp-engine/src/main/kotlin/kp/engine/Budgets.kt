@@ -43,12 +43,44 @@ const val OFFICE_SUBJECT = "office"
 internal class Budgeting(private val rules: RuleSet, private val state: State, private val day: String) {
     val entries = ArrayList<Spent>()
 
-    /** [units] of [name] spent for [subject] by [rule]; a budget the rules do not name spends nothing. */
+    /**
+     * [units] of [name] spent for [subject] by [rule]; a budget the rules do not name spends nothing. KP S5.9 T5: a phase's budget is
+     * spent only for a phase handed over, and the first spent of it on a company day spends that day of the phase's days ([days]).
+     */
     fun spend(name: String, subject: String, units: Long, rule: String?, tokens: Long? = null): Spent? {
         val budget = rules.engagement.budgets[name] ?: return null
+        if (budget.per == BudgetScope.PHASE && handedOverOf(state, subject) == null) return null
+        if (budget.per == BudgetScope.PHASE && (budget.allotment as? Allotment.Handover)?.part != DAYS) days(subject, rule)
         val (ceiling, left, before) = standing(budget, subject)
         val after = left?.minus(units)
         return record(Spent(name, subject, owner(budget, subject), ceiling, after, light(ceiling, after), day, rule, spent = units, tokens = tokens), before)
+    }
+
+    /**
+     * KP S5.9 T5 (D-353): a turn booked to [stage] is booked to its phase too, when the phase was handed over: its tokens, as units, to
+     * the phase's budget that starts at its handing over's tokens — the record names no tokens of its own, so that a day's sum of the
+     * turns' tokens counts the turn once. None for a stage whose phase was never handed over.
+     */
+    fun phaseTurn(stage: String, tokens: Long?, rule: String?): List<Spent> {
+        val phase = phaseOf(stage)
+        if (handedOverOf(state, phase) == null) return emptyList()
+        return rules.engagement.budgets.values.filter { it.per == BudgetScope.PHASE && (it.allotment as? Allotment.Handover)?.part == TOKENS }
+            .mapNotNull { spend(it.name, phase, tokens ?: 0L, rule) }
+    }
+
+    /**
+     * KP S5.9 T5: the phase's budget that starts at its handing over's days spends one unit for the company's [day] the first time the phase
+     * books anything on it — once a day, whatever is booked after. A day on which nothing of the phase is booked is not counted.
+     */
+    private fun days(phase: String, rule: String?) {
+        rules.engagement.budgets.values.filter { it.per == BudgetScope.PHASE && (it.allotment as? Allotment.Handover)?.part == DAYS }.forEach { budget ->
+            val last = entries.lastOrNull { it.budget == budget.name && it.subject == phase }?.day ?: state.budgets[budget.name to phase]?.day
+            val opened = entries.any { it.budget == budget.name && it.subject == phase } || state.budgets[budget.name to phase] != null
+            if (opened && last == day) return@forEach
+            val (ceiling, left, before) = standing(budget, phase)
+            val after = left?.minus(A_DAY)
+            record(Spent(budget.name, phase, owner(budget, phase), ceiling, after, light(ceiling, after), day, rule, spent = A_DAY), before)
+        }
     }
 
     /**
@@ -88,17 +120,26 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
         standing(budget, subject).let { (ceiling, left, light) -> BudgetNow(ceiling, left, light == true, owner(budget, subject)) }
     }
 
-    private fun record(spent: Spent, before: Boolean?): Spent = spent.copy(lit = spent.light && before != true).also { entries += it }
+    /**
+     * The record of [spent], its light turned on in it when it was off before. KP S5.9 T5 (R2, §2.2): a phase's budget whose light is on
+     * from its start — a budget of one unit — is shown lit and triggers nothing ([standing]); one that starts dark lights as any other.
+     */
+    private fun record(spent: Spent, before: Boolean?): Spent =
+        spent.copy(lit = spent.light && before != true).also { entries += it }
 
     /**
      * The ceiling in force, what is left and whether the light was on, as the last record of this judgement or of the log says — or,
-     * where none is, or the record's day is not this one for a budget of the day's window, the start: the allotment, its light off.
+     * where none is, or the record's day is not this one for a budget of the day's window, the start: the allotment, its light off —
+     * KP S5.9 T5: a phase's, its light as the allotment has it, so that a budget lit from its start lights nothing when first spent.
      */
     private fun standing(budget: Budget, subject: String): Triple<Long?, Long?, Boolean?> {
         val written = entries.lastOrNull { it.budget == budget.name && it.subject == subject }
         if (written != null) return Triple(written.ceiling, written.left, written.light)
         val standing = state.budgets[budget.name to subject]
-        if (standing == null || budget.window == Window.DAY && standing.day != day) return Triple(allotment(budget, subject), allotment(budget, subject), null)
+        if (standing == null || budget.window == Window.DAY && standing.day != day) {
+            val start = allotment(budget, subject)
+            return Triple(start, start, light(start, start).takeIf { budget.per == BudgetScope.PHASE })
+        }
         return Triple(standing.ceiling, standing.left, standing.light)
     }
 
@@ -111,7 +152,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
         val budget = rules.engagement.budgets[name] ?: return null
         val (ceiling, left, _) = standing(budget, subject)
         val gauge = gaugeOfBudget(rules, name) ?: return left
-        val limit = limitAt(gauge, positionOf(rules, gauge.name, phaseOf(budget, subject))) ?: return left
+        val limit = limitAt(gauge, phaseOf(budget, subject).let { phase -> positionOf(rules, gauge.name, phase, handedOverOf(state, phase)) }) ?: return left
         if (limit.decides == kp.rules.Decides.BUDGET) return left
         // What was spent in the window: the ceiling less what is left — a unit added raises both.
         val spent = if (ceiling != null && left != null) ceiling - left else 0L
@@ -132,7 +173,11 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
             is Allotment.Units -> allotment.units.toLong()
             is Allotment.Cap -> (rules.engagement.caps[allotment.cap] as? Literal.Number)?.value?.toLong()
             is Allotment.MaxFires -> rules.kinds[allotment.kind]?.maxFires?.toLong()
-            is Allotment.Gauge -> rules.engagement.gauges[allotment.gauge]?.let { gauge -> limitAt(gauge, positionOf(rules, gauge.name, phaseOf(budget, subject)))?.value?.toLong() }
+            // KP S5.9 T5: a phase's budget starts at the number its handing over carried for the part; none for a phase never handed over.
+            is Allotment.Handover -> handedOverOf(state, subject)?.budget?.get(allotment.part)?.toLongOrNull()
+            is Allotment.Gauge -> rules.engagement.gauges[allotment.gauge]?.let { gauge ->
+                limitAt(gauge, phaseOf(budget, subject).let { phase -> positionOf(rules, gauge.name, phase, handedOverOf(state, phase)) })?.value?.toLong()
+            }
             null -> null
         }
     }
@@ -152,7 +197,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
 
     /** The giver's own of [source]: its stage's — the one the units go to — its seat's, or the office's. */
     private fun subjectFor(source: Budget, subject: String, giver: String): String = when (source.per) {
-        BudgetScope.STAGE -> subject
+        BudgetScope.STAGE, BudgetScope.PHASE -> subject
         BudgetScope.SEAT -> giver
         BudgetScope.OFFICE -> OFFICE_SUBJECT
     }
@@ -166,8 +211,10 @@ fun ownerOf(rules: RuleSet, budget: Budget, subject: String): String {
 }
 
 /** KP S5.5 T1: the subject a budget is kept for, in a judgement about [stage] by [sender]: the stage, the seat, or the office. */
-internal fun subjectOf(budget: Budget, stage: String?, seat: String?): String? = when (budget.per) {
+internal fun subjectOf(budget: Budget, stage: String?, seat: String?, phase: String? = null): String? = when (budget.per) {
     BudgetScope.STAGE -> stage
+    // KP S5.9 T5: a phase's budget is kept for the stage's phase, or the phase a message about no stage names.
+    BudgetScope.PHASE -> stage?.let(::phaseOf) ?: phase
     BudgetScope.SEAT -> seat
     BudgetScope.OFFICE -> OFFICE_SUBJECT
 }
@@ -180,5 +227,10 @@ internal fun localDay(at: String, zone: ZoneId?): String =
 internal fun zoneOf(datum: Datum?): ZoneId? = (datum as? Datum.Text)?.value?.let { runCatching { ZoneId.of(it) }.getOrNull() }
 
 private const val REPORTS_TO = "reports_to"
+/** KP S5.9 T5: the parts of a handing over's budget a turn's tokens and the company's days are booked to. */
+private const val TOKENS = "tokens"
+private const val DAYS = "days"
+/** KP S5.9 T5: what a company's day spends of a phase's days — a unit, as a turn is one of a stage's turns. */
+private val A_DAY = java.math.BigInteger.ONE.toLong()
 /** The Admin, as a budget's owner names him. */
 private const val ADMIN = "bora"

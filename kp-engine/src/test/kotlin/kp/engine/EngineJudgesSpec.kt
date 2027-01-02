@@ -102,6 +102,27 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-tell-of-the-admins-is-answered-by-its-seat") shouldBe walkerTrace("a-tell-of-the-admins-is-answered-by-its-seat")
         // S5.7 T4: the Admin speaks for the TeamLead — a kind he may not send himself delivered as its own, its guard still refusing.
         engineTrace("the-admin-speaks-for-the-teamlead") shouldBe walkerTrace("the-admin-speaks-for-the-teamlead")
+        // S5.9 T3: the hand-over — delivered once its file passes and the phase before exited; refused from a seat, as a role, unsigned.
+        engineTrace("a-hand-over-opens-the-phase") shouldBe walkerTrace("a-hand-over-opens-the-phase")
+        engineTrace("a-hand-over-opens-the-phase").map { it.refused } shouldBe listOf(true, false, false, false, true)
+        engineTrace("a-hand-over-waits-for-the-phase-before-to-exit") shouldBe walkerTrace("a-hand-over-waits-for-the-phase-before-to-exit")
+        engineTrace("a-hand-over-sent-by-a-seat-is-refused") shouldBe walkerTrace("a-hand-over-sent-by-a-seat-is-refused")
+        engineTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused") shouldBe walkerTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused")
+        // S5.9 T4: a move said without --now passed over by a phase never handed over, in force from the hand-over; the hand-over's own.
+        engineTrace("a-move-said-without-now-waits-for-the-next-hand-over") shouldBe walkerTrace("a-move-said-without-now-waits-for-the-next-hand-over")
+        engineTrace("a-move-said-without-now-waits-for-the-next-hand-over").last().refused shouldBe false
+        engineTrace("a-move-said-without-now-is-in-force-from-the-hand-over") shouldBe walkerTrace("a-move-said-without-now-is-in-force-from-the-hand-over")
+        engineTrace("a-move-said-without-now-is-in-force-from-the-hand-over").last().refused shouldBe true
+        engineTrace("a-position-the-hand-over-sets-is-the-phases-own") shouldBe walkerTrace("a-position-the-hand-over-sets-is-the-phases-own")
+        // S5.9 T7, T9: a re-plan refused uncounted, delivered counted, completed the Admin's alone; none before a hand-over.
+        engineTrace("a-re-plan-of-a-phase-handed-over-is-pushed-and-told") shouldBe walkerTrace("a-re-plan-of-a-phase-handed-over-is-pushed-and-told")
+        engineTrace("a-re-plan-waits-for-a-hand-over") shouldBe walkerTrace("a-re-plan-waits-for-a-hand-over")
+        // S5.9 T10: the Admin's reverse of a changed done sentence before midnight, refused twice and after it.
+        engineTrace("a-changed-done-sentence-stands-until-midnight") shouldBe walkerTrace("a-changed-done-sentence-stands-until-midnight")
+        // S5.9 T11, T12: the Principal asks a phase handed over's exit, the TeamLead any other's; a testing stage has no cap of tasks.
+        engineTrace("a-phase-handed-over-exits-by-the-principals-request") shouldBe walkerTrace("a-phase-handed-over-exits-by-the-principals-request")
+        engineTrace("a-phase-never-handed-over-keeps-the-teamleads-exit") shouldBe walkerTrace("a-phase-never-handed-over-keeps-the-teamleads-exit")
+        engineTrace("a-testing-stage-has-no-cap-of-tasks-and-is-paid-from-the-reserve") shouldBe walkerTrace("a-testing-stage-has-no-cap-of-tasks-and-is-paid-from-the-reserve")
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")

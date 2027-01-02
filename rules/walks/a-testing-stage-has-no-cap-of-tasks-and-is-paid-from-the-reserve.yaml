@@ -1,0 +1,77 @@
+# S5.9 T12 (contracts.md §4 "For S5.9", Amendment 136; D-364; architecture.md §10.12): a phase's last stage is a testing stage —
+# `kind: testing` in its list's head. It has no cap of tasks: its tasks are added by re-plan as QA finds, so a list of forty tasks is
+# proposed where a building stage's is refused; what it costs is paid from the phase's reserve, not from its stages.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-testing-stage-has-no-cap-of-tasks-and-is-paid-from-the-reserve
+stage: S1.8
+initial: planned
+final:
+  S1.8: planned
+  S1.9: proposed
+phases:
+  P0: exited
+stages:
+  S1.9:
+    initial: planned
+    facts:
+      list.kind: testing
+seats:
+  teamlead-1: teamlead
+  principal-1: principal
+facts:
+  handover.passes: true
+  handover.positions:
+    P1: {}
+  handover.budget:
+    P1: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  plan.predecessors_exited: true
+  pool.seat_available: true
+  budget.slot_open: true
+  list.fence_complete: true
+  list.kind: build
+  list.tasks_total: 40
+  list.lines: 280
+  list.tests_without_level: 0
+  seat.name:
+    principal: principal-1
+steps:
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p1.md
+    phase: P1
+    positions: {}
+    budget: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  expect:
+    state: planned
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect: {state: planned}
+- operation: plan.refresh
+  request: hand
+  expect: {state: planned}
+- who: teamlead
+  kind: assignment-proposal
+  args:
+    role: coder
+    level: senior
+    seat: coder-1
+  expect:
+    refused: true
+    refused_by: assignment-proposal
+    state: planned
+- who: teamlead
+  kind: assignment-proposal
+  stage: S1.9
+  args:
+    role: coder
+    level: senior
+    seat: coder-2
+  expect:
+    state: proposed
+    transitions:
+    - T-01

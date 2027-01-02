@@ -97,6 +97,18 @@ counters:
     scope: stage
 transitions:
 - from: planned
+  to: exited
+  kind: re-plan
+  guard: 'S5.9 T9 (D-427): the Admin''s signed re-plan with completed records a stage not started as done by his word — its list''s
+    guards skipped; the log holds his word (the re-plan, signed, completed)'
+  id: T-132
+  'on': message
+  require:
+  - signed: bora
+  - arg: completed
+    eq: true
+  effects: []
+- from: planned
   to: proposed
   kind: assignment-proposal
   guard: 'R4.8 predecessors exited (observed) · seat free (roster) · slots open (budgets) · fence has SC ids and a touches:
@@ -117,8 +129,20 @@ transitions:
   - fact: budget.slot_open
     dimension: effort
   - fact: list.fence_complete
+  - not:  # S5.9 T6: a phase stopped at a budget's end proposes nothing new; a phase never handed over is never stopped
+      fact: phase.state
+      eq: stopped
   effects:
   - count: proposals
+  - spend: phase_stages  # S5.9 T5: a phase handed over spends a stage of its budget; a phase never handed over has none to spend
+    if:
+      not:
+        fact: list.kind
+        eq: testing
+  - spend: phase_reserve  # S5.9 T12 (D-364): what the testing stage costs is paid from the phase's reserve
+    if:
+      fact: list.kind
+      eq: testing
 - from: proposed
   to: assigned
   kind: approval
@@ -3732,10 +3756,15 @@ seat:
         role:
           arg: role
 phase:
+  # KP S5.9 (D-353 to D-356; architecture.md §10.12): a phase handed over by the Admin is `handed_over` — the Principal writes its lists
+  # inside its budgets — and `stopped` at a budget's end, a hold whose release is the Admin's. A phase never handed over stays `open`,
+  # its first state, with today's arrows and guards: no record of it moves, and none of the log before this stage does.
   states:
   - open
   - exit_pending
   - exited
+  - handed_over
+  - stopped
   transitions:
   - from: open
     to: exit_pending
@@ -3745,6 +3774,8 @@ phase:
     id: PHASE-01
     'on': message
     require:
+    - fact: sender.holds  # S5.9 T11: the TeamLead's, as before the Principal could ask a phase handed over
+      role: teamlead
     - fact: plan.last_stage_exited
     - fact: plan.chart_fresh
     - attest: floors_checked
@@ -3766,6 +3797,10 @@ phase:
     effects:
     - do: register.rebuild
       with: {}
+    - do: phase.close_records  # S5.9 T11 (D-387): a phase handed over puts its records into the project at its exit
+      with: {}
+      if:
+        fact: phase.handed_over
   - from: exit_pending
     to: exited
     kind: approval
@@ -3804,6 +3839,375 @@ phase:
       args:
         rule: PHASE-05
         failed_guard: "conflict: the push met a conflict outside the office's own files — name a side with settle, or ask Bora"
+  - from: open
+    to: handed_over
+    kind: hand-over
+    guard: 'S5.9 T3 (D-353, D-383): the Admin''s own signed hand-over, no seat''s and not spoken for a role — the file passes its check
+      (handover.passes) and the phase before has exited, its retro delivered (phase.before_exited): the phase opens, the project is
+      committed and pushed, and the Principal is woken with the file'
+    id: PHASE-06
+    'on': message
+    require:
+    - signed: bora
+    - fact: handover.passes
+      phase:
+        arg: phase
+    - fact: phase.before_exited
+      phase:
+        arg: phase
+    - arg: positions
+      eq:
+        fact: handover.positions
+        phase:
+          arg: phase
+    - arg: budget
+      eq:
+        fact: handover.budget
+        phase:
+          arg: phase
+    effects:
+    - do: project.commit_push
+      with: {}
+    - do: plan.refresh  # S5.9 T8: the phase's overview and chart, written from its hand-over and its first lists
+      with:
+        phase:
+          arg: phase
+  - from: handed_over
+    to: exit_pending
+    kind: phase-exit-request
+    guard: 'S5.9 T11 (D-364, D-387): the Principal asks the exit of a phase handed over — each done sentence of its hand-over answered,
+      its phase retro delivered, its testing stage exited; the Admin''s approval then as any phase''s (PHASE-02 to PHASE-05), the
+      phase''s records put into the project'
+    id: PHASE-17
+    'on': message
+    require:
+    - fact: sender.holds
+      role: principal
+    - fact: handover.done_answered
+      ids:
+        arg: answered
+    - fact: log.count
+      kind: retro-report
+      scope: phase
+      where:
+        mode: phase-retro
+      gt: 0
+    - fact: plan.testing_exited
+    effects: []
+  - from: handed_over
+    to: stopped
+    guard: 'S5.9 T6 (D-353): a budget of the phase handed over ran out — what is in flight runs to its exit, nothing new is proposed
+      (T-01); a hold whose release is the Admin''s: his top-up, or a re-plan he signs, opens it again'
+    id: PHASE-07
+    'on': fact
+    require:
+    - fact: budget.out
+    effects:
+    - hold:
+        trigger: subject
+      release: bora
+      until:
+        not:
+          fact: phase.state
+          phase:
+            trigger: subject
+          eq: stopped
+  - from: stopped
+    to: handed_over
+    guard: 'S5.9 T6: the Admin''s top-up brought the budget that ran out back above nothing (only he tops a phase''s budget up) —
+      the phase opens again'
+    id: PHASE-08
+    'on': fact
+    require:
+    - fact: budget.out
+      eq: false
+    effects: []
+  - from: handed_over
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T7 (D-427): the Principal''s re-plan of a phase handed over — its list counted as a proposal''s is (the fence, the
+      tasks within the caps, the lines within the cap); a list the office cannot count is refused with what it could not read. The
+      office commits and pushes it, tells the stage''s coder at work the change, and writes the phase''s overview and chart again'
+    id: PHASE-09
+    'on': message
+    require:
+    - not:
+        arg: completed
+        eq: true
+    - fact: list.fence_complete
+    - any:  # S5.9 T12 (D-364): a testing stage has no cap of tasks — its tasks are added by re-plan as QA finds
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        gte:
+          cap: stage_tasks_min
+    - any:
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        lte:
+          cap: stage_tasks_max
+    - fact: list.lines
+      lte:
+        cap: stage_list_lines
+    - fact: list.tests_without_level  # S5.9 T13 (D-362): in a phase handed over, every test the list names carries its level
+      eq: 0
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
+  - from: stopped
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T6, T9: a re-plan the Admin signs opens a phase stopped at a budget''s end; its list counted as any re-plan''s'
+    id: PHASE-10
+    'on': message
+    require:
+    - signed: bora
+    - not:
+        arg: completed
+        eq: true
+    - fact: list.fence_complete
+    - any:  # S5.9 T12 (D-364): a testing stage has no cap of tasks — its tasks are added by re-plan as QA finds
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        gte:
+          cap: stage_tasks_min
+    - any:
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        lte:
+          cap: stage_tasks_max
+    - fact: list.lines
+      lte:
+        cap: stage_list_lines
+    - fact: list.tests_without_level  # S5.9 T13 (D-362): in a phase handed over, every test the list names carries its level
+      eq: 0
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
+  - from: handed_over
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T9: the Admin''s re-plan with completed — the stage recorded as done by his word (T-132), the list''s guards skipped;
+      the log says so'
+    id: PHASE-11
+    'on': message
+    require:
+    - signed: bora
+    - arg: completed
+      eq: true
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
+  - from: stopped
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T9: the Admin''s re-plan with completed opens a stopped phase too'
+    id: PHASE-12
+    'on': message
+    require:
+    - signed: bora
+    - arg: completed
+      eq: true
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+    - emit: done-changed  # S5.9 T10 (D-428): a changed done sentence stands until the company's midnight — copied to the Admin, both wordings
+      to: bora
+      args:
+        re_plan:
+          msg: thread
+        before:
+          fact: done.before
+          stage:
+            msg: stage
+        after:
+          fact: done.after
+          stage:
+            msg: stage
+      if:
+        fact: done.changed
+        stage:
+          msg: stage
+  - from: handed_over
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T7: the re-plan''s push failed — a remote that moved is merged, never forced; what the Planner changed meanwhile, in
+      a conflict, is named to the Principal'
+    id: PHASE-14
+    'on': op-result
+    require:
+    - op: replan.commit_push
+      eq: failed
+    effects:
+    - emit: nudge
+      to: principal
+      args:
+        rule: PHASE-14
+        failed_guard: 'not pushed: the re-plan''s commit is in the project checkout and was not pushed — settle what the reason names, and
+          send the re-plan again'
+        reason:
+          trigger: reason
+  - from: handed_over
+    to: handed_over
+    kind: reverse
+    guard: 'S5.9 T10 (D-428): the Admin''s reverse of a changed done sentence, before the company''s day ends — those sentences are put back
+      (done.restore), the rest of the re-plan stands, the Principal is told'
+    id: PHASE-15
+    'on': message
+    require:
+    - signed: bora
+    - re: kind
+      eq: done-changed
+    - fact: standing.open
+    effects:
+    - do: done.restore
+      with: {}
+    - emit: list-changed
+      to: principal
+      args:
+        re_plan:
+          msg: thread
+  - from: stopped
+    to: stopped
+    kind: reverse
+    guard: 'S5.9 T10: the same, of a phase stopped at a budget''s end'
+    id: PHASE-16
+    'on': message
+    require:
+    - signed: bora
+    - re: kind
+      eq: done-changed
+    - fact: standing.open
+    effects:
+    - do: done.restore
+      with: {}
+    - emit: list-changed
+      to: principal
+      args:
+        re_plan:
+          msg: thread
 presence:
   states:
   - present
@@ -3839,7 +4243,8 @@ presence:
   - from: '*'
     to: '*'
     kind: gauge-move
-    guard: 'S5.8 (D-422): the Admin''s signed move of a gauge — the office writes the settings file, commits, pushes and reads the rules again'
+    guard: 'S5.8 (D-422): the Admin''s signed move of a gauge — the office writes the settings file, commits, pushes and reads the rules again;
+      S5.9 T4 (D-455): a move said without --now waits there for the next hand-over'
     id: PRESENCE-04
     'on': message
     require:
@@ -3903,3 +4308,17 @@ presence:
         delegation:
           arg: id
         taken_out: true
+  - from: '*'
+    to: '*'
+    kind: reverse
+    guard: 'S5.9 at the merge of S5.10 (the Admin''s word on SC-10, m-dsk-040166): the Admin''s reverse of a digest item, or of the
+      Deputy''s act, which names no stage, moves no other machine, and S5.9 gave the kind arrows of the phase (PHASE-15, PHASE-16) — a
+      kind with arrows is delivered only when one fires: he stays where he is. A reverse of a changed done sentence is not his here:
+      it goes through PHASE-15 or PHASE-16 alone, and is refused in a phase neither handed over nor stopped'
+    id: PRESENCE-08
+    'on': message
+    require:
+    - not:
+        re: kind
+        eq: done-changed
+    effects: []

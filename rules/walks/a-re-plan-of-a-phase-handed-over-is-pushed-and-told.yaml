@@ -1,0 +1,112 @@
+# S5.9 T7, T9 (contracts.md §4, §7 "For S5.9", Amendment 136; D-427; architecture.md §10.5, §10.12): the Planner wrote every list;
+# now, in a phase handed over, the Principal writes a list in the project checkout and names it by `re-plan`, with its reason. A list
+# the office cannot count as a proposal's is refused (PHASE-09); one it counts is delivered — the office commits and pushes it
+# (replan.commit_push), tells the stage's coder at work (list-changed) and writes the phase's block of the plan again (plan.refresh).
+# `completed` is the Admin's word alone: the Principal's is refused; the Admin's, signed, records a stage not started as done (T-132),
+# the list's guards skipped.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-re-plan-of-a-phase-handed-over-is-pushed-and-told
+stage: S1.1
+initial: building
+final:
+  S1.1: building
+  S1.2: exited
+phases:
+  P0: exited
+stages:
+  S1.2:
+    initial: planned
+seats:
+  coder-1: coder
+  principal-1: principal
+facts:
+  handover.passes: true
+  handover.positions:
+    P1: {}
+  handover.budget:
+    P1: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  list.fence_complete: false
+  list.tasks_total: 8
+  list.lines: 120
+  list.tests_without_level: 0
+  seat.name:
+    coder: coder-1
+    principal: principal-1
+steps:
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p1.md
+    phase: P1
+    positions: {}
+    budget: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  expect:
+    state: building
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect: {state: building}
+- operation: plan.refresh
+  request: hand
+  expect: {state: building}
+- who: principal
+  kind: re-plan
+  args:
+    file: tasks-p1-s1.1-parse.md
+    reason: the parser's errors are named by the contract now
+  expect:
+    refused: true
+    refused_by: PHASE-09
+    state: building
+- id: re-plan
+  who: principal
+  kind: re-plan
+  args:
+    file: tasks-p1-s1.1-parse.md
+    reason: the parser's errors are named by the contract now
+  facts:
+    list.fence_complete: true
+  expect:
+    state: building
+    transitions:
+    - PHASE-09
+- operation: replan.commit_push
+  request: re-plan
+  expect: {state: building}
+- operation: plan.refresh
+  request: re-plan
+  expect: {state: building}
+- id: done
+  who: bora
+  kind: re-plan
+  signed: bora
+  stage: S1.2
+  args:
+    file: tasks-p1-s1.2-format.md
+    reason: done by hand, as the Admin says
+    completed: true
+  expect:
+    state: exited
+    transitions:
+    - T-132
+    - PHASE-11
+- operation: replan.commit_push
+  request: done
+  expect: {state: exited}
+- operation: plan.refresh
+  request: done
+  expect: {state: exited}
+- who: principal
+  kind: re-plan
+  stage: S1.2
+  args:
+    file: tasks-p1-s1.2-format.md
+    reason: done by hand
+    completed: true
+  expect:
+    refused: true
+    refused_by: re-plan
+    state: exited

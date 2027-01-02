@@ -313,6 +313,11 @@ facts:
     returns: bool — the budget's light went on in a judgement — off before it, on after; reported by the mailroom once, with
       the budget's owner, what is left of what it may spend, and the line that adds to it (S5.5, D-416)
     source: L
+  budget.out:
+    params: budget, subject, phase, owner
+    returns: bool — a phase's budget ran out in a judgement — some left before it, none after; false when units added to it bring it
+      back above nothing; reported by the mailroom at each, with the phase and the budget's owner (S5.9 T6)
+    source: O
   clock.zone:
     params: —
     returns: text — the company's time zone (an IANA name, Europe/Prague) — the company's settings' zone, else the office
@@ -570,6 +575,95 @@ facts:
     returns: list of `<module>:<SpecClass>#<issue>` — each spec the repository's checkout takes a case of out, by its mark — a
       comment that begins `Taken out` and names `<organization>/<repo>#<n>` (S5.11, architecture.md §10.13)
     source: P
+  handover.goal:
+    params: phase
+    returns: text — the goal of the phase's hand-over, `phase-p<n>.md` in its effort's folder, as its front matter writes it (S5.9)
+    source: P
+  handover.done:
+    params: phase
+    returns: map of text — each `done` sentence of the hand-over by its id (S5.9)
+    source: P
+  handover.stages:
+    params: phase
+    returns: list of stage ids `S<n.m>` — the hand-over's first stages (S5.9)
+    source: P
+  handover.border:
+    params: phase
+    returns: text — the hand-over's border (S5.9)
+    source: P
+  handover.checks:
+    params: phase
+    returns: map of text — what is checked at each level, by `L1`, `L2`, `L3` (S5.9, architecture.md §10.13)
+    source: P
+  handover.budget:
+    params: phase
+    returns: map of whole numbers — `stages`, `reserve`, `tokens`, `days` (S5.9)
+    source: P
+  handover.positions:
+    params: phase
+    returns: map of text — each gauge the hand-over sets otherwise than the project and the company, to its position; none by default (S5.9)
+    source: P
+  handover.planned_under:
+    params: phase
+    returns: text — the settings' commit the phase was planned under (S5.9)
+    source: P
+  handover.passes:
+    params: phase
+    returns: bool — the hand-over passes its check, as `just handover-check` reads it — every part can be read, each first stage is
+      a row of the phase in its effort's plan, each position a gauge's built one; each problem in its evidence (S5.9)
+    source: P+C
+  phase.before_exited:
+    params: phase
+    returns: bool — the phase before the one named, `P<n-1>` of its effort, has exited — its exit asked its retro (PHASE-01); true for an
+      effort's `P0` (S5.9)
+    source: L
+  done.changed:
+    params: stage
+    returns: bool — the stage's done sentences — its list's DONE section — or its phase's — its hand-over's `done:` — differ in the
+      working tree from the project's last commit (S5.9 T10)
+    source: P
+  done.before:
+    params: stage
+    returns: map of text — by file, the changed done sentences as the last commit holds them (S5.9 T10)
+    source: P
+  done.after:
+    params: stage
+    returns: map of text — by file, the changed done sentences as the working tree holds them (S5.9 T10)
+    source: P
+  sender.holds:
+    params: role
+    returns: bool — the message's sender holds the role named — a seat of it, or the role itself as `kp as` speaks it (S5.9 T11)
+    source: L
+  phase.handed_over:
+    params: phase, or none — the message's stage's phase
+    returns: bool — the phase was handed over, the state holding its handing over (S5.9 T11)
+    source: L
+  list.kind:
+    params: stage
+    returns: 'text — `testing` when the list''s `rolls:` line says `kind: testing`, else `build` (S5.9 T12, D-364)'
+    source: P
+  plan.testing_exited:
+    params: phase
+    returns: bool — the phase's testing stage, its one list of the kind testing, has exited; false with none (S5.9 T11)
+    source: P+L
+  handover.done_answered:
+    params: phase, ids
+    returns: bool — each `done` sentence of the phase's hand-over is among the ids the exit's request answers (S5.9 T11)
+    source: P
+  list.tests_without_level:
+    params: stage
+    returns: int — the tests the list names — `<module>:<SpecClass>` or `python:<module>` between backquotes — with no level `[L1]`,
+      `[L2]` or `[L3]` after them (S5.9 T13, architecture.md §10.13)
+    source: P
+  list.gate_tests:
+    params: stage
+    returns: list of text — the tests the head's line that begins `gate:` names, what the office hands the gate's run (S5.9 T13)
+    source: P
+  standing.open:
+    params: —
+    returns: bool — the decision that stands unless overruled, which the message answers (its `re`), was delivered on the company's
+      day of now and was not reversed yet (S5.9 T10, D-428)
+    source: L
   # S5.10 (D-430 to D-433; architecture.md §10.6): a delegation, its act and the ledger — each answered from the log and the rule set
   delegation.named:
     params: none — the judged message's `under`
@@ -714,6 +808,26 @@ operations:
     results: 'ok(scope, commit, pushed) — the settings file of the scope written, committed and pushed, the commit the rules are
       read at from then on; pushed false with the reason when the push was refused, the commit in force here · failed — the
       loader refuses the file as it would be, or it could not be committed: nothing written, the set in force stays'
+  replan.commit_push:
+    requested_by: effect of `re-plan` (PHASE-09 to PHASE-12)
+    identity: '`kp-merger`'
+    results: ok(sha, file) · failed(reason) — the project committed and pushed as `project.commit_push` pushes it, a remote that moved
+      merged and never forced; a conflict names the files (S5.9 T7)
+  phase.close_records:
+    requested_by: effect of the phase's exit approved (PHASE-02), for a phase handed over
+    identity: office user
+    results: ok(file) · failed(reason) — the phase's records put into the project at its exit, `<effort's folder>/phase-p<n>-records.md`,
+      the indicators as they stand, and an index of the retro's report, the reviews of its stages and the kept runs (S5.9 T11, D-387)
+  done.restore:
+    requested_by: effect of `reverse` of a changed done sentence (PHASE-15, PHASE-16)
+    identity: office user
+    results: ok(files) · failed(reason) — the done sentences the reversed copy names put back as they were, by file, the rest of the
+      re-plan left; the project committed and pushed (S5.9 T10)
+  plan.refresh:
+    requested_by: effect of `re-plan` (PHASE-09 to PHASE-12) · of `hand-over` (PHASE-06)
+    identity: office user
+    results: ok(file) · failed(reason) — the phase's block of its effort's `plan.md` written again from its hand-over and its lists, no
+      other phase's part touched (S5.9 T8)
   project.commit_push:
     requested_by: effect of `stage-exit` · of phase exit
     identity: '`kp-merger`'

@@ -149,12 +149,18 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         if (ref.name == "request.lines_unknown") return facts.getValue(current)[ref.name] ?: Datum.Text("")
         val value = facts.getValue(current)[ref.name] ?: return null
         if (value !is Datum.Fields) return value
-        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name").firstNotNullOfOrNull { ref.params[it] } ?: return null
-        return value.fields[key.text() ?: key.json()]
+        val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name", "phase", "stage").firstNotNullOfOrNull { ref.params[it] } ?: return null
+        val named = key.text() ?: key.json()
+        // KP S5.9 T3, T10: a phase or a stage as the walk writes it, `P<n>` or `S<n.m>`, stands for the id it is played as.
+        return value.fields[named] ?: value.fields[named.substringAfterLast('/')].takeIf { ref.params["phase"] == key || ref.params["stage"] == key }
     }
 
     fun run(): List<TraceStep> {
         stage(current)
+        // KP S5.9 T3: each phase the walk's `phases:` starts elsewhere than `open`, as its record would have left it.
+        definition["phases"].fields().forEach { (phase, state) ->
+            if (state.text() != "open") write("""{"event":"transition","machine":"phase","subject":"${phaseId(phase)}","from":"open","to":"${state.text()}","cause":"m-walk-000000"}""")
+        }
         definition["seats"].fields().keys.forEach { seat ->
             write("""{"event":"transition","machine":"seat","subject":"$seat","from":"provisioned","to":"ready","cause":"m-walk-000000"}""")
         }
@@ -348,7 +354,11 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
         val kind = step.getValue("kind").text()!!
         val who = step["who"].text() ?: master.kinds.getValue(kind).from.first()
         val replyTo = step["re"].text()?.let { messages.getValue(ids.getValue(it)) } ?: emitted(kind, index)
-        val args = step["args"] ?: Datum.Fields(emptyMap())
+        // KP S5.9 T3: a phase the step names as the walk writes it, `P<n>`, is this harness's phase of that number ([phaseId]).
+        val args = (step["args"] ?: Datum.Fields(emptyMap())).let { given ->
+            val phase = given.fields()["phase"].text()?.takeIf { PHASE_WORD.matches(it) } ?: return@let given
+            Datum.Fields(given.fields() + ("phase" to Datum.Text(phaseId(phase))))
+        }
         val to = when (val destination = master.kinds.getValue(kind).to) {
             is Destination.Parties -> destination.names.first()
             is Destination.Reply -> replyTo!!.from.value
@@ -402,23 +412,29 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
     }
 }
 
+/** KP S5.9 T3: a phase as a walk writes it, `P<n>`. */
+private val PHASE_WORD = Regex("^P[0-9]+$")
+
+/** KP S5.9 T3: a walk's phase `P<n>` as this harness plays it — of its effort, `WALK`. */
+private fun phaseId(phase: String): String = if ('/' in phase) phase else "WALK/$phase"
+
 /**
- * The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold expected.
- * KP S5.10: each walk is one run of the Python walker; they are read side by side, in the walks' order, so that the lint's spec stays
- * under its timeout as the walks grow (it passed 290 s of its 300 run one by one).
+ * The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold
+ * expected. KP S5.9: each walk's steps as the walker reads them, asked once for all (`check-rules.py --definitions`).
  */
-fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles { file -> file.name.endsWith(".yaml") }!!.sorted().parallelStream().map { file ->
-    // KP S6.7 T8: a walk whose own lines show an observed event or a robot's step needs a robot, and the walker is not started to
-    // read it — one start each took the spec past its time under the lint's load. The rest are read as the walker reads them.
-    if (file.readLines().any { line -> ROBOTIC.containsMatchIn(line.substringBefore(" #")) }) return@map java.util.Optional.empty<String>()
-    val definition = parseDatum(pythonWalk(file.readText().lines().first { it.startsWith("name: ") }.removePrefix("name: ")).single { it.startsWith("WALK ") }.removePrefix("WALK ")) as Datum.Fields
+fun walksThatNeedNoRobot(): List<String> = definitions().mapNotNull { definition ->
     val steps = (definition.fields["steps"] as Datum.Items).items.map { it.fields() }
     val robotic = steps.any { step -> step["by"].text()?.startsWith("robot:") == true || step["event"] != null || step["expect"].fields().keys.any { it in setOf("sends", "wakes", "rules", "held") } }
-    java.util.Optional.ofNullable(definition.fields["name"].text().takeUnless { robotic })
-}.collect(java.util.stream.Collectors.toList()).mapNotNull { it.orElse(null) }
+    definition.fields["name"].text().takeUnless { robotic }
+}
 
-/** A walk's line that is a step's observed event, a robot's step, or a robot's send, wake, rule or hold expected. */
-private val ROBOTIC = Regex("""^\s*(- )?(event|sends|wakes|rules|held):|^\s*(- )?by: robot:""")
+/** KP S5.9: every walk of rules/walks/ as the walker reads it, in one run of it. */
+private fun definitions(): List<Datum.Fields> {
+    val process = ProcessBuilder(File(root, "build/python/bin/python").path, "scripts/check-rules.py", "--definitions").directory(root).redirectErrorStream(true).start()
+    val output = process.inputStream.bufferedReader().readLines()
+    check(process.waitFor() == 0) { output.joinToString("\n") }
+    return output.filter { it.startsWith("WALK ") }.map { parseDatum(it.removePrefix("WALK ")) as Datum.Fields }
+}
 
 /** S5.6 T4: the result a walk's step gives for a performer that waits. */
 private const val WAITING = "waiting"

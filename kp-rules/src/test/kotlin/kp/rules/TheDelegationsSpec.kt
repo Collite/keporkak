@@ -50,7 +50,8 @@ class TheDelegationsSpec : StringSpec({
 
     "T2: a pattern that could admit a reserved kind is refused at the load, with the kind named" {
         problems(file to delegation("- item: seat\n  eq: pool\n")).filter { "could admit" in it }.map { it.substringAfter("admit '").substringBefore("'") }.sorted() shouldContainExactly
-            listOf("admin-merge", "as-role", "away", "budget-set", "delegate", "gauge-move", "reset-day", "reverse", "undelegate").filter { kind ->
+            // KP S5.9: the Admin's hand-over and his re-plan are reserved too.
+            listOf("admin-merge", "as-role", "away", "budget-set", "delegate", "gauge-move", "hand-over", "re-plan", "reset-day", "reverse", "undelegate").filter { kind ->
                 (Rules.load(filesOnMaster()) as Loaded.Valid).ruleSet.kinds[kind]?.reserved == Reserved.YES
             }
         problems(file to delegation("- item: kind\n  in: [ruling-request, gauge-move]\n- item: seat\n  eq: pool\n")) shouldContainExactly

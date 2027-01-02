@@ -154,6 +154,8 @@ class Office(
     private val limit: java.time.Duration = Git.LIMIT,
     /** What the pin facts are handed (S4.5): none unless a spec says. */
     pins: Pins? = null,
+    /** KP S5.9 T2: the gauges a hand-over's positions are held against: none unless a spec says. */
+    gauges: Map<String, Set<String>>? = null,
 ) {
     private val root: Path = folder.toPath()
     val project: Checkout = Checkout.init(root.resolve("project"))
@@ -166,6 +168,7 @@ class Office(
         efforts = mapOf("KP" to ".", "TOY" to "toy"),
         repos = mapOf("keporkak" to keporkak.dir, "kp-toy" to toy.dir),
         pins = pins,
+        gauges = gauges,
     )
 
     fun facts(): ProjectFacts = ProjectFacts(checkouts, log, Git(path, limit))

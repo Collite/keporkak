@@ -91,4 +91,20 @@ until both fields are set. Rebuild the register.
   them, tier 0 is the coder's `choice:` line. Each D-n names its tier; one that changes a seat's instructions says
   "→ rulebook", and `just owed` lists each such D-n that no changelog line names.
 
+## 5. A phase handed over (S5.9; docs/wow/97-the-phase.md)
+- **The hand-over** is one file, `phase-p<n>.md` in the effort's folder, the Planner's with Bora: its front matter holds the
+  goal, the `done` sentences each with an id, the first stages, the border, the checks by level, the budget (`stages`,
+  `reserve`, `tokens`, `days`), the positions it sets otherwise and the settings' commit it was planned under
+  ([docs/templates/phase-handover.md](../../docs/templates/phase-handover.md)). Check it with `just handover-check <file>`;
+  Bora hands it over with `sudo kp handover <file>` once the phase before has exited.
+- **Inside its budgets the Principal writes the lists** and names each by `re-plan` with its reason; the office counts it,
+  commits and pushes it, and writes the phase's block of `plan.md` — its overview and its chart — from the hand-over and the
+  lists. A list's `after:` on its `rolls:` line is what the block's `after` cell says; `kind: testing` marks the phase's last,
+  testing stage. The Principal writes the plan's rows of an effort with a phase handed over, and of no other.
+- **Levels.** Every test a list names carries `[L1]`, `[L2]` or `[L3]` after it, and the head's `gate:` line names the tests of
+  its pull request's gate; in a phase handed over a test with no level fails the list check, in any other it is advice.
+- **What stops for Bora**: a budget's end (the phase stops until his top-up or a re-plan he signs), a changed done sentence
+  (copied to him, his to put back until midnight), the phase's exit (the Principal asks it, he approves it).
+  A phase never handed over is planned as before.
+
 Rules behind this skill: rulebook chapters 20 (planning) and 30 (execution).

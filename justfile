@@ -513,6 +513,14 @@ try-edit folder *args: _python-env
 list-check list *args: _python-env
     build/python/bin/python scripts/list-check.py --from "{{invocation_directory()}}" "$@"
 
+# A phase's hand-over read before the Admin hands it over (S5.9 T2; architecture.md §10.12): `just handover-check <file> [--on <ref>]`
+# — `phase-p<n>.md`'s front matter as the office reads it, and what the guard of `hand-over` refuses: a part that cannot be read
+# (a `done` sentence without an id, a budget without a number), a first stage that is no row of the phase in `plan.md` beside it,
+# a position whose gauge <ref>'s rules do not name or whose table does not build it. It writes nothing.
+# Exit 0 the hand-over passes · 1 it does not · 2 the file or the ref cannot be read.
+handover-check file *args: _python-env
+    build/python/bin/python scripts/handover-check.py --from "{{invocation_directory()}}" "$@"
+
 # What a carried stage took (S4.12 T6): `just times <stage> [from seq] [bound] [seat …]` — the stage state by state, where
 # it waited on Bora, its refusals, its messages by kind, the operations over 5 s, each seat's tokens as the daemon counted
 # them with its share of the stage's `seat.cost` beside them — right within a dollar at each end (S4.16) — and for each seat

@@ -1,0 +1,76 @@
+# S5.9 T3, DONE (architecture.md §10.12): the hand-over is the Admin's own kind — no seat sends it. The Principal's, the TeamLead's
+# and the coder's hand-over are each refused, their file passing its check and the phase before exited; the phase stays `open`.
+# Supplied observations; this walk never runs external actions.
+name: a-hand-over-sent-by-a-seat-is-refused
+stage: S9.1
+initial: building
+final: building
+phases:
+  P8: exited
+seats:
+  principal-1: principal
+  teamlead-1: teamlead
+  coder-1: coder
+facts:
+  handover.passes: true
+  handover.positions:
+    P9:
+      stops: careful
+  handover.budget:
+    P9:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
+  seat.name:
+    principal: principal-1
+    coder: coder-1
+steps:
+- who: principal
+  kind: hand-over
+  args:
+    file: phase-p9.md
+    phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: building
+- who: teamlead
+  kind: hand-over
+  args:
+    file: phase-p9.md
+    phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: building
+- who: coder-1
+  kind: hand-over
+  args:
+    file: phase-p9.md
+    phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
+  expect:
+    refused: true
+    refused_by: hand-over
+    state: building

@@ -132,6 +132,13 @@ class OfficeOperations(
             OFFICE_CONFORMANCE -> conformed(request)
             // KP S5.8 T7, T10 (D-422): the Admin's move of a gauge, or his allotment, written into its settings file, committed and pushed.
             SETTINGS_WRITE -> synchronized(onProject) { settingsWrite.perform(request) }
+            // KP S5.9 T7, T8: a re-plan's list committed and pushed; a phase's block of its plan written again.
+            PhaseOperations.REPLAN_COMMIT_PUSH -> synchronized(onProject) { phases.replan(request) }
+            PhaseOperations.PLAN_REFRESH -> synchronized(onProject) { phases.refresh(request) }
+            // KP S5.9 T10: a changed done sentence put back by the Admin's reverse.
+            PhaseOperations.DONE_RESTORE -> synchronized(onProject) { phases.restore(request) }
+            // KP S5.9 T11: a phase handed over puts its records into the project at its exit.
+            PhaseOperations.CLOSE_RECORDS -> synchronized(onProject) { phases.closeRecords(request) { indicatorsNow() } }
             TESTS_CONTAINERS -> contained(request)
             else -> OperationResult.Failed("no performer for ${request.operation} on this office yet")
         })
@@ -218,6 +225,15 @@ class OfficeOperations(
     /** KP S5.8 T7: the performer of `settings.write` — the project's own push commits and pushes the file, as `kp-merger`. */
     private val settingsWrite by lazy {
         SettingsWrite({ reading?.rules }, RuleFiles(keporkak, office), { cause -> committing().commitPush(cause) }, { repository -> this.git.read(repository, "rev-parse", "HEAD") })
+    }
+
+    /** KP S5.9 T7, T8, T11: the operations of a phase handed over, on the project checkout. */
+    private val phases by lazy { PhaseOperations(project, { entry()?.project?.efforts }, office, { cause -> committing().commitPush(cause) }, say, { reading?.state }) }
+
+    /** KP S5.9 T11: the indicators' file as it stands now, written first from the fold; null when none could be written. */
+    private fun indicatorsNow(): String? {
+        indicateNow()
+        return project.resolve(INDICATORS_FOLDER).resolve("$office$INDICATORS_SUFFIX").takeIf { Files.isRegularFile(it) }?.let(Files::readString)
     }
 
     private fun indicateNow() {
@@ -812,7 +828,7 @@ class OfficeOperations(
          */
         fun checkout(request: OperationRequest, stage: String?, main: Path?): String? = when (request.operation) {
             WORKTREE_CREATE, WORKTREE_REMOVE, RELEASE_BUILD, GITOPS_ROLL, GITOPS_REVERT, OFFICE_BUILD, OFFICE_SWAP, OFFICE_CONFORMANCE, TESTS_CONTAINERS -> main?.let { "the main checkout $it" } ?: stage?.let { "the worktree of $it" }
-            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP, SETTINGS_WRITE -> "the project checkout"
+            PROJECT_COMMIT_PUSH, REGISTER_REBUILD, BOARD_REGENERATE, RUN_KEEP, SETTINGS_WRITE, PhaseOperations.REPLAN_COMMIT_PUSH, PhaseOperations.PLAN_REFRESH, PhaseOperations.DONE_RESTORE, PhaseOperations.CLOSE_RECORDS -> "the project checkout"
             else -> null
         }
     }

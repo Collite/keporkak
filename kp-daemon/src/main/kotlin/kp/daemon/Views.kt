@@ -403,6 +403,8 @@ internal class Views(
             add("budgets: ${status.budgets}")
             // KP S5.5 T10: the budgets whose light is on, each with what is left and whose it is.
             add("lights: ${lights(state)}")
+            // KP S5.9 T14: each phase handed over, its state and what is left of its budgets.
+            add("phases: " + handedOver(state).joinToString("; ") { phaseLine(it, state) }.ifEmpty { "none handed over" })
             // KP S5.8 T13: the gauges not at Bora's, and each stray change of a settings file.
             addAll(settingsLines())
             addAll(status.reload)
@@ -527,8 +529,8 @@ internal class Views(
         val subjects = budgetsOf(state).filter { it.first == name && (subject == null || it.second == subject) }
         if (subjects.isEmpty()) return listOf("$name: nothing spent from it yet" + (subject?.let { " for $it" } ?: "") + " — it is whole")
         return subjects.flatMap { (budgetName, of) ->
-            val standing = state.budgets.getValue(budgetName to of)
-            listOf(budgetLine(budgetName, of, state)) + standing.last.map { move -> "   ${time(move.at)} · ${movement(move)}" }
+            val standing = state.budgets[budgetName to of]
+            listOf(budgetLine(budgetName, of, state)) + standing?.last.orEmpty().map { move -> "   ${time(move.at)} · ${movement(move)}" }
         }
     }
 
@@ -537,10 +539,17 @@ internal class Views(
         budgetsOf(state).filter { (name, subject) -> now(name, subject, state)?.light == true }
             .joinToString("; ") { (name, subject) -> now(name, subject, state)!!.let { "$name $subject ${it.left} of ${it.ceiling} left, ${it.owner}'s" } }.ifEmpty { "none" }
 
-    /** The budgets the log holds a record of: (name, subject), in the table's order, each subject as first written. */
+    /**
+     * The budgets the log holds a record of: (name, subject), in the table's order, each subject as first written. KP S5.9 T5: and each
+     * budget of a phase handed over, from its hand-over — opened then, though nothing is spent from it yet.
+     */
     private fun budgetsOf(state: State): List<Pair<String, String>> {
         val byName = state.budgets.keys.groupBy { it.first }
-        return office.rules.ruleSet.engagement.budgets.keys.flatMap { name -> byName[name].orEmpty() }
+        val handedOver = state.machines[PHASE_WORD].orEmpty().keys.filter { kp.engine.handedOverOf(state, it) != null }
+        return office.rules.ruleSet.engagement.budgets.values.flatMap { budget ->
+            val written = byName[budget.name].orEmpty()
+            if (budget.per != kp.rules.BudgetScope.PHASE) written else written + handedOver.map { budget.name to it }.filterNot { it in written }
+        }
     }
 
     private fun now(name: String, subject: String, state: State): kp.engine.BudgetNow? {
@@ -553,14 +562,34 @@ internal class Views(
     private fun budgetLine(name: String, subject: String, state: State): String {
         val budget = office.rules.ruleSet.engagement.budgets.getValue(name)
         val now = now(name, subject, state)
-        val standing = state.budgets.getValue(name to subject)
+        // KP S5.9 T5: a phase's budget handed over, nothing spent from it yet: its line as the hand-over opened it.
+        val standing = state.budgets[name to subject] ?: return opened(name, subject, state)
         val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "${standing.tokens} tokens, only counted"
         val light = if (now?.light == true) "light on" else "light off"
         val end = if (budget.window == kp.rules.Window.DAY) "ends ${time(java.time.LocalDate.parse(standing.day).plusDays(1).atStartOfDay(zone).toInstant().toString())}" else "ends with the stage"
         val refused = state.budgetRefusals[name to subject]?.let { " · $it refused at its cap" }.orEmpty()
         val topUp = if (now?.light == true) " · may top it up: " + (budget.topsUp + "the Admin").joinToString(", ") +
             " — sudo kp budget $name +1" + (subject.takeIf { it != kp.engine.OFFICE_SUBJECT }?.let { " $it" } ?: "") else ""
-        return "$name · $subject · ${now?.owner ?: standing.owner} · $left · $light · $end$refused$topUp"
+        return "$name · $subject · ${now?.owner ?: standing.owner} · $left · $light · ${if (budget.window == kp.rules.Window.PHASE) PHASE_ENDS else end}$refused$topUp"
+    }
+
+    /** KP S5.9 T14: the phases handed over, in the order of their ids. */
+    private fun handedOver(state: State): List<String> = java.util.TreeSet(state.machines[PHASE_WORD].orEmpty().keys.filter { kp.engine.handedOverOf(state, it) != null }).toList()
+
+    /** KP S5.9 T14: a phase handed over — its state and, for each of its budgets, what is left of it: `KP/P7 handed_over · stages 3 of 4 · …`. */
+    private fun phaseLine(phase: String, state: State): String {
+        val budgets = office.rules.ruleSet.engagement.budgets.values.filter { it.per == kp.rules.BudgetScope.PHASE }.map { budget ->
+            val now = now(budget.name, phase, state)
+            "${(budget.allotment as? kp.rules.Allotment.Handover)?.part ?: budget.name} ${now?.left ?: "?"} of ${now?.ceiling ?: "?"}"
+        }
+        return "$phase ${state.machine(PHASE_WORD, phase)?.state ?: OPEN_PHASE} · " + budgets.joinToString(" · ")
+    }
+
+    /** KP S5.9 T5: a phase's budget opened by its hand-over, nothing spent from it yet — its owner, its start, its light and its end. */
+    private fun opened(name: String, subject: String, state: State): String {
+        val now = now(name, subject, state)
+        val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "not read"
+        return "$name · $subject · ${now?.owner ?: "-"} · $left · ${if (now?.light == true) "light on" else "light off"} · $PHASE_ENDS"
     }
 
     /**
@@ -652,6 +681,43 @@ internal class Views(
             "phases whose own position differs: " + phases.joinToString("; ") { (named, moved) -> "$named at ${moved.position}" + if (moved.now) " (now)" else " (waits for its hand-over)" }
         return listOf(head) + rows + differ + "nothing was sent: a dry move"
     }
+
+    /**
+     * KP S5.9 T3: what the hand-over of [phase] from [file] would do, as the office reads it now — whether the file passes its check,
+     * where the phase and the phase before stand, the budgets it opens and the positions it sets — and that nothing was sent. What
+     * the office cannot read is said so: `just handover-check` names each problem.
+     */
+    fun handOverDry(file: String, phase: String): List<String> {
+        fun fact(name: String): kp.engine.Datum? = world.observe(kp.engine.FactRef(name, mapOf(PHASE_WORD to kp.engine.Datum.Text(phase))), null)
+        fun shown(datum: kp.engine.Datum?): String = when (datum) {
+            null -> "not read — just handover-check $file says why"
+            is kp.engine.Datum.Fields -> datum.fields.entries.joinToString(" · ") { (key, value) -> "$key ${(value as? kp.engine.Datum.Text)?.value ?: value.json()}" }.ifEmpty { "none" }
+            is kp.engine.Datum.Text -> datum.value
+            else -> datum.json()
+        }
+        val state = office.state.machine(PHASE_WORD, phase)?.state ?: OPEN_PHASE
+        // The effort's first phase, `P0`, has none before it.
+        val before = phase.takeUnless { it.endsWith(FIRST_PHASE) }?.substringAfterLast("/P")?.toIntOrNull()?.let { "${phase.substringBeforeLast("/P")}/P${it.dec()}" }
+        val passes = when (fact("handover.passes")) {
+            kp.engine.Datum.Bool(true) -> "passes"
+            kp.engine.Datum.Bool(false) -> "does not pass — just handover-check $file names each problem"
+            else -> "not read — just handover-check $file says why"
+        }
+        return listOf(
+            "hand-over of $phase from $file",
+            "   check: $passes",
+            "   the phase: $state" + if (state == OPEN_PHASE) " — never handed over" else " — a hand-over leaves only open",
+            "   the phase before: " + (before?.let { "$it ${office.state.machine(PHASE_WORD, it)?.state ?: OPEN_PHASE}" } ?: "none — the effort's first"),
+            "   budgets: ${shown(fact("handover.budget"))}",
+            "   positions: ${shown(fact("handover.positions"))}",
+            "   done: ${shown(fact("handover.done"))}",
+            "nothing was sent: a dry hand-over",
+        )
+    }
+
+    /** KP S5.9 T4, T5: the part [name] of [phase]'s hand-over — `positions`, `budget` — as the office reads its file now; null, unknown. */
+    fun handOverPart(name: String, phase: String): kp.engine.Datum? =
+        world.observe(kp.engine.FactRef("handover.$name", mapOf(PHASE_WORD to kp.engine.Datum.Text(phase))), null)
 
     private fun literal(literal: kp.rules.Literal): String = when (literal) {
         is kp.rules.Literal.Text -> literal.value
@@ -785,7 +851,9 @@ internal class Views(
                     val held = state.machine(STAGE, stage)?.state ?: if (PlanRows.ticked(overview, local)) EXITED else PLANNED
                     Triple(stage, title, held)
                 }
-                rows += Row(null, "$effort/P$phase · ${states.count { it.third == EXITED }} of ${states.size} exited")
+                rows += Row(null, "$effort/P$phase · ${states.count { it.third == EXITED }} of ${states.size} exited" +
+                    // KP S5.9 T14: a phase handed over shows its state and what is left of its budgets.
+                    ("$effort/P$phase".takeIf { kp.engine.handedOverOf(state, it) != null }?.let { " · " + phaseLine(it, state) } ?: ""))
                 states.forEach { (stage, title, held) ->
                     rows += Row(stage, "   ${printable(stage)} · ${printable(title)} · $held", enter = listOf(RUN, STATUS, stage), prints = listOf(STATUS, stage))
                 }
@@ -985,6 +1053,11 @@ internal class Views(
         private const val NO_GAUGE = "the rules name no gauge"
         private const val SHA_SHOWN = 12
         private const val PHASE_WORD = "phase"
+        /** KP S5.9 T3: the state a phase no record moved is in; the end of an effort's first phase's id. */
+        private const val OPEN_PHASE = "open"
+        private const val FIRST_PHASE = "/P0"
+        /** KP S5.9 T5: where a phase's budget's window ends. */
+        private const val PHASE_ENDS = "ends with the phase"
         const val BUDGET = "budget"
         /** KP S6.7 T5: how a ticket marks a line to type that is not `kp`'s. */
         /** KP S6.7 T7: what the line of a whole check waited for reads on the log. */
