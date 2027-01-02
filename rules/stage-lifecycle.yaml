@@ -4208,18 +4208,6 @@ phase:
       args:
         re_plan:
           msg: thread
-  - from: '*'
-    to: '*'
-    kind: reverse
-    guard: 'a reverse that answers no changed done sentence — of a digest item, or (S5.10) of the Deputy''s act — moves no phase: the
-      phase stays where it is, and the message is delivered as before S5.9 gave the kind its arrows (PHASE-15, PHASE-16)'
-    id: PHASE-18
-    'on': message
-    require:
-    - not:
-        re: kind
-        eq: done-changed
-    effects: []
 presence:
   states:
   - present
@@ -4320,3 +4308,13 @@ presence:
         delegation:
           arg: id
         taken_out: true
+  - from: '*'
+    to: '*'
+    kind: reverse
+    guard: 'S5.9 at the merge of S5.10: the Admin''s reverse stays where he is — of a digest item, or of the Deputy''s act, which names
+      no stage, it moves no other machine; S5.9 gave the kind arrows of the phase (PHASE-15, PHASE-16), and a kind with arrows is
+      delivered only when one fires'
+    id: PRESENCE-08
+    'on': message
+    require: []
+    effects: []

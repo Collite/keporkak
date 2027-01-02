@@ -121,6 +121,7 @@ steps:
     state: planned
     transitions:
     - PHASE-15
+    - PRESENCE-08  # the Admin stays where he is, as every reverse of his does (at the merge of S5.10)
 - operation: done.restore
   request: back
   expect: {state: planned}
