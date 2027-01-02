@@ -59,6 +59,15 @@ class PhaseBlockSpec : FreeSpec({
         office.observe("plan.wave_of", "stage" to "TOY/P2/S2.1").value shouldBe "current"
     }
 
+    "an after of two ids is written as ids and commas, and the plan's reader reads the stage's predecessors from it (Where it breaks, T8)" {
+        val office = office()
+        office.project.write("toy/tasks-p2-s2.3-more.md", "# TOY-kp-toy-P2 · S2.3 — More\nrolls: none · after: S2.1, S2.2\n")
+        val written = PhaseBlock.written(office.checkouts, "TOY/P2") as PhaseBlock.Written.Ok
+        written.text shouldContain "| **S2.3 More** | S2.1, S2.2 | toy/tasks-p2-s2.3-more.md |"
+        office.project.write("toy/plan.md", written.text)
+        office.observe("plan.predecessors_exited", "stage" to "TOY/P2/S2.3").value shouldBe false
+    }
+
     "`plan.chart_fresh` of a phase with its block holds when the block is what the hand-over and the lists say now, and not after a list changed" {
         val office = office()
         office.project.write("toy/plan.md", (PhaseBlock.written(office.checkouts, "TOY/P2") as PhaseBlock.Written.Ok).text)

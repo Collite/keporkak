@@ -67,6 +67,19 @@ class APhasesBudgetsSpec : StringSpec({
         office.mailroom.state.holds shouldBe emptyMap()
     }
 
+    "a stopped phase holds no stage in flight: its stage goes on to its exit, the phase still stopped (Where it breaks, T6)" {
+        val office = Office(phases = mapOf("KP/P1" to "exited"))
+        office.handOver()
+        office.play("assignment-proposal")
+        office.turn(3500)
+        office.mailroom.state.machine("phase", phase)?.state shouldBe "stopped"
+
+        office.play("approval", "assign", "started", "stop", "triage", "review-request", "triage", "pin-stage",
+            "ruling-request", "ruling", "review-bind", "verdict", "repair-done", "re-verdict", "merge", "stage-exit")
+        office.stage() shouldBe "exited"
+        office.mailroom.state.machine("phase", phase)?.state shouldBe "stopped"
+    }
+
     "a re-plan the Admin signs opens a stopped phase too; the Principal's leaves it stopped" {
         val office = Office(phases = mapOf("KP/P1" to "exited"))
         office.handOver()
