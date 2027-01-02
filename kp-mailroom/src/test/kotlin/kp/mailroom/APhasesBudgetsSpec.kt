@@ -92,6 +92,22 @@ class APhasesBudgetsSpec : StringSpec({
         office.phaseRecords().filter { it.first() != "phase_days" } shouldBe listOf(listOf("phase_reserve", 1L, 0L, null))
     }
 
+    "KP S5.9 T5 (R2): a phase's budget that starts dark lights at its last unit and tells; one lit from its start — of one unit — triggers nothing" {
+        fun lit(office: Office) = office.readBack().records<Fact>().filter { it.fact == "budget.lit" }.map { it.json["params"]!!.toString() }
+        // Stages, two: the first proposal leaves one — the light goes on in that judgement, reported once (the Principal's, POOL-25).
+        val two = Office(phases = mapOf("KP/P1" to "exited"))
+        two.handOver()
+        two.play("assignment-proposal")
+        lit(two) shouldBe listOf("""{"budget":"phase_stages","subject":"$phase","owner":"principal","left":1,"ceiling":2,"type":"sudo kp budget phase_stages +1 $phase"}""")
+        // The reserve, one: lit from its start, so its first spending is shown lit and reports nothing.
+        val one = Office(phases = mapOf("KP/P1" to "exited"))
+        one.handOver()
+        one.facts.set("list.kind", "testing")
+        one.play("assignment-proposal")
+        one.readBack().records<BudgetRecord>().single { it.budget == "phase_reserve" }.light shouldBe true
+        lit(one) shouldBe emptyList()
+    }
+
     "a phase never handed over has no budget of its own: a proposal and a turn write none" {
         val office = Office()
         office.play("assignment-proposal")

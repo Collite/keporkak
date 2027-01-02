@@ -79,7 +79,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
             if (opened && last == day) return@forEach
             val (ceiling, left, before) = standing(budget, phase)
             val after = left?.minus(A_DAY)
-            record(Spent(budget.name, phase, owner(budget, phase), ceiling, after, light(ceiling, after), day, rule, spent = A_DAY), before, budget)
+            record(Spent(budget.name, phase, owner(budget, phase), ceiling, after, light(ceiling, after), day, rule, spent = A_DAY), before)
         }
     }
 
@@ -122,20 +122,24 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
 
     /**
      * The record of [spent], its light turned on in it when it was off before. KP S5.9 T5 (R2, §2.2): a phase's budget whose light is on
-     * from its first record — a budget of one unit — is shown lit and triggers nothing.
+     * from its start — a budget of one unit — is shown lit and triggers nothing ([standing]); one that starts dark lights as any other.
      */
-    private fun record(spent: Spent, before: Boolean?, budget: Budget? = rules.engagement.budgets[spent.budget]): Spent =
-        spent.copy(lit = spent.light && before != true && !(before == null && budget?.per == BudgetScope.PHASE)).also { entries += it }
+    private fun record(spent: Spent, before: Boolean?): Spent =
+        spent.copy(lit = spent.light && before != true).also { entries += it }
 
     /**
      * The ceiling in force, what is left and whether the light was on, as the last record of this judgement or of the log says — or,
-     * where none is, or the record's day is not this one for a budget of the day's window, the start: the allotment, its light off.
+     * where none is, or the record's day is not this one for a budget of the day's window, the start: the allotment, its light off —
+     * KP S5.9 T5: a phase's, its light as the allotment has it, so that a budget lit from its start lights nothing when first spent.
      */
     private fun standing(budget: Budget, subject: String): Triple<Long?, Long?, Boolean?> {
         val written = entries.lastOrNull { it.budget == budget.name && it.subject == subject }
         if (written != null) return Triple(written.ceiling, written.left, written.light)
         val standing = state.budgets[budget.name to subject]
-        if (standing == null || budget.window == Window.DAY && standing.day != day) return Triple(allotment(budget, subject), allotment(budget, subject), null)
+        if (standing == null || budget.window == Window.DAY && standing.day != day) {
+            val start = allotment(budget, subject)
+            return Triple(start, start, light(start, start).takeIf { budget.per == BudgetScope.PHASE })
+        }
         return Triple(standing.ceiling, standing.left, standing.light)
     }
 

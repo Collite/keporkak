@@ -1,0 +1,189 @@
+# KP/P5/S5.9 T15 — one phase from end to end, a rehearsal on kp-toy's project: TOY/P2 handed over, one stage proposed, a re-plan
+# that adds a stage and changes a done sentence, its reverse, the light, the stop, a top-up, the exit. Each part is a fast walk of
+# rules/walks/; this one plays them in one office, through the real mailroom and robots (ThePhaseFromEndToEndSpec, a hero).
+# The phase's stages budget is two: the first proposal lights it, the second ends it. The exit is asked about the phase's
+# last stage, S2.3, exited already: an approval about a proposed stage would assign it too (T-02).
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: the-phase-from-end-to-end
+stage: TOY/P2/S2.1
+initial: planned
+final:
+  TOY/P2/S2.1: proposed
+  TOY/P2/S2.2: proposed
+  TOY/P2/S2.3: exited
+phases:
+  TOY/P1: exited
+stages:
+  TOY/P2/S2.2:
+    initial: planned
+  TOY/P2/S2.3:
+    initial: exited
+seats:
+  teamlead-1: teamlead
+  principal-1: principal
+  retro-1: retro
+  coder-1: coder
+facts:
+  handover.passes: true
+  handover.positions:
+    TOY/P2: {}
+  handover.budget:
+    TOY/P2: {stages: '2', reserve: '1', tokens: '20000000', days: '6'}
+  plan.predecessors_exited: true
+  pool.seat_available: true
+  budget.slot_open: true
+  list.fence_complete: true
+  list.kind: build
+  list.tasks_total: 8
+  list.lines: 120
+  list.tests_without_level: 0
+  done.changed: false
+  handover.done_answered: true
+  plan.testing_exited: true
+  seat.name:
+    teamlead: teamlead-1
+    principal: principal-1
+    coder: coder-1
+steps:
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: toy/phase-p2.md
+    phase: TOY/P2
+    positions: {}
+    budget: {stages: '2', reserve: '1', tokens: '20000000', days: '6'}
+  expect:
+    state: planned
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect: {state: planned}
+- operation: plan.refresh
+  request: hand
+  expect: {state: planned}
+- id: first
+  who: teamlead
+  kind: assignment-proposal
+  args:
+    role: coder
+    level: senior
+    seat: coder-1
+  expect:
+    state: proposed
+    transitions:
+    - T-01
+- id: replan
+  who: principal
+  kind: re-plan
+  stage: TOY/P2/S2.2
+  args:
+    file: toy/tasks-p2-s2.2-the-demo.md
+    reason: the demo is a stage of its own, and its done sentence says what the demo answers
+  facts:
+    done.changed: true
+    done.before:
+      TOY/P2/S2.2: {toy/phase-p2.md: "done:\n  - D1: S2.1 exited"}
+    done.after:
+      TOY/P2/S2.2: {toy/phase-p2.md: "done:\n  - D1: S2.1 and S2.2 exited"}
+  expect:
+    state: planned
+    transitions:
+    - PHASE-09
+- operation: replan.commit_push
+  request: replan
+  expect: {state: planned}
+- operation: plan.refresh
+  request: replan
+  expect: {state: planned}
+- id: copy
+  who: mailroom
+  kind: done-changed
+  stage: TOY/P2/S2.2
+  re: replan
+  args:
+    re_plan: replan
+    before: {toy/phase-p2.md: "done:\n  - D1: S2.1 exited"}
+    after: {toy/phase-p2.md: "done:\n  - D1: S2.1 and S2.2 exited"}
+  expect: {state: planned}
+- id: back
+  who: bora
+  kind: reverse
+  signed: bora
+  stage: TOY/P2/S2.2
+  re: copy
+  args: {}
+  facts:
+    done.changed: false
+  expect:
+    state: planned
+    transitions:
+    - PHASE-15
+- operation: done.restore
+  request: back
+  expect: {state: planned}
+- id: second
+  who: teamlead
+  kind: assignment-proposal
+  stage: TOY/P2/S2.2
+  args:
+    role: coder
+    level: senior
+    seat: coder-2
+  expect:
+    state: proposed
+    transitions:
+    - T-01
+- who: bora
+  kind: top-up
+  signed: bora
+  args:
+    budget: phase_stages
+    units: 1
+    phase: TOY/P2
+  expect: {state: proposed}
+- who: retro-1
+  kind: retro-report
+  args:
+    mode: phase-retro
+    report: retro-p2.md
+    candidates: []
+  expect: {state: proposed}
+- id: exit
+  who: principal
+  kind: phase-exit-request
+  stage: TOY/P2/S2.3
+  args:
+    answered: [D1]
+  expect:
+    state: exited
+    transitions:
+    - PHASE-17
+- id: yes
+  who: bora
+  kind: approval
+  signed: bora
+  stage: TOY/P2/S2.3
+  re: exit
+  args: {}
+  expect:
+    state: exited
+    transitions:
+    - PHASE-02
+- operation: register.rebuild
+  request: yes
+  expect:
+    state: exited
+    transitions:
+    - PHASE-04
+- operation: phase.close_records
+  request: yes
+  expect: {state: exited}
+- operation: project.commit_push
+  request: yes
+  expect:
+    state: exited
+    transitions:
+    - PHASE-03
