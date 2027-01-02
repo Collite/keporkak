@@ -482,6 +482,59 @@ for name in ("found_item", "flag_thread", "seat", "phase", "presence"):
     if name in L:
         machines[name] = L[name]
 all_transitions = [(name, transition) for name, machine in machines.items() for transition in machine["transitions"]]
+# KP S6.7 T5: request.lines_unknown, as the mailroom gives it (kp-mailroom TicketLines.kt) — the walker's own reading of it.
+OFFICE_COMMANDS = ("inbox", "status", "seats", "plan", "holds", "budgets", "budget", "gauge", "settings", "messages", "log", "transcript",
+                   "view", "feed", "show", "seen", "help", "check", "approve", "decline", "rule", "reverse", "queue", "away", "tell",
+                   "break", "reseat", "remove", "as", "stop", "start", "restart", "swap-back")
+BY_HAND = re.compile(r"\bgh\s+pr\s+merge\b|\bgit\s+merge\b|\bgit\s+push\b.*\b(master|main)\b")
+def outcomes_named(requirement):
+    """The outcomes an `arg: outcome` requirement of [requirement] names, at any depth of `any`."""
+    if not isinstance(requirement,dict):return []
+    if requirement.get("arg")=="outcome":
+        value=requirement.get("eq",requirement.get("in"))
+        return [value] if isinstance(value,str) else [item for item in value or [] if isinstance(item,str)]
+    return [name for item in requirement.get("any",[]) for name in outcomes_named(item)]
+def outcomes_followed(stage_state):
+    """What a ruling is followed by from where the stage stands: each transition heard by `ruling` — of the stage from its state, of a
+    companion machine from any — and each robot rule on a delivered ruling; one that names no outcome follows every one (None)."""
+    requires=[]
+    for name,machine in machines.items():
+        for transition in machine["transitions"]:
+            if transition.get("kind")!="ruling":continue
+            sources=[part.strip() for part in re.split(r"[|,]",str(transition.get("from","*")))]
+            if name=="stage" and "*" not in sources and stage_state is not None and stage_state not in sources:continue
+            requires.append(transition.get("require") or [])
+    for _,robot in ROBOTS:
+        for rule in robot.get("rules",[]):
+            if (rule.get("on") or {}).get("delivered")=="ruling":requires.append(rule.get("if") or [])
+    followed=set()
+    for require in requires:
+        named=[name for item in require for name in outcomes_named(item)]
+        if not named:return None
+        followed.update(named)
+    return followed
+def lines_unknown(lines, stage_state):
+    for line in lines if isinstance(lines,list) else []:
+        words=str(line).split()
+        rest=words[1:] if words[:1]==["kp"] else words[2:] if words[:2]==["sudo","kp"] else None
+        if rest is None:
+            if BY_HAND.search(str(line)):return f"'{line}' merges by hand, which no rule follows"
+            continue
+        if not rest:return f"'{line}' names no command of the office's"
+        if rest[0] not in OFFICE_COMMANDS:return f"'{line}': the office has no command '{rest[0]}'"
+        if rest[0]!="rule":continue
+        tail,at=rest[1:],0
+        if not tail:return f"'{line}' names no ticket"
+        if tail[0].startswith("<"):
+            while at<len(tail) and not tail[at].endswith(">"):at+=1
+            if at==len(tail):return f"'{line}': the ticket's '<' is not closed"
+        elif not re.match(r"^#?[0-9]+$",tail[0]):return f"'{line}': '{tail[0]}' is no ticket"
+        if at+1>=len(tail):return f"'{line}' names no outcome"
+        outcome=tail[at+1]
+        if not re.match(r"^[a-z][a-z_-]*$",outcome):return f"'{line}': '{outcome}' is no outcome"
+        followed=outcomes_followed(stage_state)
+        if followed is not None and outcome not in followed:return f"'{line}': no rule follows the outcome '{outcome}'"
+    return ""
 seen_ids = set()
 for machine, transition in all_transitions:
     owner = transition.get("id", f"{transition['from']}→{transition['to']}")
@@ -1397,6 +1450,7 @@ class Walk:
                 records=[record for record in records if isinstance(duration,(int,float)) and self.index-record.get("tick",0)<=duration]
             where=params.get("where",{})
             return sum(record.get("kind")==kind and record.get("status")=="delivered" and all(record.get("args",{}).get(key,MISSING)==value for key,value in where.items()) for record in records)
+        if name=="request.lines_unknown":return lines_unknown(params.get("lines"),self.state("stage"))
         if name=="request.open":
             kind=params.get("kind")
             replies=set(K.get(kind,{}).get("replies",[]))
@@ -1593,7 +1647,8 @@ class Walk:
             event=step["event"];field=next(key for key in event if key!="eq")
             self.ctx.update(result=event.get("eq"),operation=event.get("op"))
             previous_presence=self.state("presence")
-            fired=self.kept_back("fact",event[field],str(self.index)) if field=="fact" else []
+            # KP S6.7 T8: what an observation's arrows ask is named by the step's id, as a message's, else by its place.
+            fired=self.kept_back("fact",event[field],step.get("id",str(self.index))) if field=="fact" else []
             actual=self.robot_rules(field,event[field])
             current_presence=self.state("presence")
             if current_presence!=previous_presence:
@@ -1604,7 +1659,9 @@ class Walk:
             self.fired=fired
             # An event whose order the world does not fix may find nothing to do: the order before it did it (T3).
             # KP S5.8 T11: a robot's rule its wait: kept back is what the observation did — a hold.
-            if not actual["rules"] and not fired and not self.in_group and not self.held_now:raise WalkError("observation has no robot or lifecycle arrow")
+            # KP S6.7 T4: a step that expects `rules: []` says the robots hear it and none acts — an answered alarm's silence.
+            silent=step.get("expect",{}).get("rules")==[]
+            if not actual["rules"] and not fired and not self.in_group and not self.held_now and not silent:raise WalkError("observation has no robot or lifecycle arrow")
             self.observed=self.observed_add(self.observed,actual)
             self.try_again()
             self.check_expectation(step,{**actual,"transitions":self.fired,"held":bool(self.held_now)})
@@ -1629,7 +1686,9 @@ class Walk:
             self.pending[request_id].remove(operation)
             # The result played: the step's `result:`, else the one its `expect:` names — the form the player reads on the office
             # (`expect: {result: failed}`, S3.16) — else `ok` (S4.0; Collite/keporkak#83, item 1).
-            self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
+            # KP S6.7 T8: an operation a fact's arrow asked (T-128's run again) answers no message: its result is judged with no kind,
+            # as the engine judges it — no arrow heard on a kind's result hears it.
+            self.ctx=copy.deepcopy(self.messages.get(request_id,{"kind":None,"args":{},"stage":self.stage}));self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
             self.ctx["trigger"]={"seat":self.ctx.get("args",{}).get("seat"),"args":self.ctx.get("args",{}),"stage":self.stage}
             # S5.17 T3: a failed result's `reason:` is what `{trigger: reason}` reads, as the engine gives it.
             if self.ctx["result"]=="failed" and "reason" in step:self.ctx["trigger"]["reason"]=step["reason"]

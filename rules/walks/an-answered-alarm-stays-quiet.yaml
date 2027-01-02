@@ -1,0 +1,126 @@
+# S6.7 T4 (D-496; contracts.md §4 "For S6.7", Amendment 138): on 1 January the quiet alarm rang every hour for a stage that could
+# not move, each answered `wait`. Now the alarm and the Admin's answer end no quiet, and POOL-18 rings only when the quiet enters one
+# of its two windows — past an hour, up to 80 minutes; past twelve hours, up to 740 minutes. Answered, and nothing new for eleven
+# hours: silent. Past twelve: it rings once more. Something new and an hour quiet again: it rings. Supplied observations (the quiet as
+# the daemon reports it each ten minutes it enters — AnAnsweredAlarmStaysQuietSpec proves the daemon's count through the real
+# judgement); this walk never runs external actions.
+name: an-answered-alarm-stays-quiet
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  stage.quiet_for: 70m
+steps:
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- id: alarm-1
+  who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: bora
+  kind: ruling
+  signed: bora
+  re: alarm-1
+  args:
+    outcome: wait
+  expect:
+    state: building
+# Answered: the quiet still counts from before the alarm — past its first window, and eleven hours on, silent.
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  facts:
+    stage.quiet_for: 90m
+  expect:
+    rules: []
+    sends: []
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  facts:
+    stage.quiet_for: 660m
+  expect:
+    rules: []
+    sends: []
+# Twelve hours quiet: it rings once more.
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  facts:
+    stage.quiet_for: 730m
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request
+- id: alarm-2
+  who: pool
+  by: robot:POOL-18
+  kind: ruling-request
+  args:
+    default: wait
+    citation: POOL-18
+  expect:
+    state: building
+- who: bora
+  kind: ruling
+  signed: bora
+  re: alarm-2
+  args:
+    outcome: wait
+  expect:
+    state: building
+# Past the second window, still nothing new: silent for good.
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  facts:
+    stage.quiet_for: 900m
+  expect:
+    rules: []
+    sends: []
+# Something new about the stage, and an hour quiet after it: the quiet is counted from it, and the first window rings.
+- who: teamlead
+  kind: status-report
+  args:
+    doing_now: S9.9's coder runs its long build.
+    after_approval: nothing
+  expect:
+    state: building
+- who: daemon
+  event:
+    fact: stage.quiet_for
+  trigger:
+    stage: S9.9
+  facts:
+    stage.quiet_for: 70m
+  expect:
+    rules:
+    - POOL-18
+    sends:
+    - ruling-request

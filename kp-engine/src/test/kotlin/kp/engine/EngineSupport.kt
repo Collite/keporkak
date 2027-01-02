@@ -210,3 +210,9 @@ fun after(state: State, vararg lines: String): List<kp.model.Envelope> = lines.m
     val seq = state.seq + index + 1
     parseLine("""{"v":1,"seq":$seq,"at":"2026-11-15T09:%02d:00Z",""".format(seq % 60) + line.removePrefix("{"))
 }
+
+/**
+ * KP S6.7 T5: `request.lines_unknown` of a ruling-request whose one line to type is the specs' — the mailroom gives it in the office,
+ * empty when each line is known; here the table gives it, as it gives `now`.
+ */
+val LINES_KNOWN: Pair<String, Any?> = "request.lines_unknown(lines=[\"the line the spec types\"])" to ""

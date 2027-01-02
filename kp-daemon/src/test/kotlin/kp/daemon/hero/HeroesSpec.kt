@@ -299,9 +299,15 @@ class HeroesSpec : FreeSpec({
             "5 · judged when a deadline passes, which no message carries: nothing is refused — an expiry that breaks it fires nothing: T-32#1, FLAG_THREAD-04#1-2, FLAG_THREAD-05#1-2",
             "5 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome), budget-set#2 (units)",
             "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
-            "9 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, SEAT-68#1, PRESENCE-02#1, PRESENCE-03#1",
+            // S5.6 T5: SEAT-68, a late job's hold on its seat, is judged on the fact `job.late`.
+            "26 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, T-128#1-4, T-129#1-3, T-130#1-5, T-131#1-5, SEAT-68#1, PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
-            "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",
+            // KP S6.7 T5: the ticket's lines are read by the mailroom from the message itself.
+            "1 · given by the mailroom from the message's own lines to type, not from the world's table the sweep breaks: ATicketsLinesAreKnownSpec refuses it on the mailroom, naming the line (S6.7): ruling-request#4 (ruling-request)",
+            // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
+            "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +
+                "tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",
+            // KP S5.5 T6: `top-up`'s guard reads what is left of a budget, from records no world of the sweep holds.
             "3 · a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5): top-up#1-3 (top-up)",
             "3 · a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10): advice#1-2 (advice), delegation-proposal#1 (delegation-proposal)",
         )

@@ -56,16 +56,33 @@ data class Need(val name: String, val params: Map<String, Param>) {
     }
 }
 
-/** The table of facts handed over with a trigger: a value per fact; a fact not in it is unknown. */
-class Facts(private val values: Map<FactRef, Datum>) {
+/**
+ * KP S6.7 T1 (contracts.md §2.2, Amendment 138): what a reader answers for a fact — its [value], or none and, when it asked and
+ * could not read it, why: the file, the line and the words ([cause]). A cause changes no value: the fact is unknown all the same.
+ */
+data class FactAnswer(val value: Datum?, val cause: String? = null)
+
+/**
+ * The table of facts handed over with a trigger: a value per fact; a fact not in it is unknown — KP S6.7 T1: with its cause in
+ * [causes] when its reader said why it could not be read.
+ */
+class Facts(private val values: Map<FactRef, Datum>, private val causes: Map<FactRef, String> = emptyMap()) {
     operator fun get(ref: FactRef): Datum? = values[ref]
     val refs: Set<FactRef> get() = values.keys
+
+    /** Why [ref] could not be read, as its reader said it; null for a value, or an unknown nobody said why of. */
+    fun cause(ref: FactRef): String? = causes[ref]
 
     companion object {
         val NONE = Facts(emptyMap())
 
         /** Collects [needs] through [observe], a parameter's fact before the fact; what [observe] cannot answer stays unknown. */
-        fun collect(needs: List<Need>, observe: (FactRef) -> Datum?): Facts {
+        fun collect(needs: List<Need>, observe: (FactRef) -> Datum?): Facts = read(needs) { FactAnswer(observe(it)) }
+
+        /** [collect], each fact's answer with its cause when it is unknown and its reader said why (KP S6.7 T1). */
+        fun read(needs: List<Need>, answer: (FactRef) -> FactAnswer): Facts {
+            val causes = LinkedHashMap<FactRef, String>()
+            val observe: (FactRef) -> Datum? = { ref -> answer(ref).also { read -> if (read.value == null) read.cause?.let { causes[ref] = it } }.value }
             val values = LinkedHashMap<FactRef, Datum>()
             fun resolve(need: Need): FactRef? {
                 val params = need.params.mapValues { (_, param) ->
@@ -79,7 +96,7 @@ class Facts(private val values: Map<FactRef, Datum>) {
                 return ref
             }
             needs.forEach { resolve(it) }
-            return Facts(values)
+            return Facts(values, causes)
         }
     }
 }

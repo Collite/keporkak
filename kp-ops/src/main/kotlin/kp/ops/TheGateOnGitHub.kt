@@ -58,6 +58,34 @@ class WorkflowDispatch(private val apps: GitHubApps, private val merger: App, ap
 }
 
 /**
+ * `workflow.rerun` (KP S6.7 T8; D-496): as `kp-merger`, with a token for [WorkflowDispatch.PERMISSIONS] alone, GitHub is asked once
+ * to run the failed jobs of run [run] of [repository] again — its cancelled ones among them: the same run, its next attempt.
+ * `ok(run)`, else `failed` with GitHub's reason. A run that is no number asks GitHub nothing; nothing is retried here.
+ */
+class WorkflowRerun(private val apps: GitHubApps, private val merger: App, api: URI = GitHubApps.GITHUB, http: HttpClient = GitHubApps.client()) {
+    private val rest = GitHubRest(api, http)
+
+    fun perform(repository: String, run: String): Performed {
+        if (!RUN_ID.matches(run)) return Performed.Failed("'$run' is no run's id — GitHub was asked nothing")
+        val token = when (val minted = apps.mint(merger, listOf(repository.substringAfter('/')), WorkflowDispatch.PERMISSIONS)) {
+            is Minted.Ok -> minted.token
+            is Minted.Failed -> return Performed.Failed(minted.reason)
+        }
+        val path = "/repos/$repository/actions/runs/$run/rerun-failed-jobs"
+        val reply = when (val sent = rest.send("POST", path, token, buildJsonObject {})) {
+            is GitHubRest.Sent.Answered -> sent.reply
+            is GitHubRest.Sent.NotReached -> return Performed.Failed(sent.reason)
+        }
+        return if (reply.status == GitHubRest.CREATED) Performed.Ok(mapOf(WorkflowDispatch.RUN to run))
+        else Performed.Failed(rest.refused("POST", path, reply))
+    }
+
+    private companion object {
+        val RUN_ID = Regex("^[0-9]{1,20}$")
+    }
+}
+
+/**
  * The status `kp/gate` (KP S5.11 T5; D-443): GitHub does not count a dispatched run for a pull request's required check, so
  * `kp-merger` writes a commit status on the commit the run ran on, and the ruleset requires that status from that App. [state]
  * is the run's conclusion as GitHub's statuses say it: `success`, `failure`, `error` or `pending`.

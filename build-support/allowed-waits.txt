@@ -17,6 +17,7 @@
 # tree, and on a wait of the tree with no line; its last line counts the lines for good apart from those with an issue.
 
 [quiet]
+kp-daemon/src/test/kotlin/kp/daemon/seats/AFeedEndsSpec.kt | Thread.sleep(500)
 kp-daemon/src/test/kotlin/kp/daemon/ASwapBeforeTheStartSpec.kt | Thread.sleep(QUIET_MILLIS)
 kp-daemon/src/test/kotlin/kp/daemon/ASwapBeforeTheStartSpec.kt | Thread.sleep(QUIET_MILLIS)
 kp-daemon/src/test/kotlin/kp/daemon/ASwapBeforeTheStartSpec.kt | Thread.sleep(QUIET_MILLIS)

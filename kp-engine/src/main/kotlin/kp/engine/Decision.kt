@@ -107,5 +107,21 @@ class Decision private constructor(
     }
 }
 
-/** How [Decision.observed] writes a fact the table did not supply. */
+/** How [Decision.observed] writes a fact the table did not supply, and nobody said why: no reader was asked, or none answers it. */
 val UNKNOWN_FACT: Datum = Datum.Fields(mapOf("unknown" to Datum.Text("not supplied")))
+
+/**
+ * KP S6.7 T1 (contracts.md §2.2, Amendment 138): how [Decision.observed] writes a fact its reader was asked and could not read —
+ * `{"unknown": "could not be read", "cause": <the file, the line, the words>}`. To a guard it is unknown, as [UNKNOWN_FACT] is.
+ */
+fun unreadable(cause: String): Datum = Datum.Fields(mapOf(UNKNOWN to Datum.Text(NOT_READ), CAUSE to Datum.Text(cause)))
+
+/** Whether [value], as a judgement's `observed` writes it, is a fact that was unknown — not supplied, or could not be read. */
+fun isUnknown(value: Datum): Boolean = value is Datum.Fields && UNKNOWN in value.fields
+
+/** The cause [value] carries when it is a fact that could not be read ([unreadable]); null for any other. */
+fun causeOf(value: Datum): String? = ((value as? Datum.Fields)?.takeIf { (it.fields[UNKNOWN] as? Datum.Text)?.value == NOT_READ }?.fields?.get(CAUSE) as? Datum.Text)?.value
+
+private const val UNKNOWN = "unknown"
+private const val CAUSE = "cause"
+private const val NOT_READ = "could not be read"

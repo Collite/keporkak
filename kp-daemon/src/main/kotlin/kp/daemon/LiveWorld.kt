@@ -66,10 +66,13 @@ class LiveWorld private constructor(
         this.log = log
     }
 
-    override fun observe(fact: FactRef, stage: String?): Datum? = when (val answer = observation(fact, stage)) {
-        null -> null
-        is Observation.Value -> Datum.of(answer.value)
-        is Observation.Unknown -> null.also { say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}") }
+    override fun observe(fact: FactRef, stage: String?): Datum? = read(fact, stage).value
+
+    /** KP S6.7 T1: the answer, and when it is unknown, why — what the journal says too. */
+    override fun read(fact: FactRef, stage: String?): kp.engine.FactAnswer = when (val answer = observation(fact, stage)) {
+        null -> kp.engine.FactAnswer(null)
+        is Observation.Value -> kp.engine.FactAnswer(Datum.of(answer.value))
+        is Observation.Unknown -> kp.engine.FactAnswer(null, answer.missing).also { say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}") }
     }
 
     /** A view's ask — `kp inbox`: the same answer, and no journal line (Amendment 34). */

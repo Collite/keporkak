@@ -112,6 +112,8 @@ class Sweep internal constructor(
          * other reason is a failure, as is a requirement no world breaks alone, or one refused naming another requirement.
          */
         val REASONS: List<String> = listOf(
+            // KP S6.7 T5: `ruling-request` — request.lines_unknown is the mailroom's reading of the message's own `type`.
+            "given by the mailroom from the message's own lines to type, not from the world's table the sweep breaks: ATicketsLinesAreKnownSpec refuses it on the mailroom, naming the line (S6.7)",
             // KP S5.10 T3, T10: `undelegate` and `delegation-proposal` — their guards read the rule set's delegations and the ledger.
             "a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10)",
             // KP S5.5 T6: `top-up` — its guard reads what is left of a budget, from records no world seeds.
@@ -281,6 +283,13 @@ private class Sweeper(private val root: Path) {
             val params = mapOf("repo" to Datum.Text("kp-toy"), "run" to Datum.Text("19911"))
             return Sweep.Control(transition.id, satisfied(transition.require.drop(1), world), World.Trigger.Changed(requirement.fact.name, value, params, CASE_STAGE))
         }
+        // KP S6.7 T8: the whole check's run is reported about the case's stage with its repository and its run — '' for a start
+        // GitHub did not make; the rest of T-128 to T-131 is made to hold.
+        if (requirement.fact.name == "whole.run") {
+            val run = if (value == Datum.Text("not_started")) "" else "19930"
+            val params = mapOf("stage" to Datum.Text(CASE_STAGE), "repo" to Datum.Text("keporkak"), "run" to Datum.Text(run))
+            return Sweep.Control(transition.id, satisfied(transition.require.drop(1), world), World.Trigger.Changed(requirement.fact.name, value, params, CASE_STAGE))
+        }
         return Sweep.Control(transition.id, world, World.Trigger.Changed(requirement.fact.name, value))
     }
 
@@ -305,6 +314,8 @@ private class Sweeper(private val root: Path) {
         if (control == null && kind.effects.any { it is kp.rules.Effect.Move }) return except(owned, "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)", kind.name)
         if (control == null && kind.require.any { reads(it, DELEGATION_FACTS) || reads(it, LEDGER_FACTS) }) return except(owned, "a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10)", kind.name)
         if (control == null) return except(owned, "no world delivers its message and fires its transition: it cannot hold with the rest", targets.joinToString(" or ") { it.id }.ifEmpty { null })
+        // KP S6.7 T5: the mailroom reads the ticket's lines itself; a table's value of it is never asked in the office.
+        if ((owned.requirement as? Requirement.Fact)?.fact?.name == LINES_UNKNOWN) return except(owned, Sweep.REASONS.first(), kind.name)
         val broken = breakOnly(owned, control)
         // Only an arg can be unbreakable for its declaration; any other form no world breaks is one the sweep builds no world for (issue #37).
         if (broken == null && owned.requirement is Requirement.Arg) return except(owned, "the kind's args declaration accepts no value that breaks it: what would is refused as args first",
@@ -979,3 +990,6 @@ private fun reads(requirement: Requirement, prefix: String): Boolean = when (req
 
 private const val DELEGATION_FACTS = "delegation."
 private const val LEDGER_FACTS = "ledger."
+
+/** KP S6.7 T5: the fact the mailroom gives from a ruling-request's own lines to type. */
+private const val LINES_UNKNOWN = "request.lines_unknown"

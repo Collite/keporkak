@@ -42,10 +42,10 @@ class EveryKindSpec : StringSpec({
             *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null)))
         fun asking(from: String) = Arrival(message("ruling-request", from = from, to = "bora", args = args, stage = null))
 
-        supervised().judge(asked, asking("principal-1"), table("now" to "2026-11-14T23:59:00Z")) should refusedBy("ruling-request", "max_fires: 3, window: stage")
-        supervised().judge(asked, asking("principal-1"), table("now" to "2026-11-15T00:00:00Z")).outcome shouldBe Outcome.DELIVER
+        supervised().judge(asked, asking("principal-1"), table("now" to "2026-11-14T23:59:00Z", LINES_KNOWN)) should refusedBy("ruling-request", "max_fires: 3, window: stage")
+        supervised().judge(asked, asking("principal-1"), table("now" to "2026-11-15T00:00:00Z", LINES_KNOWN)).outcome shouldBe Outcome.DELIVER
         // The day is the sender's own: the TeamLead's first is not counted against the Principal's three.
-        supervised().judge(asked, asking("teamlead-1"), table("now" to "2026-11-14T23:59:00Z")).outcome shouldBe Outcome.DELIVER
+        supervised().judge(asked, asking("teamlead-1"), table("now" to "2026-11-14T23:59:00Z", LINES_KNOWN)).outcome shouldBe Outcome.DELIVER
     }
     "max_fires within the stage, for a message about no stage: none of the sender's deliveries of the kind about a stage that day is counted (S4.9, Amendment 60; #87 item 2)" {
         val args = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81"}"""
@@ -59,7 +59,7 @@ class EveryKindSpec : StringSpec({
             *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null),
             *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null)))
         val asking = Arrival(message("ruling-request", from = "principal-1", to = "bora", args = args, stage = null))
-        val day = table("now" to "2026-11-14T23:59:00Z")
+        val day = table("now" to "2026-11-14T23:59:00Z", LINES_KNOWN)
 
         supervised().judge(asked, asking, day).outcome shouldBe Outcome.DELIVER
         supervised().judge(more, asking, day) should refusedBy("ruling-request", "max_fires: 3, window: stage")
@@ -71,7 +71,7 @@ class EveryKindSpec : StringSpec({
             *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args)))
         val asking = Arrival(message("ruling-request", from = "teamlead-1", to = "bora", args = args))
 
-        supervised().judge(asked, asking, table("now" to "2026-11-16T10:00:00Z")) should refusedBy("ruling-request", "max_fires: 3, window: stage")
+        supervised().judge(asked, asking, table("now" to "2026-11-16T10:00:00Z", LINES_KNOWN)) should refusedBy("ruling-request", "max_fires: 3, window: stage")
     }
     "max_fires within a return: the sender's deliveries of the kind since Bora last came back" {
         val digested = folded(log(move("presence", "bora", "absent", "present"), *sent("m-panda-000050", "digest", from = "deputy", to = "bora")))

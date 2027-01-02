@@ -437,6 +437,14 @@ transitions:
     lt:
       cap: review_requests_per_stage
   effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
   - count: review_requests
   - emit: found-batch
     to: principal
@@ -463,6 +471,14 @@ transitions:
     lt:
       cap: review_requests_per_stage
   effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
   - count: review_requests
   - emit: found-batch
     to: principal
@@ -582,7 +598,15 @@ transitions:
       fact: review.open_blockers
     eq:
       fact: review.open_blockers
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: re_review
   to: passed
   kind: re-verdict
@@ -684,7 +708,15 @@ transitions:
       fact: review.open_blockers
     eq:
       fact: review.open_blockers
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: re_review
   to: ruling_pending
   kind: re-verdict
@@ -784,7 +816,15 @@ transitions:
       fact: review.open_blockers
     eq:
       fact: review.open_blockers
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: re_review
   to: recut
   kind: re-verdict
@@ -835,7 +875,15 @@ transitions:
     of:
       fact: pr.head
     eq: green
-  effects: []
+  effects:
+  - do: workflow.dispatch  # S6.7 T6 (D-496): the whole check beside the review, on the repository that builds the office
+    with:
+      stage:
+        msg: stage
+      workflow: check-full.yml
+      purpose: whole
+    if:
+      fact: stage.builds_the_office
 - from: passed
   to: merged
   kind: ruling
@@ -2167,6 +2215,225 @@ transitions:
       trigger: repo
     eq: green
   effects: []
+# S6.7 T8 (D-496, Amendment 138; Bora's ruling m-dsk-038489): a whole check beside the review that is red, cancelled or never
+# started. Each reads the stage's state, so a run of a head that already went back to its coder moves nothing.
+- id: T-128
+  from: '*'
+  to: '*'
+  guard: 'the whole check the office started beside the review ended red or cancelled, on the head the stage has now (observed) ·
+    the office asks GitHub once to run its failed jobs again — the same run, a second attempt; a run already run again is not
+    (observed) · the stage stays where it is'
+  'on': fact
+  require:
+  - fact: whole.run
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    in:
+    - red
+    - cancelled
+  - fact: stage.state
+    in:
+    - ready_for_review
+    - in_review
+    - re_review
+    - passed
+  - fact: pr.whole_check
+    sha:
+      fact: pr.head
+    in:
+    - red
+    - cancelled
+  - fact: whole.again
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: 0
+  effects:
+  - do: workflow.rerun
+    with:
+      stage:
+        trigger: stage
+      repo:
+        trigger: repo
+      run:
+        trigger: run
+      purpose: whole
+- id: T-129
+  from: '*'
+  to: '*'
+  guard: 'GitHub did not start the whole check the office asked for beside the review (observed: the start failed) · the office asks
+    once more; a start asked again that fails is told to the Admin (TL-7) · the stage stays where it is'
+  'on': fact
+  require:
+  - fact: whole.run
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: not_started
+  - fact: stage.state
+    in:
+    - ready_for_review
+    - in_review
+    - re_review
+    - passed
+  - fact: whole.again
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: 0
+  effects:
+  - do: workflow.dispatch
+    with:
+      stage:
+        trigger: stage
+      workflow: check-full.yml
+      purpose: whole
+      again: not_started
+- id: T-130
+  from: '*active'
+  to: building
+  guard: 'the whole check is red a second time on the head under review — its failed jobs were run again once (observed) · the
+    stage goes back to its coder from ready_for_review, in_review, re_review or passed, with the red cases; no verdict was given on them, so
+    no fix round is spent · its coder mends, pushes and asks review again (review-request), and the new head goes to review ·
+    the first time in the stage; the second is T-131'
+  'on': fact
+  require:
+  - fact: whole.run
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: red
+  - fact: stage.state
+    in:
+    - ready_for_review
+    - in_review
+    - re_review
+    - passed
+  - fact: pr.whole_check
+    sha:
+      fact: pr.head
+    eq: red
+  - fact: whole.again
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    gt: 0
+  - fact: log.count
+    kind: nudge
+    scope: stage
+    where:
+      rule: T-130
+    eq: 0
+  effects:
+  - emit: nudge
+    to: coder
+    args:
+      rule: T-130
+      failed_guard: 'the whole check is red twice on your head, its failed jobs run again once: mend the red cases, push, and ask review again (review-request) — no fix round is spent'
+      reason:
+        fact: whole.red_cases
+        stage:
+          trigger: stage
+        repo:
+          trigger: repo
+        run:
+          trigger: run
+  - emit: nudge
+    to: reviewer
+    args:
+      rule: T-130
+      failed_guard: 'the whole check is red twice on the head you review: the stage went back to its coder — give no verdict on this head; its next head comes to review'
+    if:
+      fact: stage.state
+      in:
+      - in_review
+      - re_review
+- id: T-131
+  from: '*active'
+  to: stopped
+  guard: 'the whole check is red a second time on the head under review, after its failed jobs ran again (observed) — and the stage
+    went back to its coder for it before (T-130) · the Principal is asked: the stage stops, and the Principal triages it as a
+    stop, with the red cases · no fix round is spent'
+  'on': fact
+  require:
+  - fact: whole.run
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: red
+  - fact: stage.state
+    in:
+    - ready_for_review
+    - in_review
+    - re_review
+    - passed
+  - fact: pr.whole_check
+    sha:
+      fact: pr.head
+    eq: red
+  - fact: whole.again
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    gt: 0
+  - fact: log.count
+    kind: nudge
+    scope: stage
+    where:
+      rule: T-130
+    gt: 0
+  effects:
+  - emit: nudge
+    to: principal
+    args:
+      rule: T-131
+      failed_guard: 'the whole check is red twice on the head under review, a second time in this stage: it stopped — triage it (resume sends it back to its coder, recut to the Planner)'
+      reason:
+        fact: whole.red_cases
+        stage:
+          trigger: stage
+        repo:
+          trigger: repo
+        run:
+          trigger: run
+  - emit: nudge
+    to: coder
+    args:
+      rule: T-131
+      failed_guard: 'the whole check is red twice on your head, a second time in this stage: the stage stopped and the Principal is asked — wait for the triage'
+      reason:
+        fact: whole.red_cases
+        stage:
+          trigger: stage
+        repo:
+          trigger: repo
+        run:
+          trigger: run
 - id: T-74
   from: ready_for_review
   to: ready_for_review

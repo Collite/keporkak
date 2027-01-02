@@ -144,6 +144,9 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
 
     private fun observe(ref: FactRef): Datum? {
         if (ref.name == "now") return Datum.Text(now())
+        // KP S6.7 T5: the mailroom's reading of a ticket's lines — `scripts/check-rules.py` reads each walk's lines as the mailroom does;
+        // here, with no mailroom, a walk's table may say it, else its lines are taken as known.
+        if (ref.name == "request.lines_unknown") return facts.getValue(current)[ref.name] ?: Datum.Text("")
         val value = facts.getValue(current)[ref.name] ?: return null
         if (value !is Datum.Fields) return value
         val key = listOf("of", "seat", "id", "dimension", "subscription", "pointer", "name").firstNotNullOfOrNull { ref.params[it] } ?: return null
@@ -405,11 +408,17 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
  * under its timeout as the walks grow (it passed 290 s of its 300 run one by one).
  */
 fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles { file -> file.name.endsWith(".yaml") }!!.sorted().parallelStream().map { file ->
+    // KP S6.7 T8: a walk whose own lines show an observed event or a robot's step needs a robot, and the walker is not started to
+    // read it — one start each took the spec past its time under the lint's load. The rest are read as the walker reads them.
+    if (file.readLines().any { line -> ROBOTIC.containsMatchIn(line.substringBefore(" #")) }) return@map java.util.Optional.empty<String>()
     val definition = parseDatum(pythonWalk(file.readText().lines().first { it.startsWith("name: ") }.removePrefix("name: ")).single { it.startsWith("WALK ") }.removePrefix("WALK ")) as Datum.Fields
     val steps = (definition.fields["steps"] as Datum.Items).items.map { it.fields() }
     val robotic = steps.any { step -> step["by"].text()?.startsWith("robot:") == true || step["event"] != null || step["expect"].fields().keys.any { it in setOf("sends", "wakes", "rules", "held") } }
     java.util.Optional.ofNullable(definition.fields["name"].text().takeUnless { robotic })
 }.collect(java.util.stream.Collectors.toList()).mapNotNull { it.orElse(null) }
+
+/** A walk's line that is a step's observed event, a robot's step, or a robot's send, wake, rule or hold expected. */
+private val ROBOTIC = Regex("""^\s*(- )?(event|sends|wakes|rules|held):|^\s*(- )?by: robot:""")
 
 /** S5.6 T4: the result a walk's step gives for a performer that waits. */
 private const val WAITING = "waiting"

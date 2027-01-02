@@ -1320,7 +1320,9 @@ kinds:
     guard: 'Bora present (deadman) · second key (different reviewer seat, rank ≥ coder, model ≥ review floor; D-45)
       else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) ·
       where the repository has the office''s gate (S5.11): kp/gate green on the head, QA''s component run passed on it, the
-      coder''s word that every unit test and lint ran'
+      coder''s word that every unit test and lint ran · on the repository that builds the office (S6.7): the whole check green on
+      the head, unless the office never started one for the stage, or the Admin passed over it with one line (a ruling pass-over
+      on the stage, TL-7''s ticket)'
     class:
       default: C
       cases:
@@ -1397,6 +1399,26 @@ kinds:
           ran: unit-tests-and-lints
           sha:
             fact: pr.head
+        gt: 0
+    # S6.7 T7 (D-496, Amendment 138): on the repository that builds the office, GitHub's whole check green on the head — found by its
+    # head and its workflow; a stage the office never started one for (its review asked under the rules before) is not held for it.
+    # While it runs the refusal is not counted (refusals_not_counted), and TL-6 wakes the TeamLead to land once it is green.
+    # S6.7 T8: or the Admin passed over it with one line — `kp rule <ticket> pass-over` on TL-7's ticket; the merge's record
+    # keeps the count it read.
+    - any:
+      - not:
+          fact: stage.builds_the_office
+      - fact: pr.whole_check
+        sha:
+          fact: pr.head
+        in:
+        - green
+        - not_asked
+      - fact: log.count
+        kind: ruling
+        scope: stage
+        where:
+          outcome: pass-over
         gt: 0
     expiry:
     - transition: T-77
@@ -1852,7 +1874,7 @@ kinds:
     from: principal | teamlead | pool | mailroom
     to: bora
     fires: 'flag thread: asked | ruling_pending'
-    guard: 'carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat'
+    guard: 'carries, in this order (S5.17, P5 retro items 5, 8): happened — what happened, in plain words and no rule id · work — whether the work itself is fine · type — the lines Bora types, in order · optional after — what he will see · optional not — what not to do; then a stated default and a deadline · cites D-n / contract / border, last. A request without the first three is refused back to its seat · S6.7: each line of type that begins kp is a command of the office''s, a kp rule one with an outcome a rule follows, and no line merges by hand (observed)'
     note: 'a robot''s request carries the texts of its rule, {seat} and {stage} filled in; its own cap, max_fires_by_robots, apart from the seats'' three (S5.17)'
     class:
       default: B
@@ -1900,6 +1922,12 @@ kinds:
     - arg: happened
     - arg: work
     - arg: type
+    # S6.7 T5 (D-496): each line to type that begins kp is a command the office knows, and one that answers the ticket names an
+    # outcome a rule follows; a merge by hand is refused, naming the office's own way; any other line is marked in the ticket.
+    - fact: request.lines_unknown
+      lines:
+        arg: type
+      eq: ''
     - arg: default
     - arg: citation
     expiry:

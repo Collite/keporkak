@@ -347,6 +347,16 @@ exceptions:
     reason: 'a start''s journal (S4.27 T3, Amendment 106): the seconds a phase or a re-seat took, written in its line — read by
       Bora and the Planner, never compared with anything and never waited on'
   kp-daemon/src/main/kotlin/kp/daemon/KpCommands.kt:
+  - shape: timer
+    in: KpCommands.following
+    code: 'tryAcquire(GIVEN_BACK.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)'
+    line: 'if (!following.tryAcquire(GIVEN_BACK.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)) return null'
+    reason: 'KP S6.7 T9: a feed or a followed transcript asked while the eight places are taken waits a few seconds for one whose reader has gone to be given back, before it is refused — how long a connection waits for a place on the control socket; no message, operation or rule hears it'
+  - shape: timer
+    in: KpCommands.Companion.GIVEN_BACK
+    code: 'java.time.Duration.ofSeconds(5)'
+    line: 'val GIVEN_BACK: java.time.Duration = java.time.Duration.ofSeconds(5)'
+    reason: 'KP S6.7 T9: how long a feed asked while every place is taken waits for one to be given back — a place of the control socket, no judgement'
   - shape: comparison
     in: KpCommands.budget
     code: 'args.size != 3'
@@ -987,6 +997,20 @@ exceptions:
     reason: 'when office.install_owed is read (S4.27 T2, Amendment 106): a fold older than the one last compared — read on the
       watch''s thread while a judgement told another — is not compared again, so that an operation seen in flight is not lost;
       the order of two readings of the log, no value of the rules'''
+  - shape: comparison
+    in: Reports.wholeRuns
+    code: 'starts > (told[stage] ?: 0)'
+    line: 'val unstarted = failed.filter { (stage, starts) -> starts > (told[stage] ?: 0) }.mapNotNull { (stage, starts) ->'
+    reason: 'what is owed a report (S6.7 T8): the starts of a stage''s whole check that failed, in the log, against the not_started
+      the log holds reported of it — each failed start is reported once; a count of the log''s own lines against another, no value
+      of the rules; the rules decide what a failed start does (T-129, TL-7)'
+  - shape: comparison
+    in: Reports.anew
+    code: 'count > seen'
+    line: 'if (seen != null && count > seen) last.remove(fact to stage?.ifEmpty { null })'
+    reason: 'what this daemon last reported of a whole run (S6.7 T8): an attempt the office asked again, or a failed start, that it
+      had not seen makes the run''s next end a report anew though its value is the one last reported — a count of the log''s lines
+      against the one seen before, no value of the rules'
   kp-daemon/src/main/kotlin/kp/daemon/RuleFiles.kt:
   - shape: comparison
     in: RuleFiles.children
@@ -1090,8 +1114,14 @@ exceptions:
   - shape: comparison
     in: Player.check
     code: played.first..played.last
-    line: .filter { it.cause == played.message && (step.operation == null || it.seq.toLong() in played.first..played.last) }.mapNotNull
-      { it.rule }.map(Datum::Text))
+    line: 'if (played.message == null && step.operation == null && step.fields.containsKey(EVENT)) it.seq.toLong() in played.first..played.last
+      && it.cause !in messages'
+    reason: 'the walk player (KP S6.7 T8): an observation step''s transitions are read among the lines the step wrote, as `observed`
+      reads them — where to read, no limit'
+  - shape: comparison
+    in: Player.check
+    code: played.first..played.last
+    line: else it.cause == played.message && (step.operation == null || it.seq.toLong() in played.first..played.last)
     reason: 'the walk player (S3.6 T4): an operation step''s transitions are read among the lines the step wrote — where to
       read, no limit'
   - shape: timer
@@ -1352,6 +1382,16 @@ exceptions:
     line: 'private const val ANSWERED_MILLIS = 500L'
     reason: 'S5.7 T6: how long the daemon waits after `kp stop`''s answer before it ends — half a second for the answer to reach `kp`; no rule reads it'
   kp-daemon/src/main/kotlin/kp/daemon/Views.kt:
+  - shape: timer
+    in: Views.unreadableLines
+    code: 'java.time.Duration.ofDays(1)'
+    line: 'val since = office.clock.now().minus(java.time.Duration.ofDays(1))'
+    reason: 'KP S6.7 T1, T2: how far back `kp status` reads the refusals that name a fact that could not be read — the last day, printed once each with its tries; a view''s reach, as `kp status --since`, and no rule hears it'
+  - shape: comparison
+    in: Views.unreadableLines
+    code: 'isBefore(since)'
+    line: '.filter { it.unreadable != null && runCatching { !java.time.Instant.parse(it.at.value).isBefore(since) }.getOrDefault(true) }'
+    reason: 'KP S6.7 T1, T2: which refusal records of the log `kp status` prints under "could not read" — those of the last day; the record''s words are the mailroom''s, printed, and nothing acts on them'
   - shape: timer
     in: Views.budgetLine
     code: plusDays(1)

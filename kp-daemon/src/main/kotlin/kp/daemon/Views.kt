@@ -240,6 +240,9 @@ internal class Views(
      * whether the work is fine, the lines to type (each on its own line, in order), what he will see, what not to do; then its
      * default and its citation, last. None for a message that carries none of the first three: it is printed as before.
      */
+    /** KP S6.7 T5: whether a line to type is the office's own: it begins `kp ` or `sudo kp `. */
+    private fun officeLine(line: String): Boolean = line.trim().let { it.startsWith("kp ") || it.startsWith("sudo kp ") || it == "kp" }
+
     private fun form(message: Message): List<String> {
         val args = message.args ?: return emptyList()
         fun text(name: String) = (args[name] as? kotlinx.serialization.json.JsonPrimitive)?.content
@@ -247,7 +250,8 @@ internal class Views(
             ?: text(FORM_TYPE)?.let(::listOf)
         if (text(FORM_HAPPENED) == null && text(FORM_WORK) == null && lines == null) return emptyList()
         return listOfNotNull(text(FORM_HAPPENED)?.let { "   what happened: ${printable(it)}" }, text(FORM_WORK)?.let { "   the work: ${printable(it)}" }) +
-            (lines?.let { listOf("   type, in this order:") + it.map { line -> "      ${printable(line)}" } } ?: emptyList()) +
+            // KP S6.7 T5: a line that is not `kp`'s is marked — the office does not see what it does.
+            (lines?.let { listOf("   type, in this order:") + it.map { line -> "      ${printable(line)}" + (if (officeLine(line)) "" else NOT_THE_OFFICES) } } ?: emptyList()) +
             listOfNotNull(text(FORM_AFTER)?.let { "   you will see: ${printable(it)}" }, text(FORM_NOT)?.let { "   do not: ${printable(it)}" },
                 text(DEFAULT)?.let { "   default: ${printable(it)}" }, text(FORM_CITATION)?.let { "   citation: ${printable(it)}" })
     }
@@ -293,7 +297,10 @@ internal class Views(
         // are one JSON line: each is a line of its own under its heading — a message from before this stage too, parts or none.
         val form = form(message)
         val parts = if (form.isNotEmpty()) listOf("the request:") + form else listOf("parts:") + parts(message).ifEmpty { listOf("   (none)") }
-        return listOf(head) + parts + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + seats
+        // KP S6.7 T1: a refusal over a fact that could not be read says which, and why — the file, the line and the words.
+        val unreadable = lines().counted().map { it.entry }.filterIsInstance<kp.model.Refused>().lastOrNull { it.id == message.id.value }
+            ?.let { refused -> refused.unreadable?.let { listOf("refused by ${printable(refused.rule)}: ${printable(it)}") } }.orEmpty()
+        return listOf(head) + unreadable + parts + listOf("subject: ${printable(message.subject)}", "body:") + body + listOf("pointers:") + pointers + seats
     }
 
     /**
@@ -374,7 +381,10 @@ internal class Views(
         return buildList {
             add(status.head)
             add("Bora: ${status.presence}")
-            status.stages.forEach { add(stageRow(it).line) }
+            // KP S6.7 T4: under a stage the watch has reported quiet, its quiet and what it waits for.
+            status.stages.forEach { add(stageRow(it).line); quiet(it.name)?.let(::add); wholeCheck(it.name)?.let(::add) }
+            // KP S6.7 T1, T2: what could not be read, once for all the tries it refused — not a line at each try.
+            addAll(unreadableLines(filter))
             status.seats.forEach { seat ->
                 add(seatRow(seat, stages, failed).line)
                 // S4.30 T7: under the seat `kp status <seat>` names, Bora's hand on it — it answers no ticket (Amendment 111).
@@ -401,9 +411,61 @@ internal class Views(
         }
     }
 
+    /**
+     * KP S6.7 T1, T2 (contracts.md §2.2, Amendment 138): for the last day's refusals that name a fact that could not be read, each
+     * stage and cause once — `could not read · <stage> · refused <n> times, the last at <time>: <fact> could not be read: <file:line: words>`
+     * — of the stage or effort [filter] names, or all; a seat's filter shows none. The words are the refusal record's; none compared.
+     */
+    private fun unreadableLines(filter: String?): List<String> {
+        val since = office.clock.now().minus(java.time.Duration.ofDays(1))
+        val entries = lines().counted().map { it.entry }
+        val stages = entries.filterIsInstance<Message>().associate { it.id.value to it.stage?.value }
+        return entries.filterIsInstance<kp.model.Refused>()
+            .filter { it.unreadable != null && runCatching { !java.time.Instant.parse(it.at.value).isBefore(since) }.getOrDefault(true) }
+            .filter { refused -> filter == null || stages[refused.id]?.let { it == filter || it.startsWith("$filter/") } == true }
+            .groupBy { stages[it.id] to it.unreadable!! }
+            .map { (key, all) ->
+                "could not read · ${key.first ?: "no stage"} · refused ${all.size} times, the last at ${time(all.last().at.value)}: ${printable(key.second)}"
+            }
+    }
+
     /** S5.16 T2: a stage's row — the line `kp status` prints of it, made here once; Enter leads to its status. */
     private fun stageRow(stage: kp.board.Position): Row =
         Row(stage.name, "stage ${stage.name}: ${stage.state}" + counters(stage), enter = listOf(RUN, STATUS, stage.name), prints = listOf(STATUS, stage.name))
+
+    /**
+     * KP S6.7 T4 (Amendment 138): where the log knows it, the line under [stage] in `kp status` — how quiet it was when the watch last
+     * reported it (`stage.quiet_for`'s last report, and when) and what it waits for: each reply its messages are owed, the kind and
+     * whose. Null where the watch never reported the stage's quiet. It names; POOL-18 compares the quiet.
+     */
+    /**
+     * KP S6.7 T7 (Amendment 138): under a stage whose whole check the office started and the log holds no end of — GitHub's
+     * `check-full.yml`, beside its review — `   waits for the whole check, started at <time> (run <id>)`; the merge waits for it.
+     * Null for any other. The run and its verdict are GitHub's; the line names them, and compares nothing.
+     */
+    private fun wholeCheck(stage: String): String? {
+        val counted = lines().counted().map { it.entry }
+        fun text(json: kotlinx.serialization.json.JsonObject?, key: String) = (json?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val started = counted.filterIsInstance<kp.model.Op>().lastOrNull { op ->
+            op.op == DISPATCH_OP && op.phase == OK_PHASE && text(op.result, PURPOSE_KEY) == WHOLE_PURPOSE && text(op.result, STAGE) == stage
+        } ?: return null
+        val run = text(started.result, RUN_KEY) ?: return null
+        // KP S6.7 T8: a run whose failed jobs the office asked again waits from that ask, until the end of that attempt is reported.
+        val again = counted.lastOrNull { it is kp.model.Op && it.op == RERUN_OP && it.phase == OK_PHASE && text(it.result, RUN_KEY) == run } as kp.model.Op?
+        val since = counted.indexOf(again ?: started)
+        val ended = counted.drop(since + 1).any { it is kp.model.Fact && it.fact == WHOLE_RUN && text(it.params, RUN_KEY) == run }
+        if (ended) return null
+        return if (again == null) "   waits for the whole check, started at ${time(started.at.value)} (run $run)"
+            else "   waits for the whole check, its failed jobs run again at ${time(again.at.value)} (run $run, started at ${time(started.at.value)})"
+    }
+
+    private fun quiet(stage: String): String? {
+        val reported = lines().counted().map { it.entry }.filterIsInstance<kp.model.Fact>()
+            .lastOrNull { it.fact == kp.daemon.seats.StageQuiet.QUIET_FOR && it.stage == stage } ?: return null
+        val waits = office.state.deadlines.values.filter { it.stage == stage }.map { "${it.to} owes an answer to ${it.kind} from ${it.from}" }
+        return "   quiet ${(reported.value as? kotlinx.serialization.json.JsonPrimitive)?.content ?: reported.value} at ${time(reported.at.value)}" +
+            " · waits for: " + waits.joinToString("; ").ifEmpty { "no reply is owed" }
+    }
 
     /**
      * S5.16 T2, T4 (P5 retro item 11): a seat's row — the line `kp status` prints of it, naming its stage after its state (a standing
@@ -924,6 +986,16 @@ internal class Views(
         private const val SHA_SHOWN = 12
         private const val PHASE_WORD = "phase"
         const val BUDGET = "budget"
+        /** KP S6.7 T5: how a ticket marks a line to type that is not `kp`'s. */
+        /** KP S6.7 T7: what the line of a whole check waited for reads on the log. */
+        private const val WHOLE_RUN = "whole.run"
+        private const val WHOLE_PURPOSE = "whole"
+        private const val DISPATCH_OP = "workflow.dispatch"
+        private const val RERUN_OP = "workflow.rerun"
+        private const val OK_PHASE = "ok"
+        private const val RUN_KEY = "run"
+        private const val PURPOSE_KEY = "purpose"
+        const val NOT_THE_OFFICES = "   (not the office's: it does not see what this does)"
         private const val NOTHING_SPENT = "no budget has been spent from yet"
         /** The page of one of them, KB's word (kb/contracts.md §2): the kind's name less its plural — written so, no kind's name is a literal here. */
         val HOLD_PAGE = HOLDS.removeSuffix("s")

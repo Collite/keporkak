@@ -25,10 +25,14 @@ import kotlin.io.path.walk
 class GitHubFactsSpec : FreeSpec({
     "the facts `kp-facts` answers from GitHub are exactly the `pr.*` facts, `ci.state`, the two of a pull request's pin files (S4.5) and the gate's runs and master's check (S5.11) of the vocabulary, and each has a spec named after it" {
         val vocabulary = vocabularyFacts().filter {
-            it.startsWith("pr.") || it in setOf("ci.state", "git.pin_files_touched", "stage.pin_unannounced", "gate.run", "nightly.run", "nightly.taken_out", "run.commit", "master.check")
+            it.startsWith("pr.") || it in setOf("ci.state", "git.pin_files_touched", "stage.pin_unannounced", "gate.run", "nightly.run", "nightly.taken_out", "run.commit", "master.check",
+                // KP S6.7 T6: the whole check's run by its id; `pr.whole_check`, a `pr.` fact, is counted above.
+                "whole.run",
+                // KP S6.7 T8: how many times the office asked the whole check again, and what is red in a run.
+                "whole.again", "whole.red_cases")
         }
 
-        vocabulary.size shouldBe 18 // KP S5.10: and `pr.merge_commit`
+        vocabulary.size shouldBe 22 // KP S5.10: and `pr.merge_commit`
         GitHubFacts.ANSWERED.keys.sorted() shouldBe vocabulary.sorted()
         gitHubSpecNames() shouldContainAll vocabulary
     }
@@ -78,8 +82,11 @@ class GitHubFactsSpec : FreeSpec({
         Toy(tempdir(), Pins(mapOf("TOY" to listOf("gradle/libs.versions.toml")), emptySet())).use { toy ->
             toy.log.heads["m-panda-000040"] = TWO_BACK
             toy.log.delivered(TOY_STAGE, "verdict", "2026-11-13T11:30:00Z")
+            // KP S6.7 T7: the office started the stage's whole check, so `pr.whole_check` asks GitHub for the runs on the head.
+            toy.log.lines += kp.model.parseLine("""{"v":1,"seq":1,"at":"2026-11-13T11:00:00Z","event":"op","op":"workflow.dispatch","phase":"ok","cause":"m-panda-000041","result":{"run":"19930","url":"","repo":"kp-toy","purpose":"whole","stage":"$TOY_STAGE"}}""")
             // Read under `not` by T-35, it is never unknown: a pull request GitHub does not show is one not merged (Amendment 118).
-            fun reasons() = GitHubFacts.ANSWERED.keys.sorted().map { fact ->
+            // KP S6.7 T8: `whole.again` reads the log alone — GitHub's refusal is no answer of it.
+            fun reasons() = GitHubFacts.ANSWERED.keys.sorted().filter { it != "whole.again" }.map { fact ->
                 // S5.11: the facts of a repository the rules name read its run, or its master, by `repo` and `run`.
                 toy.observe(fact, "sha" to TOY_HEAD, "message" to "m-panda-000040", "ids" to listOf("B1"), "repo" to "kp-toy", "run" to "19911").let { answer ->
                     if (fact != "stage.pin_unannounced") answer.missing.orEmpty()
