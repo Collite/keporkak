@@ -2040,13 +2040,13 @@ kinds:
     require:
     - signed: bora
     - any:  # S5.9 T10: a digest item and its severity — or a changed done sentence it answers
-      - re: kind
-        eq: done-changed
       - arg: digest_item
-    - any:
       - re: kind
         eq: done-changed
+    - any:
       - arg: severity
+      - re: kind
+        eq: done-changed
     - any:  # S5.9 T10 (D-428): a changed done sentence is put back only before the company's day ends, once
       - not:
           re: kind

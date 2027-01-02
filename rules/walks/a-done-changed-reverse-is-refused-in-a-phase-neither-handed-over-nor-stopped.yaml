@@ -1,0 +1,106 @@
+# S5.9 T10 at the merge of S5.10, the Admin's word on SC-10 (m-dsk-040166; review-099 C1): a changed done sentence is put back only
+# in a phase handed over or stopped (PHASE-15, PHASE-16). A re-plan changes one and its copy reaches the Admin; the Principal then
+# asks the phase's exit, and the phase is `exit_pending`. The Admin's reverse of the copy, the same day, is refused: no arrow of the
+# phase takes it, and PRESENCE-08 takes no reverse of a changed done sentence — nothing is put back.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-done-changed-reverse-is-refused-in-a-phase-neither-handed-over-nor-stopped
+stage: S1.1
+initial: building
+final: building
+phases:
+  P0: exited
+seats:
+  coder-1: coder
+  principal-1: principal
+  retro-1: retro
+facts:
+  now: '2027-01-02T09:00:00Z'
+  clock.zone: Europe/Prague
+  handover.passes: true
+  handover.positions:
+    P1: {}
+  handover.budget:
+    P1: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  list.fence_complete: true
+  list.tasks_total: 8
+  list.lines: 120
+  list.tests_without_level: 0
+  done.changed: true
+  done.before:
+    S1.1: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors"}
+  done.after:
+    S1.1: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors, by the contract's words"}
+  handover.done_answered: true
+  plan.testing_exited: true
+  seat.name:
+    coder: coder-1
+    principal: principal-1
+steps:
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p1.md
+    phase: P1
+    positions: {}
+    budget: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  expect:
+    state: building
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect: {state: building}
+- operation: plan.refresh
+  request: hand
+  expect: {state: building}
+- id: re-1
+  who: principal
+  kind: re-plan
+  args:
+    file: tasks-p1-s1.1-parse.md
+    reason: the contract names the parser's errors now
+  expect:
+    state: building
+    transitions:
+    - PHASE-09
+- operation: replan.commit_push
+  request: re-1
+  expect: {state: building}
+- operation: plan.refresh
+  request: re-1
+  expect: {state: building}
+- id: copy-1
+  who: mailroom
+  kind: done-changed
+  re: re-1
+  args:
+    re_plan: re-1
+    before: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors"}
+    after: {toy/tasks-p1-s1.1-parse.md: "## DONE\n- the parser names its errors, by the contract's words"}
+  expect: {state: building}
+- who: retro-1
+  kind: retro-report
+  args:
+    mode: phase-retro
+    report: retro-p1.md
+    candidates: []
+  expect: {state: building}
+- who: principal
+  kind: phase-exit-request
+  args:
+    answered: [D1]
+  expect:
+    state: building
+    transitions:
+    - PHASE-17
+- who: bora
+  kind: reverse
+  signed: bora
+  re: copy-1
+  args: {}
+  expect:
+    refused: true
+    refused_by: PRESENCE-08  # the first candidate of the machines that take a reverse: its `not` of a done-changed copy fails
+    state: building

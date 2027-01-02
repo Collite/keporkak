@@ -40,6 +40,8 @@ class WalksCoveredSpec : StringSpec({
         // records a stage as done; a re-plan waits for a hand-over. T10: one — a changed done sentence stands until midnight.
         // T11: two — a phase handed over exits by the Principal's request, one never handed over by the TeamLead's. T12: one — a testing stage.
         // KP S5.10: one — a stage merged by the Admin's word is recorded and exits (ADMIN_MERGE-01, ADMIN_MERGE-03).
+        // KP S5.9, the Admin's word on SC-10: two — a digest item's reverse delivered in a phase never handed over, a changed done
+        // sentence's reverse refused in a phase neither handed over nor stopped (PRESENCE-08).
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap", "a-days-status-reports-turn-at-the-companys-midnight",
             "a-stages-stops-are-a-budget-that-agrees-with-its-cap", "a-component-run-asks-the-office-for-the-tests-with-containers",
@@ -68,6 +70,7 @@ class WalksCoveredSpec : StringSpec({
             "a-changed-done-sentence-stands-until-midnight",
             "a-phase-handed-over-exits-by-the-principals-request", "a-phase-never-handed-over-keeps-the-teamleads-exit",
             "a-testing-stage-has-no-cap-of-tasks-and-is-paid-from-the-reserve",
+            "a-digest-item-reverse-is-delivered-in-a-phase-never-handed-over", "a-done-changed-reverse-is-refused-in-a-phase-neither-handed-over-nor-stopped",
             "a-seat-that-never-worked-is-retired", "a-teamlead-asks-eleven-times-in-a-day", "approval-create-failure", "body-lines-cap",
             "bora-answers-a-seat-four-times-in-a-stage", "a-tell-of-the-admins-is-answered-by-its-seat", "the-admin-speaks-for-the-teamlead", "the-reaper-sends-the-attack-plan", "a-stage-of-the-current-wave-without-a-list-is-told", "H-3", "H-3-rollback", "no-roll-live-D-42", "reserved-model")
     }

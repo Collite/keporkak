@@ -4311,10 +4311,14 @@ presence:
   - from: '*'
     to: '*'
     kind: reverse
-    guard: 'S5.9 at the merge of S5.10: the Admin''s reverse stays where he is — of a digest item, or of the Deputy''s act, which names
-      no stage, it moves no other machine; S5.9 gave the kind arrows of the phase (PHASE-15, PHASE-16), and a kind with arrows is
-      delivered only when one fires'
+    guard: 'S5.9 at the merge of S5.10 (the Admin''s word on SC-10, m-dsk-040166): the Admin''s reverse of a digest item, or of the
+      Deputy''s act, which names no stage, moves no other machine, and S5.9 gave the kind arrows of the phase (PHASE-15, PHASE-16) — a
+      kind with arrows is delivered only when one fires: he stays where he is. A reverse of a changed done sentence is not his here:
+      it goes through PHASE-15 or PHASE-16 alone, and is refused in a phase neither handed over nor stopped'
     id: PRESENCE-08
     'on': message
-    require: []
+    require:
+    - not:
+        re: kind
+        eq: done-changed
     effects: []
