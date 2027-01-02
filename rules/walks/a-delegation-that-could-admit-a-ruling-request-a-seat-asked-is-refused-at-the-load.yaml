@@ -1,0 +1,51 @@
+# KP S5.10 T1, T3, the Admin's limit (m-dsk-038501): a delegation whose pattern could admit a ruling-request a seat asked is refused
+# at the load, with the reason named. The Admin signs it (PRESENCE-06); the office's settings write fails — the loader refuses the
+# file as it would be — so nothing is written and the set in force stays: no delegation admits the Principal's ruling-request
+# after it, no Deputy's seat is woken, and the item reaches the Admin as on master. The write's result is supplied; kp-rules'
+# TheDelegationsSpec and kp-daemon's TheDelegationsAtTheCommandLineSpec refuse the file through the real loader.
+name: a-delegation-that-could-admit-a-ruling-request-a-seat-asked-is-refused-at-the-load
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  deputy-1: deputy
+seats_start: ready
+facts:
+  bora.present: true
+  delegation.admits: false
+steps:
+- id: sign-1
+  who: bora
+  kind: delegate
+  signed: bora
+  args:
+    id: wide
+    text: "version: 1\nid: wide\nwords: Rule what the Principal asks about S5.7.\npattern:\n- item: kind\n  eq: ruling-request\n- item: stage\n  eq: KP/P5/S5.7\n"
+  expect:
+    transitions:
+    - PRESENCE-06
+- operation: settings.write
+  request: sign-1
+  result: failed
+- id: ask-1
+  who: principal
+  kind: ruling-request
+  args:
+    happened: 'the stage asks for a wider fence'
+    work: 'the work is fine'
+    type:
+    - 'kp rule <the number of this ticket> default'
+    default: widen the fence
+    citation: contracts.md §4.5
+  expect:
+    state: building
+    rules: []
+- who: bora
+  kind: ruling
+  signed: bora
+  re: ask-1
+  args:
+    outcome: default
+  expect:
+    state: building

@@ -1,0 +1,103 @@
+# KP S5.10 T4, T5 (D-431, D-432): a re-seat failed and the pool's robot asks the Admin (POOL-22), as in
+# a-re-seat-that-fails-reaches-bora. A delegation in force admits the item: the Deputy's robot wakes its seat (DEP-17), and
+# the seat answers for the Admin — the same ruling he would send, in reply to the item, under the delegation. The guard of
+# engagement.yaml:for_the_admin admits it, and it does what his own ruling does (FLAG_THREAD-01, SEAT-43).
+# The delegation's facts are supplied here; kp-engine's TheDeputysActAndItsGuardSpec computes them through the real judgement.
+name: the-deputy-re-seats-under-a-delegation
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  deputy-1: deputy
+seats_start: ready
+facts:
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: true
+  bora.present: false
+  delegation.admits: true
+  delegation.item_open: true
+  kind.reserved: false
+  delegation.in_force: true
+  delegation.reversals: 0
+  delegation.left: 1
+steps:
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: coder-gone
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    state: paused
+    seats:
+      coder-1: gone
+- operation: seat.reseat
+  request: coder-gone
+  result: failed
+  expect:
+    rules:
+    - POOL-22
+    sends:
+    - ruling-request
+- id: ask-1
+  who: pool
+  by: robot:POOL-22
+  kind: ruling-request
+  args:
+    seat: coder-1
+    default: reseat
+    citation: SEAT-43
+  expect:
+    state: paused
+    rules:
+    - DEP-17
+    wakes:
+    - act
+- id: act-1
+  who: deputy-1
+  kind: ruling
+  under: first
+  re: ask-1
+  args:
+    outcome: reseat
+    seat: coder-1
+  expect:
+    state: paused
+    transitions:
+    - FLAG_THREAD-01
+    - SEAT-43
+    seats:
+      coder-1: gone
+- operation: seat.reseat
+  request: act-1
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    state: building
+    transitions:
+    - T-60
+    - SEAT-07
+    seats:
+      coder-1: ready

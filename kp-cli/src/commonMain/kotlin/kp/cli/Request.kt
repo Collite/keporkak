@@ -3,12 +3,14 @@ package kp.cli
 /**
  * The one request line (contracts.md §6): `{v, cmd, args, tty}`, byte for byte as `scripts/kp` writes it with Python's
  * `json.dumps` — `", "` and `": "` between the parts, every character past ASCII as `\uXXXX`. No word is `help`; the paths
- * `kp check` names are made absolute against [cwd], since the daemon cannot see the caller's folder; its options are not.
+ * `kp check` and `kp delegate` name are made absolute against [cwd], since the daemon cannot see the caller's folder; their options
+ * are not.
  */
 fun request(words: List<String>, cwd: () -> String, tty: Boolean): String {
     val cmd = words.firstOrNull() ?: "help"
     var args = words.drop(1)
-    if (cmd == "check") args = args.map { if (it.startsWith("-")) it else absolute(it, cwd()) }
+    // KP S5.10 T3: `kp delegate <file>` reads the Admin's file in the daemon, as `kp check` reads its logs.
+    if (cmd == "check" || cmd == "delegate") args = args.map { if (it.startsWith("-")) it else absolute(it, cwd()) }
     val listed = args.joinToString(", ", "[", "]") { pythonJson(it) }
     return """{"v": 1, "cmd": ${pythonJson(cmd)}, "args": $listed, "tty": $tty}"""
 }

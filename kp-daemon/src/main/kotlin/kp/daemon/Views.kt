@@ -17,6 +17,18 @@ import kp.model.Message
 import kp.model.Op
 import kp.daemon.seats.PoolFacts
 import kotlin.time.toJavaDuration
+import kp.engine.Facts
+import kp.engine.LedgerEntry
+import kp.engine.Need
+import kp.rules.Comparison
+import kp.rules.DELEGATIONS
+import kp.rules.ItemField
+import kp.rules.Literal
+import kp.rules.Loaded
+import kp.rules.Operator
+import kp.rules.Requirement
+import kp.rules.Rules
+import kp.rules.Value
 
 /**
  * What `kp inbox` and `kp status` print (contracts.md §6), read from the folded state — and, for what the state does
@@ -30,6 +42,9 @@ internal class Views(
     /** S4.4: the log's lines as a view reads them — the office's files read again, or what the board has read of them already. */
     private val lines: () -> List<LogLine> = { office.lines() },
 ) {
+    /** KP S5.10 T3, T8: what the Admin reads of his Deputy. */
+    val deputy = DeputyViews(office, world, ::time)
+
     /**
      * Bora's inbox: the open tickets — with [all], the answered ones and those its stage's end closed too — each with its
      * class, kind, stage, the list's three lines and the default. A ticket about a stage that has ended is closed (Amendment 61).
@@ -64,7 +79,11 @@ internal class Views(
         val top = waits.map { hold -> ticketOf[hold]?.let { number -> itemRow(number, tickets.getValue(number), lines!!, open = true) } ?: holdRow(hold, state) }
         val shown = ticketOf.values.filterNotNull().toSet()
         val rows = top + tickets.filterKeys { it !in shown }.map { (number, ticket) -> itemRow(number, ticket, lines!!, open = true) } + told.map { told(it, lines!!) }
-        return ViewOf(INBOX, state.seq, "inbox · ${rows.size}", NOTHING_FOR_BORA, rows)
+        // KP S5.10 T8: the Deputy's acts of the company's day, each with the line that reverses it — a group that asks nothing, and
+        // is not counted among what waits for the Admin.
+        val ruleSet = office.rules.ruleSet
+        val acts = deputy.actsOfTheDay(state) { at -> Engine(ruleSet).day(at, ruleSet.settings.company?.zone ?: zone.id) }
+        return ViewOf(INBOX, state.seq, "inbox · ${rows.size}" + if (acts.isEmpty()) "" else " · the Deputy's acts today · ${acts.size}", NOTHING_FOR_BORA, rows + acts)
     }
 
     /**
@@ -1168,4 +1187,151 @@ internal object Transcripts {
     /** How the driver begins a chunk of the agent's message, and a usage update. */
     private const val AGENT = "agent: "
     private const val USAGE = "context: "
+}
+
+/**
+ * KP S5.10 T3, T8 (D-367, D-369; architecture.md §10.1, §10.6; contracts.md §6 "For S5.10", Amendment 137): what the Admin reads of his
+ * Deputy — a delegation said in plain words before he signs it (`kp delegate <file> --dry`), those in force with their acts and
+ * reversals and the ledger (`kp delegations`), the day's acts in his inbox. Read from the rule set and the folded state; it decides
+ * nothing — whether an item is admitted is the engine's answer, the same the guard gets.
+ */
+internal class DeputyViews(private val office: Office, private val world: FactSource, private val time: (String) -> String) {
+    /**
+     * T3: `--dry` — the delegation [text] as the loader would take it with the set in force: refused, the loader's words and nothing
+     * more; taken, what it admits in plain words — which kinds, from whom, about what — its words, its end and budget, and which of
+     * the items open now it would have covered. Nothing is sent.
+     */
+    fun dry(text: String): List<String> {
+        val id = idOf(text) ?: return listOf("the file names no id: 'id: <small letters, digits and dashes>' — nothing would be written")
+        val name = "$DELEGATIONS$id.yaml"
+        val rules = office.rules
+        val loaded = Rules.load(rules.texts + (name to text))
+        if (loaded is Loaded.Invalid) return listOf("the delegation $id would be refused, and nothing written:") + loaded.problems.map { "   $it" } +
+            "nothing was sent: a dry delegation"
+        val set = (loaded as Loaded.Valid).ruleSet
+        val delegation = set.delegations.getValue(id)
+        val engine = Engine(set)
+        val state = office.state
+        val open = Engine(rules.ruleSet).tickets(state).values.map { it.item }.distinct()
+        val covered = open.filter { item -> engine.admits(state, id, item, facts(engine, state, item)) }
+        return listOf(
+            "delegation $id — ${if (id in rules.ruleSet.delegations) "signed again, it takes the place of the one in force" else "a new one"}",
+            "it admits: " + words(delegation.pattern),
+            "in the Admin's words: " + delegation.words.lines().first() + if ('\n' in delegation.words.trim()) " …" else "",
+            "it ends: " + (delegation.ends?.let { "at $it" } ?: "never by itself — until you take it back (kp undelegate $id)"),
+            "its budget: " + (delegation.budget?.let { "acts a day: ${it.units}, ${if (it.perSeat) "for each seat — the one it acts on, else the one that asks" else "in all"}" }
+                ?: "none of its own — the Deputy's day budget"),
+            "never: a kind reserved to you — " + set.kinds.values.filter { it.reserved == kp.rules.Reserved.YES }.joinToString(", ") { it.name },
+            "items open now: ${open.size}; it would have covered " + if (covered.isEmpty()) "none" else "${covered.size}: " + covered.joinToString(", ") { item -> describe(state, item) },
+            "nothing was sent: a dry delegation",
+        )
+    }
+
+    /**
+     * T3, T8: `kp delegations` — each delegation of the set in force with its words, its end, what is left of its budget today, its
+     * acts and its reversals — one two reversals ended said so — then the ledger: every act and advice, what the Admin did after it.
+     */
+    fun delegations(): List<String> {
+        val ruleSet = office.rules.ruleSet
+        val state = office.state
+        val engine = Engine(ruleSet)
+        val standings = engine.standings(state, clock())
+        val head = if (standings.isEmpty()) listOf("no delegation is in force: the Deputy acts on nothing — every item is yours")
+            else standings.flatMap { standing ->
+                val delegation = ruleSet.delegations.getValue(standing.id)
+                listOf(
+                    "${standing.id} · " + when {
+                        standing.ended -> "ended by ${standing.reversals} reversals — sign it again to give it back"
+                        !standing.inForce -> "its end has come (${delegation.ends})"
+                        else -> "in force" + (delegation.ends?.let { " until $it" } ?: ", until you take it back")
+                    } + " · left today: ${standing.left ?: "unknown"} · acts: ${standing.acts.size} · reversals: ${standing.reversals}",
+                    "   ${delegation.words.lines().first()}",
+                    "   it admits: ${words(delegation.pattern)}",
+                )
+            }
+        val ledger = engine.ledger(state)
+        return head + (if (ledger.isEmpty()) listOf("the ledger: no act and no advice yet") else listOf("the ledger:") + ledger.map { "   " + line(it, state) })
+    }
+
+    /** T8: the acts of the day — the company's day of [now] — each with the line that reverses it: a group of `kp inbox` that asks nothing. */
+    fun actsOfTheDay(state: State, day: (String) -> String): List<Row> {
+        val today = day(office.clock.now().toString())
+        return Engine(office.rules.ruleSet).ledger(state).filter { it.acted && day(it.at) == today }.map { entry ->
+            Row("act ${entry.id}", "${time(entry.at)} · act ${entry.id} · the Deputy, for you, under ${entry.delegation}: ${entry.did} re ${entry.item?.let { describe(state, it) } ?: "—"}" +
+                (entry.answer?.let { " · reversed by $it" } ?: ""),
+                under = if (entry.answer == null) listOf("   ${Views.SUDO} reverse ${entry.id} minor") else emptyList())
+        }
+    }
+
+    private fun line(entry: LedgerEntry, state: State): String =
+        "${time(entry.at)} · ${entry.id} · under ${entry.delegation} · " +
+            (if (entry.acted) "acted: ${entry.did}" else "advised: ${entry.did}") +
+            " · item ${entry.item?.let { describe(state, it) } ?: "—"}" +
+            " · you: " + (entry.answer?.let { if (entry.acted) "reversed it ($it)" else "answered ($it)" } ?: if (entry.acted) "let it stand" else "not yet") +
+            " · " + when (entry.agreed) { true -> "agreed"; false -> "not agreed"; null -> "silence is not agreement" }
+
+    private fun describe(state: State, item: String): String =
+        (state.delivered[item] ?: state.pending[item]?.let { null })?.let { "$item (${it.kind} from ${it.from}${it.stage?.let { stage -> ", $stage" }.orEmpty()})" } ?: item
+
+    /** `now`, the company's zone and the repository of [item]'s stage, as the world supplies them. */
+    private fun facts(engine: Engine, state: State, item: String): Facts =
+        Facts(clock().refs.associateWith { clock()[it]!! } + engine.admitsNeeds(state, item).filter { it.name == REPOSITORY }.mapNotNull { need ->
+            val stage = (need.params[STAGE] as? Need.Param.Known)?.value as? Datum.Text ?: return@mapNotNull null
+            val ref = FactRef(REPOSITORY, mapOf(STAGE to stage))
+            world.observe(ref, stage.value)?.let { ref to it }
+        })
+
+    private fun clock(): Facts = Facts(listOfNotNull(FactRef(NOW, emptyMap()) to Datum.Text(office.clock.now().toString()),
+        office.rules.ruleSet.settings.company?.zone?.let { FactRef(ZONE, emptyMap()) to Datum.Text(it) }).toMap())
+
+    companion object {
+        /** The id a delegation's file gives itself: its line `id: <id>`. */
+        fun idOf(text: String): String? = Regex("(?m)^id:\\s*['\"]?([a-z0-9][a-z0-9-]*)['\"]?\\s*$").find(text)?.groupValues?.get(1)
+
+        /** A pattern in plain words: each requirement, joined by "and". */
+        fun words(pattern: List<Requirement>): String = pattern.joinToString(", and ") { words(it) }
+
+        private fun words(requirement: Requirement): String = when (requirement) {
+            is Requirement.Item -> "${field(requirement.field)} ${comparison(requirement.comparison)}"
+            is Requirement.Any -> "any of (" + requirement.items.joinToString("; ") { words(it) } + ")"
+            is Requirement.Not -> "not (" + words(requirement.item) + ")"
+            else -> requirement.toString()
+        }
+
+        private fun field(field: ItemField): String = when (field) {
+            ItemField.KIND -> "items of the kind"
+            ItemField.SEAT -> "asked by"
+            ItemField.STAGE -> "about the stage"
+            ItemField.PHASE -> "about a stage of the phase"
+            ItemField.EFFORT -> "about a stage of the effort"
+            ItemField.REPOSITORY -> "about a stage of the repository"
+        }
+
+        private fun comparison(comparison: Comparison?): String {
+            comparison ?: return "(any)"
+            val values = when (val value = comparison.value) {
+                is Value.Constant -> listOf(text(value.literal))
+                is Value.Items -> value.items.map { (it as? Value.Constant)?.literal?.let(::text) ?: "?" }
+                else -> listOf("?")
+            }
+            return when (comparison.operator) {
+                Operator.EQ -> values.single()
+                Operator.NE -> "other than ${values.single()}"
+                Operator.IN -> values.joinToString(" or ")
+                else -> "${comparison.operator.key} ${values.joinToString()}"
+            }
+        }
+
+        private fun text(literal: Literal): String = when (literal) {
+            is Literal.Text -> literal.value
+            is Literal.Number -> literal.value.toPlainString()
+            is Literal.Bool -> literal.value.toString()
+            Literal.Null -> "null"
+        }
+
+        private const val NOW = "now"
+        private const val ZONE = "clock.zone"
+        private const val REPOSITORY = "stage.repository"
+        private const val STAGE = "stage"
+    }
 }

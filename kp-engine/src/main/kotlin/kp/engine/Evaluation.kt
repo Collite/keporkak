@@ -30,6 +30,13 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
     val unsupplied = LinkedHashSet<FactRef>()
     /** Counter → its new value, for every counter this judgement moved. */
     val moved = LinkedHashMap<String, Long>()
+    /**
+     * KP S5.10 T5 (D-432): the message is the Deputy's act for the Admin and `engagement.yaml:for_the_admin` admitted it — it stands
+     * over "who may send" and over `{signed: bora}`, and over nothing else; a reserved kind is never so admitted.
+     */
+    var forTheAdmin: Boolean = false
+    /** KP S5.10 T1, T4, T5: the observed fields of the item a delegation's pattern is read against, `{item: …}`; null outside one. */
+    var item: ((kp.rules.ItemField) -> Datum?)? = null
 
     /** The first of [requirements] that fails, evaluated in order; null when none does. */
     fun firstFailure(requirements: List<Requirement>): Requirement? = requirements.firstOrNull { !holds(it) }
@@ -41,7 +48,8 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
         is Requirement.Reply -> compare(reply(requirement.field), requirement.comparison)
         is Requirement.Counter -> compare(Datum.of(counter(requirement.name)), requirement.comparison)
         is Requirement.Attest -> requirement.name in attested()
-        is Requirement.Signed -> context.message?.signed == true && context.message.from == requirement.signer
+        is Requirement.Signed -> (context.message?.signed == true && context.message.from == requirement.signer) || (forTheAdmin && requirement.signer == BORA)
+        is Requirement.Item -> compare(item?.invoke(requirement.field), requirement.comparison)
         is Requirement.Operation -> context.operation == requirement.operation && context.ok == (requirement.outcome == kp.rules.Outcome.OK)
         is Requirement.Any -> requirement.items.any { holds(it, blocks) }
         is Requirement.Not -> !holds(requirement.item, blocks)
@@ -93,7 +101,8 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
     private fun field(field: MessageField): Datum? = context.message?.let {
         when (field) {
             MessageField.BY -> Datum.Text(it.by)
-            MessageField.FROM -> Datum.Text(it.from)
+            // KP S5.10 T5 (D-432): the Deputy's act for the Admin is read as his — "for the Admin" — by the kind's own guard.
+            MessageField.FROM -> Datum.Text(if (forTheAdmin) BORA else it.from)
             MessageField.TO -> Datum.Text(it.to)
             MessageField.STAGE -> it.stage?.let(Datum::Text)
             MessageField.THREAD -> Datum.Text(it.thread)

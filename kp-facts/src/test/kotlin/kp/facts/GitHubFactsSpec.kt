@@ -32,7 +32,7 @@ class GitHubFactsSpec : FreeSpec({
                 "whole.again", "whole.red_cases")
         }
 
-        vocabulary.size shouldBe 21
+        vocabulary.size shouldBe 22 // KP S5.10: and `pr.merge_commit`
         GitHubFacts.ANSWERED.keys.sorted() shouldBe vocabulary.sorted()
         gitHubSpecNames() shouldContainAll vocabulary
     }
@@ -51,6 +51,15 @@ class GitHubFactsSpec : FreeSpec({
             states() shouldBe listOf(false, true, false)
             toy.pullRequests()
             states() shouldBe listOf(false, false, false)
+        }
+    }
+
+    "`pr.merge_commit` is the commit GitHub merged the stage's pull request as; unknown while it is open or closed unmerged (KP S5.10 T11)" {
+        Toy(tempdir()).use { toy ->
+            toy.pullRequests(pull("merge_commit_sha" to "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"))
+            toy.observe("pr.merge_commit").value shouldBe "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+            toy.pullRequests(pull("state" to "open", "closed_at" to null, "merged_at" to null))
+            toy.observe("pr.merge_commit").missing!! shouldContain "not merged"
         }
     }
 

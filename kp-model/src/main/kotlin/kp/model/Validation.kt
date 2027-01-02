@@ -47,6 +47,8 @@ private val messageFields = common + mapOf(
     "pointers" to array(pointer),
     "args" to objectValue, "deadline" to nullable(timestamp), "created" to timestamp,
     "signed" to { it is JsonPrimitive && !it.isString && it.booleanOrNull != null },
+    // KP S5.10 T5 (D-432; contracts.md §2.1 "For S5.10", Amendment 137): the delegation the Deputy's act for the Admin is under.
+    "under" to pattern("^[a-z0-9][a-z0-9-]*$"),
     "by" to pattern("^(seat:[a-z][a-z0-9-]*|robot:[A-Z]+-[0-9]+|bora-cli|effect:[A-Z][A-Z_]*-[0-9]+|expiry:[a-z][a-z-]*|mailroom|hand:[a-z][a-z0-9-]*|script:[a-z][a-z0-9-]*)$")
 )
 /**

@@ -35,8 +35,12 @@ internal fun readSettings(doc: Doc, node: Node, company: Boolean, gauges: Map<St
     }?.toMap().orEmpty()
     val phases = byPhase("phases")
     val waiting = byPhase("waiting")
+    // KP S5.10 T11 (D-379): by a kind reserved per repository, the repositories a delegation may admit it for — the company's only.
+    val delegable = if (!company) emptyMap() else doc.mapping(fields["delegable"], null, "delegable")?.entries?.mapNotNull { (kind, value) ->
+        doc.texts(value, null, "delegable.$kind")?.let { kind to it }
+    }?.toMap().orEmpty()
     fields.close()
-    return ScopeSettings(positions, zone, allotments, phases, waiting)
+    return ScopeSettings(positions, zone, allotments, phases, waiting, delegable)
 }
 
 /** The positions of one block, gauge by gauge: `{position, by, at, now}`, the position a built one of the gauge's table. */

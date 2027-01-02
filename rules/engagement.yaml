@@ -138,6 +138,7 @@ read_with_a_retire:  # S5.17 (#203): a seat's unread messages of these kinds are
 - break
 refusals_not_counted:  # S5.17 (D-480): a refusal for no fault of the seat — no slot open — is not counted in its refusals.today (POOL-4)
 - budget.slot_open
+- delegation.item_open  # S5.10 T6, T8: the Admin answered while the Deputy's seat was thinking — his word stands, the act is refused quietly
 - unreadable  # S6.7 (D-496): any fact its reader could not read — a file's line the seat did not write; the refusal names it
 - pr.whole_check  # S6.7 T7 (D-496): a merge asked while the whole check runs, or before it is green, is no fault of the seat
 # S5.5 (D-407, D-415 to D-417; architecture.md §10.3): a cap of the first set is also a budget — who owns it, how much there is to
@@ -202,6 +203,11 @@ budgets:
     roles: [coder]
     owner: reports_to
     window: stage
+  deputy_acts:  # S5.10 (D-370): the Deputy's acts of a day under a delegation that has no budget of its own; the Admin's
+    per: office
+    owner: bora
+    allotment: 10
+    window: day
 turns:  # S5.5 (D-417): where the turn a kind wakes is booked — by budget, the kinds whose delivery woke the seat; a budget of seats books
   # only a seat of its roles. wake: a robot's wake of its own seat. default: any other turn — the stage's. Tokens are counted and shown.
   default: turns
@@ -245,6 +251,35 @@ second_key:  # U-6: the autonomous merge guard
       fact: roster.floor_rank
   otherwise:
     class: B
+# S5.10 (D-369, D-370, D-432, D-433; architecture.md §10.6): the Deputy acts for the Admin only under a delegation he signed, and
+# only when this guard holds — the guard holds the Deputy, not its model. A message of a kind the Admin sends, from the Deputy's seat,
+# naming a delegation (`under`) and the item it answers (`re`), stands over "who may send" and "signed by the Admin" when every
+# requirement below holds; the first that fails refuses it, named. A reserved kind is never his to send.
+for_the_admin:
+  rule: 'the Deputy acts for the Admin under a delegation only while the item waits for him, the kind is not reserved to his own
+    signature, the item is no ruling-request a seat asked, the delegation is in force and not ended by reversals, its pattern
+    admits the item, and its budget has a unit left'
+  role: deputy
+  require:
+  - fact: delegation.item_open  # the Admin answered first: his word stands — refused, and not counted (refusals_not_counted)
+  - not:
+      fact: kind.reserved
+  - not:  # the Admin's limit (m-dsk-038501): a ruling-request a seat asked is his alone; a robot's stays delegable. The loader refuses a pattern that could admit one
+      fact: delegation.asked_by_a_seat
+      kind: ruling-request
+  - fact: delegation.in_force
+  - fact: delegation.reversals
+    kind: reverse
+    signed_by: delegate  # signed again, a delegation two reversals ended is given back
+    lt:
+      engagement: delegations.reversals_to_end
+  - fact: delegation.admits  # the pattern, checked again at the act: the words the Deputy read can only narrow (D-382)
+  - fact: delegation.left
+    budget: deputy_acts  # its own budget where it has one; else the Deputy's day budget
+    gt: 0
+delegations:  # S5.10: the numbers of the delegations (D-369, D-370). No item waits on the Deputy's seat: it is the Admin's from its delivery (T6)
+  reversals_to_end: 2  # two reversals under one delegation end it; signed again, it is given back (T9)
+  agreements_to_propose: 10  # after ten agreements in a row on one kind the Deputy may propose a delegation (T10)
 # S5.8 (D-418, D-419, D-457; architecture.md §10.4): a gauge is a table, position to values; the Admin chooses a position with one
 # signed line — `sudo kp gauge <name> <position>` — for the company, the project or a phase, and it is in force at the next judgement.
 # A gauge only chooses among the values written here: it adds no arrow and no kind. Every table builds two columns, the presets:

@@ -402,6 +402,21 @@ exceptions:
     code: '"budget-set"'
     line: 'const val BUDGET_SET = "budget-set"'
     reason: 'S5.8 T10 (Amendment 132): `kp budget set` submits the Admin''s kind `budget-set` as he typed it — a command''s name and its kind; the mailroom judges it'
+  - shape: kind
+    in: KpCommands.Companion.DELEGATE
+    code: '"delegate"'
+    line: 'const val DELEGATE = "delegate"'
+    reason: 'S5.10 T3 (Amendment 137): the command `kp delegate` submits the Admin''s kind `delegate` of its own name, the file he wrote as its text — a command''s name and its kind, as `kp gauge` sends `gauge-move`; the mailroom judges it, and the loader judges the file'
+  - shape: kind
+    in: KpCommands.Companion.UNDELEGATE
+    code: '"undelegate"'
+    line: 'const val UNDELEGATE = "undelegate"'
+    reason: 'S5.10 T3 (Amendment 137): the command `kp undelegate` submits the Admin''s kind `undelegate` of its own name, the id he typed — a command''s name and its kind; the mailroom judges it'
+  - shape: kind
+    in: KpCommands.Companion.ADMIN_MERGE
+    code: '"admin-merge"'
+    line: 'const val ADMIN_MERGE = "admin-merge"'
+    reason: 'S5.10 T11 (Amendment 137): the command `kp admin-merge` submits the Admin''s kind `admin-merge` of its own name, the stage and his reason — a command''s name and its kind; the mailroom judges it, and the merge is its arrows'
   - shape: timer
     in: KpCommands.handWait
     code: 'java.time.Duration.ofMillis(HAND_WAIT_MILLIS)'

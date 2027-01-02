@@ -1,0 +1,218 @@
+# KP S5.10 T9 (D-369; architecture.md §10.6): two reversals under one delegation end it. The Deputy re-seats a gone coder, twice,
+# for the Admin under the delegation `first` (DEP-17, for_the_admin); he reverses each act — a seat re-seated stays re-seated, and
+# the reversal says so in words. At the second the Deputy's robot tells him the delegation is ended (DEP-16); its file is not
+# edited. The Deputy's next act under it is refused, naming delegation.reversals: it is read from the log, so it stays ended over
+# a restart, until he signs the delegation again. The delegation's facts are supplied; kp-engine's TheDeputysActAndItsGuardSpec
+# computes them through the real judgement (its reversals case).
+name: two-reversals-end-a-delegation
+stage: S9.9
+initial: building
+final: building
+seats:
+  coder-1: coder
+  deputy-1: deputy
+seats_start: ready
+facts:
+  seat.process_gone: false
+  seat.protocol_closed: false
+  seat.tool_call_open_for: 0
+  seat.inbox_replayed: true
+  bora.present: true  # the Deputy acts whether the Admin is here or not
+  delegation.admits: true
+  delegation.item_open: true
+  kind.reserved: false
+  delegation.in_force: true
+  delegation.reversals: 0
+  delegation.left: 1
+steps:
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-1
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    seats:
+      coder-1: gone
+- operation: seat.reseat
+  request: gone-1
+  result: failed
+  expect:
+    rules:
+    - POOL-22
+    sends:
+    - ruling-request
+- id: ask-1
+  who: pool
+  by: robot:POOL-22
+  kind: ruling-request
+  args:
+    seat: coder-1
+    default: reseat
+    citation: SEAT-43
+  expect:
+    rules:
+    - DEP-17
+    wakes:
+    - act
+- id: act-1
+  who: deputy-1
+  kind: ruling
+  under: first
+  re: ask-1
+  args:
+    outcome: reseat
+    seat: coder-1
+  facts:
+    seat.process_gone: false
+  expect:
+    transitions:
+    - FLAG_THREAD-01
+    - SEAT-43
+- operation: seat.reseat
+  request: act-1
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    seats:
+      coder-1: ready
+- id: reverse-1
+  who: bora
+  kind: reverse
+  signed: bora
+  re: act-1
+  args:
+    digest_item: act-1
+    severity: minor
+  facts:
+    bora.present: true
+    delegation.reversals: 1
+    delegation.of_act: first
+  expect:
+    rules: []
+- who: daemon
+  event:
+    fact: seat.process_gone
+  trigger:
+    seat: coder-1
+  facts:
+    seat.process_gone: true
+  expect:
+    rules:
+    - POOL-1
+    sends:
+    - seat-gone
+- id: gone-2
+  who: pool
+  by: robot:POOL-1
+  kind: seat-gone
+  args:
+    seat: coder-1
+  expect:
+    seats:
+      coder-1: gone
+- operation: seat.reseat
+  request: gone-2
+  result: failed
+  expect:
+    rules:
+    - POOL-22
+    sends:
+    - ruling-request
+- id: ask-2
+  who: pool
+  by: robot:POOL-22
+  kind: ruling-request
+  args:
+    seat: coder-1
+    default: reseat
+    citation: SEAT-43
+  expect:
+    rules:
+    - DEP-17
+    wakes:
+    - act
+- id: act-2
+  who: deputy-1
+  kind: ruling
+  under: first
+  re: ask-2
+  args:
+    outcome: reseat
+    seat: coder-1
+  facts:
+    seat.process_gone: false
+  expect:
+    transitions:
+    - FLAG_THREAD-01
+    - SEAT-43
+- operation: seat.reseat
+  request: act-2
+  result: ok
+  expect:
+    sends:
+    - re-seated
+- who: pool
+  by: robot:POOL-14
+  kind: re-seated
+  args:
+    seat: coder-1
+  expect:
+    seats:
+      coder-1: ready
+- id: reverse-2
+  who: bora
+  kind: reverse
+  signed: bora
+  re: act-2
+  args:
+    digest_item: act-2
+    severity: minor
+  facts:
+    bora.present: true
+    delegation.reversals: 2
+    delegation.of_act: first
+  expect:
+    rules:
+    - DEP-16
+    sends:
+    - delegation-ended
+- who: deputy
+  by: robot:DEP-16
+  kind: delegation-ended
+  args:
+    delegation: first
+    reversals: 2
+- id: act-3
+  who: deputy-1
+  kind: ruling
+  under: first
+  re: ask-2
+  args:
+    outcome: reseat
+    seat: coder-1
+  facts:
+    delegation.reversals: 2
+  expect:
+    refused: true
+    refused_by: for_the_admin
+    refusal_contains: delegation.reversals

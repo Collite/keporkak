@@ -19,7 +19,38 @@ class RuleSet internal constructor(
      * two roots beside the product's rule files — as the commit of the last settings write holds them; none before the first.
      */
     val settings: Settings = Settings.NONE,
+    /**
+     * KP S5.10 T1 (D-430, D-432; architecture.md §10.6; contracts.md §3 "For S5.10", Amendment 137): the delegations the company's
+     * settings hold, by id — each a file read at the commit of the last settings write, as the settings are. None before the first.
+     */
+    val delegations: Map<String, Delegation> = emptyMap(),
 )
+
+/**
+ * KP S5.10 T1 (D-367, D-370, D-382, D-430): one delegation — the Admin's instruction to the Deputy. [id] the file's name; [words] his
+ * own words, which the Deputy's seat reads and which can only narrow; [pattern] what it covers, requirements of the form `{item: …}`
+ * (and `any`, `not`) over the item's observed fields alone, all of which must hold; [ends] the end he gave — an instant, or a date at
+ * whose start in the company's zone it ends — none: it stands until he takes it back; [budget] its own, none: the Deputy's day budget.
+ */
+data class Delegation(val id: String, val words: String, val pattern: List<Requirement>, val ends: String? = null, val budget: DelegationBudget? = null)
+
+/**
+ * KP S5.10 T7: a delegation's own budget — [units] acts a day, for each seat ([perSeat]) — the seat an act names, else the one that
+ * asked its item — or for all of them together.
+ */
+data class DelegationBudget(val units: Int, val perSeat: Boolean)
+
+/**
+ * KP S5.10 T2 (D-367, D-369, D-433): a kind's `reserved` mark — what the Admin sends says whether only his own signature may send it.
+ * [PER_REPOSITORY]: reserved, but for the repositories the company's settings name for it (`admin-merge`, D-379, D-462).
+ */
+enum class Reserved(val key: String) { NO("false"), YES("true"), PER_REPOSITORY("per-repository") }
+
+/**
+ * KP S5.10 T1 (D-382, D-430): the observed fields of an item a delegation's pattern may read, `{item: <field>}` — its kind, the effort,
+ * phase and stage it is about, the stage's repository, and the seat that asks. Nothing of its text: the words of an item are no field.
+ */
+enum class ItemField(val key: String) { KIND("kind"), EFFORT("effort"), PHASE("phase"), STAGE("stage"), REPOSITORY("repository"), SEAT("seat") }
 
 /** The parties that are not seats (contracts.md §1): a `to:` may name one, and none of them is a seat. */
 val PARTIES: Set<String> = setOf("bora", "daemon", "mailroom", "ledger", "board")
@@ -122,6 +153,8 @@ data class Kind(
     val effects: List<Effect> = emptyList(),
     /** KP S5.8 T5: `max_fires: {gauge: <name>}` — the cap read through the gauge; [maxFires] is then null. */
     val maxFiresGauge: String? = null,
+    /** KP S5.10 T2: `reserved` — said by every kind the Admin sends, by no other; null where the file says nothing. */
+    val reserved: Reserved? = null,
 )
 
 /**
@@ -145,6 +178,13 @@ data class Role(
     /** S5.4 T1: beside the line — manages nobody, is asked. */
     val beside: Boolean = false,
 )
+
+/**
+ * KP S5.10 T5 (D-432, D-433; architecture.md §10.6): `engagement.yaml:for_the_admin` — a message of a kind the Admin sends, from a seat of
+ * [role] and naming a delegation (`under`), is his act for him when every requirement of [require] holds: the guard holds the Deputy,
+ * not its model. [rule] is the prose a refusal quotes.
+ */
+data class ForTheAdmin(val rule: String?, val role: String, val require: List<Requirement>)
 
 /** S5.4 T1: the role a sender — a role, or a seat `<role>-…` — holds, as the engine's `roleOwns` reads it; null for none. */
 fun Engagement.roleOf(sender: String): String? = roles.keys.firstOrNull { sender == it || sender.startsWith("$it-") }
@@ -220,6 +260,8 @@ data class Engagement(
     val presets: List<String> = emptyList(),
     /** KP S5.8 T4 (D-418, D-419): `gauges` — each by its name, in the file's order. The autonomy profiles are the gauge of classes. */
     val gauges: Map<String, Gauge> = emptyMap(),
+    /** KP S5.10 T5 (D-432): `for_the_admin` — what admits the Deputy's act under a delegation; null, no act for the Admin is admitted. */
+    val forTheAdmin: ForTheAdmin? = null,
 ) {
     /**
      * The blocks of requirements a `{holds: …}` may name, by name — `second_key`. `stop_gate` is none (contracts.md §4.1,
@@ -307,6 +349,11 @@ data class ScopeSettings(
      * hand-over (S5.9), and the phase's position in force ([phases]) stays as it is until then.
      */
     val waiting: Map<String, Map<String, Moved>> = emptyMap(),
+    /**
+     * KP S5.10 T11 (D-379, D-433, D-462): `delegable` — by a kind reserved per repository, the repositories where a delegation may
+     * admit it: `admin-merge` the one such kind. The company's only; empty unless the Admin names one.
+     */
+    val delegable: Map<String, List<String>> = emptyMap(),
 )
 
 /** KP S5.8 T7, T8, T13: a gauge's position as its move wrote it: who moved it and when, and whether it was said `--now`. */
@@ -411,7 +458,14 @@ data class Robot(
     val thresholds: Map<String, Literal>,
     /** Prose the persona reads; never executed. */
     val limits: List<String>,
+    /**
+     * KP S5.10 T4 (D-431; contracts.md §8 "For S5.10", Amendment 137): `intercept_when` — while it holds, the robot takes what its
+     * [intercepts] name and keeps it; once it fails, what it kept is let go. Null: while the robot is active, as before.
+     */
+    val interceptWhen: Requirement? = null,
 ) {
+    /** What keeps what the robot intercepts: its `intercept_when`, else its `active_when`. */
+    val intercepting: Requirement get() = interceptWhen ?: activeWhen
     companion object {
         /** The order of a robot file refused for its `order:`: asked last. */
         const val UNORDERED = Int.MAX_VALUE

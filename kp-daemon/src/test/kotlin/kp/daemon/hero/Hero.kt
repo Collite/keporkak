@@ -162,6 +162,8 @@ class Hero(
                     val subject = (args["seat"] as? Datum.Text)?.value ?: ask.stage.takeIf { per == kp.rules.BudgetScope.STAGE }
                     kp(*listOfNotNull("budget", budget, "+$units", subject).toTypedArray(), root = ask.signed)
                 }
+                // KP S5.10 T11: the Admin's merge is `kp admin-merge <stage> --reason <text>`.
+                "admin-merge" -> kp("admin-merge", ask.stage, "--reason", (args.getValue("reason") as Datum.Text).value, root = ask.signed)
                 else -> throw WalkFailure("step ${ask.number}: Bora has no command for ${ask.kind}")
             }
             said += "kp ${ask.kind}: ${ran.text.trim()}"

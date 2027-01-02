@@ -1484,7 +1484,8 @@ class Walk:
         if "any" in requirement:return any(self.holds(item,blocks) for item in requirement["any"])
         if "not" in requirement:return not self.holds(requirement["not"],blocks)
         if "attest" in requirement:return requirement["attest"] in self.ctx.get("args",{}).get("attest",[])
-        if "signed" in requirement:return requirement["signed"]=="bora" and self.ctx.get("signed")=="bora" and self.ctx.get("role")=="bora"
+        # KP S5.10 T5: the Deputy's act for the Admin, admitted by for_the_admin, stands over {signed: bora}.
+        if "signed" in requirement:return requirement["signed"]=="bora" and ((self.ctx.get("signed")=="bora" and self.ctx.get("role")=="bora") or bool(self.ctx.get("for_the_admin")))
         if "fact" in requirement:actual=self.fact(requirement)
         elif "arg" in requirement:actual=path_value(self.ctx.get("args",{}),requirement["arg"])
         elif "msg" in requirement:actual=self.ctx.get(requirement["msg"],MISSING)
@@ -1696,7 +1697,20 @@ class Walk:
             kind_name=step["kind"]
             if kind_name not in K:raise WalkError(f"unknown kind '{kind_name}'")
             kind=K[kind_name];who=step.get("who",kind["from"].split("|")[0].strip());role=self.definition.get("seats",{}).get(who,who)
-            if role not in {part.strip() for part in kind["from"].split("|")}:raise Refusal(kind_name,f"role '{role}' may not send '{kind_name}'")
+            senders={part.strip() for part in kind["from"].split("|")}
+            # KP S5.10 T5 (D-432): a step that names a delegation (`under`) is the Deputy's act for the Admin — of a kind he sends, from a
+            # seat of for_the_admin's role; its requirements are judged first, as the engine judges them, and it then stands over who
+            # may send and over {signed: bora}. Only that role's seat names a delegation.
+            under=step.get("under");block=E.get("for_the_admin") or {};for_the_admin=False
+            if under is not None:
+                if role!=block.get("role"):raise Refusal(kind_name,f"under: only {block.get('role') or 'no role'}'s seat names a delegation")
+                if "bora" in senders:
+                    reply_id=step.get("re");reply=self.messages.get(reply_id,{}) if isinstance(reply_id,str) else (reply_id or {})
+                    self.ctx={"from":who,"kind":kind_name,"role":role,"by":step.get("by",who),"args":step.get("args",{}),"signed":None,"stage":self.stage,"re":reply,"reply_id":reply_id,"under":under,"trigger":{"args":step.get("args",{}),"from":who,"stage":self.stage}}
+                    failure=self.require(block.get("require",[]))
+                    if failure is not None:raise Refusal("for_the_admin",f"for_the_admin requirement failed: {failure}")
+                    for_the_admin=True
+            if not for_the_admin and role not in senders:raise Refusal(kind_name,f"role '{role}' may not send '{kind_name}'")
             args=step.get("args",{})
             # S5.17 T7: a robot's send step names the args it checks; the texts of the rule's send it leaves out are the rule's.
             if str(step.get("by",who)).startswith("robot:"):
@@ -1706,7 +1720,8 @@ class Walk:
             if error:raise Refusal(kind_name,error)
             reply_id=step.get("re")
             reply=self.messages.get(reply_id,{}) if isinstance(reply_id,str) else (reply_id or {})
-            self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":args,"signed":step.get("signed"),"stage":self.stage,"re":reply,"reply_id":reply_id,"trigger":{"args":args,"from":who,"stage":self.stage}}
+            self.ctx={"kind":kind_name,"from":who,"role":role,"by":step.get("by",who),"args":args,"signed":step.get("signed"),"stage":self.stage,"re":reply,"reply_id":reply_id,"trigger":{"args":args,"from":who,"stage":self.stage},
+                      **({"under":under,"for_the_admin":True} if for_the_admin else {"under":under} if under is not None else {})}
             destination=kind["to"]
             # S5.4 T3: `to: {manager: from}` is the sender's manager — its role's asks_first, else its reports_to.
             if isinstance(destination,dict) and destination.get("manager")=="from":default=manager_of(role)
@@ -1813,7 +1828,8 @@ class Walk:
         def robot_of(by):return next(robot for _,robot in ROBOTS if any("robot:"+rule["id"]==by for rule in robot["rules"]))
         def active(by):
             self.robot=robot_of(by)
-            try:return self.holds(self.robot["active_when"])
+            # KP S5.10 T4: what keeps what the robot intercepts — its intercept_when, else its active_when.
+            try:return self.holds(self.robot.get("intercept_when",self.robot["active_when"]))
             finally:self.robot=None
         for request_id,held in sorted(((key,message) for key,message in self.messages.items() if message.get("status")=="held"),key=lambda item:item[1]["tick"]):
             if any(active(by) for by in held.get("held_by",[])):continue

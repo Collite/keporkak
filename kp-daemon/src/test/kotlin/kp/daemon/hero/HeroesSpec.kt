@@ -290,41 +290,12 @@ class HeroesSpec : FreeSpec({
             rules.kinds.values.flatMap { kind -> List(kind.require.size) { "${kind.name}#${it + 1}" } }
         sweep.onMaster shouldBe requirements.size
         sweep.swept shouldBe (requirements - sweep.exceptions.map { it.requirement }.toSet()).size
+        // KP S5.10: the Deputy's kinds and arrows counted in — the delegations' and the ledger's reason new.
         sweep.reasons() shouldBe listOf(
-            "100 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
-                "T-01#1-6 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
-                "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-96#4-5 (qa-report), T-97#4-5 (qa-report), T-98#4-5 (qa-report), " +
-                "T-99#4-5 (qa-report), T-100#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
-                "T-30#1 (ruling), T-31#1 (ruling), T-126#1,4 (ruling), T-127#1,4 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1-2 (stage-exit), T-47#1 (deploy-done), T-48#1-2 (stage-exit), " +
-                "T-50#3 (deploy-failed), T-51#1-2 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), " +
-                "T-60#1 (re-seated), T-113#1-7 (merge), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-3 (seat-gone), " +
-                "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-4 (phase-exit-request), PHASE-02#1 (approval), PRESENCE-04#1 (gauge-move), PRESENCE-05#1 (budget-set)",
-            // S6.6 T5: T-126 and T-127, a merge by the Admin's hand — #1 his signature, #4 the pull request merged, which the kind asks in an `any`.
-            // KP S5.8 T7, T10: PRESENCE-04 and -05 ask settings.write on the Admin's signed gauge-move and budget-set, each signed as its kind is.
-            // S5.17: part A takes the count of STATUS entries out of T-44, T-48, T-51 and PHASE-01; SEAT-67 is judged on seat.start's result.
-            // S4.5: T-113, the adapter's merge, beside T-35: #1-7 under the kind, #8 and #10 tell it from T-38 and T-35, #9 and
-            // #11 named under T-35, the first candidate of passed.
-            // S4.23: T-96 to T-100, a qa-report taken beside T-15 — a pass or a fail from building, candidate_deployed and fix_round:
-            // #1 its outcome tells it from its twin, #2-3 are named under the first candidate of its state, #4-5 under the kind.
-            // S4.13: T-86 to T-88, a failed push at an exit's tail, each beside the transition of its exit. S4.14: T-89 to T-92 and
-            // PHASE-05, a conflict the push met, each beside the failed push it tells apart from T-86 to T-88 by project.push_conflict.
-            // S4.21: T-93 to T-95, a step of an exit's tail that failed before the push, each beside the failed push of its state.
-            // S4.2: T-101 and T-102, a roll and a revert that failed, each beside the roll or revert that ended ok.
-            // S4.26: T-104 to T-109, T-111 and T-112, the results of run.keep, office.build and office.swap judged once the stage
-            // is exited — T-110, Bora's ruling swap, is a message's and swept. S4.5: T-114 and T-115, the conformance's result.
-            "70 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, " +
-                "T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-89#1-2, T-86#1-2, T-93#1, T-63#1, T-64#1, T-90#1-2, T-87#1-2, T-94#1, " +
-                "T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, T-104#1, T-105#1, T-106#1, T-107#1, T-108#1, T-109#1, T-111#1, T-112#1, T-114#1, T-115#1, T-119#1, T-120#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, SEAT-67#1, " +
-                "PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
-            "23 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): " +
-                "T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55), T-113#9,11 (T-35)",
-            // S5.6 T11: FLAG_THREAD-07 (an ask for an act, its default done) and -08 (any other ruling asked) tell a ruling-request apart.
-            // KP S5.8 T5: T-24 reads the gauge fix_rounds from below (#3: under it T-21 fires) and the grant's round from above (#4: at it
-            // T-29 fires); T-29 and T-34 read the gauge too (#4: under it T-21 fires) — the ladder's arrows stay apart.
-            "24 · it tells two candidates from the same state apart: breaking it fires the other: " +
-                "T-15#1 (T-98), T-96#1 (T-99), T-97#1 (T-100), T-98#1 (T-15), T-99#1 (T-96), T-100#1 (T-97), T-21#3 (T-24), T-24#3 (T-21), T-24#4 (T-29), T-25#1 (T-26), T-26#1 (T-25), " +
-                "T-29#3 (T-34), T-29#4 (T-21), T-34#3 (T-29), T-34#4 (T-21), T-35#8 (T-38), T-35#10 (T-113), T-38#1 (T-35), T-70#1 (T-72), T-72#1 (T-70), T-113#8 (T-38), T-113#10 (T-35), " +
-                "FLAG_THREAD-07#1 (FLAG_THREAD-08), FLAG_THREAD-08#1 (FLAG_THREAD-07)",
+            "102 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: T-01#1-6 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-96#4-5 (qa-report), T-97#4-5 (qa-report), T-98#4-5 (qa-report), T-99#4-5 (qa-report), T-100#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), T-30#1 (ruling), T-31#1 (ruling), T-126#1,4 (ruling), T-127#1,4 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1-2 (stage-exit), T-47#1 (deploy-done), T-48#1-2 (stage-exit), T-50#3 (deploy-failed), T-51#1-2 (stage-exit), T-53#1 (ruling), T-54#1 (ruling), T-55#1 (ruling), T-56#1 (ruling), T-59#1-2 (seat-gone), T-60#1 (re-seated), T-113#1-7 (merge), T-80#1-2 (seat-gone), T-81#1-2 (seat-gone), T-82#1-2 (seat-gone), T-84#1 (ruling), T-85#1 (ruling), FLAG_THREAD-01#1 (ruling), FLAG_THREAD-02#1 (hold), FLAG_THREAD-03#1 (ruling), SEAT-03#1 (assign), SEAT-06#1-3 (seat-gone), SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-4 (phase-exit-request), PHASE-02#1 (approval), PRESENCE-04#1 (gauge-move), PRESENCE-05#1 (budget-set), PRESENCE-06#1 (delegate), PRESENCE-07#1 (undelegate)",
+            "72 · judged on an operation's result, which no message carries: nothing is refused — a result that breaks it fires nothing: T-03#1, T-05#1, T-36#1, T-37#1-2, T-39#1-2, T-41#1, T-42#1, T-43#1-2, T-45#1, T-46#1-2, T-49#1, T-52#1, T-58#1, T-61#1, T-62#1, T-89#1-2, T-86#1-2, T-93#1, T-63#1, T-64#1, T-90#1-2, T-87#1-2, T-94#1, T-65#1, T-66#1, T-91#1-2, T-88#1-2, T-95#1, T-67#1, T-68#1, T-69#1, T-92#1-2, T-71#1, T-73#1, T-101#1, T-102#1, T-104#1, T-105#1, T-106#1, T-107#1, T-108#1, T-109#1, T-111#1, T-112#1, T-114#1, T-115#1, T-119#1, T-120#1, ADMIN_MERGE-03#1, ADMIN_MERGE-04#1, SEAT-02#1, SEAT-04#1, SEAT-05#1, SEAT-41#1, SEAT-42#1, SEAT-15#1, SEAT-67#1, PHASE-03#1, PHASE-04#1, PHASE-05#1-2",
+            "25 · a later candidate from the same state: when none fires, the refusal names the first candidate's first failure (contracts.md §4.1): T-14#1 (T-13), T-98#2-3 (T-15), T-99#2-3 (T-96), T-100#2-3 (T-97), T-20#1-3 (T-19), T-23#1-2 (T-21), T-24#1-2 (T-21), T-29#1-2 (T-21), T-31#2 (T-30), T-34#1-2 (T-21), T-54#2 (T-53), T-56#2 (T-55), T-113#9,11 (T-35), ADMIN_MERGE-02#1,3 (ADMIN_MERGE-01)",
+            "25 · it tells two candidates from the same state apart: breaking it fires the other: T-15#1 (T-98), T-96#1 (T-99), T-97#1 (T-100), T-98#1 (T-15), T-99#1 (T-96), T-100#1 (T-97), T-21#3 (T-24), T-24#3 (T-21), T-24#4 (T-29), T-25#1 (T-26), T-26#1 (T-25), T-29#3 (T-34), T-29#4 (T-21), T-34#3 (T-29), T-34#4 (T-21), T-35#8 (T-38), T-35#10 (T-113), T-38#1 (T-35), T-70#1 (T-72), T-72#1 (T-70), T-113#8 (T-38), T-113#10 (T-35), ADMIN_MERGE-02#2 (ADMIN_MERGE-01), FLAG_THREAD-07#1 (FLAG_THREAD-08), FLAG_THREAD-08#1 (FLAG_THREAD-07)",
             "5 · judged when a deadline passes, which no message carries: nothing is refused — an expiry that breaks it fires nothing: T-32#1, FLAG_THREAD-04#1-2, FLAG_THREAD-05#1-2",
             "5 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome), budget-set#2 (units)",
             "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
@@ -338,6 +309,7 @@ class HeroesSpec : FreeSpec({
                 "tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",
             // KP S5.5 T6: `top-up`'s guard reads what is left of a budget, from records no world of the sweep holds.
             "3 · a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5): top-up#1-3 (top-up)",
+            "3 · a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10): advice#1-2 (advice), delegation-proposal#1 (delegation-proposal)",
         )
         // A case is swept only when the refusal names the requirement's owner as well as its form (review-018 B1): a
         // transition's copy of its kind's requirement is refused under the kind's name, and one of T-21's under T-21's.

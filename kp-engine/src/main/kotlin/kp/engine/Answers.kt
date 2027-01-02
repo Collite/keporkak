@@ -54,6 +54,8 @@ internal class Answers(private val evaluation: Evaluation) {
             // KP S5.8 T11: what is left of the budget for the judgement's subject, as the gauge that sets its limit says it — where the
             // cap decides, the table's value less what was spent in the window.
             "budget.left" -> param("budget")?.let { name -> evaluation.left(name)?.let { Datum.of(it) } }
+            // KP S5.10: a delegation, its act and its ledger (Delegating).
+            in DELEGATION_FACTS -> Delegating(evaluation).answer(ref)
             else -> null
         }
     }
@@ -167,6 +169,9 @@ internal fun machineRead(fact: String): String? = when (fact) {
 }
 
 internal const val NOW = "now"
+/** KP S5.10: the facts [Delegating] answers. */
+private val DELEGATION_FACTS = setOf("delegation.of_act", "delegation.named", "delegation.in_force", "delegation.admits", "delegation.left", "delegation.reversals",
+    "delegation.item_open", "delegation.asked_by_a_seat", "kind.reserved", "ledger.agreements_in_a_row")
 internal const val BORA = "bora"
 internal const val PRESENT = "present"
 private const val STAGES = "stages"
