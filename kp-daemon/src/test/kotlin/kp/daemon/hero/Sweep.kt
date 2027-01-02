@@ -281,6 +281,13 @@ private class Sweeper(private val root: Path) {
             val params = mapOf("repo" to Datum.Text("kp-toy"), "run" to Datum.Text("19911"))
             return Sweep.Control(transition.id, satisfied(transition.require.drop(1), world), World.Trigger.Changed(requirement.fact.name, value, params, CASE_STAGE))
         }
+        // KP S6.7 T8: the whole check's run is reported about the case's stage with its repository and its run — '' for a start
+        // GitHub did not make; the rest of T-128 to T-131 is made to hold.
+        if (requirement.fact.name == "whole.run") {
+            val run = if (value == Datum.Text("not_started")) "" else "19930"
+            val params = mapOf("stage" to Datum.Text(CASE_STAGE), "repo" to Datum.Text("keporkak"), "run" to Datum.Text(run))
+            return Sweep.Control(transition.id, satisfied(transition.require.drop(1), world), World.Trigger.Changed(requirement.fact.name, value, params, CASE_STAGE))
+        }
         return Sweep.Control(transition.id, world, World.Trigger.Changed(requirement.fact.name, value))
     }
 

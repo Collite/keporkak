@@ -1646,7 +1646,8 @@ class Walk:
             event=step["event"];field=next(key for key in event if key!="eq")
             self.ctx.update(result=event.get("eq"),operation=event.get("op"))
             previous_presence=self.state("presence")
-            fired=self.kept_back("fact",event[field],str(self.index)) if field=="fact" else []
+            # KP S6.7 T8: what an observation's arrows ask is named by the step's id, as a message's, else by its place.
+            fired=self.kept_back("fact",event[field],step.get("id",str(self.index))) if field=="fact" else []
             actual=self.robot_rules(field,event[field])
             current_presence=self.state("presence")
             if current_presence!=previous_presence:

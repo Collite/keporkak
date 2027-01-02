@@ -30,8 +30,9 @@ facts:
   whole.again: 0
   whole.red_cases: 'job full: failure at Run just check'
 steps:
-# Red on the head under review: its failed jobs are asked again, once. (A fact's step asks by its place in the walk.)
-- who: daemon
+# Red on the head under review: its failed jobs are asked again, once.
+- id: red
+  who: daemon
   event:
     fact: whole.run
   trigger:
@@ -45,7 +46,7 @@ steps:
     - T-128
     state: passed
 - operation: workflow.rerun
-  request: '1'
+  request: red
   result: ok
   expect:
     state: passed
