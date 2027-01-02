@@ -399,13 +399,17 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
     }
 }
 
-/** The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold expected. */
-fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles { file -> file.name.endsWith(".yaml") }!!.sorted().mapNotNull { file ->
+/**
+ * The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold expected.
+ * KP S5.10: each walk is one run of the Python walker; they are read side by side, in the walks' order, so that the lint's spec stays
+ * under its timeout as the walks grow (it passed 290 s of its 300 run one by one).
+ */
+fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles { file -> file.name.endsWith(".yaml") }!!.sorted().parallelStream().map { file ->
     val definition = parseDatum(pythonWalk(file.readText().lines().first { it.startsWith("name: ") }.removePrefix("name: ")).single { it.startsWith("WALK ") }.removePrefix("WALK ")) as Datum.Fields
     val steps = (definition.fields["steps"] as Datum.Items).items.map { it.fields() }
     val robotic = steps.any { step -> step["by"].text()?.startsWith("robot:") == true || step["event"] != null || step["expect"].fields().keys.any { it in setOf("sends", "wakes", "rules", "held") } }
-    definition.fields["name"].text().takeUnless { robotic }
-}
+    java.util.Optional.ofNullable(definition.fields["name"].text().takeUnless { robotic })
+}.collect(java.util.stream.Collectors.toList()).mapNotNull { it.orElse(null) }
 
 /** S5.6 T4: the result a walk's step gives for a performer that waits. */
 private const val WAITING = "waiting"
