@@ -20,6 +20,7 @@ internal fun render(requirement: Requirement): String = when (requirement) {
     is Requirement.Not -> "{not: ${render(requirement.item)}}"
     is Requirement.Always -> "{always: ${requirement.holds}}"
     is Requirement.Holds -> "{holds: ${requirement.block}}"
+    is Requirement.Item -> "{item: ${requirement.field.key}${comparison(requirement.comparison)}}"
 }
 
 private fun call(call: FactCall): String = "fact: ${call.name}" + call.params.entries.joinToString("") { (key, value) -> ", $key: ${render(value)}" }
@@ -66,6 +67,7 @@ internal fun form(requirement: Requirement): Datum.Fields = when (requirement) {
     is Requirement.Not -> Datum.Fields(mapOf("not" to form(requirement.item)))
     is Requirement.Always -> Datum.Fields(mapOf("always" to Datum.Bool(requirement.holds)))
     is Requirement.Holds -> named("holds", requirement.block, null)
+    is Requirement.Item -> named("item", requirement.field.key, requirement.comparison)
 }
 
 private fun named(form: String, name: String, comparison: Comparison?) = Datum.Fields(mapOf(form to Datum.Text(name)) + fileComparison(comparison))

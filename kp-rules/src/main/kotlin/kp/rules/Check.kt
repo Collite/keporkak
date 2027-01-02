@@ -67,6 +67,7 @@ internal class Names {
             is Requirement.Operation -> operations += requirement.operation
             is Requirement.Any -> requirement.items.forEach(::requirement)
             is Requirement.Not -> requirement(requirement.item)
+            is Requirement.Item -> requirement.comparison?.let { value(it.value) }
             is Requirement.Signed, is Requirement.Always -> Unit
         }
     }
@@ -440,7 +441,7 @@ internal fun uses(lifecycle: Lifecycle, kinds: Map<String, Kind>, engagement: En
         engagement.turnGate?.let { gate -> Owner(ENGAGEMENT, "stop_gate") to Names().apply { gate.require.forEach(::requirement); value(gate.maxConsecutiveBlocks) } },
     )
     val robotUses = robots.flatMap { (path, robot) ->
-        listOf(Owner(path, null) to Names().apply { requirement(robot.activeWhen); robot.queue?.let { requirement(it.nextWhen) } }) +
+        listOf(Owner(path, null) to Names().apply { requirement(robot.activeWhen); robot.interceptWhen?.let { requirement(it) }; robot.queue?.let { requirement(it.nextWhen) } }) +
             robot.rules.filterNot { it.forPersona }.map { rule ->
                 Owner(path, rule.id) to Names().apply { rule.condition.forEach(::requirement); rule.wait.forEach(::requirement); rule.then.forEach(::action) }
             }

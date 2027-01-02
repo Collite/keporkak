@@ -7,7 +7,7 @@ compact, as received (Amendment 126). The linked program of `kp-cli` does the sa
 fall-back, and the client of a machine with no linked program. `kp inbox --follow` is the same exchange, left open: the
 daemon keeps writing lines until kp is interrupted. `kp feed` and `kp transcript … --follow` end when kp's input ends
 (KB's contract §3): the writing side of the connection is closed, and the daemon ends the answer. The only thing kp does to
-a command is make the paths `kp check` names absolute, since the daemon cannot see kp's working folder.
+a command is make the paths `kp check` and `kp delegate` name absolute, since the daemon cannot see kp's working folder.
 
 S5.7 (contracts.md §6 "For S5.7", Amendment 134): a line of a kind kp does not know — none of `text`, `frame`, `done` — is an
 office newer than this kp: it says "this kp is older than the office: install it again" and the line to type, and ends
@@ -67,7 +67,7 @@ def unit():
 
 def request(argv):
     cmd, args = (argv[0], argv[1:]) if argv else ("help", [])
-    if cmd == "check":
+    if cmd in ("check", "delegate"):  # KP S5.10 T3: the file a delegation is read from, as kp check's logs
         args = [arg if arg.startswith("-") else os.path.abspath(arg) for arg in args]
     return {"v": 1, "cmd": cmd, "args": args, "tty": sys.stdout.isatty()}
 

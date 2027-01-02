@@ -114,6 +114,8 @@ class Sweep internal constructor(
         val REASONS: List<String> = listOf(
             // KP S6.7 T5: `ruling-request` — request.lines_unknown is the mailroom's reading of the message's own `type`.
             "given by the mailroom from the message's own lines to type, not from the world's table the sweep breaks: ATicketsLinesAreKnownSpec refuses it on the mailroom, naming the line (S6.7)",
+            // KP S5.10 T3, T10: `undelegate` and `delegation-proposal` — their guards read the rule set's delegations and the ledger.
+            "a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10)",
             // KP S5.5 T6: `top-up` — its guard reads what is left of a budget, from records no world seeds.
             "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)",
             "written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind",
@@ -315,6 +317,7 @@ private class Sweeper(private val root: Path) {
             .sortedBy { if (controls.containsKey(it.id)) 0 else 1 }
         val control = if (targets.isEmpty()) control(kind, null) else targets.firstNotNullOfOrNull { control(kind, it) }
         if (control == null && kind.effects.any { it is kp.rules.Effect.Move }) return except(owned, "a kind whose delivery moves a budget's units is judged on the budgets the log holds, which no world the sweep builds holds: ATopUpMovesUnitsSpec refuses each of its requirements on the mailroom, naming it (S5.5)", kind.name)
+        if (control == null && kind.require.any { reads(it, DELEGATION_FACTS) || reads(it, LEDGER_FACTS) }) return except(owned, "a kind whose guard reads the company's delegations or the Deputy's ledger, which no world the sweep builds holds: TheDelegationsAtTheCommandLineSpec and TheDeputysActAndItsGuardSpec deliver and refuse it, naming each requirement (S5.10)", kind.name)
         if (control == null) return except(owned, "no world delivers its message and fires its transition: it cannot hold with the rest", targets.joinToString(" or ") { it.id }.ifEmpty { null })
         // KP S6.7 T5: the mailroom reads the ticket's lines itself; a table's value of it is never asked in the office.
         if ((owned.requirement as? Requirement.Fact)?.fact?.name == LINES_UNKNOWN) return except(owned, Sweep.REASONS.first(), kind.name)
@@ -632,7 +635,8 @@ private class Sweeper(private val root: Path) {
         is Requirement.Holds -> rules.engagement.blocks[requirement.block].orEmpty().let { block ->
             if (holds) block.fold(listOf(world)) { worlds, item -> worlds.flatMap { make(item, true, it).take(1) } } else block.flatMap { make(it, false, world) }
         }
-        is Requirement.Operation, is Requirement.Always -> emptyList()
+        // KP S5.10: `{item: …}` stands only in a delegation's pattern, never in a rule the sweep makes hold or fail.
+        is Requirement.Operation, is Requirement.Always, is Requirement.Item -> emptyList()
     }
 
     private fun fact(requirement: Requirement.Fact, holds: Boolean, world: World): List<World> {
@@ -1068,6 +1072,17 @@ private class Sweeper(private val root: Path) {
         const val ANSWERED = "answered"
     }
 }
+
+/** KP S5.10: whether [requirement] — or one it holds — reads a fact of the company's delegations, whose name begins [prefix]. */
+private fun reads(requirement: Requirement, prefix: String): Boolean = when (requirement) {
+    is Requirement.Fact -> requirement.fact.name.startsWith(prefix)
+    is Requirement.Any -> requirement.items.any { reads(it, prefix) }
+    is Requirement.Not -> reads(requirement.item, prefix)
+    else -> false
+}
+
+private const val DELEGATION_FACTS = "delegation."
+private const val LEDGER_FACTS = "ledger."
 
 /** KP S6.7 T5: the fact the mailroom gives from a ruling-request's own lines to type. */
 private const val LINES_UNKNOWN = "request.lines_unknown"

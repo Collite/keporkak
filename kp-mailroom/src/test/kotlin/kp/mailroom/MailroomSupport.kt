@@ -105,6 +105,11 @@ class Texts : RuleTexts {
         }
     }
 
+    /** KP S5.10: a delegation of the company's, in force from the start — its file's [text] under `settings/delegations/<id>.yaml`. */
+    fun delegation(id: String, text: String) {
+        files["${kp.rules.DELEGATIONS}$id.yaml"] = text
+    }
+
     /** The file [from] under the name [to], its text unchanged. */
     fun rename(from: String, to: String) {
         files[to] = files.remove(from) ?: error("$from is not a file of the rule set")
@@ -480,6 +485,9 @@ class Office(
 
     // Each entry waits until the operations it caused are performed and their results judged (contracts.md §7, Amendment 36).
     fun send(seat: String, input: String): Answer = mailroom.submit(Sender.Seat(seat), json(input)).answered().also { submitted += it.id; mailroom.settle() }
+    /** KP S5.10: a rehearsal playing [role], a role with no seat — a robot's message, `by: script:<walk>` (contracts.md §12, Amendment 46). */
+    fun script(role: String, input: String, walk: String = "a-spec"): Answer =
+        mailroom.submit(Sender.Script(role, walk), json(input)).answered().also { submitted += it.id; mailroom.settle() }
     fun bora(input: String, signed: Boolean = true): Answer = mailroom.submit(Sender.Bora(signed), json(input)).answered().also { submitted += it.id; mailroom.settle() }
 
     /** Bora runs a command that is no message (`kp status`): signed when he ran it with `sudo` (contracts.md §6). */

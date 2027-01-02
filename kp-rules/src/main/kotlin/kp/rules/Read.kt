@@ -105,10 +105,14 @@ internal class Fields(val node: Node.Mapping, private val doc: Doc, private val 
 
 internal val requirementForms = listOf("fact", "arg", "msg", "re", "counter", "attest", "signed", "op", "holds", "any", "not", "always")
 internal val comparisons = Operator.entries.associateBy { it.key }
+/** KP S5.10 T1: the form of a delegation's pattern, `{item: <field>}`. */
+internal const val ITEM = "item"
+/** KP S5.10 T5: the block of `engagement.yaml` that admits the Deputy's act for the Admin. */
+internal const val FOR_THE_ADMIN = "for_the_admin"
 private val references = setOf("cap", "gauge", "arg", "msg", "re", "roster", "office", "budget", "engagement", "robot", "trigger")
 
 /** The forms of contracts.md §4.1 — requirements, values, effects — read for one rule (its [id]) of one file. */
-internal class Forms(private val doc: Doc, private val id: String?) {
+internal class Forms(private val doc: Doc, private val id: String?, private val items: Boolean = false) {
     private fun problem(message: String) = doc.problem(id, message)
 
     /** A list of requirements; a literal number anywhere inside it is a problem (contracts.md §4). */
@@ -129,7 +133,8 @@ internal class Forms(private val doc: Doc, private val id: String?) {
 
     private fun requirement(node: Node): Requirement? {
         val mapping = node as? Node.Mapping
-        val forms = mapping?.entries?.keys?.filter { it in requirementForms }.orEmpty()
+        // KP S5.10 T1: `{item: …}` is a form of a delegation's pattern alone.
+        val forms = mapping?.entries?.keys?.filter { it in requirementForms || (items && it == ITEM) }.orEmpty()
         if (mapping == null || forms.size != 1) return null.also { problem("unknown requirement form") }
         val form = forms.single()
         val fields = Fields(mapping, doc, id)
@@ -162,6 +167,8 @@ internal class Forms(private val doc: Doc, private val id: String?) {
                 .also { if (it == null) problem("unknown message field") }
             "re" -> ReplyField.entries.firstOrNull { it.key == name }?.let { Requirement.Reply(it, comparison) }
                 .also { if (it == null) problem("unknown reply field") }
+            ITEM -> ItemField.entries.firstOrNull { it.key == name }?.let { Requirement.Item(it, comparison) }
+                .also { if (it == null) problem("unknown item field") }
             "signed" -> if (name == "bora") Requirement.Signed(name) else null.also { problem("unknown signer") }
             else -> Outcome.entries.firstOrNull { it.key == (fields["eq"] as? Node.Scalar)?.text }?.let { Requirement.Operation(name, it) }
                 .also { if (it == null) problem("unknown operation result") }
@@ -418,10 +425,17 @@ private fun kind(doc: Doc, name: String, node: Node): Kind? {
     val opens = fields["opens"]?.let { opens(doc, name, it, deadline) }
     // KP S5.5 T3, T6, T8: what its delivery does to a budget.
     val effects = fields["effects"]?.let { (doc.sequence(it, name, "effects") ?: emptyList()).mapNotNull(forms::delivery) }.orEmpty()
+    // KP S5.10 T2 (D-367, D-433): what the Admin sends says whether it is reserved to his own signature; nothing else says it.
+    val reserved = fields["reserved"]?.let { node ->
+        val text = when (val literal = (node as? Node.Scalar)?.literal) { is Literal.Bool -> literal.value.toString(); is Literal.Text -> literal.value; else -> null }
+        Reserved.entries.firstOrNull { it.key == text } ?: null.also { doc.problem(name, "reserved must be true, false or per-repository") }
+    }
+    if (from != null && BORA_ROLE in from && !fields.has("reserved")) doc.problem(name, "reserved: a kind the Admin sends says whether only his own signature sends it — true, false or per-repository")
+    if (from != null && BORA_ROLE !in from && fields.has("reserved")) doc.problem(name, "reserved: only a kind the Admin sends says it")
     fields.close()
     if (from == null || to == null || classRule == null || window == null) return null
     return Kind(name, from, to, cc, prose["fires"], prose["guard"], prose["reply"], replies, prose["note"], prose["on_expiry"],
-        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo, effects, maxFiresGauge)
+        args, classRule, maxFires, window, deadline, expiry, require, quiet, opens, maxFiresByRobots, inReplyTo, effects, maxFiresGauge, reserved)
 }
 
 /**
@@ -598,9 +612,19 @@ internal fun readEngagement(doc: Doc, node: Node): Engagement? {
         val gauge = (budget.allotment as? Allotment.Gauge)?.gauge ?: return@forEach
         if ((gauges[gauge]?.sets as? GaugeSets.Limit)?.budget != budget.name) doc.problem(null, "budgets.${budget.name}: allotment {gauge: $gauge} names no gauge of its limit")
     }
+    // KP S5.10 T5 (D-432): what admits the Deputy's act for the Admin, under a delegation — a block of requirements, as second_key.
+    val forTheAdmin = doc.mapping(fields["for_the_admin"], null, FOR_THE_ADMIN)?.let { doc.fields(it, FOR_THE_ADMIN) }?.let { read ->
+        val forms = Forms(doc, FOR_THE_ADMIN)
+        val role = read["role"]?.let { doc.text(it, FOR_THE_ADMIN, "role") }
+        if (role != null && role !in roles) doc.problem(FOR_THE_ADMIN, "role: unknown role '$role'")
+        ForTheAdmin(read["rule"]?.let { doc.text(it, FOR_THE_ADMIN, "rule") }, role ?: "".also { doc.problem(FOR_THE_ADMIN, "role: the role that acts for the Admin") },
+            forms.requirements(read["require"])).also { read.close() }
+    }
+    // KP S5.10 T6, T9, T10: the numbers of the delegations, read as `{engagement: delegations.<name>}`.
+    doc.mapping(fields["delegations"], null, "delegations")
     fields.close()
     return Engagement(principles, roles, classes, graduation, caps, presence, declared, secondKey, qa, identity, unguarded,
-        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals, light, turns, presets, gauges)
+        stopGate, permissions, flatten(mapping), notCounted, withARetire, budgets, refusals, light, turns, presets, gauges, forTheAdmin)
 }
 
 /**

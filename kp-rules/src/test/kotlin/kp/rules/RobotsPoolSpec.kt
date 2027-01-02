@@ -14,7 +14,9 @@ class RobotsPoolSpec : StringSpec({
 
     "a robot's activity, intercepts, rules, queue and thresholds are typed" {
         val deputy = rules.robots.getValue("robots/deputy.yaml")
-        deputy.activeWhen shouldBe Requirement.Fact(FactCall("bora.present", emptyMap()), Comparison(Operator.EQ, Value.Constant(Literal.Bool(false))))
+        // KP S5.10 T4: active whether the Admin is there or not; what it intercepts it holds while he is away.
+        deputy.activeWhen shouldBe Requirement.Always(true)
+        deputy.interceptWhen shouldBe Requirement.Fact(FactCall("bora.present", emptyMap()), Comparison(Operator.EQ, Value.Constant(Literal.Bool(false))))
         deputy.intercepts.first() shouldBe Intercept.ClassTo(MessageClass.B, "bora")
         deputy.rules.first { it.id == "DEP-8" }.on shouldBe RobotTrigger.Presence("present")
         rules.robots.getValue("robots/retro.yaml").rules.first().then shouldBe listOf(Action.Wake("stage-retro"), Action.Spend("retro_wakes"))

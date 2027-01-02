@@ -6,6 +6,7 @@ import kp.mailroom.OperationResult
 import kp.ops.Performed
 import kp.rules.Allotted
 import kp.rules.COMPANY_SETTINGS
+import kp.rules.DELEGATIONS
 import kp.rules.Loaded
 import kp.rules.Moved
 import kp.rules.PROJECT_SETTINGS
@@ -45,6 +46,8 @@ internal class SettingsWrite(
     fun perform(request: OperationRequest): OperationResult {
         val rules = inForce() ?: return OperationResult.Failed("no rule set is in force")
         fun text(name: String) = (request.with.fields[name] as? Datum.Text)?.value
+        // KP S5.10 T3: a delegation's file, written or taken out — in the company's delegations, beside its settings.
+        text(DELEGATION)?.let { id -> return delegation(rules, id, text(TEXT), (request.with.fields[TAKEN_OUT] as? Datum.Bool)?.value == true, request.cause) }
         val budget = text(BUDGET)
         val scope = if (budget != null) COMPANY else when (text(SCOPE)) { null, COMPANY -> COMPANY; PROJECT, PHASE -> PROJECT; else -> return OperationResult.Failed("scope ${text(SCOPE)}: company, project or phase") }
         val file = files.settingsFile(scope) ?: return OperationResult.Failed("the office names no place for the $scope's settings: pool/offices.yaml, its company")
@@ -97,6 +100,43 @@ internal class SettingsWrite(
         ).toMap()))
     }
 
+    /**
+     * KP S5.10 T3 (D-367, D-430; contracts.md §4 "For S5.10", Amendment 137): the Admin's `delegate` — [text], the file as he wrote it,
+     * written as `delegations/<id>.yaml` of the company's folder — or his `undelegate` — the file taken out. The set as it would be is
+     * first put through the loader: a delegation it refuses — a field its pattern may not read, a reserved kind it could admit — is not
+     * written, and the operation fails with the loader's words. Then as any settings write: committed and pushed, and the commit that
+     * holds it is the `ok`, the company's scope's — the commit the office reads the delegations at from then on.
+     */
+    private fun delegation(rules: InForceRules, id: String, text: String?, remove: Boolean, cause: String): OperationResult {
+        if (!ID.matches(id)) return OperationResult.Failed("delegation: '$id' is no id — small letters, digits and dashes")
+        val settings = files.settingsFile(COMPANY) ?: return OperationResult.Failed("the office names no place for the company's settings: pool/offices.yaml, its company")
+        val repository = settings.repository ?: return OperationResult.Failed("${settings.path.parent} is in no git repository: the delegation is not written")
+        val file = settings.delegations.resolve("$id.yaml")
+        val name = "$DELEGATIONS$id.yaml"
+        // The company's settings file is what its commit is read at (S5.8 T2): a company with none yet gets it, its zone the machine's.
+        val company = if (COMPANY_SETTINGS in rules.texts) null else render(COMPANY, ScopeSettings(zone = zone.id))
+        val after = (if (remove) rules.texts - name else rules.texts + (name to (text ?: return OperationResult.Failed("delegation $id: no text"))))
+            .let { texts -> company?.let { texts + (COMPANY_SETTINGS to it) } ?: texts }
+        if (remove && name !in rules.texts) return OperationResult.Failed("delegation $id: none is in force, and nothing was taken out")
+        (Rules.load(after) as? Loaded.Invalid)?.let { invalid ->
+            return OperationResult.Failed("the delegation $id would not load, and nothing was written: ${invalid.problems.joinToString("; ")}")
+        }
+        val previous = file.takeIf { Files.isRegularFile(it) }?.let(Files::readString)
+        if (company != null && !Files.isRegularFile(settings.path)) { Files.createDirectories(settings.path.parent); Files.writeString(settings.path, company) }
+        if (remove) Files.deleteIfExists(file) else { Files.createDirectories(file.parent); Files.writeString(file, text) }
+        val pushed = commitPush(cause)
+        val commit = head(repository)
+        val held = commit?.let { settings.delegationsAt(it)[id] }
+        if (commit == null || (if (remove) held != null else held != text)) {
+            if (previous == null) Files.deleteIfExists(file) else Files.writeString(file, previous)
+            return OperationResult.Failed("the delegation $id was not committed: ${(pushed as? Performed.Failed)?.reason ?: "the commit does not hold it as written"}")
+        }
+        return OperationResult.Ok(Datum.Fields(listOfNotNull(
+            SCOPE to Datum.Text(COMPANY), COMMIT to Datum.Text(commit), PUSHED to Datum.Bool(pushed is Performed.Ok), DELEGATION to Datum.Text(id),
+            (pushed as? Performed.Failed)?.let { REASON to Datum.Text(it.reason) },
+        ).toMap()))
+    }
+
     companion object {
         /**
          * A scope's settings file as the office writes it: its header, `version: 1`, then what it holds — the zone, each gauge's
@@ -144,5 +184,9 @@ internal class SettingsWrite(
         private const val COMMIT = "commit"
         private const val PUSHED = "pushed"
         private const val REASON = "reason"
+        private const val DELEGATION = "delegation"
+        private const val TEXT = "text"
+        private const val TAKEN_OUT = "taken_out"
+        private val ID = Regex("[a-z0-9][a-z0-9-]*")
     }
 }

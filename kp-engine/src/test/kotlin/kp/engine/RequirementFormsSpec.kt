@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 /** A kind of the fixture's own, which coder, pool and bora may send, with arguments of every type. */
 private const val PROBE = """  probe:
     from: coder | pool | bora
+    reserved: false  # KP S5.10 T2: every kind the Admin sends says it
     to: teamlead
     guard: '-'
     class: {default: A, cases: []}

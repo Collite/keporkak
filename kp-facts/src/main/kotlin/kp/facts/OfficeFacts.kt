@@ -32,6 +32,15 @@ internal fun Reading.buildsTheOffice(): Observation {
 }
 
 /**
+ * KP S5.10 T1, T11 (D-430, D-433): `stage.repository(stage)` — the stage's repository, as its `worktree.create` record names it: what a
+ * delegation's pattern reads as the item's repository, and what the Admin's merge is reserved by. Unknown with no record.
+ */
+internal fun Reading.stageRepository(): Observation {
+    val made = made(stage())
+    return Observation.Value(made.repository, made.record)
+}
+
+/**
  * KP S5.11 T6, T7 (contracts.md §4 "For S5.11", Amendment 133; D-450): `stage.office_gate(stage, repos)` — the stage's repository, as
  * its `worktree.create` record names it, is one of [repos], the repositories the rules give the office's gate (a plain rule value
  * until its gauge, S5.12), and is not the checkout the daemon is installed from: **there the required check stays GitHub's own**,

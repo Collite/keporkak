@@ -22,7 +22,7 @@ internal class RobotsCheck(
                 continue
             }
             val may = kinds.values.filter { robot.role in it.from }.map { it.name }.toSet()
-            resolve(file, robot, Names().apply { requirement(robot.activeWhen) })
+            resolve(file, robot, Names().apply { requirement(robot.activeWhen); robot.interceptWhen?.let { requirement(it) } })
             for (intercept in robot.intercepts) when (intercept) {
                 is Intercept.Kind -> if (intercept.name !in kinds) report.add(path, null, "unknown intercepted kind '${intercept.name}'")
                 is Intercept.ClassTo -> if (intercept.messageClass !in classes || intercept.to !in engagement.roles) report.add(path, null, "invalid class intercept")

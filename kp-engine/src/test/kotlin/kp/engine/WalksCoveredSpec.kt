@@ -39,6 +39,7 @@ class WalksCoveredSpec : StringSpec({
         // hand-over sets is the phase's own. T7, T9: two — a re-plan of a phase handed over is pushed and told, the Admin's completed
         // records a stage as done; a re-plan waits for a hand-over. T10: one — a changed done sentence stands until midnight.
         // T11: two — a phase handed over exits by the Principal's request, one never handed over by the TeamLead's. T12: one — a testing stage.
+        // KP S5.10: one — a stage merged by the Admin's word is recorded and exits (ADMIN_MERGE-01, ADMIN_MERGE-03).
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap", "a-days-status-reports-turn-at-the-companys-midnight",
             "a-stages-stops-are-a-budget-that-agrees-with-its-cap", "a-component-run-asks-the-office-for-the-tests-with-containers",
@@ -59,7 +60,7 @@ class WalksCoveredSpec : StringSpec({
             "a-seat-whose-start-failed-is-told-to-the-teamlead", "a-passed-stage-takes-master-in-and-is-merged",
             "a-stage-takes-master-in-twice-and-then-asks-bora", "a-merge-of-master-that-changed-more-goes-to-a-fix-round",
             "a-passed-stage-whose-reviewer-retired-gets-one-to-confirm-master",
-            "a-stage-merged-by-the-admins-hand-is-recorded-and-exits",
+            "a-stage-merged-by-the-admins-hand-is-recorded-and-exits", "a-stage-merged-by-the-admins-word-is-recorded-and-exits",
             "a-hand-over-opens-the-phase", "a-hand-over-waits-for-the-phase-before-to-exit", "a-hand-over-sent-by-a-seat-is-refused",
             "a-hand-over-spoken-for-a-role-or-unsigned-is-refused", "a-move-said-without-now-waits-for-the-next-hand-over",
             "a-move-said-without-now-is-in-force-from-the-hand-over", "a-position-the-hand-over-sets-is-the-phases-own",

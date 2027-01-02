@@ -165,6 +165,8 @@ class GitHubFacts(
             Fact("pr.ready", listOf("stage"), readsTheLog = true),
             Fact("pr.closed", listOf("stage"), readsTheLog = true),
             Fact("pr.merged", listOf("stage"), readsTheLog = true),
+            // KP S5.10 T11: the commit the stage's pull request was merged as — a merge by the Admin's hand, or his word's.
+            Fact("pr.merge_commit", listOf("stage"), readsTheLog = true),
             Fact("pr.head", listOf("stage"), readsTheLog = true),
             Fact("pr.commits_since", listOf("stage", "message"), readsTheLog = true),
             Fact("pr.review_on", listOf("stage", "sha"), readsTheLog = true),
@@ -201,6 +203,7 @@ class GitHubFacts(
             "pr.ready" to GitHubReading::ready,
             "pr.closed" to GitHubReading::closed,
             "pr.merged" to GitHubReading::merged,
+            "pr.merge_commit" to GitHubReading::mergeCommit,
             "pr.head" to GitHubReading::head,
             "pr.commits_since" to GitHubReading::commitsSince,
             "pr.review_on" to GitHubReading::reviewOn,

@@ -66,6 +66,8 @@ sealed interface Requirement {
     data class Always(val holds: Boolean) : Requirement
     /** `{holds: <block>}` — every requirement of the named block of `engagement.yaml` holds (contracts.md §4.1, Amendment 7). */
     data class Holds(val block: String) : Requirement
+    /** KP S5.10 T1 (D-430): `{item: <field>}` — an observed field of the item a delegation is asked about; only a delegation's pattern reads it. */
+    data class Item(val field: ItemField, val comparison: Comparison?) : Requirement
 }
 
 enum class MessageClass { A, B, C }

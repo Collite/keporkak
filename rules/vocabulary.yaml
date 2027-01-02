@@ -138,6 +138,12 @@ facts:
     params: stage
     returns: bool
     source: O
+  pr.merge_commit:
+    params: stage
+    returns: sha — the commit GitHub merged the stage's pull request as; unknown while it is not merged. What the exit's build and
+      the retro's page read of a merge the office did not perform — the Admin's by hand (T-126, T-127), one whose answer was lost
+      (ADMIN_MERGE-02) — as of one it did (S5.10)
+    source: O
   pr.head:
     params: stage
     returns: sha
@@ -658,6 +664,63 @@ facts:
     returns: bool — the decision that stands unless overruled, which the message answers (its `re`), was delivered on the company's
       day of now and was not reversed yet (S5.9 T10, D-428)
     source: L
+  # S5.10 (D-430 to D-433; architecture.md §10.6): a delegation, its act and the ledger — each answered from the log and the rule set
+  delegation.named:
+    params: none — the judged message's `under`
+    returns: bool — the id names a delegation of the set in force — its file read at the commit of the last settings write (S5.10)
+    source: L
+  delegation.in_force:
+    params: none — the judged message's `under`
+    returns: bool — the delegation it names is of the set in force and its end has not come — an instant past, or a date whose start
+      in the company's zone is past; a delegation two reversals ended is read with delegation.reversals (S5.10)
+    source: L
+  delegation.admits:
+    params: none — the item is the message the judged one answers (`re`), under the delegation it names; for a robot's rule on an
+      arrival, the arriving message, under any delegation in force
+    returns: bool — the delegation's pattern holds for the item's observed fields alone — its kind, the effort, phase and stage it is
+      about, the stage's repository, the seat that asks; never its words (D-382). For a robot's rule, some delegation in force whose
+      reversals are under the number that ends one admits it (S5.10)
+    source: L
+  delegation.left:
+    params: none — the judged message's `under`, and its seat — the one it names (args.seat), else the one that asked the item
+    returns: int — what is left of the delegation's own budget today — units a seat a day, or a day — as its acts on the company's
+      day spent it; with none of its own, what is left of the Deputy's day budget, deputy_acts (S5.10, D-370)
+    source: L
+  delegation.reversals:
+    params: kind — the kind that reverses an act; id (the judged message's `under` where none is given), or the delegation of the
+      act the judged message answers
+    returns: int — the Admin's signed messages of the kind, each naming an act under the delegation, since it was last signed —
+      read from the log, so a delegation ended stays ended over a restart (S5.10, T9)
+    source: L
+  delegation.item_open:
+    params: none — the item the judged message answers (`re`)
+    returns: bool · the item still waits for the Admin, a message to him with an open ticket; one that raises none (a budget's
+      light), while neither he nor an act for him has answered it; false once he answered · his word stands (S5.10)
+    source: L
+  delegation.asked_by_a_seat:
+    params: kind
+    returns: bool — the item the judged message answers (`re`) is of the kind and a seat asked it — the Principal, the TeamLead, a
+      coder, QA, any seat — not the office (a robot's rule, an effect, an expiry, the mailroom, a rehearsal playing a role with no seat), as its `by` says. The Admin's limit
+      (m-dsk-038501) — a delegation whose pattern could admit such an item is refused at the load (S5.10)
+    source: L
+  kind.reserved:
+    params: none — the judged message's kind
+    returns: bool — the kind asks for the Admin's own signature — reserved, or reserved per repository and the item's stage's
+      repository is not one the company's settings' delegable names for it (S5.10, D-433)
+    source: L
+  delegation.of_act:
+    params: none — the act the judged message answers (`re`)
+    returns: text — the delegation that act was under; unknown for a message that answers no act (S5.10, T9)
+    source: L
+  ledger.agreements_in_a_row:
+    params: kind — the kind of the items
+    returns: int — the Deputy's acts and advice on items of the kind that the Admin agreed with, the last ones in a row — a reversal,
+      an answer of his other than the advice's default, or the Deputy's proposal for the kind starts the count again (S5.10, T10)
+    source: L
+  stage.repository:
+    params: stage
+    returns: text — the stage's repository, as its worktree.create record names it; unknown with no record (S5.10)
+    source: P+L
 operations:
   worktree.create:
     requested_by: effect of `approval`/`queued-approval` · of `stage-exit`/`close` (§4.5)
@@ -696,7 +759,7 @@ operations:
     identity: —
     results: ok · failed
   git.merge:
-    requested_by: '`merge`'
+    requested_by: '`merge` · `admin-merge` (ADMIN_MERGE-01, S5.10: with what it passed over)'
     identity: '`kp-merger`'
     results: ok(sha) · failed(conflict · stale-ci · refused)
   release.build:
@@ -740,7 +803,7 @@ operations:
     identity: office user
     results: ok(report, probes) · failed(handshake · error)
   settings.write:
-    requested_by: effect of `gauge-move` (PRESENCE-04) · of `budget-set` (PRESENCE-05) — the Admin's signed command (S5.8, D-422)
+    requested_by: effect of `gauge-move` (PRESENCE-04) · of `budget-set` (PRESENCE-05) · of `delegate` (PRESENCE-06) and `undelegate` (PRESENCE-07), a delegation's file written or taken out (S5.10) — the Admin's signed command (S5.8, D-422)
     identity: '`kp-merger`'
     results: 'ok(scope, commit, pushed) — the settings file of the scope written, committed and pushed, the commit the rules are
       read at from then on; pushed false with the reason when the push was refused, the commit in force here · failed — the

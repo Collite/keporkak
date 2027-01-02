@@ -116,4 +116,12 @@ class TheGateFactsSpec : FreeSpec({
             }
         }
     }
+
+    "`stage.repository` is the repository the stage's worktree.create record names — what a delegation's pattern reads (KP S5.10); unknown with none" {
+        Toy(tempdir()).use { toy ->
+            val facts = ProjectFacts(toy.office.checkouts, toy.office.log, Git(System.getenv("PATH")))
+            facts.observe("stage.repository", mapOf("stage" to TOY_STAGE)).value shouldBe "kp-toy"
+            facts.observe("stage.repository", mapOf("stage" to "TOY/P0/S0.7")).missing!! shouldContain "has no worktree.create"
+        }
+    }
 })

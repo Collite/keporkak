@@ -330,5 +330,21 @@ internal fun lastOk(counted: List<Envelope>, stage: String, operation: String, f
         if (op.phase != "ok" || about[op.cause] != stage) continue
         (op.result?.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { last = it }
     }
+    // KP S5.10 T11: a merge the office did not perform — the Admin's by hand, or his word's whose answer was lost — is found as the
+    // merge's commit its judgement observed, `pr.merge_commit`, on the delivery that moved the stage to merged.
+    if (last == null && operation == MERGE_OPERATION && field == MERGE_SHA) return mergeObserved(counted, about, stage)
     return last
 }
+
+/**
+ * KP S5.10 T11: the merge's commit the last judgement about [stage] observed — `pr.merge_commit` among the facts its `delivered` record
+ * read: a merge by the Admin's hand (T-126, T-127), or his word's whose answer was lost (ADMIN_MERGE-02). Null when none observed one.
+ */
+private fun mergeObserved(counted: List<Envelope>, about: Map<String, String>, stage: String): String? =
+    counted.filterIsInstance<kp.model.Delivered>().filter { about[it.id] == stage }.mapNotNull { delivered ->
+        delivered.observed?.entries?.lastOrNull { (key, _) -> key.startsWith(MERGE_COMMIT_FACT) }?.value?.let { it as? JsonPrimitive }?.takeIf { it.isString }?.content
+    }.lastOrNull()
+
+private const val MERGE_OPERATION = "git.merge"
+private const val MERGE_SHA = "sha"
+private const val MERGE_COMMIT_FACT = "pr.merge_commit"

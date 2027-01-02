@@ -168,10 +168,12 @@ private const val BODY = "body"
 private const val POINTERS = "pointers"
 private const val ARGS = "args"
 private const val RE = "re"
+/** KP S5.10 T5 (D-432): the one field by which the Deputy's act for the Admin names its delegation. */
+private const val UNDER = "under"
 
 /** What a sender supplies to `send` and to `reply` (contracts.md §5) — the only fields handed on. */
-private val SENT = listOf(KIND, TO, STAGE, SUBJECT, BODY, POINTERS, ARGS)
-private val REPLIED = listOf(RE, KIND, SUBJECT, BODY, POINTERS, ARGS)
+private val SENT = listOf(KIND, TO, STAGE, SUBJECT, BODY, POINTERS, ARGS, UNDER)
+private val REPLIED = listOf(RE, KIND, SUBJECT, BODY, POINTERS, ARGS, UNDER)
 
 private val TYPES: Map<String, JsonObject> = mapOf(
     KIND to buildJsonObject { put("type", "string"); put("description", "the message's kind, as the rules name it") },
@@ -182,6 +184,7 @@ private val TYPES: Map<String, JsonObject> = mapOf(
     POINTERS to buildJsonObject { put("type", "array"); put("items", buildJsonObject { put("type", "string") }) },
     ARGS to buildJsonObject { put("type", "object"); put("description", "the kind's typed parameters") },
     RE to buildJsonObject { put("type", "string"); put("description", "the id of the message this answers") },
+    UNDER to buildJsonObject { put("type", "string"); put("description", "the Deputy's only: the delegation its act for the Admin is under") },
     UNREAD to buildJsonObject { put("type", "boolean"); put("description", "unread only (the default), or every message delivered to you") },
     LIMIT to buildJsonObject { put("type", "integer"); put("minimum", 1) },
     ID to buildJsonObject { put("type", "string"); put("description", "the thread's id: the id of its first message") },

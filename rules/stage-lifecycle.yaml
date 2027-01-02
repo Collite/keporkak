@@ -922,6 +922,7 @@ transitions:
     eq: merged
   - arg: commit
   - fact: pr.merged  # the kind ruling asks it too, judged first, for outcome merged (S6.6 T5)
+  - fact: pr.merge_commit  # S5.10 T11: observed, so that the exit's build and the retro's page find the merge
   effects: []
 - from: taking_master
   to: merged
@@ -937,6 +938,7 @@ transitions:
     eq: merged
   - arg: commit
   - fact: pr.merged  # the kind ruling asks it too, judged first, for outcome merged (S6.6 T5)
+  - fact: pr.merge_commit  # S5.10 T11: observed, so that the exit's build and the retro's page find the merge
   effects: []
 - from: passed
   to: passed
@@ -2634,6 +2636,86 @@ transitions:
     args:
       rule: T-85
       failed_guard: 'recut: tell Bora (recut-notice), close the pull request (close), free the stage''s seats'
+- from: '*active'
+  to: '*'
+  kind: admin-merge
+  guard: 'S5.10 T11 (D-379, D-462): the Admin''s merge — the office asks GitHub to merge the stage''s pull request on its head and
+    records what it passed over, each as observed: the review on the head, the checks'' state, the unticked tasks. A conflict,
+    GitHub''s own refusal and a pull request not found are not passed over: the operation fails (ADMIN_MERGE-04)'
+  id: ADMIN_MERGE-01
+  'on': message
+  require:
+  - not:
+      fact: stage.state
+      in:
+      - merged
+      - released
+  - not:
+      fact: pr.merged
+  effects:
+  - do: git.merge
+    with:
+      stage:
+        msg: stage
+      reason:
+        arg: reason
+      passed_over_review:
+        fact: pr.review_on
+        sha:
+          fact: pr.head
+      passed_over_checks:
+        fact: ci.state
+        of:
+          fact: pr.head
+      passed_over_tasks_open:
+        fact: list.tasks_open
+- from: '*active'
+  to: merged
+  kind: admin-merge
+  guard: 'S5.10 T11: the stage''s pull request is already observed merged — the office''s merge whose answer was lost: recorded
+    once, with no second merge; the exit then goes as after any merge'
+  id: ADMIN_MERGE-02
+  'on': message
+  require:
+  - not:
+      fact: stage.state
+      in:
+      - merged
+      - released
+  - fact: pr.merged
+  - fact: pr.merge_commit  # observed: what the exit's build reads of it
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: ADMIN_MERGE-02
+      failed_guard: "merged by the Admin's word (admin-merge): the STATUS entry, then stage-exit"
+- from: '*active'
+  to: merged
+  kind: admin-merge
+  guard: 'S5.10 T11: GitHub merged it — the stage is merged by the Admin''s word, and goes on to its exit as after any merge'
+  id: ADMIN_MERGE-03
+  'on': op-result
+  require:
+  - op: git.merge
+    eq: ok
+  effects:
+  - emit: nudge
+    to: teamlead
+    args:
+      rule: ADMIN_MERGE-03
+      failed_guard: "merged by the Admin's word (admin-merge): the STATUS entry, then stage-exit"
+- from: '*active'
+  to: '*'
+  kind: admin-merge
+  guard: 'S5.10 T11: a conflict, GitHub''s own refusal, a pull request not found — not passed over: the stage stays where it was,
+    and the Admin reads why in his command''s answer'
+  id: ADMIN_MERGE-04
+  'on': op-result
+  require:
+  - op: git.merge
+    eq: failed
+  effects: []
 active_states:
 - assigned
 - building
@@ -4126,6 +4208,18 @@ phase:
       args:
         re_plan:
           msg: thread
+  - from: '*'
+    to: '*'
+    kind: reverse
+    guard: 'a reverse that answers no changed done sentence — of a digest item, or (S5.10) of the Deputy''s act — moves no phase: the
+      phase stays where it is, and the message is delivered as before S5.9 gave the kind its arrows (PHASE-15, PHASE-16)'
+    id: PHASE-18
+    'on': message
+    require:
+    - not:
+        re: kind
+        eq: done-changed
+    effects: []
 presence:
   states:
   - present
@@ -4195,3 +4289,34 @@ presence:
           arg: budget
         units:
           arg: units
+  - from: '*'
+    to: '*'
+    kind: delegate
+    guard: 'S5.10 T3 (D-367, D-430): the Admin''s signed delegation — the office writes its file into the company''s delegations,
+      commits, pushes and reads the rules again; a file the loader refuses is not written'
+    id: PRESENCE-06
+    'on': message
+    require:
+    - signed: bora
+    effects:
+    - do: settings.write
+      with:
+        delegation:
+          arg: id
+        text:
+          arg: text
+  - from: '*'
+    to: '*'
+    kind: undelegate
+    guard: 'S5.10 T3 (D-367): the Admin takes a delegation back — the office takes its file out, commits, pushes and reads the rules
+      again'
+    id: PRESENCE-07
+    'on': message
+    require:
+    - signed: bora
+    effects:
+    - do: settings.write
+      with:
+        delegation:
+          arg: id
+        taken_out: true

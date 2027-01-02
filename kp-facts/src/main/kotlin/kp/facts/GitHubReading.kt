@@ -68,6 +68,16 @@ internal class GitHubReading(
 
     fun merged(): Observation = pull?.let { Observation.Value(it.mergedAt != null, it.evidence(repository)) } ?: Observation.Value(false, none())
 
+    /**
+     * KP S5.10 T11: `pr.merge_commit` — the commit GitHub merged the stage's pull request as, its `merge_commit_sha`: what the exit's
+     * build and the retro's page read of a merge the office did not ask — the Admin's by hand — as of one it did. Unknown until merged.
+     */
+    fun mergeCommit(): Observation {
+        val merged = pull?.takeIf { it.mergedAt != null } ?: throw Missing("the stage's pull request is not merged: it has no merge commit")
+        val commit = merged.mergeCommit ?: throw Missing("GitHub's pull request ${merged.number} names no merge_commit_sha")
+        return Observation.Value(commit, merged.evidence(repository) + ", merged as ${commit.take(SHORT)}")
+    }
+
     fun head(): Observation = pullRequest().let { Observation.Value(it.head, it.evidence(repository)) }
 
     /**
@@ -468,6 +478,8 @@ internal class GitHubReading(
         val author: String,
         val body: String,
         val created: String,
+        /** KP S5.10 T11: the commit it was merged as; null when GitHub names none. */
+        val mergeCommit: String? = null,
     ) {
         fun evidence(repository: String): String =
             "$repository#$number: $state${if (draft) ", a draft" else ""}${mergedAt?.let { ", merged $it" } ?: ""}, head ${head.take(SHORT)}"
@@ -484,6 +496,7 @@ internal class GitHubReading(
                     author = ((json["user"] as? JsonObject)?.text("login")) ?: lacks("user.login"),
                     body = json.text("body") ?: "",
                     created = json.text("created_at") ?: lacks("created_at"),
+                    mergeCommit = json.text("merge_commit_sha")?.takeIf { SHA.matches(it) },
                 )
             }
         }

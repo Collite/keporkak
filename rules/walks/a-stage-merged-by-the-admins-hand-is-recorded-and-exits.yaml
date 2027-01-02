@@ -89,6 +89,7 @@ steps:
     commit: merge-1
   facts:
     pr.merged: true
+    pr.merge_commit: merge-1  # S5.10 T11: the merge's commit, observed — what the exit's build reads of a merge by hand
   expect:
     state: merged
     transitions:
