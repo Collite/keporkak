@@ -93,6 +93,13 @@ data class Answer(
     val slots: String? = null,
     /** S5.4 T4 (D-350): whom the refused sender asks — its manager, when `engagement.yaml:refusals` says `ask: reports_to`; else null. */
     val ask: String? = null,
+    /**
+     * KP S6.7 T1, T2 (Amendment 138): a refusal whose failed requirement read a fact that could not be read — which fact, and why:
+     * the file, the line and the words; whose it is to mend where the file says it. Null for any other.
+     */
+    val unreadable: String? = null,
+    /** KP S6.7 T5: a `ruling-request` refused for a line to type the office does not know — the line and why; null for any other. */
+    val unknownLine: String? = null,
 )
 
 /** A reload's outcome: the new set is in force from the next message, or nothing changed and these are the problems. */
@@ -614,7 +621,22 @@ class Mailroom private constructor(
      */
     private fun noFault(decision: Decision): Boolean {
         val failed = decision.failed ?: return false
-        return rules.engagement.refusalsNotCounted.any { fact -> reads(failed, fact) }
+        // KP S6.7 T2: `unreadable` names every fact that could not be read — the refusal's cause is a file, not the seat's message.
+        return rules.engagement.refusalsNotCounted.any { fact -> reads(failed, fact) || (fact == UNREADABLE && unreadable(decision) != null) }
+    }
+
+    /**
+     * KP S6.7 T1, T2 (contracts.md §2.2, Amendment 138): the facts [decision]'s failed requirement read that could not be read, each
+     * with its cause as its reader said it — "plan.predecessors_exited could not be read: project/KP/plan.md:41: …" — and whose it is
+     * to mend where its file says so: the plan and the lists are the Planner's. It names; it compares nothing.
+     */
+    private fun unreadable(decision: Decision): String? {
+        val failed = decision.failed ?: return null
+        val causes = decision.observed.mapNotNull { (fact, value) -> kp.engine.causeOf(value)?.takeIf { reads(failed, fact.substringBefore('(')) }?.let { fact to it } }
+        if (causes.isEmpty()) return null
+        val planners = causes.any { (_, cause) -> PLANNERS_FILES.containsMatchIn(cause) }
+        return causes.joinToString("; ") { (fact, cause) -> "$fact could not be read: $cause" } +
+            if (planners) " — the Planner's to mend: the plan and the lists are the Planner's" else ""
     }
 
     /** Whether the requirement [form], in its file form, reads [fact] at any depth. */
@@ -682,17 +704,22 @@ class Mailroom private constructor(
             val before = folded.refusalsOn(message.from.value, utc(now).toLocalDate().toString())
             val refusals = if (message.by.startsWith(SEAT_BY)) (if (counted) before + 1 else before) else null
             val slots = if (counted) null else slots(message, decision)
+            val unreadable = unreadable(decision)
+            // KP S6.7 T5: a ticket refused for a line the office does not know names the line, and why.
+            val unknownLine = decision.failed?.takeIf { reads(it, LINES_UNKNOWN) }?.let {
+                decision.observed.entries.firstOrNull { (fact, _) -> fact.substringBefore('(') == LINES_UNKNOWN }?.value as? Datum.Text
+            }?.value?.takeIf { it.isNotEmpty() }
             // S5.4 T4 (D-350): a refusal names whom to ask — the sender's manager — only while the rules say `refusals: {ask: reports_to}`.
             val ask = rules.engagement.refusals?.let { rules.engagement.managerOf(message.from.value) }
             write(line(now, EVENT to text("refused"), ID to text(id), RULE to text(decision.rule), REQUIREMENT to text(decision.requirement),
                 FAILED to decision.failed?.element(), OBSERVED to fields(decision.observed), REFUSALS_TODAY to refusals?.let(::JsonPrimitive), SLOTS to text(slots),
-                ASK to text(ask), BUDGET_FIELD to decision.spentCap?.let { capped ->
+                ASK to text(ask), UNREADABLE_FIELD to text(unreadable), UNKNOWN_LINE to text(unknownLine), BUDGET_FIELD to decision.spentCap?.let { capped ->
                     // KP S5.5 T11 (D-460): the budget of the spent cap, and its owner; no hold is written for it.
                     buildJsonObject { put(BUDGET_FIELD, JsonPrimitive(capped.budget)); put(SUBJECT, JsonPrimitive(capped.subject)); put(OWNER, JsonPrimitive(capped.owner)) }
                 }))
             // The one fact a robot triggers on that only the log changes (POOL-4): a seat's refusals today.
             refusals?.takeIf { counted }?.let { fact(FactRef(REFUSALS_TODAY_FACT, mapOf(SEAT to Datum.Text(message.from.value))), Datum.of(it), message.stage?.value, "refused $id") }
-            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots, ask = ask)
+            return Answer(Status.REFUSED, id, rule = decision.rule, requirement = decision.requirement, failed = decision.failed, refusalsToday = refusals, slots = slots, ask = ask, unreadable = unreadable, unknownLine = unknownLine)
         }
         val deadline = decision.deadline.takeIf { decision.outcome == Outcome.DELIVER }
         val addressees = addressees(message)
@@ -1156,7 +1183,7 @@ class Mailroom private constructor(
             PARAMS to JsonObject(fact.params.mapValues { it.value.element() }), STAGE to text(stage), keepNull = setOf(STAGE))
         if (first != null) first(line) else write(line, stage)
         val cause = fact.toString()
-        record(decision, cause, now, trigger = trigger)
+        record(decision, cause, now, trigger = trigger, stage = stage)
         reaction?.let { carry(it, cause, now, trigger) }
     }
 
@@ -1242,9 +1269,9 @@ class Mailroom private constructor(
     }
 
     /** What the judgement requested, in its order: a declared emit is carried after the lines being written, in the same judgement. */
-    private fun effects(decision: Decision, cause: String, now: String, failed: String? = null) = decision.effects.forEach { effect ->
+    private fun effects(decision: Decision, cause: String, now: String, failed: String? = null, stage: String? = null) = decision.effects.forEach { effect ->
         when (effect) {
-            is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut))
+            is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut), stage)
             is Requested.Do -> request(effect.operation, cause, Datum.Fields(effect.with), now)
             is Requested.Report -> Unit
             is Requested.Waits -> declared(effect, cause, now)
@@ -1284,12 +1311,12 @@ class Mailroom private constructor(
      * What a judgement of a result or an expiry decided: its transitions and its effects, caused by [cause]. [failed]: the
      * reason of an operation's result `failed` that is being judged — what a `nudge` its arrows emit carries as its body.
      */
-    private fun record(decision: Decision, cause: String, now: String, failed: String? = null, trigger: Trigger? = null) {
+    private fun record(decision: Decision, cause: String, now: String, failed: String? = null, trigger: Trigger? = null, stage: String? = null) {
         // S5.6 T2 (architecture.md §10.2, source 1): kept back by a `wait:` — nothing of the rule is done, and one `held` record says what waits.
         if (decision.outcome == Outcome.HOLD) return hold(decision, trigger, cause, now)
         transitions(decision, cause, now)
         budgets(decision.budgets, cause, now)
-        effects(decision, cause, now, failed)
+        effects(decision, cause, now, failed, stage)
     }
 
     /**
@@ -1299,14 +1326,16 @@ class Mailroom private constructor(
      * `failed` carries that operation's reason as its [body] (S4.28 T4, contracts.md §2 "For S4.28", Amendment 108), cut as a
      * failure's lines are ([cut]): `T-102`'s seat reads why the revert failed.
      */
-    private fun emit(effect: Requested.Emit, by: String, cause: String, body: String? = null) {
+    private fun emit(effect: Requested.Emit, by: String, cause: String, body: String? = null, stage: String? = null) {
+        // KP S6.7 T8: an arrow heard on a reported fact has no message to answer — its emit is about the fact's stage, a thread of its own.
+        val answers = stage == null || messages[cause] != null
         val input = buildJsonObject {
             put(KIND, JsonPrimitive(effect.kind))
             effect.to?.let { put(TO, JsonPrimitive(it)) }
-            put(RE, JsonPrimitive(cause))
+            if (answers) put(RE, JsonPrimitive(cause)) else put(STAGE, JsonPrimitive(stage))
             put(SUBJECT, JsonPrimitive("${effect.kind} ($by)"))
             body?.let { put(BODY, JsonPrimitive(it)) }
-            put(POINTERS, texts(listOf("mail:$cause")))
+            if (answers) put(POINTERS, texts(listOf("mail:$cause")))
             put(ARGS, fields(effect.args))
         }
         carrying += { arrive(Author(MAILROOM, by, false), input) }
@@ -1645,11 +1674,17 @@ class Mailroom private constructor(
 
     /** [needs] collected: what is [known] already, `now` from the clock, the others from the world about [stage]. */
     private fun table(needs: List<Need>, stage: String?, now: String, known: Map<FactRef, Datum> = emptyMap()): Facts =
-        Facts.collect(needs) { fact ->
-            known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else if (fact.name == CLOCK_ZONE) Datum.Text(zone.id)
+        Facts.read(needs) { fact ->
+            (known[fact] ?: reported(fact, known) ?: if (fact.name == NOW) Datum.Text(now) else if (fact.name == CLOCK_ZONE) Datum.Text(zone.id)
             // KP S5.8 T12: the company's local day of now, given as now is.
             else if (fact.name == CLOCK_TODAY) Datum.Text(Engine(rules).day(now, zone.id))
-            else if (unaskable(fact, stage)) null else facts.observe(fact, stage)
+            // KP S6.7 T5: a ruling-request's lines to type, read against the office's commands and the rules in force.
+            else if (fact.name == LINES_UNKNOWN) Datum.Text(TicketLines(rules, folded).unknown(
+                (fact.params[LINES] as? Datum.Items)?.items.orEmpty().mapNotNull { (it as? Datum.Text)?.value },
+                (fact.params[STAGE] as? Datum.Text)?.value ?: stage))
+            else null)?.let { kp.engine.FactAnswer(it) }
+                // KP S6.7 T1: the world's answer with its cause, when it could not read the fact.
+                ?: if (unaskable(fact, stage)) kp.engine.FactAnswer(null) else facts.read(fact, stage)
         }
 
     /**
@@ -1978,6 +2013,11 @@ private const val EFFECT_OF = "effect:"
 private const val NOW = "now"
 /** KP S5.8 T12 (D-429): the fact of the company's local day of now. */
 private const val CLOCK_TODAY = "clock.today"
+/** KP S6.7 T5: the first line to type of a ruling-request the office does not know, and why — and its parameter, the lines. */
+private const val LINES_UNKNOWN = "request.lines_unknown"
+private const val LINES = "lines"
+/** KP S6.7 T5: the `refused` record's field that names that line. */
+private const val UNKNOWN_LINE = "unknown_line"
 private const val SUBJECT_LIMIT = 120
 
 private const val SEQ = "seq"
@@ -1996,6 +2036,12 @@ private const val SEAT_MACHINE = "seat"
 private const val STAGE_MACHINE = "stage"
 private const val RETIRED = "retired"
 private const val SLOTS = "slots"
+/** KP S6.7 T1: the `refused` record's field that names a fact that could not be read and why. */
+private const val UNREADABLE_FIELD = "unreadable"
+/** KP S6.7 T2: the word of `refusals_not_counted` that names every fact that could not be read. */
+private const val UNREADABLE = "unreadable"
+/** KP S6.7 T2: a cause in a file of the Planner's — an effort's plan, or a stage's list. */
+private val PLANNERS_FILES = Regex("""(^|/)(plan\.md|tasks-[^/\s:]*\.md)\b""")
 private const val ASK = "ask"
 private const val SUBJECT = "subject"
 private const val BODY = "body"

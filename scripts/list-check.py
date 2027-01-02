@@ -288,6 +288,110 @@ def resolve(path, tree, project, last):
     return f"not at the ref ({tree.sha[:12]}) nor in the project checkout"
 
 
+# KP S6.7 T3: the plan as kp-facts reads it (`Plan.kt`) — a stage's row, its `after` cell, the lists of a stage.
+STAGE_ROW = re.compile(r"^\*\*S([0-9]+)\.([0-9]+) ")
+SEPARATOR = re.compile(r"^:?-+:?$")
+PLAN_ID = re.compile(r"^(S[0-9]+\.[0-9]+|P[0-9]+)$")
+LIST_FILE = re.compile(r"^tasks-p([0-9]+)-s([0-9]+)\.([0-9]+)-.*\.md$")
+AFTER, NONE = "after", "—"
+
+
+def cells(line):
+    """A table line's cells, trimmed; `\\|` is a bar inside a cell (Plan.kt's `cells`)."""
+    body = line.removeprefix("|")
+    if body.endswith("|") and not body.endswith("\\|"):
+        body = body[:-1]
+    return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", body)]
+
+
+def plan_rows(lines):
+    """Each stage row of the plan: (its id `S<n.m>`, its phase's number, its line from 0, its cells, its table's header)."""
+    rows, table = [], None
+    for index, line in enumerate(lines):
+        trimmed = line.strip()
+        if not trimmed.startswith("|"):
+            table = None
+        elif table is None:
+            table = (cells(trimmed), index)
+        elif index == table[1] + 1 and all(SEPARATOR.match(cell) for cell in cells(trimmed)):
+            continue
+        else:
+            row = cells(trimmed)
+            found = STAGE_ROW.match(row[0])
+            if found:
+                rows.append((f"S{found.group(1)}.{found.group(2)}", int(found.group(1)), index, row, table[0]))
+    return rows
+
+
+def plan_faults(plan, lists, stage):
+    """What the office cannot read of the plan at [plan] (its path, its text), as kp-facts says it, each with its line: the row of
+    [stage] (`S<n.m>`), when one is asked; each `after` cell of a table that has the column; two rows for one stage; a predecessor with no row; two lists of [lists] — the names of its folder's list files — for one
+    stage. A row in a table with no `after` column is read only when it is [stage]'s: an older phase's table has none, and its stages are past."""
+    path, text = plan
+    lines = lines_of(text)
+    rows = plan_rows(lines)
+    faults = []
+    by_stage = {}
+    for row in rows:
+        by_stage.setdefault(row[0], []).append(row)
+    cut = {}
+    for name in lists:
+        found = LIST_FILE.match(name)
+        if found:
+            cut.setdefault(f"S{found.group(2)}.{found.group(3)}", []).append(name)
+    if stage is not None and stage not in by_stage:
+        faults.append(f"{path} has no row for {stage}")
+    for local, found in by_stage.items():
+        if len(found) > 1:
+            faults.append(f"{path}#" + ",".join(f"L{row[2] + 1}" for row in found) + f": {path} has {len(found)} rows for {local}")
+    for local, names in sorted(cut.items()):
+        if len(names) > 1:
+            faults.append(f"{'two' if len(names) == 2 else len(names)} list files for {local}: {', '.join(sorted(names))}")
+    for local, phase, index, row, header in rows:
+        where = f"{path}#L{index + 1}"
+        if AFTER not in header:
+            if local == stage:
+                faults.append(f"{where}: the table of {local} has no column '{AFTER}'")
+            continue
+        column = header.index(AFTER)
+        if column >= len(row):
+            faults.append(f"{where}: the row of {local} has no cell under '{AFTER}'")
+            continue
+        cell = row[column]
+        if cell == NONE:
+            continue
+        ids = [part.strip() for part in cell.split(",")]
+        if any(not PLAN_ID.match(one) for one in ids):
+            faults.append(f"{where}: the cell '{AFTER}' of {local} holds '{cell}', not stage and phase ids")
+            continue
+        for one in ids:
+            if one.startswith("P"):
+                if not any(other[1] == int(one[1:]) for other in rows):
+                    faults.append(f"{where}: {local}'s predecessor {one} has no stage row")
+            elif one not in by_stage:
+                faults.append(f"{where}: {local}'s predecessor {one} has no row")
+    return rows, faults
+
+
+def check_plan(listed):
+    """KP S6.7 T3: the plan beside the list — its effort's `plan.md` — as the office reads it; (failed, lines to print)."""
+    named = LIST_FILE.match(listed.name)
+    stage = f"S{named.group(2)}.{named.group(3)}" if named else None
+    plan = listed.parent / "plan.md"
+    if not plan.is_file():
+        return False, [f"--   plan: no plan.md beside {listed.name} — the stage's row and its effort's plan are not read here"]
+    try:
+        text = plan.read_text(encoding="utf-8")
+    except OSError as error:
+        return True, [f"FAIL plan: {plan} cannot be read: {error.strerror}"]
+    lists = [path.name for path in listed.parent.glob("tasks-p*-s*.md")]
+    rows, faults = plan_faults((plan.name, text), lists, stage)
+    if faults:
+        return True, [f"FAIL plan: {fault}" for fault in faults]
+    return False, [f"ok   plan: {plan.name}, {len(rows)} stage rows — " + (f"{stage}'s row, " if stage else "") +
+                   "every 'after' the office reads, one row and at most one list a stage, each predecessor a row"]
+
+
 def main(argv):
     args = list(argv)
 
@@ -387,6 +491,12 @@ def main(argv):
     except Unreadable as missing:
         failures.append("gate")
         print(f"FAIL gate: {missing}")
+    # KP S6.7 T3: the stage's row and the whole plan of its effort, as the office will read them.
+    planned, said = check_plan(listed)
+    for line in said:
+        print(line)
+    if planned:
+        failures.append("plan")
     cited, found, counted = cites(lines, tree, Checkout(project if project.is_dir() else None), ref)
     for failure in cited:
         print("FAIL cites: " + failure)

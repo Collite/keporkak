@@ -1,0 +1,74 @@
+# S6.7 T8, review-098 B1: a repair (or master taken in) sends the head to re_review, and its whole check starts there. Red, its
+# failed jobs are run again once (T-128), the stage still in re_review; red again, the stage goes back to its coder with the red
+# cases, no fix round spent, and the reviewer re-reviewing is told to give no verdict on that head (T-130). Supplied observations
+# (the run as GitHub would conclude it — ARedWholeCheckSpec reports it through the real judgement from re_review) and fake
+# operation results.
+name: a-red-whole-check-after-a-repair
+stage: S9.9
+initial: re_review
+final: building
+seats:
+  coder-1: coder
+  reviewer-1: reviewer
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  pr.head: head-3
+  list.found_stuck: []
+  stage.builds_the_office: true
+  pr.whole_check: red
+  whole.again: 0
+  whole.red_cases: 'job full: failure at Run just check'
+steps:
+# Red on the head the reviewer re-reviews: its failed jobs are asked again, once.
+- id: red
+  who: daemon
+  event:
+    fact: whole.run
+  trigger:
+    stage: S9.9
+    repo: keporkak
+    run: '9003'
+  facts:
+    whole.run: red
+  expect:
+    transitions:
+    - T-128
+    state: re_review
+- operation: workflow.rerun
+  request: red
+  result: ok
+  expect:
+    state: re_review
+# Red again: back to its coder; the reviewer is told.
+- who: daemon
+  event:
+    fact: whole.run
+  trigger:
+    stage: S9.9
+    repo: keporkak
+    run: '9003'
+  facts:
+    whole.run: red
+    whole.again: 1
+  expect:
+    transitions:
+    - T-130
+    state: building
+- who: mailroom
+  kind: nudge
+  to: coder
+  args:
+    rule: T-130
+    failed_guard: 'the whole check is red twice on your head, its failed jobs run again once: mend the red cases, push, and ask review again (review-request) — no fix round is spent'
+    reason: 'job full: failure at Run just check'
+  expect:
+    state: building
+- who: mailroom
+  kind: nudge
+  to: reviewer
+  args:
+    rule: T-130
+    failed_guard: 'the whole check is red twice on the head you review: the stage went back to its coder — give no verdict on this head; its next head comes to review'
+  expect:
+    state: building

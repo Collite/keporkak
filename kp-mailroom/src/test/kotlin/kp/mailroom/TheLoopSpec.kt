@@ -100,7 +100,8 @@ class TheLoopSpec : StringSpec({
 
         asked.map { it.second }.toSet() shouldBe setOf(STAGE)
         asked.map { it.first.toString() } shouldBe
-            listOf("pr.ready", "pr.head", "ci.state(of=head-1)", "list.tasks_open", "list.found_untriaged", "seat.name(of=teamlead)", "seat.name(of=principal)")
+            // KP S6.7 T6: the review reads whether the stage builds the office — the `if` of its effect that starts the whole check.
+            listOf("pr.ready", "pr.head", "ci.state(of=head-1)", "list.tasks_open", "stage.builds_the_office", "list.found_untriaged", "seat.name(of=teamlead)", "seat.name(of=principal)")
         office.readBack().records<Delivered>().single { it.id == answer.id }.observed!!["now"].toString() shouldBe "\"$START\""
         office.readBack().message(answer.id).deadline?.value shouldBe "2026-11-16T10:00:00Z"
     }

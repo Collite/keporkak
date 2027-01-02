@@ -123,7 +123,12 @@ class FixtureLog(
     waits: List<Waiting> = emptyList(),
     /** S4.18: messages to Bora, each delivered as class B with its ticket — the `seq` of its `delivered` record. */
     items: List<Item> = emptyList(),
+    /** KP S6.7: messages delivered with their args and no deadline — a nudge an arrow sent before, which a rule counts. */
+    sent: List<Sent> = emptyList(),
 ) {
+    /** KP S6.7: a message of [kind] from [from] to [to] about [stage], with [args], delivered as class A. */
+    data class Sent(val kind: String, val stage: String, val from: String, val to: String, val args: Map<String, String>)
+
     /** S4.18: a message of [kind] from [from] to Bora about [stage], its ticket open. */
     data class Item(val kind: String, val stage: String, val from: String)
 
@@ -151,6 +156,11 @@ class FixtureLog(
                 JsonObject(message(id, id, wait.from, wait.to, wait.kind, wait.stage, null, emptyMap()) + ("deadline" to JsonPrimitive(wait.deadline))),
                 record("delivered", "id" to id, "to" to listOf(wait.to), "class" to "A"),
             )
+        } +
+        sent.mapIndexed { n, message ->
+            val id = "m-panda-5${"%05d".format(n + 1)}"
+            listOf(message(id, id, message.from, message.to, message.kind, message.stage, null, message.args),
+                record("delivered", "id" to id, "to" to listOf(message.to), "class" to "A"))
         } +
         turns.map { turn ->
             listOf(record("fact", "fact" to "seat.usage", "subject" to "${turn.seat}, turn", "value" to turn.count, "evidence" to turn.evidence,

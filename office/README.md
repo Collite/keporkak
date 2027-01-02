@@ -2013,3 +2013,14 @@ refused. What each is: `docs/wow/97-the-phase.md` (PH-1 to PH-5).
 **What not to do.** Do not send this for a stage the office can still merge: a passed stage whose master moved takes master
 in (§27). Do not name a commit other than the merge's: the office reads that the pull request is merged, not which commit
 merged it.
+
+## 31. A refusal says what to mend (S6.7, Amendment 138)
+
+**What changed (S6.7, D-496).**
+- A fact the office cannot read — a remark in a cell of the plan — is refused with its file, line and words, in the refusal,
+  `kp show` and once in `kp status`; such a refusal pauses nobody, and `just list-check` finds the same fault before it is pushed.
+- An alarm you answered `wait` stays quiet until something happens to the stage and it goes quiet again, or twelve hours pass;
+  a ticket's `kp` lines are the office's own commands, and a merge by hand is refused with the office's way.
+- On `keporkak` each head that goes to review runs GitHub's `check-full.yml`; the merge waits for it green, and `kp status` says
+  so. Red, it runs again once; red twice, back to its coder; the second time in a stage, the Principal is asked.
+- Cancelled or not started twice, you get a ticket (TL-7) whose one line passes over it: `sudo kp rule <the ticket> pass-over`.

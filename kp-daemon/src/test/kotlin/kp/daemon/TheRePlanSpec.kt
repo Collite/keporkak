@@ -53,7 +53,7 @@ class TheRePlanSpec : FreeSpec({
             handOver(office)
             office.facts.set(mapOf("list.fence_complete" to Datum.Bool(false)))
             val done = office.kp("replan", "toy/tasks-p0-s0.2-smoke.md", "--completed", "--reason", "done by hand", peer = ROOT).text
-            done shouldContain "T-128"
+            done shouldContain "T-132"
             done shouldContain "TOY/P0/S0.2 recorded as done by the Admin's word: the list's guards were skipped"
             office.office.state.stage("TOY/P0/S0.2") shouldBe "exited"
         }

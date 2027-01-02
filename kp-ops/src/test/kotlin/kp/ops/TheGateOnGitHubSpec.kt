@@ -60,6 +60,21 @@ class TheGateOnGitHubSpec : FreeSpec({
         }
     }
 
+    "a run's failed jobs are asked again once, its cancelled ones among them — the same run, with a token for actions: write alone; GitHub's refusal is failed, a run that is no number asks GitHub nothing (KP S6.7 T8)" {
+        Local(KP_MERGER_WITH_THE_GATE).use { local ->
+            local.github.onRequests("POST", "/repos/Collite/keporkak/actions/runs/19930/rerun-failed-jobs", Answer(201, "{}"),
+                Answer(403, """{"message":"This workflow run cannot be retried"}"""))
+
+            local.rerun().perform("Collite/keporkak", "19930") shouldBe Performed.Ok(mapOf("run" to "19930"))
+            local.apps.issued.last().permissions shouldBe mapOf("actions" to "write")
+            local.apps.issued.last().repositories shouldBe listOf("keporkak")
+            local.rerun().perform("Collite/keporkak", "19930") shouldBe
+                Performed.Failed("GitHub answered 403 to POST /repos/Collite/keporkak/actions/runs/19930/rerun-failed-jobs: This workflow run cannot be retried")
+            local.rerun().perform("Collite/keporkak", "") shouldBe Performed.Failed("'' is no run's id — GitHub was asked nothing")
+            local.github.requests.count { it.method == "POST" } shouldBe 2
+        }
+    }
+
     "the status kp/gate is written on the commit the run ran on, with the run's page; written twice, it is the same status; a state GitHub does not take, or no commit, asks GitHub nothing" {
         Local(KP_MERGER_WITH_THE_GATE).use { local ->
             val sha = "4fa12ab0c0ffee00000000000000000000000001"
@@ -107,6 +122,7 @@ private class Local(merger: FakeApp) : AutoCloseable {
     private val app = App("kp-merger", merger.id, merger.installation)
 
     fun dispatch() = WorkflowDispatch(GitHubApps(keys, github.api), app, github.api)
+    fun rerun() = WorkflowRerun(GitHubApps(keys, github.api), app, github.api)
 
     fun status() = GateStatusWrite(GitHubApps(keys, github.api), app, github.api)
 

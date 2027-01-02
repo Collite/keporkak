@@ -15,7 +15,8 @@ class FactsSpec : StringSpec({
     "before a judgement the engine names the facts it will read: those the table must supply, a parameter's fact as a fact of its own" {
         val needs = supervised().needs(building, Arrival(review))
 
-        needs.map { it.name }.toSet() shouldBe setOf("now", "pr.ready", "pr.head", "ci.state", "list.tasks_open", "list.found_untriaged")
+        // KP S6.7 T6: and whether the stage builds the office, which the `if` of the effect that starts the whole check reads.
+        needs.map { it.name }.toSet() shouldBe setOf("now", "pr.ready", "pr.head", "ci.state", "list.tasks_open", "stage.builds_the_office", "list.found_untriaged")
         needs.single { it.name == "ci.state" } shouldBe Need("ci.state", mapOf("of" to Of(Need("pr.head", emptyMap()))))
     }
     "a fact's parameters are resolved before it is named: an argument, a cap, a field of the message" {

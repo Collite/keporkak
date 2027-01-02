@@ -63,6 +63,10 @@ fun Answer.result(): JsonObject = buildJsonObject {
     slots?.let { put(SLOTS, JsonPrimitive(it)) }
     // S5.4 T4: whom the refused sender asks, under `refusals: {ask: reports_to}`.
     ask?.let { put("ask", JsonPrimitive(it)) }
+    // KP S6.7 T1: the fact that could not be read, the file, the line and the words — and whose it is to mend.
+    unreadable?.let { put("unreadable", JsonPrimitive(it)) }
+    // KP S6.7 T5: the line to type the office does not know, and why.
+    unknownLine?.let { put("unknown_line", JsonPrimitive(it)) }
 }
 
 /** The message's forms (contracts.md §2.1). */

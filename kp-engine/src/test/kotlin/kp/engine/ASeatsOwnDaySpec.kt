@@ -52,11 +52,11 @@ class ASeatsOwnDaySpec : StringSpec({
         val asked = folded(log(*sent("m-panda-000051", "ruling-request", from = "principal-1", to = "bora", args = named, stage = null),
             *sent("m-panda-000052", "ruling-request", from = "principal-1", to = "bora", args = named, stage = null),
             *sent("m-panda-000053", "ruling-request", from = "principal-1", to = "bora", args = args, stage = null)))
-        supervised().judge(asked, Arrival(message("ruling-request", from = "principal-1", to = "bora", args = args, stage = null)), table("now" to day)) should
+        supervised().judge(asked, Arrival(message("ruling-request", from = "principal-1", to = "bora", args = args, stage = null)), table("now" to day, LINES_KNOWN)) should
             refusedBy("ruling-request", "max_fires: 3, window: stage")
         // One naming another seat is counted for that seat: its first.
         supervised().judge(asked, Arrival(message("ruling-request", from = "principal-1", to = "bora", args = """{"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "reseat", "citation": "T-81", "seat": "coder-2"}""",
-            stage = null)), table("now" to day)).outcome shouldBe Outcome.DELIVER
+            stage = null)), table("now" to day, LINES_KNOWN)).outcome shouldBe Outcome.DELIVER
     }
 
     "away, which names no seat, as before: Bora's day about no stage" {

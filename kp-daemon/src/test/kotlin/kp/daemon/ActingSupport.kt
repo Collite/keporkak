@@ -52,6 +52,8 @@ class ActingOffice(
     apps: List<kp.ops.FakeApp> = THE_APPS,
     /** KP S5.11: an edit of the rules' copy the office reads — the gate given to kp-toy, say. */
     rules: (Path) -> Unit = {},
+    /** KP S6.7 T6: the checkout the daemon is installed from — a repository of the office's, which then builds it. */
+    private val own: Path? = null,
 ) : AutoCloseable {
     private val folder: Path = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "acting-")
     val project: Path = repository(folder.resolve("project")).also { project ->
@@ -94,7 +96,14 @@ class ActingOffice(
         server.start()
     }
 
-    private fun operations() = GitHubOperations.of("panda", beside, github.api) { journal += it }
+    private fun operations() = GitHubOperations.of("panda", beside, github.api, own = own) { journal += it }
+
+    /** KP S6.7 T6: [request] performed by the office's GitHub operations as the mailroom asks it, and what it ended with. */
+    fun perform(request: kp.mailroom.OperationRequest): OperationResult {
+        val ended = java.util.concurrent.CompletableFuture<OperationResult>()
+        operations.perform(request) { ended.complete(it) }
+        return ended.get(30, java.util.concurrent.TimeUnit.SECONDS)
+    }
 
     private fun start(): Office = Office.start("panda", project, root, facts, operations, NoSeats, Clock { Instant.parse("2026-11-22T09:00:00Z") }) {
         world.reading(it)

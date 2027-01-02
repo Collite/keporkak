@@ -38,3 +38,7 @@
   sha) · which contract clause, D-n or DONE item it violates · the regression test that is missing. `practice review-234`
 - **RW-13 Verification section.** The exact head, the CI run ids and counts read, and any independent command the
   reviewer ran with its result. `practice review-234`
+- **RW-16 The whole check beside the review.** On the repository that builds the office, each head that goes to review runs
+  GitHub's own `check-full.yml`, and the merge waits for it green. Red, its failed jobs run again once; red twice, the stage
+  goes back to its coder with the red cases and no fix round is spent; the second time in a stage, the Principal is asked. No
+  verdict waits for it, and the reviewer gives none on a head sent back. `S6.7, Amendment 138, D-496`

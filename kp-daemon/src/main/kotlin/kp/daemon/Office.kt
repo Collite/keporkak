@@ -269,7 +269,12 @@ class Office private constructor(
             // KP S5.8 T1: the office's name says where its company's settings and its project's are.
             val files = RuleFiles(root, name)
             val presence = Presence(clock)
-            val facts = FactSource { fact, stage -> presence.observe(fact) ?: world.observe(fact, stage) }
+            // KP S6.7 T1: the world's answer with its cause, when it could not read the fact.
+            val facts = object : FactSource {
+                override fun observe(fact: kp.engine.FactRef, stage: String?): kp.engine.Datum? = read(fact, stage).value
+                override fun read(fact: kp.engine.FactRef, stage: String?): kp.engine.FactAnswer =
+                    presence.observe(fact)?.let { kp.engine.FactAnswer(it) } ?: world.read(fact, stage)
+            }
             var office: Office? = null
             // A result is judged on its operation's thread (contracts.md §7, Amendment 36): its change is signalled there.
             Mailroom.start(project, OfficeId(name), files, facts, operations, deliveries, clock, robots = true, disk = disk, journal = journal,

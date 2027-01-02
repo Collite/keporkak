@@ -20,6 +20,7 @@
        "id": {"type": "string"}, "rule": {"type": "string"}, "requirement": {"type": "string"},
        "failed": {"type": "object"},
        "observed": {"type": "object"}, "refusals_today": {"type": "integer"}, "ask": {"type": "string"},
+       "unreadable": {"type": "string"}, "unknown_line": {"type": "string"},
        "budget": {"type": "object", "properties": {"budget": {"type": "string"}, "subject": {"type": "string"}, "owner": {"type": "string"}},
          "required": ["budget", "subject", "owner"]}},
      "required": ["id", "rule", "requirement"]},

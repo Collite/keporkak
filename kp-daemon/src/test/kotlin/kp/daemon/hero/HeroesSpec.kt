@@ -292,7 +292,7 @@ class HeroesSpec : FreeSpec({
         sweep.swept shouldBe (requirements - sweep.exceptions.map { it.requirement }.toSet()).size
         sweep.reasons() shouldBe listOf(
             "120 · written the same way as a requirement of its kind, which is judged first: breaking it breaks the kind's, and the refusal names the kind: " +
-                "T-128#1 (re-plan), T-01#1-7 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
+                "T-132#1 (re-plan), T-01#1-7 (assignment-proposal), T-02#1 (approval), T-04#1-3 (queued-approval), T-06#1 (decline), T-08#1 (started), T-09#1 (stop), T-10#1 (stop), " +
                 "T-11#1 (stop), T-12#1 (stop), T-13#4 (triage), T-15#4-5 (qa-report), T-96#4-5 (qa-report), T-97#4-5 (qa-report), T-98#4-5 (qa-report), " +
                 "T-99#4-5 (qa-report), T-100#4-5 (qa-report), T-16#1-4 (review-request), T-17#1-4 (review-request), T-18#1-3 (review-bind), " +
                 "T-30#1 (ruling), T-31#1 (ruling), T-126#1,4 (ruling), T-127#1,4 (ruling), T-35#1-7 (merge), T-40#1 (release), T-44#1-2 (stage-exit), T-47#1 (deploy-done), T-48#1-2 (stage-exit), " +
@@ -301,7 +301,7 @@ class HeroesSpec : FreeSpec({
                 "SEAT-07#1 (re-seated), SEAT-43#1 (ruling), PHASE-01#1-5 (phase-exit-request), PHASE-02#1 (approval), PHASE-06#1-5 (hand-over), PHASE-17#1,3 (phase-exit-request), " +
                 "PHASE-09#1 (re-plan), PHASE-10#1 (re-plan), PHASE-11#1 (re-plan), PHASE-12#1 (re-plan), PHASE-15#1-3 (reverse), PHASE-16#1-3 (reverse), PRESENCE-04#1 (gauge-move), PRESENCE-05#1 (budget-set)",
             // KP S5.9: a phase handed over, the sweep's since its worlds seed the hand-over — T-01#7 and the kind's phase not stopped; PHASE-01#5 a
-            // phase never handed over; PHASE-06 the hand-over's; the re-plan's phase arrows and T-128 (--completed) its kind's `phase.state`;
+            // phase never handed over; PHASE-06 the hand-over's; the re-plan's phase arrows and T-132 (--completed) its kind's `phase.state`;
             // PHASE-17 the Principal's exit (#2, #4 are swept); PHASE-15 and -16 the reverse's.
             // S6.6 T5: T-126 and T-127, a merge by the Admin's hand — #1 his signature, #4 the pull request merged, which the kind asks in an `any`.
             // KP S5.8 T7, T10: PRESENCE-04 and -05 ask settings.write on the Admin's signed gauge-move and budget-set, each signed as its kind is.
@@ -336,8 +336,10 @@ class HeroesSpec : FreeSpec({
             "5 · the kind's args declaration accepts no value that breaks it: what would is refused as args first: T-47#2 (smoke), T-50#1 (outcome), T-50#2 (rollback), triage#1 (outcome), budget-set#2 (units)",
             "6 · another machine moves on the same message from any state: it is delivered: T-59#3 (SEAT-06), T-80#3 (SEAT-06), T-81#3-4 (SEAT-06), T-82#3-4 (SEAT-06)",
             // S5.6 T5: SEAT-68, a late job's hold on its seat, is judged on the fact `job.late`. KP S5.9 T6: PHASE-07 and -08 on `budget.out`.
-            "11 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, SEAT-68#1, PHASE-07#1, PHASE-08#1, PRESENCE-02#1, PRESENCE-03#1",
+            "28 · judged when a fact changes, which no message carries: nothing is refused — a fact that breaks it fires nothing: T-122#1-2, T-123#1-2, T-124#1, T-125#1, T-128#1-4, T-129#1-3, T-130#1-5, T-131#1-5, SEAT-68#1, PHASE-07#1, PHASE-08#1, PRESENCE-02#1, PRESENCE-03#1",
             "3 · breaking it means Bora is absent, and the Deputy holds the message until he is back: held, not refused: merge#1 (DEP-3), release#2 (DEP-14), deploy-request#3 (DEP-15)",
+            // KP S6.7 T5: the ticket's lines are read by the mailroom from the message itself.
+            "1 · given by the mailroom from the message's own lines to type, not from the world's table the sweep breaks: ATicketsLinesAreKnownSpec refuses it on the mailroom, naming the line (S6.7): ruling-request#4 (ruling-request)",
             // S4.30 (Amendment 111): Bora's four kinds are addressed by their `seat` — with none, the addressee is refused first.
             "4 · the kind is addressed by the arg: breaking it leaves the message no addressee, and the addressee is judged first — the refusal names `to: a seat`: " +
                 "tell#2 (tell), break#2 (break), reseat#2 (reseat), remove#2 (remove)",

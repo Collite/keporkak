@@ -38,7 +38,9 @@ class ProjectAndGitFactsSpec : FreeSpec({
         FactsOffice(path = "").use { office ->
             office.send("coder-1", """{"kind": "started", "stage": "KP/P3/S3.1", "subject": "started"}""") should refusedBy("started", """{"fact":"git.branch_exists"}""")
 
-            office.observedOf("started") shouldBe mapOf("git.branch_exists" to NOT_SUPPLIED)
+            // KP S6.7 T1: asked and not read — its cause beside "unknown", where "not supplied" stood before.
+            office.observedOf("started").getValue("git.branch_exists") shouldContain """{"unknown":"could not be read","cause":"""
+            office.observedOf("started").getValue("git.branch_exists") shouldContain "no `git` on the path"
             office.journal.joinToString("\n") shouldContain "git.branch_exists"
             office.journal.joinToString("\n") shouldContain "no `git` on the path"
             office.endsWithAJudgedLine() shouldBe true
@@ -62,7 +64,9 @@ class ProjectAndGitFactsSpec : FreeSpec({
             office.send("teamlead", """{"kind": "merge", "stage": "KP/P3/S3.1", "subject": "merge S3.1"}""").status shouldBe Status.DELIVERED
             office.observedOf("merge")["git.stray_changes"] shouldBe "1"
             office.office.state.machine("stage", "KP/P3/S3.1")?.state shouldBe "frozen"
-            office.journal.shouldBeEmpty()
+            // KP S6.7 T7: the merge asks whether the stage builds the office; this office names no checkout of its own, so the fact is
+            // unknown and said once in the journal — and `not` of it lets the merge through, as on an office before the swap.
+            office.journal.filterNot { "stage.builds_the_office" in it }.shouldBeEmpty()
         }
         FactsOffice(beside = walk, states = mapOf("KP/P3/S3.1" to "merged")).use { office ->
             office.edit(office.project, "tasks-p3-s3.1-facts.md") { it.replace("live: Panda", "live: none") }
