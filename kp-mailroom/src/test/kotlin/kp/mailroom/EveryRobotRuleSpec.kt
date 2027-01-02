@@ -24,11 +24,20 @@ private fun night(seed: String? = "building", counters: String = "{}", seatState
  * seat is woken for each (DEP-17 to DEP-21), and an act under it is the Deputy's for him. A ruling-request only the pool's robot raised:
  * one a seat asked no delegation may admit (the Admin's limit, m-dsk-038501).
  */
-private fun delegated(seed: String? = "building") = Office(walk = "H-2-prime", seed = seed, robots = true, at = "2026-11-13T22:00:00Z", rules = {
+private fun delegated(seed: String? = "building", extra: String = "") = Office(walk = "H-2-prime", seed = seed, robots = true, at = "2026-11-13T22:00:00Z", rules = {
     delegation("first", "version: 1\nid: first\nwords: |\n  Answer what the office asks of me, as I would.\npattern:\n- item: kind\n" +
         "  in: [ruling-request, assignment-proposal, classify-request, recut-notice, budget-light]\n" +
-        "- any:\n  - item: kind\n    ne: ruling-request\n  - item: seat\n    eq: pool\n")
+        "- any:\n  - item: kind\n    ne: ruling-request\n  - item: seat\n    eq: pool\n" + extra)
 })
+
+/** KP S5.10: the pool's ruling-request to the Admin — a robot's item, which a delegation may admit. */
+private fun Office.poolAsks(): Answer = script("pool", """{"kind": "ruling-request", "to": "bora", "stage": "$STAGE", "args": {"happened": "the question the spec asks", "work": "fine", "type": ["the line the spec types"], "default": "resume", "citation": "project:STATUS.md"}}""")
+
+/** The Deputy's wakes a rule of the robot asked, by the rule's id. */
+private fun Office.wakesBy(rule: String): Int = readBack().records<Op>().count { it.op == "seat.wake" && it.phase == "requested" && (it.plain()["with"] as? Map<*, *>)?.get("rule") == rule }
+
+/** The robot's hold of [id], by its rule: `robot:<rule>`, or null when it is not held. */
+private fun Office.heldBy(id: String): String? = readBack().records<Held>().lastOrNull { it.id == id }?.by
 
 /** The same, with Bora gone away: the Deputy is active. */
 private fun away(seed: String? = "building") = night(seed).apply { bora("""{"kind": "away"}""") }
@@ -364,6 +373,39 @@ class EveryRobotRuleSpec : StringSpec() {
                 // S5.6 T14: a phase whose row does not say open-ended.
                 facts.set("plan.open_ended", false)
                 send("teamlead", """{"kind": "stage-exit", "stage": "$STAGE"}""")
+            }
+        }
+
+        // KP S5.10 T5 (B1 of review-097): the robot reads a delegation's pattern too — to wake the Deputy's seat (DEP-17) and to let an
+        // item go unheld while the Admin is away (DEP-10). A delegation past its end, or one two reversals ended, admits nothing there:
+        // the item is held as on master and no seat is woken.
+        "DEP-17 and DEP-10 — a delegation past its end admits nothing to the robot: no Deputy woken, the pool's ruling-request held" {
+            delegated(extra = "ends: '2026-11-01'\n").apply {
+                bora("""{"kind": "away"}""")
+                val asked = poolAsks()
+                wakesBy("DEP-17") shouldBe 0
+                heldBy(asked.id) shouldBe "robot:DEP-10"
+            }
+            // Its end not yet come: admitted, woken, not held.
+            delegated(extra = "ends: '2026-12-01'\n").apply {
+                bora("""{"kind": "away"}""")
+                val asked = poolAsks()
+                wakesBy("DEP-17") shouldBe 1
+                heldBy(asked.id) shouldBe null
+            }
+        }
+        "DEP-17 and DEP-10 — a delegation two reversals ended admits nothing to the robot: no Deputy woken, the next item held" {
+            delegated().apply {
+                repeat(2) {
+                    val asked = poolAsks()
+                    val act = send("deputy-1", """{"kind": "ruling", "re": "${asked.id}", "under": "first", "stage": "$STAGE", "args": {"outcome": "resume"}}""")
+                    bora("""{"kind": "reverse", "re": "${act.id}", "args": {"digest_item": "${act.id}", "severity": "minor"}}""")
+                }
+                wakesBy("DEP-17") shouldBe 2
+                bora("""{"kind": "away"}""")
+                val third = poolAsks()
+                wakesBy("DEP-17") shouldBe 2
+                heldBy(third.id) shouldBe "robot:DEP-10"
             }
         }
 
