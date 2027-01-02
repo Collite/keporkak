@@ -1179,6 +1179,9 @@ class Walk:
         # KP S5.9 T3: each phase's state, as the engine keeps one per phase — by the phase a message names in `args.phase`, else its
         # stage's (`P<n>` of `S<n.m>`); a phase no step has moved is `open`, or what the walk's `phases:` starts it in.
         self.phases=dict(definition.get("phases",{}) or {})
+        # KP S5.9 T4: each phase's last hand-over — its time (the walk's `now` then) and the positions it carried — as kp-engine's
+        # handedOverOf reads it from the state.
+        self.handed={}
         self.history=[]
         self.messages={}
         self.pending={}
@@ -1286,6 +1289,9 @@ class Walk:
             return
         if machine=="phase":
             self.phases[self.phase_key()]=state
+            if self.ctx.get("kind")=="hand-over":
+                positions=self.ctx.get("args",{}).get("positions")
+                self.handed[self.phase_key()]={"at":self.current["facts"].get("now"),"positions":positions if isinstance(positions,dict) else {}}
             return
         if machine in self.shared:self.shared[machine]=state
         else:self.current["states"][machine]=state
@@ -1294,19 +1300,41 @@ class Walk:
         return (self.shared_counters if declaration.get("scope")=="effort" else self.current["counters"]).get(name,0)
     # KP S5.8 T5, T6, T11: a gauge's position in force, its limit, and the budgets it sets — as kp-engine's Gauges and Budgeting read them.
     def position(self,gauge):
-        """The position of [gauge] at this step: the phase's own said --now (unless a later --now of the project or the company), else
-        the project's, else the company's, else the first preset; a gauge of a budget kept for a seat or the office reads no phase."""
+        """The position of [gauge] at this step, as kp-engine's positionOf reads it (KP S5.8 T6; S5.9 T4): the phase's own — the latest of
+        its move said --now and, for a phase handed over, the position its hand-over set and a move of its own said without --now before
+        it — unless a later --now of the project or the company; else the project's, else the company's, each said --now or, for a phase
+        handed over at or after it, without; else the first preset. A gauge of a budget kept for a seat or the office reads no phase."""
         company=self.settings.get("company") or {};project=self.settings.get("project") or {}
         budget=E.get("budgets",{}).get(GAUGES.get(gauge,{}).get("limits"))
-        phase=None if budget is not None and budget.get("per")!="stage" else self.stage.rsplit("/",1)[0] if "/" in str(self.stage) else None
+        phase=None if budget is not None and budget.get("per")!="stage" else self.stage_phase()
+        handed=self.handed.get(phase) if phase in self.phases else None
+        start=handed.get("at") if handed else None
+        def later(move,than):
+            at=move.get("at") if move else None
+            if not at:return False
+            return not than.get("at") or str(at)>str(than.get("at"))
+        candidates=[]
         own=((project.get("phases") or {}).get(phase) or {}).get(gauge) if phase else None
-        if own and own.get("now"):
+        if own and own.get("now"):candidates.append(own)
+        if handed and gauge in handed["positions"]:candidates.append({"position":handed["positions"][gauge],"at":start,"now":True})
+        waited=((project.get("waiting") or {}).get(phase) or {}).get(gauge) if phase else None
+        if waited and start is not None and not later(waited,{"at":start}):candidates.append({**waited,"at":start,"now":True})
+        chosen=None
+        for candidate in candidates:
+            if chosen is None or later(candidate,chosen):chosen=candidate
+        if chosen:
             wider=[entry for entry in ((project.get("gauges") or {}).get(gauge),(company.get("gauges") or {}).get(gauge)) if entry]
-            if not any(entry.get("now") and str(entry.get("at",""))>str(own.get("at","")) and entry.get("at") for entry in wider):return own["position"]
+            if not any(entry.get("now") and later(entry,chosen) for entry in wider):return chosen["position"]
         for scope in (project,company):
             entry=(scope.get("gauges") or {}).get(gauge)
-            if entry:return entry["position"]
+            if entry and (entry.get("now") or start is not None and not later(entry,{"at":start})):return entry["position"]
         return (E.get("presets") or [None])[0]
+    def stage_phase(self):
+        """The phase of the stage being played, as kp-engine's phaseOf: `<effort>/P<n>` of a whole id, `P<n>` of a walk's `S<n.m>`."""
+        stage=str(self.stage)
+        if "/" in stage:return stage.rsplit("/",1)[0]
+        match=re.match(r"^S([0-9]+)\.",stage)
+        return f"P{match.group(1)}" if match else None
     def limit(self,gauge):
         """The limit of [gauge] in the position in force: {value, decides}; None for a gauge of classes or none."""
         position=(GAUGES.get(gauge,{}).get("positions") or {}).get(self.position(gauge))
@@ -1959,7 +1987,7 @@ class Walk:
              "no rule reads it, though a requirement `msg: by` could",
         "rule":"which robot rule woke a seat, as `by` — the robot is the wake's `role`, which is held",
     }
-    HELD={"contexts","shared","phases","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads","held_back"}
+    HELD={"contexts","shared","phases","handed","shared_counters","seats","bound","history","messages","pending","requested","kind_fires","emissions","flag_threads","held_back"}
     def ended(self,order,error):
         """An order's end, printed as `END` with the order, and the walk's verdict on it: (passed, the line to print). The
         end holds everything the walk keeps but what LEFT_OUT and the two lists after it name, each with its reason
@@ -1995,7 +2023,7 @@ class Walk:
              "found":{stage:dict(sorted(context["found_items"].items())) for stage,context in self.contexts.items() if context["found_items"]},
              **({"machines":{stage:states for stage,states in others.items() if states}} if any(others.values()) else {}),
              "facts":{stage:context["facts"] for stage,context in self.contexts.items()},
-             "presence":self.shared["presence"],"phases":dict(sorted(self.phases.items())),"counters":counters,
+             "presence":self.shared["presence"],"phases":dict(sorted(self.phases.items())),"handed":dict(sorted(self.handed.items())),"counters":counters,
              "fires":{json.dumps(key):count for key,count in sorted(self.kind_fires.items(),key=lambda item:json.dumps(item[0]))},
              "log":sorted(described(record) for record in self.history),
              "messages":sorted(described(message) for message in self.messages.values()),

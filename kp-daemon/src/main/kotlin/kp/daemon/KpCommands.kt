@@ -1,5 +1,6 @@
 package kp.daemon
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -170,8 +171,8 @@ class KpCommands(
     /**
      * KP S5.8 T7, T8, T9 (D-420, D-422, D-455): `kp gauge <name> <position> [--project | --phase <phase>] [--now] [--dry]` — with
      * `--dry`, what the move would change, and nothing sent; without it the kind `gauge-move`, signed under sudo, for the company's settings,
-     * the project's, or a phase's in the project's; `--now` reaches a running phase, and a company's or a project's move needs it
-     * until S5.9 (m-dsk-036048). The mailroom judges it as any message, and its
+     * the project's, or a phase's in the project's; `--now` reaches a running phase, and without it the move waits for the next
+     * hand-over (KP S5.9 T4, D-455). The mailroom judges it as any message, and its
      * answer is followed by what its `settings.write` gave — the commit in force, or why nothing was written. kp decides nothing.
      */
     private fun gauge(args: List<String>, peer: Peer, out: Out): Int {
@@ -194,11 +195,9 @@ class KpCommands(
             ?: NOT_FOUND.also { out.line("kp: the rules name no gauge ${printable(name)} — kp settings lists them") }
         val gaugeArgs = listOfNotNull(GAUGE_ARG to JsonPrimitive(name), POSITION_ARG to JsonPrimitive(position), SCOPE_ARG to JsonPrimitive(scope),
             phase?.let { PHASE_ARG to JsonPrimitive(it) }, if (now) NOW_ARG to JsonPrimitive(true) else null).toMap()
-        // The Admin's ruling m-dsk-036048: until S5.9's hand-over record the rules refuse a company's or a project's move said without
-        // --now; its refusal is followed by the line he types instead. The mailroom refused it; kp only says what to type.
-        val instead = if (now || scope == PHASE) null else "   (until S5.9's hand-over, a company's or a project's move is said --now: sudo kp gauge " +
-            "${printable(name)} ${printable(position)}${if (scope == PROJECT) " $PROJECT_FLAG" else ""} $NOW_FLAG)"
-        return written(out, peer, input(GAUGE_KIND, args = gaugeArgs), instead)
+        // KP S5.9 T4 (D-455): a move said without --now is written and waits for the next hand-over; kp says so, and decides nothing.
+        val waits = if (now) null else "   said without --now: it waits for the next hand-over — a running phase reads what it read"
+        return written(out, peer, input(GAUGE_KIND, args = gaugeArgs), waits = waits)
     }
 
     /**
@@ -214,7 +213,9 @@ class KpCommands(
         val (file, phase) = handedOver(words.single())
             ?: return NOT_FOUND.also { out.line("kp: ${printable(words.single())} is no hand-over of the project: <an effort's folder>/phase-p<n>.md in ${office.project}") }
         if (dry == 1) return print(out, views.handOverDry(file, phase))
-        return submit(out, peer, input(HAND_OVER, args = mapOf(FILE_ARG to JsonPrimitive(file), PHASE_ARG to JsonPrimitive(phase))))
+        // KP S5.9 T4, T5: the positions and the budget as the office reads the file now; the guard holds each to the file again.
+        val read = listOf(POSITIONS_ARG, BUDGET_ARG).mapNotNull { name -> views.handOverPart(name, phase)?.let { name to Json.parseToJsonElement(it.json()) } }.toMap()
+        return submit(out, peer, input(HAND_OVER, args = mapOf(FILE_ARG to JsonPrimitive(file), PHASE_ARG to JsonPrimitive(phase)) + read))
     }
 
     /**
@@ -238,7 +239,7 @@ class KpCommands(
      * answer and, delivered, with what its `settings.write` gave: the scope and the commit in force, and whether it was pushed; or why
      * nothing was written — the loader's words. It waits for the result at most as long as a hand on a seat does.
      */
-    private fun written(out: Out, peer: Peer, input: JsonObject, instead: String? = null): Int {
+    private fun written(out: Out, peer: Peer, input: JsonObject, instead: String? = null, waits: String? = null): Int {
         val version = office.changes.version()
         val answer = (office.submit(Sender.Bora(signed = peer.root), input) as? Offer.Answered)?.answer ?: error("kp built input that is no message: $input")
         out.line(said(answer))
@@ -253,6 +254,7 @@ class KpCommands(
                 val fields = result.result.orEmpty().mapValues { (it.value as? JsonPrimitive)?.content }
                 return if (result.phase == OK_PHASE) OK.also {
                     out.line("   settings.write: the ${fields[SCOPE_ARG]}'s settings at ${fields[COMMIT]?.take(SHA_SHOWN)}, in force from now")
+                    waits?.let(out::line)
                     if (fields[PUSHED] != "true") out.line("   its push was refused: ${printable(fields[REASON_FIELD].orEmpty())} — the commit is in force here, and the office's next push of the project takes it")
                 } else REFUSED.also { out.line("   settings.write: failed — ${printable(result.reason.orEmpty())}; the set in force stays") }
             }
@@ -856,6 +858,7 @@ class KpCommands(
         const val HANDOVER = "handover"
         const val HAND_OVER = "hand-over"
         const val FILE_ARG = "file"
+        const val POSITIONS_ARG = "positions"
         val HANDOVER_NAME = Regex("^phase-p([0-9]{1,6})\\.md$")
         const val HANDOVER_FORM = "kp handover <file> [--dry] — the file is <an effort's folder>/phase-p<n>.md in the project checkout"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
@@ -891,7 +894,8 @@ class KpCommands(
             "sudo kp budget set <name> <n>      the budget's starting allotment, from its next window — a setting, committed",
             "kp settings                        each gauge's position by scope, who moved it and when, its preset; the zone; stray changes",
             "sudo kp gauge <name> <position> [--project | --phase <effort>/P<n>] [--now]",
-            "                                   moves a gauge — the company's, the project's or a phase's; --now reaches a running phase",
+            "                                   moves a gauge — the company's, the project's or a phase's; --now reaches a running phase,",
+            "                                   and without it the move waits for the next hand-over",
             "kp gauge <name> <position> [--project | --phase <p>] --dry   what the move would change; nothing is sent",
             "sudo kp handover <file>            hands a phase over: its file, <effort's folder>/phase-p<n>.md, checked; the phase opens, its",
             "                                   budgets and positions from the file; the Principal writes its lists and is woken with it",

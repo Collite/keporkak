@@ -19,7 +19,7 @@ import kp.model.Rules
  * performer faked.
  */
 class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
-    val careful = "version: 1\nzone: Europe/Prague\ngauges:\n  stops: {position: careful, by: bora, at: '2026-11-15T10:00:00Z'}\n"
+    val careful = "version: 1\nzone: Europe/Prague\ngauges:\n  stops: {position: careful, by: bora, at: '2026-11-15T10:00:00Z', now: true}\n"
 
     fun Office.moveToCareful(): Answer {
         texts.held["c0ffee01"] = careful
@@ -80,12 +80,11 @@ class TheSettingsAreReadAtTheirCommitSpec : StringSpec({
         office.bora("""{"kind": "gauge-move", "subject": "a phase", "args": {"gauge": "stops", "position": "careful", "scope": "phase", "phase": "KP/P5", "now": true}}""").status shouldBe Status.DELIVERED
     }
 
-    "the Admin's ruling m-dsk-036048: until S5.9's hand-over record a company's or a project's move without --now is refused, and nothing is asked; a phase's waits, delivered" {
+    "KP S5.9 T4 (D-455): a company's or a project's move without --now — refused until S5.9 (m-dsk-036048) — is delivered and written, to wait for the next hand-over; so is a phase's" {
         val office = Office(seed = "building")
         for (scope in listOf("company", "project"))
-            office.bora("""{"kind": "gauge-move", "subject": "not now", "args": {"gauge": "stops", "position": "careful", "scope": "$scope"}}""") should
-                refusedBy("gauge-move", "{any: [{arg: now, eq: true}, {arg: scope, eq: phase}]}")
-        office.readBack().records<Op>().none { it.op == "settings.write" } shouldBe true
+            office.bora("""{"kind": "gauge-move", "subject": "not now", "args": {"gauge": "stops", "position": "careful", "scope": "$scope"}}""").status shouldBe Status.DELIVERED
+        office.readBack().records<Op>().count { it.op == "settings.write" && it.phase == "requested" } shouldBe 2
         office.bora("""{"kind": "gauge-move", "subject": "a phase, at its hand-over", "args": {"gauge": "stops", "position": "careful", "scope": "phase", "phase": "KP/P5"}}""").status shouldBe Status.DELIVERED
     }
 

@@ -161,7 +161,7 @@ internal class Evaluation(val rules: RuleSet, val state: State, val context: Con
      * KP S5.8 T6: the position of [gauge] in force at this judgement — looked up by scope for the judgement's phase ([phaseFor]) —
      * which the judgement's record names among what it observed, `gauge <name>`.
      */
-    fun seen(gauge: String): Seen = positionOf(rules, gauge, phaseFor(rules, gauge, context.stage)).also { seen ->
+    fun seen(gauge: String): Seen = phaseFor(rules, gauge, context.stage).let { phase -> positionOf(rules, gauge, phase, handedOverOf(state, phase)) }.also { seen ->
         observed.putIfAbsent(seenKey(gauge), Datum.Text(seen.toString()))
     }
 

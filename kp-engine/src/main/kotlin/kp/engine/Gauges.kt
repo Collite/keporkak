@@ -18,23 +18,52 @@ data class Seen(val gauge: String, val position: String, val scope: String) {
 }
 
 /**
- * KP S5.8 T6, T8: the position of [gauge] in force at a judgement about [phase] — the phase's own, else the project's, else the
- * company's, else the first preset (D-420). A phase's own is in force when its move was said `--now`; one said without it waits for
- * the phase's next hand-over (D-455). A `--now` move of the project or the company later than the phase's own reaches the running
- * phase: it then reads the project's, else the company's. The rules' settings are those of the commit in force: nothing here reads
- * a file or a clock.
+ * KP S5.9 T4: a phase's last hand-over, as the state holds it — when it was delivered ([at]) and the positions its file set ([positions],
+ * gauge to position), as the message carried them and its guard held them to the file.
  */
-fun positionOf(rules: RuleSet, gauge: String, phase: String?): Seen {
+data class HandedOver(val at: String, val positions: Map<String, String>)
+
+/**
+ * KP S5.8 T6, T8; KP S5.9 T4 (D-420, D-455): the position of [gauge] in force at a judgement about [phase] — the phase's own, else the
+ * project's, else the company's, else the first preset. The phase's own is the latest of: its move said `--now`; for a phase [handedOver],
+ * the position its hand-over set, and a move of its own said without `--now` before that hand-over, each in force from the hand-over. A
+ * `--now` move of the project or the company later than the phase's own reaches the running phase: it then reads the project's, else
+ * the company's. A move of the project or the company said without `--now` waits for the next hand-over: it is in force for a phase
+ * handed over at or after it, and passed over for a phase handed over before it or never — that phase reads the scope below, as it did.
+ * The rules' settings are those of the commit in force; the hand-over is the state's: nothing here reads a file or a clock.
+ */
+fun positionOf(rules: RuleSet, gauge: String, phase: String?, handedOver: HandedOver? = null): Seen {
     val project = rules.settings.project
     val company = rules.settings.company
-    val own = phase?.let { project?.phases?.get(it)?.get(gauge) }?.takeIf { it.now }
+    val from = handedOver?.at
+    val own = listOfNotNull(
+        phase?.let { project?.phases?.get(it)?.get(gauge) }?.takeIf { it.now },
+        handedOver?.positions?.get(gauge)?.let { Moved(it, at = from, now = true) },
+        phase?.let { project?.waiting?.get(it)?.get(gauge) }?.takeIf { from != null && !later(it, Moved(it.position, at = from)) }?.copy(at = from, now = true),
+    ).reduceOrNull { kept, next -> if (later(next, kept)) next else kept }
     if (own != null && listOfNotNull(project?.gauges?.get(gauge), company?.gauges?.get(gauge)).none { it.now && later(it, own) }) {
         return Seen(gauge, own.position, "$PHASE_SCOPE $phase")
     }
-    project?.gauges?.get(gauge)?.let { return Seen(gauge, it.position, PROJECT_SCOPE) }
-    company?.gauges?.get(gauge)?.let { return Seen(gauge, it.position, COMPANY_SCOPE) }
+    fun inForce(move: Moved) = move.now || from != null && !later(move, Moved(move.position, at = from))
+    project?.gauges?.get(gauge)?.takeIf(::inForce)?.let { return Seen(gauge, it.position, PROJECT_SCOPE) }
+    company?.gauges?.get(gauge)?.takeIf(::inForce)?.let { return Seen(gauge, it.position, COMPANY_SCOPE) }
     return Seen(gauge, rules.engagement.presets.firstOrNull().orEmpty(), PRESET_SCOPE)
 }
+
+/**
+ * KP S5.9 T4: [phase]'s last hand-over in [state] — the last delivered `hand-over` that names it, when the phase has left `open` —
+ * or null for a phase never handed over, and for none.
+ */
+fun handedOverOf(state: State, phase: String?): HandedOver? {
+    if (phase == null || state.machine(PHASE_MACHINE, phase) == null) return null
+    val delivery = state.delivered.values.lastOrNull { it.kind == HAND_OVER && (it.args.fields[PHASE_MACHINE] as? Datum.Text)?.value == phase } ?: return null
+    val positions = (delivery.args.fields[POSITIONS] as? Datum.Fields)?.fields.orEmpty().mapNotNull { (gauge, position) -> (position as? Datum.Text)?.value?.let { gauge to it } }.toMap()
+    return HandedOver(delivery.at, positions)
+}
+
+/** KP S5.9 T4: the kind that hands a phase over, and the arg its positions stand in. */
+internal const val HAND_OVER = "hand-over"
+internal const val POSITIONS = "positions"
 
 /**
  * KP S5.8 T6: the phase whose position a judgement about [stage] reads for [gauge]: the stage's phase — but for a gauge of a limit

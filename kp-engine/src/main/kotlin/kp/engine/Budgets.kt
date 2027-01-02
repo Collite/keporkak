@@ -111,7 +111,7 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
         val budget = rules.engagement.budgets[name] ?: return null
         val (ceiling, left, _) = standing(budget, subject)
         val gauge = gaugeOfBudget(rules, name) ?: return left
-        val limit = limitAt(gauge, positionOf(rules, gauge.name, phaseOf(budget, subject))) ?: return left
+        val limit = limitAt(gauge, phaseOf(budget, subject).let { phase -> positionOf(rules, gauge.name, phase, handedOverOf(state, phase)) }) ?: return left
         if (limit.decides == kp.rules.Decides.BUDGET) return left
         // What was spent in the window: the ceiling less what is left — a unit added raises both.
         val spent = if (ceiling != null && left != null) ceiling - left else 0L
@@ -132,7 +132,9 @@ internal class Budgeting(private val rules: RuleSet, private val state: State, p
             is Allotment.Units -> allotment.units.toLong()
             is Allotment.Cap -> (rules.engagement.caps[allotment.cap] as? Literal.Number)?.value?.toLong()
             is Allotment.MaxFires -> rules.kinds[allotment.kind]?.maxFires?.toLong()
-            is Allotment.Gauge -> rules.engagement.gauges[allotment.gauge]?.let { gauge -> limitAt(gauge, positionOf(rules, gauge.name, phaseOf(budget, subject)))?.value?.toLong() }
+            is Allotment.Gauge -> rules.engagement.gauges[allotment.gauge]?.let { gauge ->
+                limitAt(gauge, phaseOf(budget, subject).let { phase -> positionOf(rules, gauge.name, phase, handedOverOf(state, phase)) })?.value?.toLong()
+            }
             null -> null
         }
     }

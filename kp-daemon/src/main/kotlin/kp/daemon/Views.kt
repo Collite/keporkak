@@ -605,6 +605,10 @@ internal class Views(
         )
     }
 
+    /** KP S5.9 T4, T5: the part [name] of [phase]'s hand-over — `positions`, `budget` — as the office reads its file now; null, unknown. */
+    fun handOverPart(name: String, phase: String): kp.engine.Datum? =
+        world.observe(kp.engine.FactRef("handover.$name", mapOf(PHASE_WORD to kp.engine.Datum.Text(phase))), null)
+
     private fun literal(literal: kp.rules.Literal): String = when (literal) {
         is kp.rules.Literal.Text -> literal.value
         is kp.rules.Literal.Number -> literal.value.toPlainString()

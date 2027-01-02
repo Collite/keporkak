@@ -153,7 +153,8 @@ class Engine(private val rules: RuleSet) {
     fun limit(state: State, gauge: String, subject: String, day: String): Long? {
         val table = rules.engagement.gauges[gauge] ?: return null
         val budget = (table.sets as? kp.rules.GaugeSets.Limit)?.budget?.let(rules.engagement.budgets::get) ?: return null
-        val limit = limitAt(table, positionOf(rules, gauge, subject.takeIf { budget.per == kp.rules.BudgetScope.STAGE }?.let(::phaseOf))) ?: return null
+        val phase = subject.takeIf { budget.per == kp.rules.BudgetScope.STAGE }?.let(::phaseOf)
+        val limit = limitAt(table, positionOf(rules, gauge, phase, handedOverOf(state, phase))) ?: return null
         if (limit.decides == kp.rules.Decides.CAP) return limit.value.toLong()
         return Budgeting(rules, state, day).ceiling(budget.name, subject) ?: limit.value.toLong()
     }

@@ -158,15 +158,16 @@ class TheSettingsAtTheCommandLineSpec : FreeSpec({
         }
     }
 
-    "the Admin's ruling m-dsk-036048: a company's move without --now is refused, its answer names the line with --now, and nothing is written" {
+    "KP S5.9 T4 (D-455): a company's move without --now — refused until S5.9 (m-dsk-036048) — is written with now false, and its answer says it waits for the next hand-over" {
         SettingsOffice().use { office ->
-            val hash = office.test.office.rules.hash
             val moved = office.kp("gauge", "stops", "careful", peer = ROOT)
-            moved.code shouldBe 1
-            moved.text shouldContain "a company's or a project's move is said --now: sudo kp gauge stops careful --now"
-            office.kp("gauge", "stops", "careful", "--project", peer = ROOT).text shouldContain "sudo kp gauge stops careful --project --now"
-            office.test.office.lines().map { it.entry }.filterIsInstance<Op>().none { it.op == "settings.write" } shouldBe true
-            office.test.office.rules.hash shouldBe hash
+            moved.code shouldBe 0
+            moved.text shouldContain "settings.write: the company's settings at "
+            moved.text shouldContain "said without --now: it waits for the next hand-over — a running phase reads what it read"
+            office.repository.resolve("company/settings.yaml").readText() shouldContain "stops: {position: 'careful', by: 'bora'"
+            office.repository.resolve("company/settings.yaml").readText().contains("now: true") shouldBe false
+            // A phase never handed over reads what it read: Bora's preset.
+            office.kp("settings").text shouldContain "stops · bora — Bora's (preset)"
         }
     }
 

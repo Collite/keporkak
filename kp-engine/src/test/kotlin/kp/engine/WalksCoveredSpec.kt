@@ -35,7 +35,8 @@ class WalksCoveredSpec : StringSpec({
         // S5.8: six — a stop, a status report and a fix round topped up by the Admin, each in Bora's column and in the careful one.
         // S6.6: one — a stage merged by the Admin's hand is recorded and exits (T-127, the guard of ruling).
         // S5.9 T3: four — a hand-over opens the phase, waits for the phase before to exit, and is refused sent by a seat, spoken for a
-        // role or unsigned.
+        // role or unsigned. T4: three — a move said without --now waits for the next hand-over and is in force from it; a position the
+        // hand-over sets is the phase's own.
         walksThatNeedNoRobot().toSet() shouldBe setOf("a-conflict-outside-the-offices-files-goes-to-the-principal", "a-settled-push-is-told-to-the-teamlead",
             "a-stages-fix-rounds-are-a-budget-that-agrees-with-its-cap", "a-days-status-reports-turn-at-the-companys-midnight",
             "a-stages-stops-are-a-budget-that-agrees-with-its-cap", "a-component-run-asks-the-office-for-the-tests-with-containers",
@@ -58,7 +59,8 @@ class WalksCoveredSpec : StringSpec({
             "a-passed-stage-whose-reviewer-retired-gets-one-to-confirm-master",
             "a-stage-merged-by-the-admins-hand-is-recorded-and-exits",
             "a-hand-over-opens-the-phase", "a-hand-over-waits-for-the-phase-before-to-exit", "a-hand-over-sent-by-a-seat-is-refused",
-            "a-hand-over-spoken-for-a-role-or-unsigned-is-refused",
+            "a-hand-over-spoken-for-a-role-or-unsigned-is-refused", "a-move-said-without-now-waits-for-the-next-hand-over",
+            "a-move-said-without-now-is-in-force-from-the-hand-over", "a-position-the-hand-over-sets-is-the-phases-own",
             "a-seat-that-never-worked-is-retired", "a-teamlead-asks-eleven-times-in-a-day", "approval-create-failure", "body-lines-cap",
             "bora-answers-a-seat-four-times-in-a-stage", "a-tell-of-the-admins-is-answered-by-its-seat", "the-admin-speaks-for-the-teamlead", "the-reaper-sends-the-attack-plan", "a-stage-of-the-current-wave-without-a-list-is-told", "H-3", "H-3-rollback", "no-roll-live-D-42", "reserved-model")
     }

@@ -3111,7 +3111,8 @@ kinds:
     reply: none
     replies: []
     note: 'gauge: a name of engagement.yaml:gauges; position: a column its table builds; scope: company (the default), project or
-      phase — with phase: KP/P5; now: the move reaches a running phase — without it a phase''s own waits for its next hand-over; a company''s or a project''s is refused without it until S5.9''s hand-over record (the Admin''s ruling m-dsk-036048)'
+      phase — with phase: KP/P5; now: the move reaches a running phase — without it, the move waits for the next hand-over: a phase handed
+      over after it reads it, one handed over before it or never reads what it read (S5.9 T4, D-455)'
     args:
       gauge:
         type: string
@@ -3137,11 +3138,6 @@ kinds:
           arg: scope
           eq: phase
       - arg: phase
-    - any:  # S5.8 (the Admin's ruling m-dsk-036048): until S5.9's hand-over record, a company's or a project's move is said --now
-      - arg: now
-        eq: true
-      - arg: scope
-        eq: phase
     expiry: []
   hand-over:  # S5.9 T3 (D-353, D-383; architecture.md §10.12): the Admin hands a phase over — `sudo kp handover <file>`
     from: bora
@@ -3158,14 +3154,21 @@ kinds:
     on_expiry: '-'
     reply: none
     replies: []
-    note: 'file: the hand-over''s path in the project checkout, `<effort''s folder>/phase-p<n>.md`; phase: the phase it hands over, KP/P7.
-      Its delivery wakes the Principal with the file; the phase''s budgets open and its positions stand from it'
+    note: 'file: the hand-over''s path in the project checkout, `<effort''s folder>/phase-p<n>.md`; phase: the phase it hands over, KP/P7;
+      positions and budget: the file''s, as `kp handover` read them — the guard holds each to the file. Its delivery wakes the Principal
+      with the file; the phase''s positions stand from it (S5.9 T4) and its budgets open (T5)'
     args:
       file:
         type: string
         required: true
       phase:
         type: string
+        required: true
+      positions:
+        type: object
+        required: true
+      budget:
+        type: object
         required: true
     window: day
     require:
@@ -3176,6 +3179,16 @@ kinds:
     - fact: phase.before_exited
       phase:
         arg: phase
+    - arg: positions  # S5.9 T4: the positions the office records are the file's, as the guard reads them
+      eq:
+        fact: handover.positions
+        phase:
+          arg: phase
+    - arg: budget  # S5.9 T5: the budgets the phase opens with are the file's
+      eq:
+        fact: handover.budget
+        phase:
+          arg: phase
     expiry: []
   budget-set:  # S5.8 (D-406, D-415): the Admin sets a budget's starting allotment — `sudo kp budget set <name> <n>`
     from: bora

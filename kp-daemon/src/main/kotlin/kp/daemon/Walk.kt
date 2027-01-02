@@ -216,7 +216,9 @@ class TableFacts(initial: Map<String, Datum> = emptyMap()) : FactSource {
         fun lookup(value: Datum?, fact: FactRef): Datum? {
             if (value !is Datum.Fields) return value
             val key = KEYS.firstNotNullOfOrNull { fact.params[it] } ?: return null
-            return value.fields[(key as? Datum.Text)?.value ?: key.json()]
+            val named = (key as? Datum.Text)?.value ?: key.json()
+            // KP S5.9 T3: a phase as the walk writes it, `P<n>`, stands for the phase id it is played as.
+            return value.fields[named] ?: value.fields[named.substringAfterLast('/')].takeIf { fact.params["phase"] == key }
         }
     }
 }

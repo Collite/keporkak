@@ -3476,6 +3476,16 @@ phase:
     - fact: phase.before_exited
       phase:
         arg: phase
+    - arg: positions
+      eq:
+        fact: handover.positions
+        phase:
+          arg: phase
+    - arg: budget
+      eq:
+        fact: handover.budget
+        phase:
+          arg: phase
     effects:
     - do: project.commit_push
       with: {}
@@ -3514,7 +3524,8 @@ presence:
   - from: '*'
     to: '*'
     kind: gauge-move
-    guard: 'S5.8 (D-422): the Admin''s signed move of a gauge — the office writes the settings file, commits, pushes and reads the rules again'
+    guard: 'S5.8 (D-422): the Admin''s signed move of a gauge — the office writes the settings file, commits, pushes and reads the rules again;
+      S5.9 T4 (D-455): a move said without --now waits there for the next hand-over'
     id: PRESENCE-04
     'on': message
     require:

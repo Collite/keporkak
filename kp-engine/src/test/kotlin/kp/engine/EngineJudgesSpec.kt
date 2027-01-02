@@ -108,6 +108,12 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-hand-over-waits-for-the-phase-before-to-exit") shouldBe walkerTrace("a-hand-over-waits-for-the-phase-before-to-exit")
         engineTrace("a-hand-over-sent-by-a-seat-is-refused") shouldBe walkerTrace("a-hand-over-sent-by-a-seat-is-refused")
         engineTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused") shouldBe walkerTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused")
+        // S5.9 T4: a move said without --now passed over by a phase never handed over, in force from the hand-over; the hand-over's own.
+        engineTrace("a-move-said-without-now-waits-for-the-next-hand-over") shouldBe walkerTrace("a-move-said-without-now-waits-for-the-next-hand-over")
+        engineTrace("a-move-said-without-now-waits-for-the-next-hand-over").last().refused shouldBe false
+        engineTrace("a-move-said-without-now-is-in-force-from-the-hand-over") shouldBe walkerTrace("a-move-said-without-now-is-in-force-from-the-hand-over")
+        engineTrace("a-move-said-without-now-is-in-force-from-the-hand-over").last().refused shouldBe true
+        engineTrace("a-position-the-hand-over-sets-is-the-phases-own") shouldBe walkerTrace("a-position-the-hand-over-sets-is-the-phases-own")
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")

@@ -13,6 +13,15 @@ seats:
   coder-1: coder
 facts:
   handover.passes: true
+  handover.positions:
+    P9:
+      stops: careful
+  handover.budget:
+    P9:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
   seat.name:
     principal: principal-1
     coder: coder-1
@@ -22,6 +31,13 @@ steps:
   args:
     file: phase-p9.md
     phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
   expect:
     refused: true
     refused_by: hand-over
@@ -31,6 +47,13 @@ steps:
   args:
     file: phase-p9.md
     phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
   expect:
     refused: true
     refused_by: hand-over
@@ -40,6 +63,13 @@ steps:
   args:
     file: phase-p9.md
     phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
   expect:
     refused: true
     refused_by: hand-over

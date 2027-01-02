@@ -33,6 +33,13 @@ steps:
   args:
     file: phase-p9.md
     phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
   expect:
     refused: true
     refused_by: hand-over
@@ -42,6 +49,13 @@ steps:
   args:
     file: phase-p9.md
     phase: P9
+    positions:
+      stops: careful
+    budget:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
   expect:
     refused: true
     refused_by: hand-over

@@ -41,7 +41,7 @@ class ClassesSpec : StringSpec({
         supervised().judge(passed, merge, sameSeatReviewed).cls() shouldBe (MessageClass.B to true)
     }
     "KP S5.8 T4, T6: the position of the gauge of classes in force decides: the careful column makes a merge class B with no change to the engine; a case still decides where it holds" {
-        val careful = Engine(ruleSet(mapOf(COMPANY_SETTINGS to "version: 1\ngauges:\n  approves: {position: careful}\n")))
+        val careful = Engine(ruleSet(mapOf(COMPANY_SETTINGS to "version: 1\ngauges:\n  approves: {position: careful, now: true}\n")))
 
         Engine(master).judge(passed, merge, secondKeyHolds).cls() shouldBe (MessageClass.C to false)
         careful.judge(passed, merge, secondKeyHolds).cls() shouldBe (MessageClass.B to true)

@@ -1,0 +1,81 @@
+# S5.9 T4 (D-455): the pair of a-move-said-without-now-waits-for-the-next-hand-over. The company moved `stops` to careful without
+# --now at eight; the Admin hands this stage's phase over at nine, its file setting no position of its own. The move waited for that
+# hand-over and is in force from it — the careful column, where the cap decides: two stops, the Admin's unit changes nothing, and the
+# third stop is refused.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-move-said-without-now-is-in-force-from-the-hand-over
+stage: S1.1
+initial: building
+phases:
+  P0: exited
+final: building
+seats:
+  coder-1: coder
+  principal-1: principal
+facts:
+  now: '2027-01-01T09:00:00Z'
+  clock.zone: Europe/Prague
+  list.stop_conditions:
+  - SC-2
+  list.found_untriaged: 0
+  list.tasks_total: 8
+  list.sections_changed:
+  - Found while doing
+  handover.passes: true
+  handover.positions:
+    P1: {}
+  handover.budget:
+    P1: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  seat.name:
+    coder: coder-1
+    principal: principal-1
+settings:
+  company:
+    gauges:
+      stops: {position: careful, by: bora, at: '2027-01-01T08:00:00Z'}
+steps:
+- id: hand
+  who: bora
+  kind: hand-over
+  signed: bora
+  args:
+    file: phase-p1.md
+    phase: P1
+    positions: {}
+    budget: {stages: '4', reserve: '1', tokens: '20000000', days: '6'}
+  expect:
+    state: building
+    transitions:
+    - PHASE-06
+- operation: project.commit_push
+  request: hand
+  expect: {state: building}
+- id: stop-1
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-1
+  args: {outcome: resume, found: need-1, since: stop-1}
+  expect: {state: building}
+- id: stop-2
+  who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {state: stopped}
+- who: principal
+  kind: triage
+  re: stop-2
+  args: {outcome: resume, found: need-2, since: stop-2}
+  expect: {state: building}
+- who: bora
+  kind: top-up
+  signed: bora
+  args: {budget: stops, units: 1}
+  expect: {state: building}
+- who: coder-1
+  kind: stop
+  args: {sc: SC-2}
+  expect: {refused: true, refused_by: stop, state: building}
