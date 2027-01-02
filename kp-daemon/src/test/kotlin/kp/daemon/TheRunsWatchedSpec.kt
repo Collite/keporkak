@@ -121,11 +121,18 @@ class TheRunsWatchedSpec : StringSpec({
         val failed = listOf(
             """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"requested","cause":"m-panda-900006","with":{"stage":"$STAGE","workflow":"check-full.yml","purpose":"whole"}}""",
             """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"failed","cause":"m-panda-900006","reason":"GitHub answered 500"}""")
-        Watched(state = "ready_for_review", more = failed).use { w ->
+        val project = Watched(state = "ready_for_review", more = failed).use { w ->
             w.start()
             w.watch()
             w.reported("whole.run") shouldBe listOf("not_started")
             w.again() shouldBe 1
+            w.watch()
+            w.reported("whole.run") shouldBe listOf("not_started")
+            w.project
+        }
+        // Restarted, the daemon reads from the log that the failed start was reported: not again.
+        Watched(project).use { w ->
+            w.start()
             w.watch()
             w.reported("whole.run") shouldBe listOf("not_started")
         }
