@@ -72,7 +72,7 @@ REHEARSAL = None
 
 
 def setUpModule():
-    for program, what in ((PROGRAM, "just tui"), (KP, "just kp"), (DAEMON, "./gradlew :kp-daemon:installDist")):
+    for program, what in ((PROGRAM, "just tui"), (KP, "just kp-cli"), (DAEMON, "./gradlew :kp-daemon:installDist")):
         if TARGET is None or not program.is_file():
             raise unittest.SkipTest(f"skipped: {program.relative_to(ROOT)} is not there; `{what}` makes it")
     global REHEARSAL

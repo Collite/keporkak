@@ -7,6 +7,8 @@ import io.kotest.matchers.shouldBe
 private const val HEARD = "office dsk · rules 278b46af6c93 · log at seq 48211 · as of 14:02:07        Bora: present · not signed in"
 private const val STALE = "office dsk · rules 278b46af6c93 · log at seq 48211 · stale — last heard 14:02:07        Bora: present · not signed in"
 
+private const val MUTE = "dsk: its kp says nothing and may be too old — start kp-tui again once it is replaced"
+
 /** The rules of time (`kb/contracts.md` §3; design §4.6; KB S1.2, flags 3 to 5). The time comes in as an event: no spec here waits. */
 class LiveSpec : FunSpec({
     val start = listOf(Effect.StartFeed(0))
@@ -103,10 +105,68 @@ class LiveSpec : FunSpec({
         silent.ends(4).until(7).hears(0, FIRST_SCREEN).copy(size = Size(120, 13)).top() shouldBe HEARD
     }
 
-    test("a feed that runs and says nothing: its office has not been heard yet, and no second one is started beside it") {
-        val silent = started(listOf("dsk"), Size(80, 5)).at(0).state
-        silent.starts(60) shouldBe emptyList()
-        silent.until(60).top() shouldBe "dsk has not been heard yet"
+    test("a feed that says nothing for thirty seconds, of an office never heard: its kp may be too old; it is ended, and none is started again") {
+        val silent = started(listOf("dsk"), Size(120, 5)).at(0).state
+        silent.until(29).top() shouldBe "dsk has not been heard yet"
+        silent.until(29).at(30).effects shouldBe listOf(Effect.End(0, listOf("feed")))
+        silent.until(30).top() shouldBe MUTE
+        // Nothing more is done for it, also when its end is still told.
+        for (second in 31..90) withClue(second) { silent.until(second - 1).at(second).effects shouldBe emptyList() }
+        silent.until(30).ends(255, "ssh: closed").let { it.top() shouldBe MUTE; it.starts(60) shouldBe emptyList() }
+    }
+
+    test("its hello in time, and it is not too old, whatever it does after it") {
+        val greeted = started(listOf("dsk"), Size(120, 13)).at(0).state.until(29).hears(0, FIRST_SCREEN.take(1))
+        greeted.until(60).top() shouldBe "dsk has not been heard yet"
+        greeted.starts(60) shouldBe emptyList()
+        greeted.until(60).hears(0, FIRST_SCREEN).top() shouldBe HEARD
+    }
+
+    test("an office that was heard since the start is never too old: started again and silent, it is stale") {
+        val silent = live().ends(4).until(60)
+        silent.top() shouldBe STALE
+        silent.hears(0, FIRST_SCREEN).top() shouldBe HEARD
+        val other = live(listOf("""{"hello": {"feed": 2, "office": "dsk"}}"""), Size(80, 5)).ends(4).until(60)
+        other.top() shouldBe "dsk speaks feed 2; this kp-tui reads feed 1"
+    }
+
+    test("a connection that ssh still held and that is dead: silent for 25 seconds, ended with 255, and tried again") {
+        val dead = started(listOf("dsk"), Size(120, 13)).at(0).state.until(25)
+        dead.top() shouldBe "dsk has not been heard yet"
+        val ended = dead.ends(255, "Timeout, server dsk not responding.")
+        ended.top() shouldBe "dsk cannot be reached: Timeout, server dsk not responding. — it is tried again"
+        ended.starts(60) shouldBe listOf(30)
+        ended.until(31).hears(0, FIRST_SCREEN).top() shouldBe HEARD
+    }
+
+    test("the thirty seconds are those of one feed: an office that cannot be reached is tried again for as long as it takes") {
+        // Every feed ends in the 29th second after its start, and the next one begins a beat later.
+        val starts = ArrayList<Int>()
+        val last = (1..90).fold(started(listOf("dsk"), Size(120, 5)).at(0).state) { state, second ->
+            val next = state.at(second)
+            if (next.effects == start) starts += second
+            if (second % 34 == 29) next.state.ends(255, "ssh: timed out") else next.state
+        }
+        starts shouldBe listOf(34, 68)
+        last.top() shouldBe "dsk cannot be reached: ssh: timed out — it is tried again"
+        last.until(97).top() shouldBe "dsk cannot be reached: ssh: timed out — it is tried again"
+        last.until(98).top() shouldBe MUTE
+    }
+
+    test("a sleep of the machine is no silence of the office: after it the thirty seconds begin anew") {
+        val slept = started(listOf("dsk"), Size(120, 13)).at(0).state.until(28).at(3600).state
+        slept.top() shouldBe "dsk has not been heard yet"
+        slept.hears(0, FIRST_SCREEN).top() shouldBe HEARD
+        slept.until(3629).top() shouldBe "dsk has not been heard yet"
+        slept.until(3630).top() shouldBe MUTE
+    }
+
+    test("an office too old does not hold the others up, and has its line among them") {
+        val two = started(listOf("mac.local", "dsk"), Size(180, 12)).at(0).state.hears(0, MAC_OF_TWO).until(29)
+        two.at(30).effects shouldBe listOf(Effect.End(1, listOf("feed")))
+        two.until(30).offices.map { it.mute } shouldBe listOf(false, true)
+        two.until(30).drawn().lines.count { it.trimStart('>', ' ') == MUTE } shouldBe 2
+        two.until(30).hears(0, listOf(MAC_OF_TWO[1])).until(32).offices[0].stale shouldBe false
     }
 
     test("this machine's office is called so until it has said its name") {

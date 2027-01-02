@@ -11,11 +11,17 @@ fun update(state: State, event: Event): Next = when (event) {
     is Event.Written -> Next(state.written(event))
     is Event.Brought -> Next(state.brought(event))
     is Event.Ended -> Next(state.office(event.office) { it.ending(event, state.now) })
-    is Event.Tick -> Next(
-        state.copy(now = event.at, offices = state.offices.map { it.waiting(event.at) }),
-        state.offices.indices.filter { state.offices[it].due(event.at) }.map { Effect.StartFeed(it) },
-    )
+    is Event.Tick -> ticked(state, state.copy(now = event.at, offices = state.offices.map { it.waiting(event.at, state.now) }))
 }
+
+/** The time has gone on from [before] to [after]: a feed that is due is started, and one is ended whose office has turned out to be mute. */
+private fun ticked(before: State, after: State): Next = Next(after, before.offices.mapIndexedNotNull { at, was ->
+    when {
+        was.due(after.now) -> Effect.StartFeed(at)
+        after.offices[at].mute && !was.mute -> Effect.End(at, FEED_WORDS)
+        else -> null
+    }
+})
 
 /** With the office [at] this place changed; a place with no office changes nothing. */
 private fun State.office(at: Int, change: (Office) -> Office): State =
@@ -174,8 +180,8 @@ private fun State.numbered(digit: String): State {
 /** The lines there are for the body: the terminal's height without the top, the empty line under it and the foot. */
 private val State.room: Int get() = (size.height - topLines - 3).coerceAtLeast(0)
 
-/** How far a page is: one line of the last stays in sight. */
-private val State.page: Int get() = (room - 1).coerceAtLeast(1)
+/** How far a page is: one line of the last stays in sight. On a first screen that is not all in sight it is a page of the cursor's band. */
+private val State.page: Int get() = ((sight(bandSizes, cursorLine(body(here)), room)?.rows ?: room) - 1).coerceAtLeast(1)
 
 private fun State.moved(by: Int): State {
     val stops = stops(here).ifEmpty { return this }

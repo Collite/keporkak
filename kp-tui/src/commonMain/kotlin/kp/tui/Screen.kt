@@ -14,15 +14,15 @@ fun screen(state: State, size: Size, cut: Cut, times: List<String?>): Drawn {
     val foot = listOf(state.said ?: state.followed().orEmpty(), foot(state)).map(::shown)
     val room = (size.height - top.size - 1 - foot.size).coerceAtLeast(0)
     val body = state.body(state.here, times)
-    val stops = stopLines(state.here.on, body)
-    val at = stops.getOrNull(state.here.cursor.place)?.let { stop -> body.indexOfFirst { it === stop } }
+    val at = state.cursorLine(body)
     // A page is shown from its place on; elsewhere the cursor stands in the window's middle, but at the two ends of the list.
     val from = if (at == null) 0 else (if (state.here.on.page) at else at - room / 2).coerceIn(0, (body.size - room).coerceAtLeast(0))
-    val window = body.drop(from).take(room).mapIndexed { index, line -> shown(marked(line, from + index == at)) }
+    val inSight = sight(state.bandSizes, at, room)?.lines ?: (from until body.size).take(room)
+    val window = inSight.map { shown(marked(body[it], it == at)) }
     // On a terminal too low for all of it the body goes first, then the empty line, then what is said, then the keys.
     val under = foot.takeLast((size.height - top.size).coerceIn(0, foot.size))
     val lines = top + (listOf("") + window + List(room - window.size) { "" }).take((size.height - top.size - under.size).coerceAtLeast(0)) + under
-    return Drawn(lines.take(size.height), at?.takeIf { body[it].id != null && room > 0 }?.let { it - from + top.size + 1 })
+    return Drawn(lines.take(size.height), at?.takeIf { body[it].id != null && room > 0 }?.let { inSight.indexOf(it) + top.size + 1 })
 }
 
 private fun marked(line: Line, here: Boolean): String = if (line.row == null && line.id == null) line.text else (if (here && line.id != null) CURSOR else BESIDE) + line.text

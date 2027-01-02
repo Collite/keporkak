@@ -10,7 +10,7 @@ import io.kotest.matchers.shouldNotBe
 class CommandSpec : FunSpec({
     // The longest folder there is for it: macOS's, of the user's own; every user's is as long. `/run/user/1000` is Linux's.
     val mac = "/var/folders/lj/_pn831p566z6k_16hp38s5vm0000gn/T"
-    val shared = listOf("ssh", "-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=5", "-o", "ControlMaster=auto", "-o", "ControlPath=/run/user/1000/kp-ca501f18f423b4d1", "-o", "ControlPersist=60", "dsk")
+    val shared = listOf("ssh", "-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=5", "-o", "ConnectTimeout=5", "-o", "ControlMaster=auto", "-o", "ControlPath=/run/user/1000/kp-ca501f18f423b4d1", "-o", "ControlPersist=60", "dsk")
 
     test("no word and a dot are this machine's own kp, its words as they are") {
         for (here in listOf("", ".")) withClue(here) {
@@ -59,7 +59,7 @@ class CommandSpec : FunSpec({
     }
 
     test("with no folder of his own, or one whose path is too long, every command has a connection of its own") {
-        val alone = listOf("ssh", "-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=5", "dsk", "kp", "feed")
+        val alone = listOf("ssh", "-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=5", "-o", "ConnectTimeout=5", "dsk", "kp", "feed")
         command("dsk", listOf("feed"), null) shouldBe alone
         command("dsk", listOf("feed"), "/" + "x".repeat(66)) shouldBe alone
         command("dsk", listOf("feed"), "/" + "x".repeat(65)) shouldNotBe alone

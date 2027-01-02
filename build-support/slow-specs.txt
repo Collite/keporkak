@@ -102,3 +102,4 @@ python:test_cast_install                  72 s · S6.4: it links the native prog
 python:test_s6_4_the_lint_tells_the_truth 246 s · S6.4: T2 runs `just lint` on a new clone, cold (#322)
 python:test_s5_11_a_container_reads_no_secret  S5.11: starts a rootless engine and pulls an image on the office; skipped where no engine is
 python:test_s5_7_the_hands_in_kp_slow     S5.7: it builds the daemon, links kp-cli and starts a rehearsal's daemon process
+python:test_kp_tui_silent                KB S1.3: it waits the 30 s after which an office that says nothing is given up

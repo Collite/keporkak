@@ -13,7 +13,8 @@ internal fun here(office: String): Boolean = office.isEmpty() || office == HERE
  * the words is not [sendable]: there is no command then.
  *
  * ssh asks the other side every 5 seconds whether it is still there, and ends after three questions without an answer. Without that
- * a feed that a sleep or a change of the network has cut off would stay open, with nothing in it.
+ * a feed that a sleep or a change of the network has cut off would stay open, with nothing in it. And it gives a host 5 seconds to
+ * take the connection: one that does not answer is one that cannot be reached, and not an office that says nothing.
  */
 fun command(office: String, words: List<String>, folder: String?): List<String>? {
     if (!words.all(::sendable)) return null
@@ -21,7 +22,7 @@ fun command(office: String, words: List<String>, folder: String?): List<String>?
     val path = folder?.let { "$it/kp-${mark(office)}" }?.takeIf { it.encodeToByteArray().size <= LONGEST }
     val shared = if (path == null) emptyList() else listOf("ControlMaster=auto", "ControlPath=$path", "ControlPersist=60")
     // ssh joins what is after the host with spaces, and a shell reads it there.
-    return listOf("ssh", "-T") + (listOf("BatchMode=yes", "ServerAliveInterval=5") + shared).flatMap { listOf("-o", it) } + office + "kp" + words.map(::quoted)
+    return listOf("ssh", "-T") + (listOf("BatchMode=yes", "ServerAliveInterval=5", "ConnectTimeout=5") + shared).flatMap { listOf("-o", it) } + office + "kp" + words.map(::quoted)
 }
 
 /**
