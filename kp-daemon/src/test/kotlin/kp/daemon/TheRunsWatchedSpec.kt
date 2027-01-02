@@ -94,6 +94,43 @@ class TheRunsWatchedSpec : StringSpec({
         }
     }
 
+    "KP S6.7 T8: red, the whole run is asked again by its rule and watched anew for that attempt; red again, the stage goes back to its coder; reported once each" {
+        Watched(state = "passed").use { w ->
+            w.whole = "red"
+            w.start()
+            w.settle()
+            w.watch()
+            w.reported("whole.run") shouldBe listOf("red")
+            w.asked("workflow.rerun") shouldBe listOf("kp-toy")
+            w.status().filter { it.startsWith("   waits for the whole check") } shouldBe
+                listOf("   waits for the whole check, its failed jobs run again at ${w.time(AT)} (run 19930, started at ${w.time(AT)})")
+            // The attempt the office asked ends red too: the same run, reported again — this daemon had reported red of it before.
+            w.again = 1
+            w.attempt = 2
+            w.watch()
+            w.settle()
+            w.reported("whole.run") shouldBe listOf("red", "red")
+            w.asked("workflow.rerun") shouldBe listOf("kp-toy")
+            w.stage() shouldBe "building"
+            w.watch()
+            w.reported("whole.run") shouldBe listOf("red", "red")
+        }
+    }
+
+    "KP S6.7 T8: a start of the whole check GitHub did not make is reported not_started once, by its stage, with run ''; the rule asks it again" {
+        val failed = listOf(
+            """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"requested","cause":"m-panda-900006","with":{"stage":"$STAGE","workflow":"check-full.yml","purpose":"whole"}}""",
+            """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"failed","cause":"m-panda-900006","reason":"GitHub answered 500"}""")
+        Watched(state = "ready_for_review", more = failed).use { w ->
+            w.start()
+            w.watch()
+            w.reported("whole.run") shouldBe listOf("not_started")
+            w.again() shouldBe 1
+            w.watch()
+            w.reported("whole.run") shouldBe listOf("not_started")
+        }
+    }
+
     "the nightly's integration run red: QA's robot tells the TeamLead and an issue is asked on the repository; a spec taken out that passed apart: its result is asked onto its issue; each once" {
         Watched().use { w ->
             w.nightly = "red"
@@ -134,18 +171,22 @@ private const val AT = "2027-01-01T08:00:00Z"
  * The office of [TheRunsWatchedSpec] on [project] — a new one with its log seeded, or one a closed [Watched] left — with the
  * checkout's rules; GitHub answers [gate] for the gate's run and [master] for master's check.
  */
-private class Watched(project: Path? = null) : AutoCloseable {
+private class Watched(project: Path? = null, state: String? = null, more: List<String> = emptyList()) : AutoCloseable {
     @Volatile var gate: String = "pending"
     @Volatile var master: String = "green"
     @Volatile var nightly: String = "pending"
     @Volatile var takenOut: String = "pending"
     /** KP S6.7: the whole check the office started beside the stage's review — GitHub's `check-full.yml`, run 19930. */
     @Volatile var whole: String = "pending"
+    /** KP S6.7 T8: how many times the office asked the whole check again, as `whole.again` answers it. */
+    @Volatile var again: Int = 0
+    /** KP S6.7 T8: the attempt of run 19930 GitHub shows. */
+    @Volatile var attempt: Int = 1
     val project: Path = project ?: repository(Files.createTempDirectory(checkout.resolve("build").createDirectories(), "runs-").resolve("project")).also { dir ->
         write(dir, "README.md", "the runs' project\n")
         git(dir, "add", "-A")
         git(dir, "commit", "--quiet", "-m", "a project")
-        seeded(dir)
+        seeded(dir, state, more)
     }
     private val root: Path = TestOffice.copyOfTheRules()
     private val github: (kp.engine.FactRef, String?) -> Observation? = { fact, _ ->
@@ -155,13 +196,20 @@ private class Watched(project: Path? = null) : AutoCloseable {
             "master.check" -> Observation.Value(master, "the case's master: $master")
             "nightly.run" -> Observation.Value(nightly, "the case's nightly run 19920: $nightly")
             "nightly.taken_out" -> Observation.Value(takenOut, "the case's run 19921 of a spec taken out: $takenOut")
-            "whole.run" -> Observation.Value(whole, "the case's whole check, run 19930: $whole")
+            // T8: as GitHub shows it, a run whose failed jobs were asked again is pending until [attempt] reaches the attempt asked.
+            "whole.run" -> if (attempt < 1 + office.counted().filterIsInstance<Op>().count { it.op == "workflow.rerun" && it.phase == "ok" }) Observation.Value("pending", "run 19930: attempt $attempt")
+                else Observation.Value(whole, "the case's whole check, run 19930: $whole")
+            "whole.again" -> Observation.Value(again, "the case's asks again: $again")
+            "whole.red_cases" -> Observation.Value("job full: failure", "the case's run 19930")
+            "pr.head" -> Observation.Value(COMMIT, "the case's head")
+            "pr.whole_check" -> Observation.Value(whole, "the case's whole check on the head: $whole")
             else -> null
         }
     }
     private val office: Office = Office.start("panda", this.project, root,
         FactSource { fact, stage -> (github(fact, stage) as? Observation.Value)?.let { Datum.of(it.value) } },
-        Operations { _, done -> done(OperationResult.Ok()) }, NoSeats, Clock { Instant.parse(AT) })
+        // KP S6.7 T8: a run again names its run, as GitHubOperations' does; every other operation ends ok with nothing.
+        Operations { request, done -> done(if (request.operation == "workflow.rerun") OperationResult.Ok(request.with) else OperationResult.Ok()) }, NoSeats, Clock { Instant.parse(AT) })
     private val reports = Reports(office, null, kp.daemon.seats.PoolFacts("panda") { }, journal = { }, github = github).also { office.reports = it }
 
     fun start() {
@@ -170,6 +218,14 @@ private class Watched(project: Path? = null) : AutoCloseable {
     }
 
     fun watch() = reports.watched()
+
+    /** The operations the office asked, ended and judged. */
+    fun settle() = check(office.settle()) { "the office's operations did not settle" }
+
+    fun stage(): String? = office.state.machine("stage", STAGE)?.state
+
+    /** KP S6.7 T8: the starts of the whole check asked again (T-129). */
+    fun again(): Int = office.counted().filterIsInstance<Op>().count { it.op == "workflow.dispatch" && it.phase == "requested" && (it.with?.get("again") as? JsonPrimitive)?.contentOrNull == "not_started" }
 
     /** KP S6.7 T7: what `kp status` prints, as the office's commands print it. */
     fun status(): List<String> = ArrayList<String>().also { lines -> KpCommands(office, FactSource { _, _ -> null }).run(Request("status", emptyList(), tty = false), Peer("bora")) { lines += it } }
@@ -213,7 +269,7 @@ private class Watched(project: Path? = null) : AutoCloseable {
 
     companion object {
         /** The stage's worktree made in kp-toy, its gate's run dispatched, and its merge: the log as a start reads it. */
-        fun seeded(project: Path) {
+        fun seeded(project: Path, state: String? = null, more: List<String> = emptyList()) {
             LogWriter.open(project, OfficeId("panda")).use { log ->
                 val judgement = log.judgement()
                 listOf(
@@ -227,7 +283,8 @@ private class Watched(project: Path? = null) : AutoCloseable {
                     """{"v":1,"at":"$AT","event":"op","op":"workflow.dispatch","phase":"ok","cause":"m-panda-900005","result":{"run":"19930","url":"","repo":"kp-toy","purpose":"whole","stage":"$STAGE"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"git.merge","phase":"requested","cause":"m-panda-900003","with":{"stage":"$STAGE"}}""",
                     """{"v":1,"at":"$AT","event":"op","op":"git.merge","phase":"ok","cause":"m-panda-900003","result":{"sha":"$COMMIT"}}""",
-                ).forEach { judgement.add(Json.parseToJsonElement(it).jsonObject, StageId(STAGE)) }
+                ).plus(listOfNotNull(state?.let { """{"v":1,"at":"$AT","event":"transition","machine":"stage","subject":"$STAGE","from":"planned","to":"$it","cause":"fixture"}""" }))
+                    .plus(more).forEach { judgement.add(Json.parseToJsonElement(it).jsonObject, StageId(STAGE)) }
                 judgement.close(AT)
             }
         }

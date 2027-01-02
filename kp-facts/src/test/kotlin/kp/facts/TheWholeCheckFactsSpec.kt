@@ -56,4 +56,57 @@ class TheWholeCheckFactsSpec : FreeSpec({
             (check("0000000000000000000000000000000000000abc") is Observation.Unknown) shouldBe true
         }
     }
+
+    "`whole.again` counts the runs of a run's failed jobs the office asked; a run asked again is pending until GitHub shows that attempt (T8)" {
+        Toy(tempdir()).use { toy ->
+            toy.github.on("/repos/Collite/kp-toy/actions/runs/9001", answer = Answer(200, run(9001, "completed", "failure").toString()))
+            fun read() = toy.facts().observe("whole.run", mapOf("stage" to TOY_STAGE, "repo" to "kp-toy", "run" to "9001"))
+            fun again(run: String = "9001") = toy.facts().observe("whole.again", mapOf("stage" to TOY_STAGE, "repo" to "kp-toy", "run" to run)).value
+            read().value shouldBe "red"
+            again() shouldBe 0
+            toy.log.lines += kp.model.parseLine("""{"v":1,"seq":1,"at":"2027-01-02T09:00:00Z","event":"op","op":"workflow.rerun","phase":"requested","cause":"whole.run","with":{"stage":"$TOY_STAGE","repo":"kp-toy","run":"9001","purpose":"whole"}}""")
+            toy.log.lines += kp.model.parseLine("""{"v":1,"seq":2,"at":"2027-01-02T09:00:01Z","event":"op","op":"workflow.rerun","phase":"ok","cause":"whole.run","result":{"run":"9001","repo":"kp-toy","purpose":"whole","stage":"$TOY_STAGE"}}""")
+            again() shouldBe 1
+            again("9002") shouldBe 0
+            // GitHub still shows the first attempt's end: not this one's.
+            read().let { it.value shouldBe "pending"; (it as Observation.Value).evidence shouldContain "attempt 1, of 2 asked" }
+            toy.github.on("/repos/Collite/kp-toy/actions/runs/9001", answer = Answer(200, run(9001, "completed", "failure", attempt = 2).toString()))
+            read().value shouldBe "red"
+        }
+    }
+
+    "`whole.run` of run '' is a start GitHub did not make — not_started from the log; `whole.again` counts the starts asked again since the last from a review (T8)" {
+        Toy(tempdir()).use { toy ->
+            fun read() = toy.facts().observe("whole.run", mapOf("stage" to TOY_STAGE, "repo" to "kp-toy", "run" to ""))
+            fun again() = toy.facts().observe("whole.again", mapOf("stage" to TOY_STAGE, "repo" to "kp-toy", "run" to "")).value
+            fun start(seq: Int, cause: String, again: Boolean, phase: String, tail: String) {
+                toy.log.lines += kp.model.parseLine("""{"v":1,"seq":$seq,"at":"2027-01-02T09:00:00Z","event":"op","op":"workflow.dispatch","phase":"requested","cause":"$cause","with":{"stage":"$TOY_STAGE","workflow":"check-full.yml","purpose":"whole"${if (again) ""","again":"not_started"""" else ""}}}""")
+                toy.log.lines += kp.model.parseLine("""{"v":1,"seq":${seq + 1},"at":"2027-01-02T09:00:01Z","event":"op","op":"workflow.dispatch","phase":"$phase","cause":"$cause",$tail}""")
+            }
+            (read() is Observation.Unknown) shouldBe true
+            start(1, "m-panda-000001", again = false, phase = "failed", tail = """"reason":"GitHub answered 422"""")
+            read().let { it.value shouldBe "not_started"; (it as Observation.Value).evidence shouldContain "GitHub answered 422" }
+            again() shouldBe 0
+            start(3, "whole.run", again = true, phase = "failed", tail = """"reason":"GitHub answered 500"""")
+            again() shouldBe 1
+            // A new head to review starts afresh; once started, run '' has a run.
+            start(5, "m-panda-000009", again = false, phase = "ok", tail = """"result":{"run":"9003","url":"","repo":"kp-toy","purpose":"whole","stage":"$TOY_STAGE"}""")
+            again() shouldBe 0
+            (read() is Observation.Unknown) shouldBe true
+        }
+    }
+
+    "`whole.red_cases` names each job that did not pass, its failed steps and GitHub's annotations on it, then the run's page (T8)" {
+        Toy(tempdir()).use { toy ->
+            toy.github.on("/repos/Collite/kp-toy/actions/runs/9001/jobs", answer = Answer(200, """{"total_count":2,"jobs":[
+                {"id":71,"name":"full","status":"completed","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Run just check","conclusion":"failure"}]},
+                {"id":72,"name":"lint","status":"completed","conclusion":"success","steps":[]}]}"""))
+            toy.github.on("/repos/Collite/kp-toy/check-runs/71/annotations", answer = Answer(200, """[
+                {"path":".github","annotation_level":"failure","title":"","message":"Process completed with exit code 1."},
+                {"path":"kp-daemon/src/test/kotlin/kp/daemon/TheLoopSpec.kt","annotation_level":"failure","title":"TheLoopSpec","message":"a refused message is written with its refusal"},
+                {"path":"README.md","annotation_level":"warning","title":"","message":"not a case"}]"""))
+            toy.facts().observe("whole.red_cases", mapOf("stage" to TOY_STAGE, "repo" to "kp-toy", "run" to "9001")).value shouldBe
+                "job full: failure at Run just check\n  Process completed with exit code 1.\n  kp-daemon/src/test/kotlin/kp/daemon/TheLoopSpec.kt: TheLoopSpec: a refused message is written with its refusal\nthe log: https://github.com/Collite/kp-toy/actions/runs/9001"
+        }
+    }
 })

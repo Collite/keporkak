@@ -28,7 +28,7 @@ class AMergeWaitsForTheWholeCheckSpec : StringSpec({
     "a merge asked while the whole check runs is refused by its own requirement, and not counted; green on the head, it goes" {
         office("pending").use { office ->
             val answer = office.send("teamlead", "merge", "{}")
-            answer should kp.daemon.refusedBy("merge", """{"any":[{"not":{"fact":"stage.builds_the_office"}},{"fact":"pr.whole_check","sha":{"fact":"pr.head"},"in":["green","not_asked"]}]}""")
+            answer should kp.daemon.refusedBy("merge", """{"any":[{"not":{"fact":"stage.builds_the_office"}},{"fact":"pr.whole_check","sha":{"fact":"pr.head"},"in":["green","not_asked"]},{"fact":"log.count","kind":"ruling","scope":"stage","where":{"outcome":"pass-over"},"gt":0}]}""")
             answer.refusalsToday shouldBe 0L
         }
         office("green").use { office -> office.send("teamlead", "merge", "{}").status shouldBe Status.DELIVERED }

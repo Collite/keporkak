@@ -982,6 +982,20 @@ exceptions:
     reason: 'when office.install_owed is read (S4.27 T2, Amendment 106): a fold older than the one last compared — read on the
       watch''s thread while a judgement told another — is not compared again, so that an operation seen in flight is not lost;
       the order of two readings of the log, no value of the rules'''
+  - shape: comparison
+    in: Reports.wholeRuns
+    code: 'starts > (told[stage] ?: 0)'
+    line: 'val unstarted = failed.filter { (stage, starts) -> starts > (told[stage] ?: 0) }.mapNotNull { (stage, starts) ->'
+    reason: 'what is owed a report (S6.7 T8): the starts of a stage''s whole check that failed, in the log, against the not_started
+      the log holds reported of it — each failed start is reported once; a count of the log''s own lines against another, no value
+      of the rules; the rules decide what a failed start does (T-129, TL-7)'
+  - shape: comparison
+    in: Reports.anew
+    code: 'count > seen'
+    line: 'if (seen != null && count > seen) last.remove(fact to stage?.ifEmpty { null })'
+    reason: 'what this daemon last reported of a whole run (S6.7 T8): an attempt the office asked again, or a failed start, that it
+      had not seen makes the run''s next end a report anew though its value is the one last reported — a count of the log''s lines
+      against the one seen before, no value of the rules'
   kp-daemon/src/main/kotlin/kp/daemon/RuleFiles.kt:
   - shape: comparison
     in: RuleFiles.children

@@ -1318,7 +1318,8 @@ kinds:
       else B · audit: evidence lines · list ticked · no proof files · Found all triaged · no stray changes (observed) ·
       where the repository has the office''s gate (S5.11): kp/gate green on the head, QA''s component run passed on it, the
       coder''s word that every unit test and lint ran · on the repository that builds the office (S6.7): the whole check green on
-      the head, unless the office never started one for the stage'
+      the head, unless the office never started one for the stage, or the Admin passed over it with one line (a ruling pass-over
+      on the stage, TL-7''s ticket)'
     class:
       default: C
       cases:
@@ -1399,6 +1400,8 @@ kinds:
     # S6.7 T7 (D-496, Amendment 138): on the repository that builds the office, GitHub's whole check green on the head — found by its
     # head and its workflow; a stage the office never started one for (its review asked under the rules before) is not held for it.
     # While it runs the refusal is not counted (refusals_not_counted), and TL-6 wakes the TeamLead to land once it is green.
+    # S6.7 T8: or the Admin passed over it with one line — `kp rule <ticket> pass-over` on TL-7's ticket; the merge's record
+    # keeps the count it read.
     - any:
       - not:
           fact: stage.builds_the_office
@@ -1408,6 +1411,12 @@ kinds:
         in:
         - green
         - not_asked
+      - fact: log.count
+        kind: ruling
+        scope: stage
+        where:
+          outcome: pass-over
+        gt: 0
     expiry:
     - transition: T-77
   release:

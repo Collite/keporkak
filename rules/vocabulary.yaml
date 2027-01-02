@@ -508,8 +508,21 @@ facts:
     source: P+L
   whole.run:
     params: stage, repo, run
-    returns: green · red · cancelled · pending — S6.7 (D-496) — the whole check (`check-full.yml`) the office started on the repository
-      that builds it, by its run's id, as GitHub concludes it; reported once it has ended, by the stage it was started for
+    returns: green · red · cancelled · pending · not_started — S6.7 (D-496) — the whole check (`check-full.yml`) the office started on
+      the repository that builds it, by its run's id, as GitHub concludes its latest attempt; reported once it has ended, by the
+      stage it was started for, and again after each run of its failed jobs (T8). not_started, with run '', when the office's start
+      of it failed — reported once for each such start
+    source: O
+  whole.again:
+    params: stage, repo, run
+    returns: int — S6.7 T8 — how many times the office asked this whole check again — for a run, the runs of its failed jobs it
+      asked (workflow.rerun); for run '' — a start GitHub did not make — the starts it asked again since the stage's last
+      start from a review
+    source: O
+  whole.red_cases:
+    params: stage, repo, run
+    returns: text — S6.7 T8 — what is red in the run's latest attempt, as GitHub's API says it — each failed job and its failed
+      steps, each annotation GitHub wrote on them — and the run's page, where its log names each case
     source: O
   pr.whole_check:
     params: stage, sha
@@ -663,8 +676,13 @@ operations:
     results: ok(outcome, exit, report) · failed
   workflow.dispatch:
     requested_by: effect of `component-request` where the repository has the office's gate · of the nightly's `nightly-run` (S5.11)
+      · of a head that goes to review on the repository that builds the office, and once more of one GitHub did not start (S6.7)
     identity: '`kp-merger`'
     results: ok(run, url, repo, purpose) · failed
+  workflow.rerun:
+    requested_by: effect of a whole check beside the review ended red or cancelled, once a run (S6.7 T8, T-128)
+    identity: '`kp-merger`'
+    results: ok(run, repo, purpose, stage) · failed
   gate.status:
     requested_by: effect of the gate's run ended (`gate.run`), on the commit it ran on (S5.11, D-443)
     identity: '`kp-merger`'

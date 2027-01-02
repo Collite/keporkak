@@ -404,11 +404,17 @@ private class WalkThrough(private val walk: Datum.Fields, private val master: kp
 
 /** The walks under `rules/walks/` that need no robot: no step sent by a robot, no observed event, no robot's send, wake, rule or hold expected. */
 fun walksThatNeedNoRobot(): List<String> = File(root, "rules/walks").listFiles { file -> file.name.endsWith(".yaml") }!!.sorted().mapNotNull { file ->
+    // KP S6.7 T8: a walk whose own lines show an observed event or a robot's step needs a robot, and the walker is not started to
+    // read it — one start each took the spec past its time under the lint's load. The rest are read as the walker reads them.
+    if (file.readLines().any { line -> ROBOTIC.containsMatchIn(line.substringBefore(" #")) }) return@mapNotNull null
     val definition = parseDatum(pythonWalk(file.readText().lines().first { it.startsWith("name: ") }.removePrefix("name: ")).single { it.startsWith("WALK ") }.removePrefix("WALK ")) as Datum.Fields
     val steps = (definition.fields["steps"] as Datum.Items).items.map { it.fields() }
     val robotic = steps.any { step -> step["by"].text()?.startsWith("robot:") == true || step["event"] != null || step["expect"].fields().keys.any { it in setOf("sends", "wakes", "rules", "held") } }
     definition.fields["name"].text().takeUnless { robotic }
 }
+
+/** A walk's line that is a step's observed event, a robot's step, or a robot's send, wake, rule or hold expected. */
+private val ROBOTIC = Regex("""^\s*(- )?(event|sends|wakes|rules|held):|^\s*(- )?by: robot:""")
 
 /** S5.6 T4: the result a walk's step gives for a performer that waits. */
 private const val WAITING = "waiting"

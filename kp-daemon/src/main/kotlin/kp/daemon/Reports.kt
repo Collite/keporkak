@@ -210,7 +210,8 @@ class Reports(
         CLOCK_DUE -> office.rules.ruleSet.pool.offices[office.name]?.schedule.orEmpty().keys.mapNotNull { name ->
             read(FactRef(CLOCK_DUE, mapOf(NAME to Datum.Text(name))), ::equal)?.whenTrue(false)
         }
-        GATE_RUN, NIGHTLY_RUN, TAKEN_OUT, WHOLE_RUN -> runs(fact)
+        GATE_RUN, NIGHTLY_RUN, TAKEN_OUT -> runs(fact)
+        WHOLE_RUN -> wholeRuns()
         MASTER_CHECK -> masters()
         else -> emptyList()
     }
@@ -375,10 +376,6 @@ class Reports(
                 GATE -> if (fact != GATE_RUN) emptyList() else listOfNotNull(result(RUN)?.let { run ->
                     Triple(mapOf(STAGE to Datum.Text(result(STAGE) ?: ""), REPO to Datum.Text(repo), RUN to Datum.Text(run)), result(STAGE), run)
                 })
-                // KP S6.7 T6, T8: the whole check the office started beside a review, by the stage it was started for.
-                WHOLE -> if (fact != WHOLE_RUN) emptyList() else listOfNotNull(result(RUN)?.let { run ->
-                    Triple(mapOf(STAGE to Datum.Text(result(STAGE) ?: ""), REPO to Datum.Text(repo), RUN to Datum.Text(run)), result(STAGE), run)
-                })
                 NIGHTLY -> if (fact == NIGHTLY_RUN) listOfNotNull(result(RUN)?.let { run -> Triple(mapOf(REPO to Datum.Text(repo), RUN to Datum.Text(run)), null, run) })
                     else if (fact != TAKEN_OUT) emptyList() else result(RUNS).orEmpty().split(' ').filter { it.isNotBlank() }
                     .zip(result(SPECS).orEmpty().split(' ').filter { it.isNotBlank() }).map { (run, spec) ->
@@ -390,6 +387,70 @@ class Reports(
             val asked = FactRef(fact, params)
             (github(asked, stage) as? Observation.Value)?.takeIf { it.value in ENDED_VALUES }?.let { Reading(asked, stage, it, null, ::equal) }
         }
+    }
+
+    /**
+     * KP S6.7 T6, T8 (Amendment 138): `whole.run` — the whole check the office started beside a review, by the stage it was started
+     * for. A run is watched from the `ok` of its start until the log holds its end reported, and again from each `ok` of a run of its
+     * failed jobs (`workflow.rerun`) until the log holds that attempt's end: reported once each, as GitHub reads it. A start that
+     * failed is `not_started`, with run '', reported once for each — read from the log, not asked of GitHub. Within this daemon a
+     * value equal to the one last reported of a run is reported again only for an attempt or a failed start it had not seen
+     * ([wholeSeen]); after a restart, the log alone says what is owed.
+     */
+    private fun wholeRuns(): List<Reading> {
+        val counted = office.counted()
+        val log = OfficeLog().also { it.office = office }
+        class Watched(val stage: String, val repo: String, val attempts: Int)
+        val watched = LinkedHashMap<String, Watched>()
+        val asked = HashMap<String, String>()
+        val failed = LinkedHashMap<String, Int>()
+        val told = HashMap<String, Int>()
+        fun text(json: kotlinx.serialization.json.JsonObject?, key: String) = (json?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
+        counted.forEach { record ->
+            when (record) {
+                is kp.model.Op -> when {
+                    record.op == DISPATCH && record.phase == REQUESTED && text(record.with, PURPOSE) == WHOLE -> text(record.with, STAGE)?.let { asked[record.cause] = it }
+                    record.op == DISPATCH && record.phase == OK && text(record.result, PURPOSE) == WHOLE -> {
+                        asked.remove(record.cause)
+                        val run = text(record.result, RUN) ?: return@forEach
+                        watched[run] = Watched(text(record.result, STAGE) ?: "", text(record.result, REPO) ?: return@forEach, 1)
+                    }
+                    record.op == DISPATCH && record.phase == FAILED -> asked.remove(record.cause)?.let { stage -> failed[stage] = (failed[stage] ?: 0) + 1 }
+                    record.op == RERUN && record.phase == OK && text(record.result, PURPOSE) == WHOLE -> {
+                        val run = text(record.result, RUN) ?: return@forEach
+                        val before = watched[run]
+                        watched[run] = Watched(text(record.result, STAGE) ?: before?.stage ?: "", text(record.result, REPO) ?: before?.repo ?: return@forEach, (before?.attempts ?: 1) + 1)
+                    }
+                }
+                is kp.model.Fact -> if (record.fact == WHOLE_RUN) {
+                    val run = (record.params?.get(RUN) as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    if (run.isNullOrEmpty()) record.stage?.takeIf { (record.value as? kotlinx.serialization.json.JsonPrimitive)?.content == NOT_STARTED_VALUE }?.let { told[it] = (told[it] ?: 0) + 1 }
+                    else if (record.value in ENDED) watched.remove(run)
+                }
+                else -> {}
+            }
+        }
+        val runs = watched.mapNotNull { (run, at) ->
+            val asked = FactRef(WHOLE_RUN, mapOf(STAGE to Datum.Text(at.stage), REPO to Datum.Text(at.repo), RUN to Datum.Text(run)))
+            anew(asked, at.stage, at.attempts)
+            (github(asked, at.stage.ifEmpty { null }) as? Observation.Value)?.takeIf { it.value in ENDED_VALUES }?.let { Reading(asked, at.stage.ifEmpty { null }, it, null, ::equal) }
+        }
+        val unstarted = failed.filter { (stage, starts) -> starts > (told[stage] ?: 0) }.mapNotNull { (stage, starts) ->
+            val repo = runCatching { log.worktree(stage)?.repository }.getOrNull() ?: return@mapNotNull null
+            val asked = FactRef(WHOLE_RUN, mapOf(STAGE to Datum.Text(stage), REPO to Datum.Text(repo), RUN to Datum.Text("")))
+            anew(asked, stage, starts)
+            Reading(asked, stage, Observation.Value(NOT_STARTED_VALUE, "the office asked GitHub to start the whole check of $stage, and the start failed (${starts - (told[stage] ?: 0)} not reported)"), null, ::equal)
+        }
+        return runs + unstarted
+    }
+
+    /** What [wholeRuns] last saw of each whole run, or of a stage's failed starts: a count that grew makes its next end a report anew. */
+    private val wholeSeen = HashMap<FactRef, Int>()
+
+    private fun anew(fact: FactRef, stage: String?, count: Int) = synchronized(last) {
+        val seen = wholeSeen[fact]
+        if (seen != null && count > seen) last.remove(fact to stage?.ifEmpty { null })
+        wholeSeen[fact] = count
     }
 
     /**
@@ -475,6 +536,10 @@ class Reports(
         const val TAKEN_OUT = "nightly.taken_out"
         const val MASTER_CHECK = "master.check"
         const val DISPATCH = "workflow.dispatch"
+        /** KP S6.7 T8: a whole check's failed jobs run again, and the end of a start that failed. */
+        const val RERUN = "workflow.rerun"
+        const val FAILED = "failed"
+        const val NOT_STARTED_VALUE = "not_started"
         const val MERGE = "git.merge"
         const val OK = "ok"
         const val REQUESTED = "requested"

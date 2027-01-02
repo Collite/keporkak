@@ -312,6 +312,13 @@ class EveryRobotRuleSpec : StringSpec() {
                 changed("whole.run", "green", stage = STAGE, params = mapOf("stage" to STAGE, "repo" to "keporkak", "run" to "19930"))
             }
         }
+        rule("TL-7", "the whole check beside the review was cancelled again after the office asked it again: a ticket to the Admin that passes over it in one line (S6.7 T8)") {
+            night(seed = "passed").apply {
+                facts.set("whole.run", "cancelled")
+                facts.set("whole.again", 1)
+                changed("whole.run", "cancelled", stage = STAGE, params = mapOf("stage" to STAGE, "repo" to "keporkak", "run" to "19930"))
+            }
+        }
         rule("RET-1", "a stage exits after a FIX FIRST or a stop: the stage-retro mode woken") {
             night(seed = "merged", counters = """{"fix_rounds": 1}""").apply {
                 facts.set("status.entry_present", true)

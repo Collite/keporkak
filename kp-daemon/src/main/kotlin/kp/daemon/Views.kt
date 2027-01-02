@@ -426,15 +426,18 @@ internal class Views(
      */
     private fun wholeCheck(stage: String): String? {
         val counted = lines().counted().map { it.entry }
-        val ended = counted.filterIsInstance<kp.model.Fact>().filter { it.fact == WHOLE_RUN }
-            .mapNotNull { (it.params?.get(RUN_KEY) as? kotlinx.serialization.json.JsonPrimitive)?.content }.toSet()
+        fun text(json: kotlinx.serialization.json.JsonObject?, key: String) = (json?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
         val started = counted.filterIsInstance<kp.model.Op>().lastOrNull { op ->
-            fun result(key: String) = (op.result?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
-            op.op == DISPATCH_OP && op.phase == OK_PHASE && result(PURPOSE_KEY) == WHOLE_PURPOSE && result(STAGE) == stage
+            op.op == DISPATCH_OP && op.phase == OK_PHASE && text(op.result, PURPOSE_KEY) == WHOLE_PURPOSE && text(op.result, STAGE) == stage
         } ?: return null
-        val run = (started.result?.get(RUN_KEY) as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return null
-        if (run in ended) return null
-        return "   waits for the whole check, started at ${time(started.at.value)} (run $run)"
+        val run = text(started.result, RUN_KEY) ?: return null
+        // KP S6.7 T8: a run whose failed jobs the office asked again waits from that ask, until the end of that attempt is reported.
+        val again = counted.lastOrNull { it is kp.model.Op && it.op == RERUN_OP && it.phase == OK_PHASE && text(it.result, RUN_KEY) == run } as kp.model.Op?
+        val since = counted.indexOf(again ?: started)
+        val ended = counted.drop(since + 1).any { it is kp.model.Fact && it.fact == WHOLE_RUN && text(it.params, RUN_KEY) == run }
+        if (ended) return null
+        return if (again == null) "   waits for the whole check, started at ${time(started.at.value)} (run $run)"
+            else "   waits for the whole check, its failed jobs run again at ${time(again.at.value)} (run $run, started at ${time(started.at.value)})"
     }
 
     private fun quiet(stage: String): String? {
@@ -969,6 +972,7 @@ internal class Views(
         private const val WHOLE_RUN = "whole.run"
         private const val WHOLE_PURPOSE = "whole"
         private const val DISPATCH_OP = "workflow.dispatch"
+        private const val RERUN_OP = "workflow.rerun"
         private const val OK_PHASE = "ok"
         private const val RUN_KEY = "run"
         private const val PURPOSE_KEY = "purpose"

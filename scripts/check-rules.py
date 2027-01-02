@@ -1684,7 +1684,9 @@ class Walk:
             self.pending[request_id].remove(operation)
             # The result played: the step's `result:`, else the one its `expect:` names — the form the player reads on the office
             # (`expect: {result: failed}`, S3.16) — else `ok` (S4.0; Collite/keporkak#83, item 1).
-            self.ctx=copy.deepcopy(self.messages[request_id]);self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
+            # KP S6.7 T8: an operation a fact's arrow asked (T-128's run again) answers no message: its result is judged with no kind,
+            # as the engine judges it — no arrow heard on a kind's result hears it.
+            self.ctx=copy.deepcopy(self.messages.get(request_id,{"kind":None,"args":{},"stage":self.stage}));self.ctx.update(operation=operation,result=step.get("result",step.get("expect",{}).get("result","ok")))
             self.ctx["trigger"]={"seat":self.ctx.get("args",{}).get("seat"),"args":self.ctx.get("args",{}),"stage":self.stage}
             # S5.17 T3: a failed result's `reason:` is what `{trigger: reason}` reads, as the engine gives it.
             if self.ctx["result"]=="failed" and "reason" in step:self.ctx["trigger"]["reason"]=step["reason"]

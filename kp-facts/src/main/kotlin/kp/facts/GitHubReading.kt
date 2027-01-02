@@ -118,12 +118,82 @@ internal class GitHubReading(
      * that builds it, by its id: `pending` while GitHub has not completed it, `green` success, `cancelled` when GitHub cancelled it,
      * `red` when it ended otherwise — GitHub's run and its own verdict; the office writes no status of it (D-450).
      */
-    fun wholeRun(): Observation = run().let { (json, path) ->
+    fun wholeRun(): Observation {
+        // KP S6.7 T8: run '' is a start GitHub did not make — read from the log: the stage's last start of its whole check failed.
+        if (asked.text("run").isEmpty()) return unstarted()
+        val (json, path) = run()
         val status = json.text("status") ?: throw Missing("GitHub's answer to GET $path has no status")
         val conclusion = json.text("conclusion")
-        Observation.Value(whole(status, conclusion),
-            "$repository run ${asked.text("run")} (attempt ${json.text("run_attempt") ?: "1"}): $status${conclusion?.let { " $it" }.orEmpty()} on ${json.text("head_sha")?.take(SHORT) ?: "no commit"}")
+        // A run whose failed jobs the office asked again is pending until GitHub shows the attempt that asking made: the end of the
+        // attempt before it is not this one's.
+        val attempt = json.number("run_attempt") ?: 1L
+        val owed = 1L + ops(RERUN).count { it.phase == OK_PHASE && text(it.result, RUN_KEY) == asked.text("run") }
+        val value = if (attempt < owed) "pending" else whole(status, conclusion)
+        return Observation.Value(value, "$repository run ${asked.text("run")} (attempt $attempt${if (attempt < owed) ", of $owed asked" else ""}): " +
+            "$status${conclusion?.let { " $it" }.orEmpty()} on ${json.text("head_sha")?.take(SHORT) ?: "no commit"}")
     }
+
+    /** `whole.run` of run '': `not_started` when the stage's last start of its whole check failed; else what was missing. */
+    private fun unstarted(): Observation {
+        val starts = starts()
+        val last = starts.lastOrNull() ?: throw Missing("the log holds no whole check the office asked to start for ${asked.text("stage")}")
+        if (last.second != FAILED_PHASE) throw Missing("the last whole check the office asked for ${asked.text("stage")} was started (${last.second}): it has a run")
+        return Observation.Value(NOT_STARTED, "the office asked GitHub to start the whole check of ${asked.text("stage")}; the start failed: ${last.third}")
+    }
+
+    /**
+     * KP S6.7 T8: `whole.again` — how many times the office asked the whole check again: for a run, the runs of its failed jobs it
+     * asked (each `workflow.rerun` requested for it); for run '', the starts it asked again for the stage (a start whose request
+     * says `again`) since its last start from a review. Read from the log alone.
+     */
+    fun wholeAgain(): Observation {
+        val run = asked.text("run")
+        if (run.isNotEmpty()) {
+            val reruns = ops(RERUN).count { it.phase == REQUESTED_PHASE && text(it.with, RUN_KEY) == run }
+            return Observation.Value(reruns, "the office asked run $run's failed jobs again $reruns time(s)")
+        }
+        val again = starts().map { it.first }.takeLastWhile { it }.size
+        return Observation.Value(again, "the office asked the whole check of ${asked.text("stage")} to start again $again time(s) since its last start from a review")
+    }
+
+    /**
+     * KP S6.7 T8: `whole.red_cases` — what is red in the run's latest attempt, as GitHub's API says it: each job that did not pass, its
+     * failed steps, and each annotation GitHub wrote on it; then the run's page, where its log names each case. Cut at [CASES] characters.
+     */
+    fun wholeRedCases(): Observation {
+        val run = asked.text("run").also { if (!RUN_ID.matches(it)) throw Missing("the parameter 'run' is '$it', which is no run's id") }
+        val path = "repos/$repository/actions/runs/$run/jobs"
+        val jobs = pages(path, emptyMap(), field = "jobs").filter { it.text("conclusion") !in PASSING && it.text("status") == "completed" }
+        val lines = jobs.flatMap { job ->
+            val steps = (job["steps"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.text("conclusion") == "failure" }.mapNotNull { it.text("name") }
+            val id = (job["id"] as? JsonPrimitive)?.content
+            val notes = id?.takeIf { RUN_ID.matches(it) }?.let { checkRun ->
+                val at = "repos/$repository/check-runs/$checkRun/annotations"
+                pages(at, emptyMap()).filter { it.text("annotation_level") == "failure" }.map { note ->
+                    listOfNotNull(note.text("path")?.takeIf { it != ".github" }, note.text("title"), note.text("message")).filter { it.isNotBlank() }.joinToString(": ")
+                }
+            }.orEmpty()
+            listOf("job ${job.text("name") ?: id}: ${job.text("conclusion")}" + if (steps.isEmpty()) "" else " at ${steps.joinToString(", ")}") + notes.map { "  $it" }
+        }
+        val page = "https://github.com/$repository/actions/runs/$run"
+        val said = (lines.ifEmpty { listOf("no job of the run's latest attempt failed") } + "the log: $page").joinToString("\n")
+        return Observation.Value(if (said.length <= CASES) said else said.take(CASES - 1) + "…", "$repository run $run: ${jobs.size} job(s) not passed")
+    }
+
+    /** The office's starts of the stage's whole check, in order: whether each was asked again, how it ended, and why it failed. */
+    private fun starts(): List<Triple<Boolean, String, String>> {
+        val stage = asked.text("stage")
+        val all = ops(DISPATCH)
+        val requests = all.filter { it.phase == REQUESTED_PHASE && text(it.with, PURPOSE) == WHOLE && text(it.with, STAGE_KEY) == stage }
+        return requests.map { request ->
+            val after = all.drop(all.indexOf(request) + 1).firstOrNull { it.cause == request.cause && it.phase != REQUESTED_PHASE }
+            Triple(text(request.with, AGAIN) != null, after?.phase ?: "in flight", after?.reason ?: "")
+        }
+    }
+
+    private fun ops(name: String): List<kp.model.Op> = reading.log.counted().filterIsInstance<kp.model.Op>().filter { it.op == name }
+
+    private fun text(json: JsonObject?, key: String): String? = (json?.get(key) as? JsonPrimitive)?.content
 
     /**
      * KP S6.7 T6, T7 (Amendment 138): `pr.whole_check` on a sha — the whole check on that head, found by its head and its workflow
@@ -145,7 +215,7 @@ internal class GitHubReading(
         val status = newest.text("status") ?: throw Missing("GitHub's answer to GET $path lists a run with no status")
         val conclusion = newest.text("conclusion")
         return Observation.Value(whole(status, conclusion), ("$repository ${sha.take(SHORT)}: $WHOLE_WORKFLOW run ${newest["id"]} (attempt " +
-            "${newest.text("run_attempt") ?: "1"}, of ${runs.size} on this head) $status${conclusion?.let { " $it" }.orEmpty()}, started " +
+            "${newest.number("run_attempt") ?: 1}, of ${runs.size} on this head) $status${conclusion?.let { " $it" }.orEmpty()}, started " +
             (newest.text("run_started_at") ?: newest.text("created_at") ?: "")).trimEnd())
     }
 
@@ -435,6 +505,14 @@ internal class GitHubReading(
         private const val NOT_ASKED = "not_asked"
         private const val NONE = "none"
         private const val DISPATCH = "workflow.dispatch"
+        /** KP S6.7 T8: a run's failed jobs asked again; a start asked again; a start GitHub did not make; the red cases' length. */
+        private const val RERUN = "workflow.rerun"
+        private const val AGAIN = "again"
+        private const val NOT_STARTED = "not_started"
+        private const val REQUESTED_PHASE = "requested"
+        private const val FAILED_PHASE = "failed"
+        private const val RUN_KEY = "run"
+        private const val CASES = 1500
         private const val OK_PHASE = "ok"
         private const val PURPOSE = "purpose"
         private const val STAGE_KEY = "stage"
@@ -459,5 +537,6 @@ internal class GitHubReading(
         }
 
         private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        private fun JsonObject.number(name: String): Long? = (this[name] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toLongOrNull()
     }
 }

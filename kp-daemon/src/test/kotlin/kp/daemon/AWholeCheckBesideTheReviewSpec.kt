@@ -40,6 +40,25 @@ class AWholeCheckBesideTheReviewSpec : FreeSpec({
         }
     }
 
+    "a whole run's failed jobs are run again there, the same run; a run again that is not the whole check's is not, and GitHub is asked nothing (T8)" {
+        ActingOffice(mapOf(TOY_STAGE to "passed"), apps = MERGER_DISPATCHES, own = kp.daemon.seats.Seats.home("~/Dev/keporkak/kp-toy")).use { office ->
+            val rerun = "/repos/Collite/kp-toy/actions/runs/9001/rerun-failed-jobs"
+            office.github.onRequests("POST", rerun, kp.facts.Answer(201, "{}"))
+            fun again(purpose: String) = OperationRequest("workflow.rerun", "m-panda-000011", Datum.Fields(mapOf("stage" to Datum.Text(TOY_STAGE),
+                "repo" to Datum.Text("kp-toy"), "run" to Datum.Text("9001"), "purpose" to Datum.Text(purpose))))
+
+            val done = office.perform(again("whole"))
+            done.shouldBeInstanceOf<OperationResult.Ok>()
+            done.result.fields.mapValues { (it.value as Datum.Text).value } shouldBe mapOf("run" to "9001", "repo" to "kp-toy", "purpose" to "whole", "stage" to TOY_STAGE)
+            office.github.requests.single { it.method == "POST" }.target shouldBe rerun
+
+            val gate = office.perform(again("gate"))
+            gate.shouldBeInstanceOf<OperationResult.Failed>()
+            gate.reason shouldContain "builds the office"
+            office.github.requests.count { it.method == "POST" } shouldBe 1
+        }
+    }
+
     "the office's gate is never run there: its dispatch fails, and GitHub is asked nothing" {
         ActingOffice(mapOf(TOY_STAGE to "building"), apps = MERGER_DISPATCHES, own = kp.daemon.seats.Seats.home("~/Dev/keporkak/kp-toy")).use { office ->
             val done = office.perform(dispatch("gate.yml", "gate"))

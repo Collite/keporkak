@@ -1,0 +1,105 @@
+# S6.7 T8 (D-496; Bora's ruling m-dsk-038489): the whole check beside the review, on the repository that builds the office, ends
+# red on a passed stage. The office asks GitHub once to run its failed jobs again (T-128) — the same run; the stage stays passed.
+# That attempt is cancelled: a run already asked again is not asked again, and TL-7 gives the Admin a ticket whose one line passes
+# over the whole check. He answers pass-over; the merge goes, and its record keeps the ruling it read. Supplied observations (the run
+# as GitHub would conclude it — ARedWholeCheckSpec reports it through the real judgement, TheRunsWatchedSpec through the daemon's
+# watch) and fake operation results.
+name: a-red-whole-check-is-run-again
+stage: S9.9
+initial: passed
+final: merged
+seats:
+  coder-1: coder
+  teamlead-1: teamlead
+seats_start: ready
+facts:
+  bora.present: true
+  pr.head: head-2
+  pr.review_on: approved
+  ci.state: green
+  pr.evidence_present: true
+  list.tasks_open: 0
+  project.proof_files: 0
+  list.found_untriaged: 0
+  list.found_stuck: []
+  git.stray_changes: 0
+  stage.pin_unannounced: false
+  stage.moves_the_adapter: false
+  stage.builds_the_office: true
+  pr.whole_check: red
+  whole.again: 0
+  whole.red_cases: 'job full: failure at Run just check'
+steps:
+# Red on the head under review: its failed jobs are asked again, once. (A fact's step asks by its place in the walk.)
+- who: daemon
+  event:
+    fact: whole.run
+  trigger:
+    stage: S9.9
+    repo: keporkak
+    run: '9001'
+  facts:
+    whole.run: red
+  expect:
+    transitions:
+    - T-128
+    state: passed
+- operation: workflow.rerun
+  request: '1'
+  result: ok
+  expect:
+    state: passed
+# The attempt it asked is cancelled: not asked again — the Admin is told, in a ticket.
+- who: daemon
+  event:
+    fact: whole.run
+  trigger:
+    stage: S9.9
+    repo: keporkak
+    run: '9001'
+  facts:
+    whole.run: cancelled
+    pr.whole_check: cancelled
+    whole.again: 1
+  expect:
+    rules:
+    - TL-7
+    sends:
+    - ruling-request
+    state: passed
+- id: ticket
+  who: teamlead
+  by: robot:TL-7
+  kind: ruling-request
+  args:
+    default: wait
+    citation: TL-7
+  expect:
+    state: passed
+# While the check has not run, the merge waits for it.
+- who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    refused: true
+    refused_by: merge
+    state: passed
+- who: bora
+  kind: ruling
+  signed: bora
+  re: ticket
+  args:
+    outcome: pass-over
+  expect:
+    state: passed
+- id: merge
+  who: teamlead
+  kind: merge
+  args: {}
+  expect:
+    state: passed
+- operation: git.merge
+  request: merge
+  result: ok
+  expect:
+    state: merged

@@ -1181,7 +1181,7 @@ class Mailroom private constructor(
             PARAMS to JsonObject(fact.params.mapValues { it.value.element() }), STAGE to text(stage), keepNull = setOf(STAGE))
         if (first != null) first(line) else write(line, stage)
         val cause = fact.toString()
-        record(decision, cause, now, trigger = trigger)
+        record(decision, cause, now, trigger = trigger, stage = stage)
         reaction?.let { carry(it, cause, now, trigger) }
     }
 
@@ -1267,9 +1267,9 @@ class Mailroom private constructor(
     }
 
     /** What the judgement requested, in its order: a declared emit is carried after the lines being written, in the same judgement. */
-    private fun effects(decision: Decision, cause: String, now: String, failed: String? = null) = decision.effects.forEach { effect ->
+    private fun effects(decision: Decision, cause: String, now: String, failed: String? = null, stage: String? = null) = decision.effects.forEach { effect ->
         when (effect) {
-            is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut))
+            is Requested.Emit -> emit(effect, declaredBy(effect), cause, failed?.takeIf { effect.kind == NUDGE }?.let(::cut), stage)
             is Requested.Do -> request(effect.operation, cause, Datum.Fields(effect.with), now)
             is Requested.Report -> Unit
             is Requested.Waits -> declared(effect, cause, now)
@@ -1309,12 +1309,12 @@ class Mailroom private constructor(
      * What a judgement of a result or an expiry decided: its transitions and its effects, caused by [cause]. [failed]: the
      * reason of an operation's result `failed` that is being judged — what a `nudge` its arrows emit carries as its body.
      */
-    private fun record(decision: Decision, cause: String, now: String, failed: String? = null, trigger: Trigger? = null) {
+    private fun record(decision: Decision, cause: String, now: String, failed: String? = null, trigger: Trigger? = null, stage: String? = null) {
         // S5.6 T2 (architecture.md §10.2, source 1): kept back by a `wait:` — nothing of the rule is done, and one `held` record says what waits.
         if (decision.outcome == Outcome.HOLD) return hold(decision, trigger, cause, now)
         transitions(decision, cause, now)
         budgets(decision.budgets, cause, now)
-        effects(decision, cause, now, failed)
+        effects(decision, cause, now, failed, stage)
     }
 
     /**
@@ -1324,14 +1324,16 @@ class Mailroom private constructor(
      * `failed` carries that operation's reason as its [body] (S4.28 T4, contracts.md §2 "For S4.28", Amendment 108), cut as a
      * failure's lines are ([cut]): `T-102`'s seat reads why the revert failed.
      */
-    private fun emit(effect: Requested.Emit, by: String, cause: String, body: String? = null) {
+    private fun emit(effect: Requested.Emit, by: String, cause: String, body: String? = null, stage: String? = null) {
+        // KP S6.7 T8: an arrow heard on a reported fact has no message to answer — its emit is about the fact's stage, a thread of its own.
+        val answers = stage == null || messages[cause] != null
         val input = buildJsonObject {
             put(KIND, JsonPrimitive(effect.kind))
             effect.to?.let { put(TO, JsonPrimitive(it)) }
-            put(RE, JsonPrimitive(cause))
+            if (answers) put(RE, JsonPrimitive(cause)) else put(STAGE, JsonPrimitive(stage))
             put(SUBJECT, JsonPrimitive("${effect.kind} ($by)"))
             body?.let { put(BODY, JsonPrimitive(it)) }
-            put(POINTERS, texts(listOf("mail:$cause")))
+            if (answers) put(POINTERS, texts(listOf("mail:$cause")))
             put(ARGS, fields(effect.args))
         }
         carrying += { arrive(Author(MAILROOM, by, false), input) }
