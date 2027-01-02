@@ -47,7 +47,8 @@ class ProjectAndGitFactsSpec : FreeSpec({
         // S5.11 (Amendment 133): whether a stage's repository has the office's gate, and the specs a repository takes out.
         val s511 = listOf("stage.office_gate", "specs.taken_out")
         // KP S5.9 T1 (Amendment 136): a phase's hand-over, as the office reads its front matter.
-        val s59 = listOf("handover.goal", "handover.done", "handover.stages", "handover.border", "handover.checks", "handover.budget", "handover.positions", "handover.planned_under")
+        val s59 = listOf("handover.goal", "handover.done", "handover.stages", "handover.border", "handover.checks", "handover.budget", "handover.positions", "handover.planned_under",
+            "handover.passes")
         val office = Office(tempdir())
 
         ProjectFacts.ANSWERED.keys.sorted() shouldBe (amendment32 + amendment62 + amendment70 + amendment85 + amendment104 + amendment118 + amendment121 + s517 + s54 + s56 + s511 + s59).sorted()
@@ -130,7 +131,7 @@ class ProjectAndGitFactsSpec : FreeSpec({
         val answers = ProjectFacts.ANSWERED.keys.sorted().map { fact -> office.facts().observe(fact, mapOf("stage" to "KP/P3/S3.1", "phase" to "KP/P3", "effort" to "KP", "office" to "panda", "id" to "T1")) }
 
         listOf(office.project, office.keporkak, office.toy).map { it.state() } shouldBe before
-        answers.size shouldBe 48 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three, Amendment 118's two, Amendment 121's one, S5.17's one, S5.4's one, S5.6's one, S5.11's two and S5.9's eight
+        answers.size shouldBe 49 // Amendment 32's 25, Amendment 62's two, Amendment 70's one, Amendment 85's one, Amendment 104's three, Amendment 118's two, Amendment 121's one, S5.17's one, S5.4's one, S5.6's one, S5.11's two and S5.9's nine
     }
 
     "with no `git` on the path, a fact read through git is unknown and says so; nothing is thrown" {

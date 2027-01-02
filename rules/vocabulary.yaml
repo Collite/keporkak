@@ -564,6 +564,11 @@ facts:
     params: phase
     returns: text — the settings' commit the phase was planned under (S5.9)
     source: P
+  handover.passes:
+    params: phase
+    returns: bool — the hand-over passes its check, as `just handover-check` reads it — every part can be read, each first stage is
+      a row of the phase in its effort's plan, each position a gauge's built one; each problem in its evidence (S5.9)
+    source: P+C
 operations:
   worktree.create:
     requested_by: effect of `approval`/`queued-approval` · of `stage-exit`/`close` (§4.5)

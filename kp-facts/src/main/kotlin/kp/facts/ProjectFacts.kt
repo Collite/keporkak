@@ -118,6 +118,12 @@ data class Checkouts(
      * install owed; null — the office names none, and the repository alone decides.
      */
     val installs: String? = null,
+    /**
+     * KP S5.9 T2: the gauges of the rules in force and the positions each table builds (`rules/engagement.yaml:gauges`), handed
+     * over by the daemon as `kp-facts` reads no YAML — what `handover.passes` holds a hand-over's positions against; null — not
+     * handed, and it says so.
+     */
+    val gauges: Map<String, Set<String>>? = null,
 )
 
 /**
@@ -230,6 +236,8 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("handover.budget", listOf("phase")),
             Fact("handover.positions", listOf("phase")),
             Fact("handover.planned_under", listOf("phase")),
+            // KP S5.9 T2, T3: the hand-over passes its check — what the hand-over's guard asks, as `just handover-check` reads it.
+            Fact("handover.passes", listOf("phase")),
         ).associateBy { it.name }
 
         /**
@@ -288,6 +296,7 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "handover.budget" to Reading::handOverBudget,
             "handover.positions" to Reading::handOverPositions,
             "handover.planned_under" to Reading::handOverPlannedUnder,
+            "handover.passes" to Reading::handOverPasses,
         )
     }
 }

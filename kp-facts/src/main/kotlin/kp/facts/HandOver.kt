@@ -10,7 +10,8 @@ package kp.facts
  *   each indented: `done`, `stages`, `checks`, `budget`, `positions`;
  * - below `done:` and `stages:`, items `- <text>`; a `done` item is `- <id>: <sentence>`; `stages:` may also be `[S2.1, S2.2]`;
  * - below `checks:`, `budget:` and `positions:`, fields `<name>: <value>`; `positions: {}` is none;
- * - a blank line, and a line whose text begins `#`, is nothing; a value may stand in `'…'` or `"…"`.
+ * - a blank line, and a line whose text begins `#`, is nothing; a comment `# …` after a blank ends a line; a value may stand in
+ *   `'…'` or `"…"`, which hold a `#`.
  *
  * A key it does not know, a line of no form, a key said twice: what cannot be read says the file, the line and the words.
  */
@@ -25,8 +26,8 @@ internal class HandOver(val text: Text) {
         val read = LinkedHashMap<String, Entry>()
         var open: Entry? = null
         for (index in 1 until end) {
-            val line = lines[index]
-            if (line.isBlank() || line.trimStart().startsWith("#")) continue
+            val line = uncomment(lines[index])
+            if (line.isBlank()) continue
             if (!line[0].isWhitespace()) {
                 val (key, value) = KEY.matchEntire(line)?.destructured ?: throw unread(index, "no '<key>: <value>'")
                 if (key !in KEYS) throw unread(index, "the office reads no key '$key' — it reads ${KEYS.joinToString(", ")}")
@@ -135,6 +136,23 @@ internal class HandOver(val text: Text) {
         private val INLINE = Regex("^\\[(.*)]$")
         private val STAGE = Regex("^S[0-9]+\\.[0-9]+$")
 
+        /**
+         * [line] without its comment: from a `#` at its start, or after a blank, that no quote holds — a value begun by `'` or `"`
+         * holds its `#` to its closing quote.
+         */
+        fun uncomment(line: String): String {
+            var quote: Char? = null
+            line.forEachIndexed { at, c ->
+                val after = at == 0 || line[at - 1].isWhitespace()
+                when {
+                    quote != null -> if (c == quote) quote = null
+                    (c == '\'' || c == '"') && (after || line[at - 1] == ':') -> quote = c
+                    c == '#' && after -> return line.substring(0, at).trimEnd()
+                }
+            }
+            return line
+        }
+
         /** A value as written: trimmed, and out of the quotes that stand around it. */
         private fun unquote(value: String?): String {
             val trimmed = value.orEmpty().trim()
@@ -212,3 +230,47 @@ private val SHA = Regex("^[0-9a-f]{7,40}$")
 
 /** A whole number, at least 0. */
 private val WHOLE = Regex("^[0-9]+$")
+
+/**
+ * KP S5.9 T2, T3: `handover.passes(phase)` — the hand-over passes its check, as `just handover-check` reads it: every part the office
+ * reads can be read (a `done` sentence has its id, the budget has its four numbers, …); each first stage is a row of the phase in
+ * its effort's plan; each position names a gauge of the rules and a position its table builds. False, with each problem in its
+ * evidence; unknown with no file, or with the gauges not handed over.
+ */
+internal fun Reading.handOverPasses(): Observation {
+    val phase = phase()
+    val file = handOver(phase)
+    val problems = ArrayList<String>()
+    fun part(read: Reading.() -> Observation): Observation.Value? = try {
+        read() as? Observation.Value
+    } catch (missing: Missing) {
+        null.also { problems += missing.message }
+    } catch (ambiguous: Ambiguous) {
+        null.also { problems += ambiguous.message }
+    } catch (large: TooLarge) {
+        null.also { problems += large.message }
+    }
+    listOf(Reading::handOverGoal, Reading::handOverDone, Reading::handOverBorder, Reading::handOverChecks, Reading::handOverBudget, Reading::handOverPlannedUnder).forEach { part(it) }
+    part(Reading::handOverStages)?.let { stages ->
+        val plan = try {
+            waves.plan(phase.effort)
+        } catch (missing: Missing) {
+            null.also { problems += missing.message }
+        }
+        if (plan != null) {
+            val rows = plan.rows.filter { it.n.toInt() == phase.n.toInt() }.map { it.local }
+            @Suppress("UNCHECKED_CAST")
+            (stages.value as List<String>).filterNot { it in rows }.forEach { problems += "${stages.evidence}: $it is not in ${plan.text.path}'s rows of ${phase.id}" }
+        }
+    }
+    part(Reading::handOverPositions)?.let { positions ->
+        val gauges = where.gauges ?: throw Missing("the gauges of the rules were not handed to this reader: ${file.text.path}'s positions cannot be held against them")
+        @Suppress("UNCHECKED_CAST")
+        (positions.value as Map<String, String>).forEach { (gauge, position) ->
+            val built = gauges[gauge]
+            if (built == null) problems += "${positions.evidence}: the rules have no gauge '$gauge'"
+            else if (position !in built) problems += "${positions.evidence}: the gauge $gauge builds no position '$position' — it builds ${built.sorted().joinToString(", ")}"
+        }
+    }
+    return Observation.Value(problems.isEmpty(), if (problems.isEmpty()) "${file.text.path} passes its check" else problems.joinToString("; "))
+}
