@@ -12,7 +12,18 @@ phases:
 seats:
   principal-1: principal
 facts:
+  # Every fact a signed hand-over needs holds — its file's check, its positions and budget as the steps carry them — so that each
+  # step is refused for who sent it or for its signature alone (review-099 B1).
   handover.passes: true
+  handover.positions:
+    P9:
+      stops: careful
+  handover.budget:
+    P9:
+      stages: '4'
+      reserve: '1'
+      tokens: '20000000'
+      days: '6'
   refusals.today: 0
   bora.present: true
   seat.name:
