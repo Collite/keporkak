@@ -221,6 +221,15 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("stage.moves_the_adapter", listOf("stage")),
             // S5.6 T14 (Amendment 130, RET-3): the phase's row of the plan says open-ended — a lane, whose phase retro comes once.
             Fact("plan.open_ended", listOf("phase")),
+            // KP S5.9 T1 (Amendment 136): a phase's hand-over, `phase-p<n>.md` in its effort's folder, as the office reads its front matter.
+            Fact("handover.goal", listOf("phase")),
+            Fact("handover.done", listOf("phase")),
+            Fact("handover.stages", listOf("phase")),
+            Fact("handover.border", listOf("phase")),
+            Fact("handover.checks", listOf("phase")),
+            Fact("handover.budget", listOf("phase")),
+            Fact("handover.positions", listOf("phase")),
+            Fact("handover.planned_under", listOf("phase")),
         ).associateBy { it.name }
 
         /**
@@ -271,6 +280,14 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "office.swap_owed" to Reading::swapOwed,
             "list.moves_pin" to Reading::movesPin,
             "stage.moves_the_adapter" to Reading::movesTheAdapter,
+            "handover.goal" to Reading::handOverGoal,
+            "handover.done" to Reading::handOverDone,
+            "handover.stages" to Reading::handOverStages,
+            "handover.border" to Reading::handOverBorder,
+            "handover.checks" to Reading::handOverChecks,
+            "handover.budget" to Reading::handOverBudget,
+            "handover.positions" to Reading::handOverPositions,
+            "handover.planned_under" to Reading::handOverPlannedUnder,
         )
     }
 }

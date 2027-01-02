@@ -532,6 +532,38 @@ facts:
     returns: list of `<module>:<SpecClass>#<issue>` — each spec the repository's checkout takes a case of out, by its mark — a
       comment that begins `Taken out` and names `<organization>/<repo>#<n>` (S5.11, architecture.md §10.13)
     source: P
+  handover.goal:
+    params: phase
+    returns: text — the goal of the phase's hand-over, `phase-p<n>.md` in its effort's folder, as its front matter writes it (S5.9)
+    source: P
+  handover.done:
+    params: phase
+    returns: map of text — each `done` sentence of the hand-over by its id (S5.9)
+    source: P
+  handover.stages:
+    params: phase
+    returns: list of stage ids `S<n.m>` — the hand-over's first stages (S5.9)
+    source: P
+  handover.border:
+    params: phase
+    returns: text — the hand-over's border (S5.9)
+    source: P
+  handover.checks:
+    params: phase
+    returns: map of text — what is checked at each level, by `L1`, `L2`, `L3` (S5.9, architecture.md §10.13)
+    source: P
+  handover.budget:
+    params: phase
+    returns: map of whole numbers — `stages`, `reserve`, `tokens`, `days` (S5.9)
+    source: P
+  handover.positions:
+    params: phase
+    returns: map of text — each gauge the hand-over sets otherwise than the project and the company, to its position; none by default (S5.9)
+    source: P
+  handover.planned_under:
+    params: phase
+    returns: text — the settings' commit the phase was planned under (S5.9)
+    source: P
 operations:
   worktree.create:
     requested_by: effect of `approval`/`queued-approval` · of `stage-exit`/`close` (§4.5)
