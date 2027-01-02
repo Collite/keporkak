@@ -56,6 +56,8 @@ class KpCommands(
             SETTINGS -> if (args.isNotEmpty()) usage(out, "kp settings") else print(out, table.view(Views.SETTINGS)!!.text())
             // KP S5.9 T3: a phase handed over, or what its hand-over would do.
             HANDOVER -> handover(args, peer, out)
+            // KP S5.9 T9: the Admin's re-plan — a list of a phase handed over, or a stage recorded as done by his word.
+            REPLAN -> replan(args, peer, out)
             MESSAGES -> messages(args, out)
             LOG -> log(args, out)
             TRANSCRIPT -> transcript(args, out)
@@ -222,19 +224,53 @@ class KpCommands(
     }
 
     /**
-     * KP S5.9 T3: [word] as a hand-over's file — its path from the project checkout, and the phase its effort's folder and its name
-     * say, `<effort>/P<n>`; null when it is no `phase-p<n>.md` in a folder an effort of the office's project names.
+     * KP S5.9 T9 (D-427): `kp replan <file> --reason <text…> [--completed]` — [file] a list of a phase handed over, in the project
+     * checkout or from it: `<effort's folder>/tasks-p<n>-s<n.m>-<name>.md`. The kind `re-plan`, signed under sudo, about the list's stage;
+     * with `--completed`, the stage is recorded as done by the Admin's word and the list's guards are skipped — the log holds it so.
+     * The mailroom judges it as any message: kp decides nothing.
      */
-    private fun handedOver(word: String): Pair<String, String>? {
+    private fun replan(args: List<String>, peer: Peer, out: Out): Int {
+        val completed = args.count { it == COMPLETED_FLAG }
+        val at = args.indexOf(REASON)
+        val reason = if (at < 0) "" else args.drop(at + 1).joinToString(" ")
+        val words = (if (at < 0) args else args.take(at)).filter { it != COMPLETED_FLAG }
+        if (words.size != 1 || completed > 1 || reason.isBlank() || args.drop(at + 1).contains(COMPLETED_FLAG)) return usage(out, REPLAN_FORM)
+        val (file, stage) = listed(words.single())
+            ?: return NOT_FOUND.also { out.line("kp: ${printable(words.single())} is no stage list of the project: <an effort's folder>/tasks-p<n>-s<n.m>-<name>.md in ${office.project}") }
+        val replanArgs = listOfNotNull(FILE_ARG to JsonPrimitive(file), REASON_ARG to JsonPrimitive(reason), if (completed == 1) COMPLETED_ARG to JsonPrimitive(true) else null).toMap()
+        val code = submit(out, peer, input(RE_PLAN, stage = stage, args = replanArgs, body = reason))
+        if (code == OK && completed == 1) out.line("   $stage recorded as done by the Admin's word: the list's guards were skipped, and the log holds his re-plan")
+        return code
+    }
+
+    /** KP S5.9 T9: [word] as a stage's list — its path from the project checkout and the stage its folder and name say; null, none. */
+    private fun listed(word: String): Pair<String, String>? {
+        val (path, effort) = inAnEffort(word) ?: return null
+        val (n, m) = LIST_NAME.matchEntire(path.fileName.toString())?.destructured ?: return null
+        if (n.toInt() != m.substringBefore('.').toInt()) return null
+        return office.project.toAbsolutePath().normalize().relativize(path).toString() to "$effort/P${n.toInt()}/S$m"
+    }
+
+    /** KP S5.9 T3, T9: [word] as a path in the project checkout, in a folder an effort of the office's project names — with that effort. */
+    private fun inAnEffort(word: String): Pair<java.nio.file.Path, String>? {
         val given = runCatching { java.nio.file.Path.of(word) }.getOrNull() ?: return null
         val project = office.project.toAbsolutePath().normalize()
         val path = (if (given.isAbsolute) given else project.resolve(given)).normalize()
         if (!path.startsWith(project)) return null
-        val n = HANDOVER_NAME.matchEntire(path.fileName.toString())?.groupValues?.get(1)?.toIntOrNull() ?: return null
         val folder = project.relativize(path).parent?.toString().orEmpty()
         val efforts = office.rules.ruleSet.pool.offices[office.name]?.project?.efforts.orEmpty()
         val effort = efforts.entries.firstOrNull { (_, named) -> java.nio.file.Path.of(named).normalize().toString().let { if (it == ".") "" else it } == folder }?.key ?: return null
-        return project.relativize(path).toString() to "$effort/P$n"
+        return path to effort
+    }
+
+    /**
+     * KP S5.9 T3: [word] as a hand-over's file — its path from the project checkout, and the phase its effort's folder and its name
+     * say, `<effort>/P<n>`; null when it is no `phase-p<n>.md` in a folder an effort of the office's project names.
+     */
+    private fun handedOver(word: String): Pair<String, String>? {
+        val (path, effort) = inAnEffort(word) ?: return null
+        val n = HANDOVER_NAME.matchEntire(path.fileName.toString())?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        return office.project.toAbsolutePath().normalize().relativize(path).toString() to "$effort/P$n"
     }
 
     /**
@@ -864,6 +900,14 @@ class KpCommands(
         const val POSITIONS_ARG = "positions"
         val HANDOVER_NAME = Regex("^phase-p([0-9]{1,6})\\.md$")
         const val HANDOVER_FORM = "kp handover <file> [--dry] — the file is <an effort's folder>/phase-p<n>.md in the project checkout"
+        /** KP S5.9 T9: the Admin's re-plan — the command, its kind, its args and its words. */
+        const val REPLAN = "replan"
+        const val RE_PLAN = "re-plan"
+        const val REASON_ARG = "reason"
+        const val COMPLETED_ARG = "completed"
+        const val COMPLETED_FLAG = "--completed"
+        val LIST_NAME = Regex("^tasks-p([0-9]{1,6})-s([0-9]{1,6}\\.[0-9]{1,6})-.+\\.md$")
+        const val REPLAN_FORM = "kp replan <file> [--completed] --reason <text…> — the file is <an effort's folder>/tasks-p<n>-s<n.m>-<name>.md in the project checkout"
         val UNITS_WORD = Regex("^\\+([1-9][0-9]{0,5})$")
         val STAGE_ID = Regex("^[A-Z][A-Z0-9-]*/P[0-9]+/S[0-9]+\\.[0-9]+$")
         val VIEWS = setOf(SEATS, PLAN, MESSAGES, TRANSCRIPT, VIEW, FEED, HOLDS, BUDGETS, SETTINGS, LOG)
@@ -903,6 +947,9 @@ class KpCommands(
             "sudo kp handover <file>            hands a phase over: its file, <effort's folder>/phase-p<n>.md, checked; the phase opens, its",
             "                                   budgets and positions from the file; the Principal writes its lists and is woken with it",
             "kp handover <file> --dry           what the hand-over would do: its check, the phase before, the budgets, the positions",
+            "sudo kp replan <file> [--completed] --reason <text…>",
+            "                                   the Admin's re-plan of a list of a phase handed over: committed, pushed, its coder told;",
+            "                                   --completed records its stage as done by his word, the list's guards skipped",
             "kp show h-<seq>                    one hold's page: its chain, then each link on a line of its own",
             "kp transcript <seat> [--tail <n>] [--follow]",
             "                                   the seat's transcript; --follow then each line as it is written",

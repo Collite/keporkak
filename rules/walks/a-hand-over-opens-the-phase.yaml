@@ -67,6 +67,10 @@ steps:
   request: hand
   expect:
     state: planned
+- operation: plan.refresh
+  request: hand
+  expect:
+    state: planned
 - who: bora
   kind: hand-over
   signed: bora

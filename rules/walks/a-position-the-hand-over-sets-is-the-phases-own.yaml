@@ -45,6 +45,9 @@ steps:
 - operation: project.commit_push
   request: hand
   expect: {state: building}
+- operation: plan.refresh
+  request: hand
+  expect: {state: building}
 - id: stop-1
   who: coder-1
   kind: stop

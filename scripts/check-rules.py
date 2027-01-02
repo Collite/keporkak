@@ -1484,7 +1484,8 @@ class Walk:
         if not isinstance(value,dict):return value
         if "fact" in value:return self.fact(value)
         if set(value)=={"arg"}:return path_value(self.ctx.get("args",{}),value["arg"])
-        if set(value)=={"msg"}:return self.ctx.get(value["msg"],MISSING)
+        # KP S5.9 T7: `{msg: thread}` is the message's thread, as the engine reads it — the first message of its chain of replies.
+        if set(value)=={"msg"}:return self.thread_key() if value["msg"]=="thread" and "thread" not in self.ctx else self.ctx.get(value["msg"],MISSING)
         if set(value)=={"trigger"}:return path_value(self.ctx.get("trigger",{}),value["trigger"])
         if set(value)=={"cap"}:return E["caps"].get(value["cap"],MISSING)
         if set(value)=={"gauge"}:return self.gauge_value(value["gauge"])

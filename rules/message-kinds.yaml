@@ -3195,6 +3195,70 @@ kinds:
         phase:
           arg: phase
     expiry: []
+  re-plan:  # S5.9 T7, T9 (D-427; architecture.md §10.5, §10.12): a list of a phase handed over, written in the project checkout
+    from: principal | bora
+    to: mailroom
+    fires: phase handed_over→handed_over (PHASE-09; the Admin's from stopped, PHASE-10) · with completed, stage planned→exited (T-128)
+    guard: 'the stage''s phase was handed over (handed_over, or stopped for the Admin''s) · `completed` is the Admin''s word alone ·
+      the list is counted as a proposal''s is (PHASE-09, PHASE-10) — but with completed, whose guards are skipped'
+    class:
+      default: A
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 'file: the list''s path in the project checkout, `<effort''s folder>/tasks-p<n>-s<n.m>-<name>.md`, its stage the message''s;
+      reason: why, in a line; completed: the Admin''s `sudo kp replan <file> --completed` — the stage recorded as done by his word.
+      The office commits and pushes the list (replan.commit_push), wakes the stage''s coder with the change (list-changed) and writes
+      the phase''s overview and chart again (plan.refresh)'
+    args:
+      file:
+        type: string
+        required: true
+      reason:
+        type: string
+        required: true
+      completed:
+        type: boolean
+    window: day
+    require:
+    - fact: phase.state
+      in: [handed_over, stopped]
+    - any:  # the Admin's own re-plan counts only signed, as every hand of his
+      - not:
+          msg: from
+          eq: bora
+      - signed: bora
+    - any:
+      - not:
+          arg: completed
+          eq: true
+      - signed: bora
+    expiry: []
+  list-changed:  # S5.9 T7 (architecture.md §10.5, R1): a re-plan changed the list of a stage at work — its coder is woken with the change, whose push follows
+    from: mailroom
+    to: coder
+    fires: '-'
+    guard: 'a re-plan of the stage''s list is delivered and the stage is at work (PHASE-09 to PHASE-12): its coder is told the re-plan —
+      no pull on the office and no tell by hand follow it'
+    class:
+      default: A
+      cases: []
+    max_fires: 24
+    deadline: null
+    on_expiry: '-'
+    reply: none
+    replies: []
+    note: 're_plan: the re-plan''s thread — its id, the re-plan being no reply — whose reason and file it carries: the list changed in the project checkout, pushed'
+    args:
+      re_plan:
+        type: string
+        required: true
+    window: stage
+    require: []
+    expiry: []
   budget-set:  # S5.8 (D-406, D-415): the Admin sets a budget's starting allotment — `sudo kp budget set <name> <n>`
     from: bora
     to: mailroom

@@ -97,6 +97,18 @@ counters:
     scope: stage
 transitions:
 - from: planned
+  to: exited
+  kind: re-plan
+  guard: 'S5.9 T9 (D-427): the Admin''s signed re-plan with completed records a stage not started as done by his word — its list''s
+    guards skipped; the log holds his word (the re-plan, signed, completed)'
+  id: T-128
+  'on': message
+  require:
+  - signed: bora
+  - arg: completed
+    eq: true
+  effects: []
+- from: planned
   to: proposed
   kind: assignment-proposal
   guard: 'R4.8 predecessors exited (observed) · seat free (roster) · slots open (budgets) · fence has SC ids and a touches:
@@ -3493,6 +3505,10 @@ phase:
     effects:
     - do: project.commit_push
       with: {}
+    - do: plan.refresh  # S5.9 T8: the phase's overview and chart, written from its hand-over and its first lists
+      with:
+        phase:
+          arg: phase
   - from: handed_over
     to: stopped
     guard: 'S5.9 T6 (D-353): a budget of the phase handed over ran out — what is in flight runs to its exit, nothing new is proposed
@@ -3521,6 +3537,169 @@ phase:
     - fact: budget.out
       eq: false
     effects: []
+  - from: handed_over
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T7 (D-427): the Principal''s re-plan of a phase handed over — its list counted as a proposal''s is (the fence, the
+      tasks within the caps, the lines within the cap); a list the office cannot count is refused with what it could not read. The
+      office commits and pushes it, tells the stage''s coder at work the change, and writes the phase''s overview and chart again'
+    id: PHASE-09
+    'on': message
+    require:
+    - not:
+        arg: completed
+        eq: true
+    - fact: list.fence_complete
+    - fact: list.tasks_total
+      gte:
+        cap: stage_tasks_min
+    - fact: list.tasks_total
+      lte:
+        cap: stage_tasks_max
+    - fact: list.lines
+      lte:
+        cap: stage_list_lines
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+  - from: stopped
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T6, T9: a re-plan the Admin signs opens a phase stopped at a budget''s end; its list counted as any re-plan''s'
+    id: PHASE-10
+    'on': message
+    require:
+    - signed: bora
+    - not:
+        arg: completed
+        eq: true
+    - fact: list.fence_complete
+    - fact: list.tasks_total
+      gte:
+        cap: stage_tasks_min
+    - fact: list.tasks_total
+      lte:
+        cap: stage_tasks_max
+    - fact: list.lines
+      lte:
+        cap: stage_list_lines
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+  - from: handed_over
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T9: the Admin''s re-plan with completed — the stage recorded as done by his word (T-128), the list''s guards skipped;
+      the log says so'
+    id: PHASE-11
+    'on': message
+    require:
+    - signed: bora
+    - arg: completed
+      eq: true
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+  - from: stopped
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T9: the Admin''s re-plan with completed opens a stopped phase too'
+    id: PHASE-12
+    'on': message
+    require:
+    - signed: bora
+    - arg: completed
+      eq: true
+    effects:
+    - do: replan.commit_push
+      with:
+        stage:
+          msg: stage
+        file:
+          arg: file
+    - do: plan.refresh
+      with:
+        stage:
+          msg: stage
+    - emit: list-changed  # S5.9 T7: the stage's coder at work is told the re-plan — its push follows; one that fails reaches the Principal (PHASE-14)
+      to: coder
+      args:
+        re_plan:
+          msg: thread
+      if:
+        not:
+          fact: stage.state
+          in: [planned, exited, closed]
+  - from: handed_over
+    to: handed_over
+    kind: re-plan
+    guard: 'S5.9 T7: the re-plan''s push failed — a remote that moved is merged, never forced; what the Planner changed meanwhile, in
+      a conflict, is named to the Principal'
+    id: PHASE-14
+    'on': op-result
+    require:
+    - op: replan.commit_push
+      eq: failed
+    effects:
+    - emit: nudge
+      to: principal
+      args:
+        rule: PHASE-14
+        failed_guard: 'not pushed: the re-plan''s commit is in the project checkout and was not pushed — settle what the reason names, and
+          send the re-plan again'
+        reason:
+          trigger: reason
 presence:
   states:
   - present

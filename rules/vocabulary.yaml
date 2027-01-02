@@ -666,6 +666,16 @@ operations:
     results: 'ok(scope, commit, pushed) — the settings file of the scope written, committed and pushed, the commit the rules are
       read at from then on; pushed false with the reason when the push was refused, the commit in force here · failed — the
       loader refuses the file as it would be, or it could not be committed: nothing written, the set in force stays'
+  replan.commit_push:
+    requested_by: effect of `re-plan` (PHASE-09 to PHASE-12)
+    identity: '`kp-merger`'
+    results: ok(sha, file) · failed(reason) — the project committed and pushed as `project.commit_push` pushes it, a remote that moved
+      merged and never forced; a conflict names the files (S5.9 T7)
+  plan.refresh:
+    requested_by: effect of `re-plan` (PHASE-09 to PHASE-12) · of `hand-over` (PHASE-06)
+    identity: office user
+    results: ok(file) · failed(reason) — the phase's block of its effort's `plan.md` written again from its hand-over and its lists, no
+      other phase's part touched (S5.9 T8)
   project.commit_push:
     requested_by: effect of `stage-exit` · of phase exit
     identity: '`kp-merger`'

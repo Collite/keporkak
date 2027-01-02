@@ -1,0 +1,38 @@
+# S5.9 T7, T9 (architecture.md §10.12): a phase never handed over keeps today's rules — the Planner writes its lists. The Principal's
+# re-plan of a list of such a phase is refused, its list counted or not; so is the Admin's, completed or not. The phase stays `open`.
+# Supplied observations; this walk never runs external actions.
+name: a-re-plan-waits-for-a-hand-over
+stage: S1.1
+initial: building
+final: building
+seats:
+  coder-1: coder
+  principal-1: principal
+facts:
+  list.fence_complete: true
+  list.tasks_total: 8
+  list.lines: 120
+  seat.name:
+    coder: coder-1
+    principal: principal-1
+steps:
+- who: principal
+  kind: re-plan
+  args:
+    file: tasks-p1-s1.1-parse.md
+    reason: the parser's errors are named by the contract now
+  expect:
+    refused: true
+    refused_by: re-plan
+    state: building
+- who: bora
+  kind: re-plan
+  signed: bora
+  args:
+    file: tasks-p1-s1.1-parse.md
+    reason: done by hand
+    completed: true
+  expect:
+    refused: true
+    refused_by: re-plan
+    state: building

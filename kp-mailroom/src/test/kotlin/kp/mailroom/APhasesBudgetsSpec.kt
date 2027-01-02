@@ -66,6 +66,22 @@ class APhasesBudgetsSpec : StringSpec({
         office.mailroom.state.holds shouldBe emptyMap()
     }
 
+    "a re-plan the Admin signs opens a stopped phase too; the Principal's leaves it stopped" {
+        val office = Office(phases = mapOf("KP/P1" to "exited"))
+        office.handOver()
+        office.play("assignment-proposal")
+        office.turn(3500)
+        office.mailroom.state.machine("phase", phase)?.state shouldBe "stopped"
+        office.facts.set(mapOf("list.fence_complete" to Datum.Bool(true), "list.tasks_total" to Datum.of(8), "list.lines" to Datum.of(120)))
+        val replan = """{"kind": "re-plan", "stage": "$STAGE", "subject": "fewer tokens", "args": {"file": "tasks-p2-s2.1-x.md", "reason": "fewer turns"}}"""
+
+        office.send("principal", replan) should refusedBy("PHASE-10", "{signed: bora}")
+        office.mailroom.state.machine("phase", phase)?.state shouldBe "stopped"
+        office.bora(replan).status shouldBe Status.DELIVERED
+        office.mailroom.state.machine("phase", phase)?.state shouldBe "handed_over"
+        office.mailroom.state.holds shouldBe emptyMap()
+    }
+
     "a phase never handed over has no budget of its own: a proposal and a turn write none" {
         val office = Office()
         office.play("assignment-proposal")

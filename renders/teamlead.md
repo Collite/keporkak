@@ -151,7 +151,7 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 | `session-request` | pool | action: add or remove · optional: seat, role, level | within Bora's constraints (slots, budget) · a seat is added for a stage only once Bora approved it — the stage's worktree is made at the approval, and a seat started before it has nowhere to work | A | 40 / day | session-report \| retire |
 | `status-report` | bora | doing_now · after_approval · optional: bora_now | a status report only tells — doing_now, what is going on; after_approval, what you do next. An act or a ruling you need of the Admin is a ruling-request: its type the act or the outcomes, for an act its answer done (S5.6) | A | 6 (gauge status_reports) / day | - |
 | `phase-exit-request` | bora | attest: floors_checked | chart refreshed · STATUS rolled · reader floor checked · retro-report delivered | B | 1 / stage | approval |
-| `top-up` | mailroom | budget · units (a number) · optional: seat | the sender may top up the budget — the Admin any, another a budget whose tops_up names its role — and, but the Admin, has as many units left of the budget it gives from: units are moved, never made, but by the Admin (S5.5) | A | 12 / day | none |
+| `top-up` | mailroom | budget · units (a number) · optional: seat, phase | the sender may top up the budget — the Admin any, another a budget whose tops_up names its role — and, but the Admin, has as many units left of the budget it gives from: units are moved, never made, but by the Admin (S5.5) | A | 12 / day | none |
 
 ## Your tools (generated from your persona; nothing else is available to you)
 - **Shell:** git (read), gh (read), just

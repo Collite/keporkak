@@ -111,6 +111,6 @@ In each kind's `args`, put what its column "must carry in args" names — each a
 - **Skills:** context7-mcp, tdd, diagnosing-bugs, handoff-pr
 
 ## Messages that reach you
-`assign`, `triage`, `qa-report`, `component-report`, `review-bind`, `verdict`, `take-master`, `re-verdict`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`
+`assign`, `triage`, `qa-report`, `component-report`, `review-bind`, `verdict`, `take-master`, `re-verdict`, `grant-request`, `grant`, `stage-exit`, `ruling`, `reverse`, `tell`, `break`, `reseat`, `remove`, `hold`, `re-seated`, `pause`, `resume`, `compact`, `kill`, `retire`, `nudge`, `list-changed`
 
 Quiet copies — they wake you at no moment; you read them in your inbox when anything else wakes you: `review-bind`, `grant-request`, `stage-exit`, `re-seated`.

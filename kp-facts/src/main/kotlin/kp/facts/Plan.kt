@@ -288,6 +288,14 @@ internal fun Reading.stageHasList(): Observation {
 internal fun Reading.chartFresh(): Observation {
     val phase = phase()
     val plan = waves.plan(phase.effort)
+    // KP S5.9 T8: a phase handed over has its block written by the office — fresh when it is what its hand-over and its lists say now.
+    val begin = plan.text.lines.indexOf(PhaseBlock.begin(phase.n.toInt()))
+    if (begin >= 0) {
+        val end = plan.text.lines.indexOf(PhaseBlock.end(phase.n.toInt())).takeIf { it > begin } ?: throw Missing("${plan.text.cite(begin)}: phase P${phase.n}'s block is never ended")
+        val now = renderBlock(phase).removeSuffix("\n").split("\n")
+        val fresh = plan.text.lines.subList(begin, end + 1) == now
+        return Observation.Value(fresh, "${plan.text.cite(begin..end)} " + if (fresh) "is what the hand-over and the lists say now" else "differs from what the hand-over and the lists say now: plan.refresh writes it")
+    }
     val exits = plan.phase(phase.n).mapNotNull { row -> plan.id(row).let { stage -> log.exitedAt(stage)?.let { stage to it } } }
     if (exits.isEmpty()) throw Missing("the log dates no exit of a stage of ${phase.id}")
     val (last, at) = exits.maxBy { (stage, at) -> seconds(at, stage) }

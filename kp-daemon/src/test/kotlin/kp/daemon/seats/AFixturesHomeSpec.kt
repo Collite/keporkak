@@ -49,4 +49,16 @@ class AFixturesHomeSpec : StringSpec({
     "the office's own files at a push gain fixtures/** of each effort's folder, relative to the checkout" {
         Seats.officeFiles(dsk).filter { "fixtures" in it } shouldBe listOf("fixtures/**", "toy/fixtures/**")
     }
+
+    "KP S5.9 T7: the Principal also writes the plan's rows of an effort with a phase handed over — of no other, P5's effort among them" {
+        val none = kp.engine.State()
+        Seats.plansHandedOver(none, project, mapOf("KP" to ".", "TOY" to "toy")) shouldBe emptyList()
+        val handedOver = kp.engine.fold(listOf(
+            kp.model.parseLine("""{"v":1,"seq":1,"at":"2027-01-02T09:00:00Z","id":"m-dsk-000001","thread":"m-dsk-000001","from":"bora","to":"principal","kind":"hand-over","subject":"P7","created":"2027-01-02T09:00:00Z","by":"bora-cli","signed":true,"args":{"file":"toy/phase-p7.md","phase":"TOY/P7","positions":{},"budget":{}}}"""),
+            kp.model.parseLine("""{"v":1,"seq":2,"at":"2027-01-02T09:00:00Z","event":"delivered","id":"m-dsk-000001","to":["principal"],"class":"A"}"""),
+            kp.model.parseLine("""{"v":1,"seq":3,"at":"2027-01-02T09:00:00Z","event":"transition","machine":"phase","subject":"TOY/P7","from":"open","to":"handed_over","rule":"PHASE-06","cause":"m-dsk-000001"}"""),
+            kp.model.parseLine("""{"v":1,"seq":4,"at":"2027-01-02T09:00:00Z","event":"judged","first":1}"""),
+        ))
+        Seats.plansHandedOver(handedOver, project, mapOf("KP" to ".", "TOY" to "toy")) shouldBe listOf("/office/project/toy/plan.md")
+    }
 })

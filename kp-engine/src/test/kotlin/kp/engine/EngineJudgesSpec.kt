@@ -104,7 +104,7 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("the-admin-speaks-for-the-teamlead") shouldBe walkerTrace("the-admin-speaks-for-the-teamlead")
         // S5.9 T3: the hand-over — delivered once its file passes and the phase before exited; refused from a seat, as a role, unsigned.
         engineTrace("a-hand-over-opens-the-phase") shouldBe walkerTrace("a-hand-over-opens-the-phase")
-        engineTrace("a-hand-over-opens-the-phase").map { it.refused } shouldBe listOf(true, false, false, true)
+        engineTrace("a-hand-over-opens-the-phase").map { it.refused } shouldBe listOf(true, false, false, false, true)
         engineTrace("a-hand-over-waits-for-the-phase-before-to-exit") shouldBe walkerTrace("a-hand-over-waits-for-the-phase-before-to-exit")
         engineTrace("a-hand-over-sent-by-a-seat-is-refused") shouldBe walkerTrace("a-hand-over-sent-by-a-seat-is-refused")
         engineTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused") shouldBe walkerTrace("a-hand-over-spoken-for-a-role-or-unsigned-is-refused")
@@ -114,6 +114,9 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-move-said-without-now-is-in-force-from-the-hand-over") shouldBe walkerTrace("a-move-said-without-now-is-in-force-from-the-hand-over")
         engineTrace("a-move-said-without-now-is-in-force-from-the-hand-over").last().refused shouldBe true
         engineTrace("a-position-the-hand-over-sets-is-the-phases-own") shouldBe walkerTrace("a-position-the-hand-over-sets-is-the-phases-own")
+        // S5.9 T7, T9: a re-plan refused uncounted, delivered counted, completed the Admin's alone; none before a hand-over.
+        engineTrace("a-re-plan-of-a-phase-handed-over-is-pushed-and-told") shouldBe walkerTrace("a-re-plan-of-a-phase-handed-over-is-pushed-and-told")
+        engineTrace("a-re-plan-waits-for-a-hand-over") shouldBe walkerTrace("a-re-plan-waits-for-a-hand-over")
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")
