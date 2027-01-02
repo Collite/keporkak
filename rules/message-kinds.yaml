@@ -3237,9 +3237,9 @@ kinds:
     to: mailroom
     reserved: true  # S5.10 T2 (D-367, D-433): only the Admin's own signature — never a Deputy's act 'for the Admin'
     fires: '-'
-    guard: 'signed by the Admin''s CLI · the id names a delegation of the set in force — the office takes its file out of the
-      company''s delegations, commits, pushes and reads the rules again at that commit (PRESENCE-07): the Deputy acts under it
-      no more (S5.10)'
+    guard: 'signed by the Admin''s CLI — the office takes the delegation''s file out of the company''s delegations, commits, pushes and
+      reads the rules again at that commit (PRESENCE-07): the Deputy acts under it no more. An id that names no delegation in force
+      takes nothing out: the settings write fails, saying so, and the set in force stays (S5.10)'
     class:
       default: A
       cases: []
@@ -3256,9 +3256,6 @@ kinds:
     window: day
     require:
     - signed: bora
-    - fact: delegation.named
-      id:
-        arg: id
     expiry: []
   advice:  # S5.10 T6 (D-370): in doubt the Deputy does not act — the item is the Admin's, with what it would have done
     from: deputy

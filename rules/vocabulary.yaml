@@ -540,7 +540,7 @@ facts:
     source: P
   # S5.10 (D-430 to D-433; architecture.md §10.6): a delegation, its act and the ledger — each answered from the log and the rule set
   delegation.named:
-    params: id (the judged message's `under` where none is given)
+    params: none — the judged message's `under`
     returns: bool — the id names a delegation of the set in force — its file read at the commit of the last settings write (S5.10)
     source: L
   delegation.in_force:
