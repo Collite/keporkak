@@ -24,6 +24,7 @@ internal fun top(state: State, times: List<String?>, fits: (String) -> Boolean):
 /** The one line of an office that shows nothing (`kb/contracts.md` §8; design §4.6). */
 internal fun silent(office: Office): String = when {
     office.otherFeed != null -> otherFeed(office)
+    office.mute -> "${office.name}: its kp says nothing and may be too old — start $PROGRAM again once it is replaced"
     office.ended != null -> ended(office, office.ended) + " — it is tried again"
     else -> "${office.name} has not been heard yet"
 }

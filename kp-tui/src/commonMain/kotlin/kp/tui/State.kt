@@ -24,6 +24,10 @@ data class Office(
     val starts: Long? = 0,
     /** When its last head came, by [State.now]. */
     private val came: Long = 0,
+    /** How long its feed has run without the `hello` of an office that was never heard, in milliseconds. */
+    private val waited: Long = 0,
+    /** Its `kp` runs and says nothing: it may be too old to know the feed. That feed is ended, and none is started again (KB D-23). */
+    val mute: Boolean = false,
     /** This program may send the Admin's answers to it. */
     val signedIn: Boolean = false,
     /** The name an office of another feed gave. */
@@ -35,14 +39,20 @@ data class Office(
     internal val beat: Long get() = hello?.beat?.removeSuffix("s")?.takeIf { it != hello.beat }?.toIntOrNull()?.takeIf { it > 0 }?.times(1000L) ?: BEAT
 
     /** Its feed ended at [now]: it is started again a beat later, as often as it ends. */
-    internal fun ending(ended: Event.Ended, now: Long): Office = copy(stale = true, ended = ended, starts = now + beat)
+    internal fun ending(ended: Event.Ended, now: Long): Office = if (mute) this else copy(stale = true, ended = ended, starts = now + beat)
 
     /** Whether its feed is to be started [now]. */
     internal fun due(now: Long): Boolean = starts != null && now >= starts
 
     /** It is [now]: a feed that is due runs, and an office with no head for two beats is stale (`kb/contracts.md` §3). */
-    internal fun waiting(now: Long): Office =
-        copy(starts = starts.takeIf { !due(now) }, stale = stale || starts == null && head != null && now - came >= 2 * beat)
+    internal fun waiting(now: Long, since: Long): Office {
+        // An office that has spoken since the program's start knows the feed: it can be stale, and not mute.
+        val silent = if (starts != null || hello != null || otherFeed != null) 0 else waited + (now - since).coerceIn(0, AWAKE)
+        return copy(
+            starts = starts.takeIf { !due(now) }, stale = stale || starts == null && head != null && now - came >= 2 * beat,
+            waited = silent, mute = mute || silent >= 2 * beat,
+        )
+    }
 
     internal fun hearing(told: Told, now: Long): Office = when (told) {
         // A new hello begins a new feed: every view comes again, and one the office no longer has is not kept.
@@ -53,8 +63,11 @@ data class Office(
     }
 }
 
-/** Five seconds: the beat of an office that has not said its own. The one number of time that is this program's. */
+/** Five seconds: the beat of an office that has not said its own. */
 private const val BEAT = 5_000L
+
+/** A tick comes at least once a second. One that comes much later came after a sleep of the machine, in which no office could be heard. */
+private const val AWAKE = 2_000L
 
 /** Which row of the screens a row is, the same from frame to frame: its office, its view and the office's own key. */
 data class RowId(val office: Int, val view: String, val key: String)

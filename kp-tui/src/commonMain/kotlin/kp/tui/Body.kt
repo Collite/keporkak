@@ -37,7 +37,7 @@ internal val State.numbers: Boolean get() = offices.size > 1 && !here.on.page
 
 /** The body of a screen, uncut: what is between the top and the foot. [times] are the offices' own, for the overview. */
 internal fun State.body(place: Place, times: List<String?> = emptyList()): List<Line> = when (val on = place.on) {
-    is On.First -> if (on.office == null) overview(place.narrow, times) else bands(on.office, place.narrow)
+    is On.First -> if (on.office == null) overview(place.narrow, times) else bands(on.office, place.narrow).reduceOrNull { all, band -> all + Line("") + band }.orEmpty()
     is On.Kind -> when {
         on.office == null -> merged(on.name, place.narrow, whole = true)
         on.name == MESSAGES -> messages(place, on.office) { view, narrow -> list(on.office, on.name, narrow, whole = true, given = view) }
@@ -47,9 +47,16 @@ internal fun State.body(place: Place, times: List<String?> = emptyList()): List<
     On.Keys -> keys()
 }
 
-/** The bands of an office's first screen, as many as its `hello` names, an empty line between them. */
-private fun State.bands(office: Int, narrow: String?): List<Line> =
-    offices[office].hello?.first.orEmpty().map { list(office, it, narrow, whole = false) }.reduceOrNull { all, band -> all + Line("") + band }.orEmpty()
+/** The bands of an office's first screen, as many as its `hello` names. */
+private fun State.bands(office: Int, narrow: String?): List<List<Line>> =
+    offices[office].hello?.first.orEmpty().map { list(office, it, narrow, whole = false) }
+
+/** How many lines each band of the screen shown has, its title among them; on a screen that is not an office's first one there is none. */
+internal val State.bandSizes: List<Int> get() = (here.on as? On.First)?.office?.let { office -> bands(office, here.narrow).map { it.size } }.orEmpty()
+
+/** Which line of this [body] of the screen shown the cursor is on. */
+internal fun State.cursorLine(body: List<Line>): Int? =
+    stopLines(here.on, body).getOrNull(here.cursor.place)?.let { stop -> body.indexOfFirst { it === stop } }
 
 /** A view as a list: its title, then its rows, or its one line when there are none. It is the feed's, or the one [given]. */
 private fun State.list(office: Int, name: String, narrow: String?, whole: Boolean, given: View? = null): List<Line> {

@@ -12,6 +12,7 @@ import platform
 import pty
 import re
 import select
+import shutil
 import signal
 import struct
 import subprocess
@@ -249,6 +250,60 @@ def alive(number):
         return True
     except ProcessLookupError:
         return False
+
+
+class WithHalfATerminal(OnATerminal):
+    """Its input and its output must both be a terminal: one of them is not enough (Collite/keporkak#279)."""
+
+    def ran(self, **streams):
+        # The ssh is the test's: a program that did open would ask no office.
+        result = subprocess.run([PROGRAM, "dsk"], stderr=subprocess.PIPE, timeout=10, env=office(self.folder, "exit 9"), **streams)
+        return result.returncode, result.stderr.decode(), (self.folder / "children").exists()
+
+    NONE = (2, "kp-tui: no terminal here: its input and its output must both be one\n", False)
+
+    def test_its_input_alone(self):
+        self.assertEqual(self.ran(stdin=self.its, stdout=subprocess.DEVNULL), self.NONE)
+
+    def test_its_output_alone(self):
+        self.assertEqual(self.ran(stdin=subprocess.DEVNULL, stdout=self.its), self.NONE)
+        self.reads()
+        self.assertEqual(self.screen.all, b"")
+
+
+class WhatOthersMaySeeOfIt(OnATerminal):
+    """Its first act (contracts §8): no other process of the same user reads its memory or its environment (Collite/keporkak#279)."""
+
+    @unittest.skipUnless(platform.system() == "Linux", "skipped: only Linux has /proc, and a program that can ask for this")
+    @unittest.skipIf(os.geteuid() == 0, "skipped: root reads every process")
+    def test_its_environment_cannot_be_read(self):
+        self.starts(self.feeds(HELLO, HEAD, inbox("a")))
+        self.until(lambda screen: "> a" in screen)
+        # Of a child of this test that did not ask for it, it can: so it is not the machine that forbids it.
+        other = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        with other:
+            self.assertIn(b"PATH=", Path(f"/proc/{other.pid}/environ").read_bytes())
+        with self.assertRaises(PermissionError):
+            Path(f"/proc/{self.program.pid}/environ").read_bytes()
+        self.types(b"\x03")
+        self.leaves_with(130)
+
+
+class TheRecipes(unittest.TestCase):
+    """`just tui` and `just tui-install` on a machine with no target: they say so and link nothing (Collite/keporkak#279)."""
+
+    def test_on_linux_on_arm64_they_say_there_is_no_target_and_exit_2(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            (folder / "uname").write_text('#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo aarch64;; esac\n')
+            (folder / "uname").chmod(0o755)
+            for recipe in ("tui", "tui-install"):
+                with self.subTest(recipe):
+                    ran = subprocess.run([shutil.which("just"), recipe], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+                                         env={**os.environ, "HOME": name, "PATH": f"{folder}:{os.environ['PATH']}"})
+                    self.assertEqual((ran.returncode, ran.stdout), (2, ""))
+                    self.assertIn("tui: no target builds here — Linux on aarch64", ran.stderr)
+            self.assertFalse((folder / ".local").exists(), "a program was put there")
 
 
 class TheScreen(OnATerminal):
