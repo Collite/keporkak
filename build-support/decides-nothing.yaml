@@ -1099,8 +1099,14 @@ exceptions:
   - shape: comparison
     in: Player.check
     code: played.first..played.last
-    line: .filter { it.cause == played.message && (step.operation == null || it.seq.toLong() in played.first..played.last) }.mapNotNull
-      { it.rule }.map(Datum::Text))
+    line: 'if (played.message == null && step.operation == null && step.fields.containsKey(EVENT)) it.seq.toLong() in played.first..played.last
+      && it.cause !in messages'
+    reason: 'the walk player (KP S6.7 T8): an observation step''s transitions are read among the lines the step wrote, as `observed`
+      reads them — where to read, no limit'
+  - shape: comparison
+    in: Player.check
+    code: played.first..played.last
+    line: else it.cause == played.message && (step.operation == null || it.seq.toLong() in played.first..played.last)
     reason: 'the walk player (S3.6 T4): an operation step''s transitions are read among the lines the step wrote — where to
       read, no limit'
   - shape: timer
