@@ -1,6 +1,16 @@
 # Lines of spec files that name a refusal without refusedBy(rule, failed) — each by its text, with its reason (S2.8 T3;
 # per line since review B1). Read by build-support/check_refusal_assertions.py, which `just rules` runs: a line not here
 # asserts its refusal by its rule, a file's other lines excuse none, and an entry the check no longer needs fails it.
+kp-engine/src/test/kotlin/kp/engine/AHandOverIsTheAdminsOwnSpec.kt:
+  - line: 'seat to supervised().judge(State(), Arrival(message("hand-over", from = seat, to = "principal", args = args, stage = "KP/P7/S7.1")), facts).refusal()'
+    reason: >-
+      a seat's hand-over is refused for its sender (KP S5.9 T3): a refusal for the sender's role gives `from: bora` as its
+      requirement, with no `failed` (§2.2), so refusedBy(rule, failed) cannot name it — the case asserts the rule and that
+      requirement, `hand-over` to `from: bora`, for each seat
+  - line: 'Arrival(message("hand-over", from = "principal-1", to = "principal", args = args, stage = "KP/P7/S7.1", by = "bora-cli")), facts).refusal()'
+    reason: >-
+      the Admin's hand-over spoken for the Principal, refused for its sender as a seat's is (KP S5.9 T3): its requirement
+      `from: bora` with no `failed` — the case asserts the rule and the requirement
 kp-engine/src/test/kotlin/kp/engine/DecisionRecordsSpec.kt:
   - line: 'if (decision.outcome == Outcome.REFUSE) return delivered to decision.rule'
     reason: >-
