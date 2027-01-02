@@ -102,6 +102,24 @@ class TheRePlanSpec : FreeSpec({
             "toy/tasks-p2-s2.1-format.md: its done sentences changed again since m-panda-000007 — nothing was put back"
     }
 
+    "KP S5.9 T11: phase.close_records puts the phase's records into the project at its exit — the indicators, its retro, its reviews, its kept runs" {
+        val project = Files.createTempDirectory(checkout.resolve("build").createDirectories(), "records-")
+        val toy = project.resolve("toy").createDirectories()
+        toy.resolve("review-004.md").writeText("# Review of TOY/P2/S2.1\n")
+        toy.resolve("review-005.md").writeText("# Review of TOY/P3/S3.1\n")
+        toy.resolve("retro-p2.md").writeText("# The retro of P2\n")
+        project.resolve("rehearsals/s2.1-run").createDirectories()
+        val approval = kp.engine.Delivery("m-panda-000011", "approval", "bora", "teamlead", "TOY/P2/S2.9", "m-panda-000010", "m-panda-000010", "bora-cli",
+            Datum.Fields(emptyMap()), "A", "2027-01-05T09:00:00Z", signed = true)
+        val operations = PhaseOperations(project, { mapOf("TOY" to "toy") }, "panda", { Performed.Ok() }, {}, { kp.engine.State(delivered = mapOf(approval.id to approval)) })
+
+        (operations.closeRecords(OperationRequest("phase.close_records", "m-panda-000011", Datum.Fields(emptyMap()))) { "{\"holds\":[]}" } as OperationResult.Ok).result shouldBe
+            Datum.Fields(mapOf("file" to Datum.Text("toy/phase-p2-records.md")))
+        toy.resolve("phase-p2-records.md").readText() shouldBe "# TOY/P2 — its records, put into the project at its exit (m-panda-000011)\n\n" +
+            "## The indicators, as they stood\n```json\n{\"holds\":[]}\n```\n\n## The retro's report\n- retro-p2.md\n\n## The reviews of its stages\n- review-004.md\n\n" +
+            "## The kept runs\n- rehearsals/s2.1-run/\n"
+    }
+
     "KP S5.9 T10: kp reverse with one word sends the Admin's reverse of that copy, with no digest item; two words, as before" {
         TestOffice().use { office ->
             office.kp("reverse", peer = ROOT).text shouldStartWith "kp: kp reverse <digest item> minor|serious · kp reverse <a changed done sentence's copy>"

@@ -1420,6 +1420,11 @@ class Walk:
         params={key:self.value(value) for key,value in ref.items() if key not in COMPARISONS|{"fact"}}
         if name=="stage.state":return self.state("stage")
         if name=="phase.state":return self.phases.get(self.phase_key(params.get("phase")),"open")
+        # KP S5.9 T11: the sender holds the role named; the phase named, else the stage's, was handed over — as kp-engine's Answers.
+        if name=="sender.holds":
+            sender=self.ctx.get("from")
+            return isinstance(sender,str) and (sender==params.get("role") or sender.startswith(f"{params.get('role')}-") or self.ctx.get("role")==params.get("role"))
+        if name=="phase.handed_over":return self.phase_key(params.get("phase") if params.get("phase") is not None else self.stage_phase()) in self.handed
         # KP S5.9 T10: the copy the message answers was delivered on the walk's day of now, and no other message of its kind answered it.
         if name=="standing.open":
             copy=self.messages.get(self.ctx.get("reply_id")) if isinstance(self.ctx.get("reply_id"),str) else None

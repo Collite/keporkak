@@ -135,6 +135,14 @@ transitions:
   effects:
   - count: proposals
   - spend: phase_stages  # S5.9 T5: a phase handed over spends a stage of its budget; a phase never handed over has none to spend
+    if:
+      not:
+        fact: list.kind
+        eq: testing
+  - spend: phase_reserve  # S5.9 T12 (D-364): what the testing stage costs is paid from the phase's reserve
+    if:
+      fact: list.kind
+      eq: testing
 - from: proposed
   to: assigned
   kind: approval
@@ -3417,6 +3425,8 @@ phase:
     id: PHASE-01
     'on': message
     require:
+    - fact: sender.holds  # S5.9 T11: the TeamLead's, as before the Principal could ask a phase handed over
+      role: teamlead
     - fact: plan.last_stage_exited
     - fact: plan.chart_fresh
     - attest: floors_checked
@@ -3438,6 +3448,10 @@ phase:
     effects:
     - do: register.rebuild
       with: {}
+    - do: phase.close_records  # S5.9 T11 (D-387): a phase handed over puts its records into the project at its exit
+      with: {}
+      if:
+        fact: phase.handed_over
   - from: exit_pending
     to: exited
     kind: approval
@@ -3510,6 +3524,28 @@ phase:
         phase:
           arg: phase
   - from: handed_over
+    to: exit_pending
+    kind: phase-exit-request
+    guard: 'S5.9 T11 (D-364, D-387): the Principal asks the exit of a phase handed over — each done sentence of its hand-over answered,
+      its phase retro delivered, its testing stage exited; the Admin''s approval then as any phase''s (PHASE-02 to PHASE-05), the
+      phase''s records put into the project'
+    id: PHASE-17
+    'on': message
+    require:
+    - fact: sender.holds
+      role: principal
+    - fact: handover.done_answered
+      ids:
+        arg: answered
+    - fact: log.count
+      kind: retro-report
+      scope: phase
+      where:
+        mode: phase-retro
+      gt: 0
+    - fact: plan.testing_exited
+    effects: []
+  - from: handed_over
     to: stopped
     guard: 'S5.9 T6 (D-353): a budget of the phase handed over ran out — what is in flight runs to its exit, nothing new is proposed
       (T-01); a hold whose release is the Admin''s: his top-up, or a re-plan he signs, opens it again'
@@ -3550,12 +3586,18 @@ phase:
         arg: completed
         eq: true
     - fact: list.fence_complete
-    - fact: list.tasks_total
-      gte:
-        cap: stage_tasks_min
-    - fact: list.tasks_total
-      lte:
-        cap: stage_tasks_max
+    - any:  # S5.9 T12 (D-364): a testing stage has no cap of tasks — its tasks are added by re-plan as QA finds
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        gte:
+          cap: stage_tasks_min
+    - any:
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        lte:
+          cap: stage_tasks_max
     - fact: list.lines
       lte:
         cap: stage_list_lines
@@ -3608,12 +3650,18 @@ phase:
         arg: completed
         eq: true
     - fact: list.fence_complete
-    - fact: list.tasks_total
-      gte:
-        cap: stage_tasks_min
-    - fact: list.tasks_total
-      lte:
-        cap: stage_tasks_max
+    - any:  # S5.9 T12 (D-364): a testing stage has no cap of tasks — its tasks are added by re-plan as QA finds
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        gte:
+          cap: stage_tasks_min
+    - any:
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        lte:
+          cap: stage_tasks_max
     - fact: list.lines
       lte:
         cap: stage_list_lines

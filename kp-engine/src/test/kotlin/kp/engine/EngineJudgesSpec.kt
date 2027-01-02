@@ -119,6 +119,10 @@ class EngineJudgesSpec : StringSpec({
         engineTrace("a-re-plan-waits-for-a-hand-over") shouldBe walkerTrace("a-re-plan-waits-for-a-hand-over")
         // S5.9 T10: the Admin's reverse of a changed done sentence before midnight, refused twice and after it.
         engineTrace("a-changed-done-sentence-stands-until-midnight") shouldBe walkerTrace("a-changed-done-sentence-stands-until-midnight")
+        // S5.9 T11, T12: the Principal asks a phase handed over's exit, the TeamLead any other's; a testing stage has no cap of tasks.
+        engineTrace("a-phase-handed-over-exits-by-the-principals-request") shouldBe walkerTrace("a-phase-handed-over-exits-by-the-principals-request")
+        engineTrace("a-phase-never-handed-over-keeps-the-teamleads-exit") shouldBe walkerTrace("a-phase-never-handed-over-keeps-the-teamleads-exit")
+        engineTrace("a-testing-stage-has-no-cap-of-tasks-and-is-paid-from-the-reserve") shouldBe walkerTrace("a-testing-stage-has-no-cap-of-tasks-and-is-paid-from-the-reserve")
         // S4.14's two: the push's facts are the engine's, read from the record the step's facts describe.
         engineTrace("a-conflict-outside-the-offices-files-goes-to-the-principal") shouldBe walkerTrace("a-conflict-outside-the-offices-files-goes-to-the-principal")
         engineTrace("a-settled-push-is-told-to-the-teamlead") shouldBe walkerTrace("a-settled-push-is-told-to-the-teamlead")

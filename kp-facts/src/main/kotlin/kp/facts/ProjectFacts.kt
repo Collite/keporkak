@@ -242,6 +242,10 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             Fact("done.changed", listOf("stage")),
             Fact("done.before", listOf("stage")),
             Fact("done.after", listOf("stage")),
+            // KP S5.9 T11, T12: a list's kind; the phase's testing stage exited; the hand-over's done sentences answered.
+            Fact("list.kind", listOf("stage")),
+            Fact("plan.testing_exited", listOf("phase"), readsTheLog = true),
+            Fact("handover.done_answered", listOf("phase", "ids")),
         ).associateBy { it.name }
 
         /**
@@ -304,6 +308,9 @@ class ProjectFacts(private val where: Checkouts, private val log: WhatTheLogKnow
             "done.changed" to Reading::doneChanged,
             "done.before" to Reading::doneBefore,
             "done.after" to Reading::doneAfter,
+            "list.kind" to Reading::listKind,
+            "plan.testing_exited" to Reading::testingExited,
+            "handover.done_answered" to Reading::doneAnswered,
         )
     }
 }

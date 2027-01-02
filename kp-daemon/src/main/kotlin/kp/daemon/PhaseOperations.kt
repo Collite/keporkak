@@ -78,6 +78,49 @@ internal class PhaseOperations(
         return answer(commitPush("the done sentences put back, ${request.cause}"), mapOf(FILE to files.joinToString(", ")))
     }
 
+    /**
+     * `phase.close_records` (S5.9 T11, D-387): the phase whose exit the approval [request] caused is about — its stage's — has its
+     * records put into the project at its exit, `<effort's folder>/phase-p<n>-records.md`: the indicators as [indicators] holds them
+     * now, and an index of the phase's retro reports, the reviews of its stages and its kept runs (`rehearsals/s<n.m>-run/`). The log is
+     * in the project already; the push that follows the exit's register carries the file.
+     */
+    fun closeRecords(request: OperationRequest, indicators: () -> String?): OperationResult {
+        val folded = state() ?: return OperationResult.Failed("the daemon has not read its fold yet")
+        val stage = folded.delivered[request.cause]?.stage ?: folded.pending[request.cause]?.stage ?: return OperationResult.Failed("${request.cause} is about no stage")
+        val phase = stage.substringBeforeLast('/')
+        val effort = phase.substringBefore('/')
+        val n = phase.substringAfterLast("/P")
+        val folder = efforts()?.get(effort)?.let { project.resolve(it).normalize() } ?: return OperationResult.Failed("the office's project names no folder for $effort")
+        // In their names' order, so that the index reads the same at every exit.
+        fun listed(glob: (String) -> Boolean, dir: Path = folder) = dir.takeIf { Files.isDirectory(it) }?.let { Files.list(it).use { files -> java.util.TreeSet(files.map { it.fileName.toString() }.filter(glob).toList()).toList() } }.orEmpty()
+        val stagesOf = "$phase/S"
+        val reviews = listed({ it.startsWith(REVIEW) && it.endsWith(MD) }).filter { Files.readString(folder.resolve(it)).contains(stagesOf) }
+        val retros = listed({ it.startsWith(RETRO) && it.endsWith(MD) }).filter { it.startsWith("${RETRO}p$n") || Files.readString(folder.resolve(it)).contains(stagesOf) }
+        val runs = listed({ it.startsWith("s$n.") && it.endsWith(RUN) }, project.resolve(REHEARSALS))
+        val records = folder.resolve("phase-p$n-records.md")
+        val relative = project.relativize(records).toString()
+        val text = buildString {
+            appendLine("# $phase — its records, put into the project at its exit (${request.cause})")
+            appendLine()
+            appendLine("## The indicators, as they stood")
+            appendLine("```json")
+            appendLine(indicators()?.trimEnd() ?: "(none written)")
+            appendLine("```")
+            appendLine()
+            appendLine("## The retro's report")
+            retros.ifEmpty { listOf(NONE) }.forEach { appendLine("- $it") }
+            appendLine()
+            appendLine("## The reviews of its stages")
+            reviews.ifEmpty { listOf(NONE) }.forEach { appendLine("- $it") }
+            appendLine()
+            appendLine("## The kept runs")
+            runs.ifEmpty { listOf(NONE) }.forEach { appendLine("- $REHEARSALS/$it/") }
+        }
+        Files.writeString(records, text)
+        say("phase.close_records: the records of $phase put in $relative, for ${request.cause}")
+        return OperationResult.Ok(Datum.Fields(mapOf(FILE to Datum.Text(relative))))
+    }
+
     private fun answer(performed: Performed, more: Map<String, String>): OperationResult = when (performed) {
         is Performed.Ok -> OperationResult.Ok(Datum.Fields((performed.result + more).mapValues { Datum.Text(it.value.toString()) }))
         is Performed.Failed -> OperationResult.Failed(performed.reason)
@@ -89,6 +132,13 @@ internal class PhaseOperations(
         const val REPLAN_COMMIT_PUSH = "replan.commit_push"
         const val PLAN_REFRESH = "plan.refresh"
         const val DONE_RESTORE = "done.restore"
+        const val CLOSE_RECORDS = "phase.close_records"
+        private const val REVIEW = "review-"
+        private const val RETRO = "retro-"
+        private const val MD = ".md"
+        private const val RUN = "-run"
+        private const val REHEARSALS = "rehearsals"
+        private const val NONE = "none"
         private const val BEFORE = "before"
         private const val AFTER = "after"
         private const val FILE = "file"

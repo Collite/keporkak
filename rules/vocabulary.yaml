@@ -592,6 +592,26 @@ facts:
     params: stage
     returns: map of text — by file, the changed done sentences as the working tree holds them (S5.9 T10)
     source: P
+  sender.holds:
+    params: role
+    returns: bool — the message's sender holds the role named — a seat of it, or the role itself as `kp as` speaks it (S5.9 T11)
+    source: L
+  phase.handed_over:
+    params: phase, or none — the message's stage's phase
+    returns: bool — the phase was handed over, the state holding its handing over (S5.9 T11)
+    source: L
+  list.kind:
+    params: stage
+    returns: 'text — `testing` when the list''s `rolls:` line says `kind: testing`, else `build` (S5.9 T12, D-364)'
+    source: P
+  plan.testing_exited:
+    params: phase
+    returns: bool — the phase's testing stage, its one list of the kind testing, has exited; false with none (S5.9 T11)
+    source: P+L
+  handover.done_answered:
+    params: phase, ids
+    returns: bool — each `done` sentence of the phase's hand-over is among the ids the exit's request answers (S5.9 T11)
+    source: P
   standing.open:
     params: —
     returns: bool — the decision that stands unless overruled, which the message answers (its `re`), was delivered on the company's
@@ -689,6 +709,11 @@ operations:
     identity: '`kp-merger`'
     results: ok(sha, file) · failed(reason) — the project committed and pushed as `project.commit_push` pushes it, a remote that moved
       merged and never forced; a conflict names the files (S5.9 T7)
+  phase.close_records:
+    requested_by: effect of the phase's exit approved (PHASE-02), for a phase handed over
+    identity: office user
+    results: ok(file) · failed(reason) — the phase's records put into the project at its exit, `<effort's folder>/phase-p<n>-records.md`,
+      the indicators as they stand, and an index of the retro's report, the reviews of its stages and the kept runs (S5.9 T11, D-387)
   done.restore:
     requested_by: effect of `reverse` of a changed done sentence (PHASE-15, PHASE-16)
     identity: office user

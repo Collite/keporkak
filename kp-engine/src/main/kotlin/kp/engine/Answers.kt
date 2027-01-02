@@ -27,6 +27,10 @@ internal class Answers(private val evaluation: Evaluation) {
             // KP S5.9 T10 (D-428): the decision that stands unless overruled, which this message answers, is still open — delivered on
             // the company's day of now, and not reversed yet.
             "standing.open" -> context.message?.re?.let(::standingOpen)
+            // KP S5.9 T11: the message's sender holds the role named — a seat of it, or the role itself as `kp as` speaks it.
+            "sender.holds" -> param("role")?.let { role -> context.message?.from?.let { Datum.Bool(roleOwns(role, it)) } }
+            // KP S5.9 T11: the phase named — else the stage's — was handed over: the state holds its handing over.
+            "phase.handed_over" -> (param("phase") ?: stage?.let(::phaseOf))?.let { Datum.Bool(handedOverOf(state, it) != null) }
             "seat.state" -> param("seat")?.let { machines.state(SEAT_MACHINE, it) }?.let(Datum::Text)
             "seat.inbox_replayed" -> param("seat")?.let { Datum.Bool(state.unread(it).isEmpty()) }
             "bora.present" -> Datum.Bool(machines.state(PRESENCE_MACHINE, BORA) == PRESENT)

@@ -1,0 +1,65 @@
+# S5.9 T11 (architecture.md §10.12): a phase never handed over keeps today's rules — the TeamLead asks its exit, with today's guard
+# (PHASE-01), and the Principal's request is refused. The Admin's approval goes as before, and no record of the phase's is put in:
+# phase.close_records is a phase handed over's.
+# Supplied observations and fake operation results; this walk never runs external actions.
+name: a-phase-never-handed-over-keeps-the-teamleads-exit
+stage: S1.9
+initial: exited
+final: exited
+seats:
+  principal-1: principal
+  teamlead-1: teamlead
+  retro-1: retro
+facts:
+  plan.last_stage_exited: true
+  plan.chart_fresh: true
+  seat.name:
+    principal: principal-1
+    teamlead: teamlead-1
+steps:
+- who: retro-1
+  kind: retro-report
+  args:
+    mode: phase-retro
+    report: retro-p1.md
+    candidates: []
+  expect: {state: exited}
+- who: principal
+  kind: phase-exit-request
+  args:
+    attest: [floors_checked]
+  expect:
+    refused: true
+    refused_by: phase-exit-request
+    state: exited
+- id: exit
+  who: teamlead
+  kind: phase-exit-request
+  args:
+    attest: [floors_checked]
+  expect:
+    state: exited
+    transitions:
+    - PHASE-01
+- id: yes
+  who: bora
+  kind: approval
+  signed: bora
+  re: exit
+  args: {}
+  expect:
+    state: exited
+    transitions:
+    - PHASE-02
+- operation: register.rebuild
+  request: yes
+  expect:
+    state: exited
+    transitions:
+    - PHASE-04
+- operation: project.commit_push
+  request: yes
+  expect:
+    state: exited
+    transitions:
+    - PHASE-03

@@ -65,12 +65,18 @@ kinds:
     - fact: budget.slot_open
       dimension: effort
     - fact: list.fence_complete
-    - fact: list.tasks_total
-      gte:
-        cap: stage_tasks_min
-    - fact: list.tasks_total
-      lte:
-        cap: stage_tasks_max
+    - any:  # S5.9 T12 (D-364): a testing stage has no cap of tasks — its tasks are added by re-plan as QA finds
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        gte:
+          cap: stage_tasks_min
+    - any:
+      - fact: list.kind
+        eq: testing
+      - fact: list.tasks_total
+        lte:
+          cap: stage_tasks_max
     - fact: list.lines
       lte:
         cap: stage_list_lines
@@ -2919,10 +2925,12 @@ kinds:
     require: []
     expiry: []
   phase-exit-request:
-    from: teamlead
+    from: teamlead | principal
     to: bora
-    fires: phase open→exit_pending
-    guard: chart refreshed · STATUS rolled · reader floor checked · retro-report delivered
+    fires: phase open→exit_pending (the TeamLead's) · handed_over→exit_pending (the Principal's, S5.9 T11)
+    guard: 'a phase never handed over, the TeamLead''s: chart refreshed · STATUS rolled · reader floor checked · retro-report delivered
+      (PHASE-01) · S5.9 T11: a phase handed over, the Principal''s: each done sentence answered · the phase retro delivered · the testing
+      stage exited (PHASE-17)'
     class:
       default: B
       cases: []
@@ -2940,17 +2948,36 @@ kinds:
           - done_lines_hold
           - introduced_by_fix
           - floors_checked
+      answered:  # S5.9 T11: the ids of the hand-over's done sentences the request answers, each answer in the body
+        type: array
+        items:
+          type: string
     window: stage
     require:
-    - fact: plan.last_stage_exited
-    - fact: plan.chart_fresh
-    - attest: floors_checked
+    - any:  # S5.9 T11: a phase handed over has its exit's guard in PHASE-17; a phase never handed over, today's
+      - fact: phase.handed_over
+      - fact: plan.last_stage_exited
+    - any:
+      - fact: phase.handed_over
+      - fact: plan.chart_fresh
+    - any:
+      - fact: phase.handed_over
+      - attest: floors_checked
     - fact: log.count
       kind: retro-report
       scope: phase
       where:
         mode: phase-retro
       gt: 0
+    - any:  # S5.9 T11: a phase handed over, the Principal asks its exit; any other, the TeamLead, as today
+      - not:
+          fact: phase.handed_over
+      - fact: sender.holds
+        role: principal
+    - any:
+      - fact: phase.handed_over
+      - fact: sender.holds
+        role: teamlead
     expiry:
     - report: bora
       class: C

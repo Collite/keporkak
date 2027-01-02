@@ -82,6 +82,15 @@ class APhasesBudgetsSpec : StringSpec({
         office.mailroom.state.holds shouldBe emptyMap()
     }
 
+    "KP S5.9 T12 (D-364): the testing stage's proposal is paid from the phase's reserve, not from its stages" {
+        val office = Office(phases = mapOf("KP/P1" to "exited"))
+        office.handOver()
+        office.facts.set("list.kind", "testing")
+        office.play("assignment-proposal")
+
+        office.phaseRecords().filter { it.first() != "phase_days" } shouldBe listOf(listOf("phase_reserve", 1L, 0L, null))
+    }
+
     "a phase never handed over has no budget of its own: a proposal and a turn write none" {
         val office = Office()
         office.play("assignment-proposal")
