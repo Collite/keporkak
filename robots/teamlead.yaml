@@ -99,6 +99,63 @@ rules:
     eq: red
   then:
   - wake: red-master
+- id: TL-6
+  when: the whole check the office started beside a review ended green, and the stage has passed
+  note: wake the TeamLead's seat in the mode land — its merge waited for the whole check on the repository that builds the office,
+    and was not asked while it ran (S6.7 T7, D-496)
+  'on':
+    fact: whole.run
+  if:
+  - fact: whole.run
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    eq: green
+  - fact: stage.state
+    eq: passed
+  then:
+  - wake: land
+- id: TL-7
+  when: the whole check beside a review was cancelled or not started, and the office had already asked it again once
+  note: tell the Admin in a ticket, once a run — a whole check the office cannot get run holds the merge; with one line he passes
+    over it, and the merge's record says so (S6.7 T8, D-496). A red one goes back to its coder instead (T-130)
+  'on':
+    fact: whole.run
+  if:
+  - fact: whole.run
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    in:
+    - cancelled
+    - not_started
+  - fact: whole.again
+    stage:
+      trigger: stage
+    repo:
+      trigger: repo
+    run:
+      trigger: run
+    gt: 0
+  then:
+  - send: ruling-request
+    to: bora
+    args:
+      happened: 'The whole check beside the review of {stage} did not run to its end twice: GitHub cancelled it, or did not start it, and the office asked it again once. Its merge waits for it.'
+      work: 'Not known from here: the check did not finish, so it says nothing of the work. kp status {stage} shows the run and when it started.'
+      type:
+      - 'kp status {stage}'
+      - 'kp rule <the number of this ticket> pass-over'
+      after: 'With pass-over, the merge of {stage} no longer waits for the whole check, and its record says you passed over it. With wait, it waits: a run started by hand on the branch from the Actions page is read as any other.'
+      not: 'Do not pass over a check that was red: this ticket is only for one that did not run.'
+      default: wait
+      citation: TL-7
 thresholds:
   propose_again: 10m
   propose_given_up: 40m

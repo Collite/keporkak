@@ -1234,21 +1234,29 @@ class Seats(
      * session, gone and closed, and no time silent or with a tool call open; the binding of a seat that has one; and
      * `roster.model_allowed`, from the roster and the seat's binding.
      */
-    fun facts(other: FactSource): FactSource = FactSource { fact, stage ->
-        val seat = (fact.params[SEAT] as? Datum.Text)?.value
-        when {
-            // What the world says — a walk's table in a rehearsal — else the daemon's own reading (Amendment 70).
-            fact.name == StageQuiet.QUIET_FOR -> other.observe(fact, stage)
-                ?: ((fact.params[STAGE_PARAM] as? Datum.Text)?.value ?: stage)?.let { quiet(it) }?.let { Datum.Text(StageQuiet.written(it.first)) }
-            seat == null -> other.observe(fact, stage)
-            // Never unknown (Amendment 57): what the world says — a walk's table in a rehearsal — else the daemon's own start.
-            fact.name == ENDED_WITH_DAEMON -> other.observe(fact, stage) ?: Datum.Bool(seat in endedWithDaemon)
-            fact.name in SeatFacts.names -> observe(seat, fact)
-            fact.name == MODEL_ALLOWED -> allowed(seat, stage, other)
-            fact.name in BOUND -> held[seat]?.takeIf { !it.gone }?.binding?.let { bound ->
-                Datum.Text(when (fact.name) { SEAT_ROLE -> bound.role; SEAT_MODEL -> bound.model; else -> bound.effort })
-            } ?: other.observe(fact, stage)
-            else -> other.observe(fact, stage)
+    fun facts(other: FactSource): FactSource = object : FactSource {
+        override fun observe(fact: FactRef, stage: String?): Datum? = read(fact, stage).value
+
+        // KP S6.7 T1: what [other] answered unknown keeps its cause; what the seats answer themselves has none.
+        override fun read(fact: FactRef, stage: String?): kp.engine.FactAnswer {
+            var cause: String? = null
+            fun world(): Datum? = other.read(fact, stage).also { cause = it.cause }.value
+            val seat = (fact.params[SEAT] as? Datum.Text)?.value
+            val value = when {
+                // What the world says — a walk's table in a rehearsal — else the daemon's own reading (Amendment 70).
+                fact.name == StageQuiet.QUIET_FOR -> world()
+                    ?: ((fact.params[STAGE_PARAM] as? Datum.Text)?.value ?: stage)?.let { quiet(it) }?.let { Datum.Text(StageQuiet.written(it.first)) }
+                seat == null -> world()
+                // Never unknown (Amendment 57): what the world says — a walk's table in a rehearsal — else the daemon's own start.
+                fact.name == ENDED_WITH_DAEMON -> world() ?: Datum.Bool(seat in endedWithDaemon)
+                fact.name in SeatFacts.names -> this@Seats.observe(seat, fact)
+                fact.name == MODEL_ALLOWED -> allowed(seat, stage, other)
+                fact.name in BOUND -> held[seat]?.takeIf { !it.gone }?.binding?.let { bound ->
+                    Datum.Text(when (fact.name) { SEAT_ROLE -> bound.role; SEAT_MODEL -> bound.model; else -> bound.effort })
+                } ?: world()
+                else -> world()
+            }
+            return kp.engine.FactAnswer(value, cause.takeIf { value == null })
         }
     }
 

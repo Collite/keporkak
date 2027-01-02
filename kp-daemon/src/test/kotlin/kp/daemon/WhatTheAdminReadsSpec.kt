@@ -32,7 +32,7 @@ class WhatTheAdminReadsSpec : StringSpec({
 
             val shown = office.kp("show", asked).text.lines()
 
-            shown shouldContainInOrder listOf("   type, in this order:", "      the first line", "      the second line")
+            shown shouldContainInOrder listOf("   type, in this order:", "      the first line   (not the office's: it does not see what this does)", "      the second line   (not the office's: it does not see what this does)")
             shown.first().split(" · ") shouldContainInOrder listOf(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm zzz")
                 .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(at)))
         }

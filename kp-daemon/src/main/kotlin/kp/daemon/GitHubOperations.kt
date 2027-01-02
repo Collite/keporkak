@@ -18,6 +18,7 @@ import kp.ops.GateStatus
 import kp.ops.GateStatusWrite
 import kp.ops.IssueComment
 import kp.ops.WorkflowDispatch
+import kp.ops.WorkflowRerun
 import kp.ops.GitHubApps
 import kp.ops.GitMerge
 import kp.ops.Issue
@@ -130,7 +131,12 @@ class GitHubOperations private constructor(
         val repo = repository.substringAfter('/')
         val checkout = repos[repo]?.let { kp.daemon.seats.Seats.home(it) }
         val installed = own
-        if (installed != null && checkout != null && runCatching { checkout.toRealPath() == installed.toRealPath() }.getOrDefault(checkout == installed))
+        // KP S6.7 T6 (Amendment 138, amending 133): on the repository that builds the office the office starts one thing — GitHub's own
+        // whole check, `check-full.yml`, beside a review; the run and its verdict stay GitHub's, and no status is written (D-450).
+        // KP S6.7 T8: and the run of its failed jobs again — the same run, asked once by T-128.
+        val whole = (request.operation == WORKFLOW_DISPATCH && text(PURPOSE) == WHOLE && text(WORKFLOW) == WHOLE_WORKFLOW) ||
+            (request.operation == WORKFLOW_RERUN && text(PURPOSE) == WHOLE)
+        if (!whole && installed != null && checkout != null && runCatching { checkout.toRealPath() == installed.toRealPath() }.getOrDefault(checkout == installed))
             return Performed.Failed("$repo builds the office: its required check stays GitHub's own and the office's gate is never run there (D-450) — GitHub was asked nothing")
         return when (request.operation) {
             WORKFLOW_DISPATCH -> {
@@ -138,11 +144,17 @@ class GitHubOperations private constructor(
                 val ref = text(REF) ?: branch ?: return Performed.Failed("the request names no ref and no stage's branch — GitHub was asked nothing")
                 val purpose = text(PURPOSE) ?: GATE
                 val dispatch = WorkflowDispatch(apps, merger, api)
-                when (val done = dispatch.perform(Dispatch(repository, workflow, ref, mapOf(TESTS to texts(request, TESTS))))) {
+                // The whole check takes no input: GitHub refuses one the workflow does not declare.
+                val inputs = if (whole) emptyMap() else mapOf(TESTS to texts(request, TESTS))
+                when (val done = dispatch.perform(Dispatch(repository, workflow, ref, inputs))) {
                     is Performed.Ok -> if (purpose == NIGHTLY_PURPOSE) takenOut(request, dispatch, repository, workflow, ref, done.result + mapOf(REPO to repo, PURPOSE to purpose))
                         else Performed.Ok(done.result + mapOf(REPO to repo, PURPOSE to purpose) + listOfNotNull(stage?.let { STAGE to it }))
                     is Performed.Failed -> done
                 }
+            }
+            WORKFLOW_RERUN -> when (val done = WorkflowRerun(apps, merger, api).perform(repository, text(RUN) ?: "")) {
+                is Performed.Ok -> Performed.Ok(done.result + mapOf(REPO to repo, PURPOSE to WHOLE) + listOfNotNull(stage?.let { STAGE to it }))
+                is Performed.Failed -> done
             }
             ISSUE_COMMENT -> IssueComment(apps, merger, api).perform(repository, text(ISSUE) ?: "",
                 "The office's nightly ran `${text(SPEC) ?: "the spec"}` apart, as a spec taken out (D-384): **${text(OUTCOME) ?: "no outcome"}** — run ${text(RUN) ?: "unknown"}. It blocks nothing.")
@@ -251,9 +263,14 @@ class GitHubOperations private constructor(
         private const val WORKFLOW_DISPATCH = "workflow.dispatch"
         private const val GATE_STATUS = "gate.status"
         private const val ISSUE_COMMENT = "issue.comment"
-        private val THE_GATE = setOf(WORKFLOW_DISPATCH, GATE_STATUS, ISSUE_COMMENT)
+        /** KP S6.7 T8: a whole check's failed jobs run again. */
+        private const val WORKFLOW_RERUN = "workflow.rerun"
+        private val THE_GATE = setOf(WORKFLOW_DISPATCH, WORKFLOW_RERUN, GATE_STATUS, ISSUE_COMMENT)
         private val PERFORMED = setOf(GIT_MERGE, PR_CLOSE, ISSUE_FILE, TAG_CREATE) + THE_GATE
         private const val NIGHTLY_PURPOSE = "nightly"
+        /** KP S6.7 T6: the purpose of the whole check the office starts beside a review, and its workflow — GitHub's own. */
+        private const val WHOLE = "whole"
+        private const val WHOLE_WORKFLOW = "check-full.yml"
         private const val TAKEN_OUT_FIELD = "taken_out"
         private const val NIGHTLY = "the nightly run"
         private const val RUNS = "runs"

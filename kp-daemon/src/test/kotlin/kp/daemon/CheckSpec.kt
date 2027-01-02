@@ -31,6 +31,15 @@ class CheckSpec : FreeSpec({
         }
     }
 
+    "KP S6.7 T1: a refusal whose fact could not be read, and one whose fact nobody supplied, are re-judged as they were — each fact unknown" {
+        FactsOffice().use { office ->
+            office.send("teamlead", proposal("KP/P3/S3.1")) // pool.seat_available: nobody answers it — "not supplied"
+            office.edit(office.project, "plan.md") { it.replace("| **S3.1 Facts** | — |", "| **S3.1 Facts** | — (after S3.0's review) |") }
+            office.send("teamlead", proposal("KP/P3/S3.1")) // plan.predecessors_exited: "could not be read", with its cause
+            office.kp("check", office.project.resolve("mail").toString()).lines() shouldContain "2 messages re-judged: every recorded outcome is reproduced"
+        }
+    }
+
     "one recorded fact edited, the message's line is printed with what was recorded and what is judged now" {
         TestOffice().use { office ->
             office.send("teamlead", proposal())

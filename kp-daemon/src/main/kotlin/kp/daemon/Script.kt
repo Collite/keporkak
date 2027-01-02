@@ -336,6 +336,8 @@ class Player internal constructor(
             else -> null to null
         }
         step.id?.let { id -> message?.let { ids[id] = it } }
+        // KP S6.7 T8: an observation's step names what its arrows asked by its id — their cause is the fact as reported.
+        if (step.fields.containsKey(EVENT) && index !in kept) step.id?.let { id -> (step.fields(EVENT)[FACT] as? Datum.Text)?.value?.let { ids[id] = FactRef(it, step.fields(TRIGGER)).toString() } }
         if (index in kept && message != null && step.operation == null) {
             // A step the log held, taken up again (S3.5 T4): a robot's message it found is found once, and a seat's own is taken.
             found += message
@@ -436,6 +438,12 @@ class Player internal constructor(
      * has the requesting message's kind and sender — the very message, once that step has been played.
      */
     internal fun awaits(request: OperationRequest): Boolean {
+        // KP S6.7 T8: a request an observation's arrow made waits for the step that names that observation's step by its id.
+        if (walk.steps.drop(next).any { step ->
+                step.operation == request.operation && step.text(REQUEST)?.let { asked -> walk.steps.firstOrNull { it.id == asked } }?.let { by ->
+                    (by.fields(EVENT)[FACT] as? Datum.Text)?.value?.let { FactRef(it, by.fields(TRIGGER)).toString() } == request.cause
+                } == true
+            }) return true
         val cause = office.state.let { it.delivered[request.cause]?.let { d -> Triple(d.kind, d.from, d.by) } ?: it.pending[request.cause]?.let { p -> Triple(p.kind, p.from, p.by) } }
             ?: return false
         return walk.steps.drop(next).any { step ->
@@ -883,8 +891,14 @@ class Player internal constructor(
                 STATES_KEY -> Datum.Fields((value as Datum.Fields).fields.keys.associateWith { machine -> Datum.Text(machineState(machine, played) ?: "-") })
                 // The transitions the step's own judgement fired, by their rules, as the walker lists them (S3.6 T4): its message's —
                 // a robot's was judged before the step found it — or its operation result's, among the lines the step wrote.
-                TRANSITIONS -> Datum.Items(lines().filterIsInstance<kp.model.Transition>()
-                    .filter { it.cause == played.message && (step.operation == null || it.seq.toLong() in played.first..played.last) }.mapNotNull { it.rule }.map(Datum::Text))
+                // KP S6.7 T8: an observation's — caused by no message — among the lines its step wrote, as [observed] reads them.
+                TRANSITIONS -> Datum.Items(lines().let { all ->
+                    val messages = all.filterIsInstance<Message>().map { it.id.value }.toSet()
+                    all.filterIsInstance<kp.model.Transition>().filter {
+                        if (played.message == null && step.operation == null && step.fields.containsKey(EVENT)) it.seq.toLong() in played.first..played.last && it.cause !in messages
+                        else it.cause == played.message && (step.operation == null || it.seq.toLong() in played.first..played.last)
+                    }
+                }.mapNotNull { it.rule }.map(Datum::Text))
                 // Each seat the step names, its state (S3.6 T2).
                 SEATS_KEY -> Datum.Fields((value as Datum.Fields).fields.keys.associateWith { seat -> Datum.Text(ownState(played).machine(SEAT, seat)?.state ?: PROVISIONED) })
                 SENDS -> Datum.Items(sends(played).map { Datum.Text(it.kind) })

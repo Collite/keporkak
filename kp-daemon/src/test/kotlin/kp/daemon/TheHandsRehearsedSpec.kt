@@ -196,6 +196,9 @@ private class HandsRehearsal : AutoCloseable {
      */
     fun both(between: () -> Unit = {}, command: (Path) -> Ran): Ran {
         val first = command(python).let { Ran(it.code, common(it.text)) }
+        // #357 (KP S6.7 T9): one client alone compares nothing — said on the spec's output each time, never in silence.
+        if (linked == null) System.err.println("TheHandsRehearsedSpec: ONLY scripts/kp RAN — kp-cli is not linked on this machine " +
+            "(kp-cli/build/bin/linuxX64/releaseExecutable/kp.kexe), so its answer was compared with nothing; `just kp-cli` links it")
         val second = linked?.let { between(); command(it) }?.let { Ran(it.code, common(it.text)) } ?: return first
         second shouldBe first
         return first

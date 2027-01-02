@@ -72,10 +72,13 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
     }
 
     /** A judgement's ask: what is unknown goes to the journal, each time. */
-    override fun observe(fact: FactRef, stage: String?): Datum? = answer(fact, stage, journal = true)
+    override fun observe(fact: FactRef, stage: String?): Datum? = answer(fact, stage, journal = true).value
+
+    /** KP S6.7 T1: the answer, and when it is unknown, why. */
+    override fun read(fact: FactRef, stage: String?): kp.engine.FactAnswer = answer(fact, stage, journal = true)
 
     /** A view's ask: the same answer, and no journal line (Amendment 34). */
-    val view: FactSource = FactSource { fact, stage -> answer(fact, stage, journal = false) }
+    val view: FactSource = FactSource { fact, stage -> answer(fact, stage, journal = false).value }
 
     /**
      * [fact]'s answer for an ask about [stage], with its evidence, and the fact as it was read — a parameter left out
@@ -538,12 +541,12 @@ class PoolFacts(private val office: String, private val say: (String) -> Unit = 
         class Not(val why: String) : Lined
     }
 
-    private fun answer(fact: FactRef, stage: String?, journal: Boolean): Datum? = when (val answer = observation(fact, stage)?.second) {
-        null -> null
-        is Observation.Value -> Datum.of(answer.value)
+    private fun answer(fact: FactRef, stage: String?, journal: Boolean): kp.engine.FactAnswer = when (val answer = observation(fact, stage)?.second) {
+        null -> kp.engine.FactAnswer(null)
+        is Observation.Value -> kp.engine.FactAnswer(Datum.of(answer.value))
         is Observation.Unknown -> {
             if (journal && firstTime(fact)) say("facts: $fact for ${stage ?: "no stage"} is unknown — ${answer.missing}")
-            null
+            kp.engine.FactAnswer(null, answer.missing)
         }
     }
 

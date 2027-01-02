@@ -12,6 +12,12 @@ import java.time.Instant
 fun interface FactSource {
     /** [fact]'s value for a judgement about [stage] (null: about no stage); null when it cannot be supplied — it is then unknown. */
     fun observe(fact: FactRef, stage: String?): Datum?
+
+    /**
+     * KP S6.7 T1 (contracts.md §2.2, Amendment 138): [observe], and when the fact is unknown because its reader could not read it,
+     * why — the file, the line and the words. A source that reads nothing of its own says no cause.
+     */
+    fun read(fact: FactRef, stage: String?): kp.engine.FactAnswer = kp.engine.FactAnswer(observe(fact, stage))
 }
 
 /** The operations the rules request (architecture.md §2, `kp-ops`). A performer retries nothing by itself (§7). */
