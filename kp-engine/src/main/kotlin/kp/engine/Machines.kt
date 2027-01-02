@@ -58,7 +58,8 @@ internal class Machines(private val rules: RuleSet, private val state: State) {
             SEAT_MACHINE -> arg(SEAT_MACHINE)?.let(::listOf) ?: (context.trigger.fields[SEAT_MACHINE] as? Datum.Text)?.value?.let(::listOf)
                 ?: stage?.let(::seatsOf).orEmpty()
             // KP S5.9 T3: a message that names a phase — the hand-over — moves the phase its `args.phase` names, whatever its stage.
-            PHASE_MACHINE -> listOfNotNull(arg(PHASE_MACHINE)?.takeIf { PHASE_ID.matches(it) } ?: stage?.let(::phaseOf))
+            PHASE_MACHINE -> listOfNotNull((arg(PHASE_MACHINE) ?: (context.trigger.fields[PHASE_MACHINE] as? Datum.Text)?.value)?.takeIf { PHASE_ID.matches(it) }
+                ?: stage?.let(::phaseOf))
             PRESENCE_MACHINE -> listOf(BORA)
             else -> emptyList()
         }

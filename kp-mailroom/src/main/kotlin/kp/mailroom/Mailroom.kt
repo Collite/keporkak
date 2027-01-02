@@ -302,7 +302,9 @@ class Mailroom private constructor(
         val engine = Engine(rules)
         val (budget, subject) = engine.booked(kind?.takeUnless { it == ROBOTS_WAKE }, seat, stage) ?: return
         val tokens = (value as? Datum.Number)?.value?.toLong()
-        budgets(engine.spent(folded, listOf(kp.engine.BudgetAsk(budget, subject, 1L, kind ?: ROBOTS_WAKE, tokens = tokens)), now(), zone.id), fact.toString(), now())
+        // KP S5.9 T5: a turn booked to a stage is booked to the stage's phase too, where the phase was handed over (the engine's to say).
+        val turnOf = stage?.takeIf { engine.subject(budget, stage, seat) == stage }
+        budgets(engine.spent(folded, listOf(kp.engine.BudgetAsk(budget, subject, 1L, kind ?: ROBOTS_WAKE, tokens = tokens)), now(), zone.id, turnOf), fact.toString(), now())
     }
 
     /** KP S5.5 T9: what woke each seat last — the kind of the message whose wake this daemon requested; a robot's wake, by role. */
@@ -1698,6 +1700,28 @@ class Mailroom private constructor(
             RESET to JsonPrimitive(true).takeIf { entry.reset }, TOKENS to entry.tokens?.let(::JsonPrimitive), RULE to text(entry.rule), CAUSE to text(cause),
             keepNull = setOf(CEILING, LEFT)))
         if (entry.lit) lit(entry, cause)
+        out(entry, cause)
+    }
+
+    /**
+     * KP S5.9 T6 (architecture.md §10.12): a phase's budget that ran out in this judgement — some left before it, none after — or that
+     * the Admin's units brought back above nothing: the fact `budget.out`, true or false, reported with the phase. The rules answer it:
+     * the phase stops (PHASE-07), or opens again (PHASE-08). Any other budget reports nothing.
+     */
+    private fun out(entry: Spent, cause: String) {
+        if (rules.engagement.budgets[entry.budget]?.per != kp.rules.BudgetScope.PHASE) return
+        val after = entry.left ?: return
+        val before = after + entry.spent - entry.moved
+        val value = when {
+            before > 0 && after <= 0 -> true
+            before <= 0 && after > 0 -> false
+            else -> return
+        }
+        val params = mapOf(BUDGET_FIELD to Datum.Text(entry.budget), SUBJECT to Datum.Text(entry.subject), PHASE_FIELD to Datum.Text(entry.subject),
+            OWNER to Datum.Text(entry.owner))
+        fact(FactRef(BUDGET_OUT, params), Datum.Bool(value), messages[cause]?.stage?.value,
+            if (value) "${entry.budget} of ${entry.subject} ran out: ${entry.left} of ${entry.ceiling} left" else "${entry.budget} of ${entry.subject} is back: ${entry.left} of ${entry.ceiling} left",
+            always = true)
     }
 
     /**
@@ -2045,6 +2069,9 @@ private const val RESET = "reset"
 private const val TOKENS = "tokens"
 /** KP S5.5 T5: the fact of a light that went on, and the line it carries for its owner to type. */
 private const val BUDGET_LIT = "budget.lit"
+/** KP S5.9 T6: a phase's budget ran out, or came back; the phase it is kept for. */
+private const val BUDGET_OUT = "budget.out"
+private const val PHASE_FIELD = "phase"
 private const val LINE_TO_TYPE = "type"
 /** KP S5.5 T9: the fact of a turn's end, its window, and how a robot's wake of its own seat is named where a kind would be. */
 private const val SEAT_USAGE = "seat.usage"

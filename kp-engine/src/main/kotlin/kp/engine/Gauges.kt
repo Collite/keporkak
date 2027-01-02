@@ -21,7 +21,7 @@ data class Seen(val gauge: String, val position: String, val scope: String) {
  * KP S5.9 T4: a phase's last hand-over, as the state holds it — when it was delivered ([at]) and the positions its file set ([positions],
  * gauge to position), as the message carried them and its guard held them to the file.
  */
-data class HandedOver(val at: String, val positions: Map<String, String>)
+data class HandedOver(val at: String, val positions: Map<String, String>, val budget: Map<String, String> = emptyMap())
 
 /**
  * KP S5.8 T6, T8; KP S5.9 T4 (D-420, D-455): the position of [gauge] in force at a judgement about [phase] — the phase's own, else the
@@ -57,13 +57,21 @@ fun positionOf(rules: RuleSet, gauge: String, phase: String?, handedOver: Handed
 fun handedOverOf(state: State, phase: String?): HandedOver? {
     if (phase == null || state.machine(PHASE_MACHINE, phase) == null) return null
     val delivery = state.delivered.values.lastOrNull { it.kind == HAND_OVER && (it.args.fields[PHASE_MACHINE] as? Datum.Text)?.value == phase } ?: return null
-    val positions = (delivery.args.fields[POSITIONS] as? Datum.Fields)?.fields.orEmpty().mapNotNull { (gauge, position) -> (position as? Datum.Text)?.value?.let { gauge to it } }.toMap()
-    return HandedOver(delivery.at, positions)
+    fun texts(arg: String) = (delivery.args.fields[arg] as? Datum.Fields)?.fields.orEmpty().mapNotNull { (key, value) ->
+        when (value) {
+            is Datum.Text -> key to value.value
+            is Datum.Number -> key to value.value.toPlainString()
+            else -> null
+        }
+    }.toMap()
+    return HandedOver(delivery.at, texts(POSITIONS), texts(BUDGET_ARG))
 }
 
 /** KP S5.9 T4: the kind that hands a phase over, and the arg its positions stand in. */
 internal const val HAND_OVER = "hand-over"
 internal const val POSITIONS = "positions"
+/** KP S5.9 T5: the arg the hand-over's budget stands in. */
+internal const val BUDGET_ARG = "budget"
 
 /**
  * KP S5.8 T6: the phase whose position a judgement about [stage] reads for [gauge]: the stage's phase — but for a gauge of a limit

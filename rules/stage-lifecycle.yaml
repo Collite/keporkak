@@ -117,8 +117,12 @@ transitions:
   - fact: budget.slot_open
     dimension: effort
   - fact: list.fence_complete
+  - not:  # S5.9 T6: a phase stopped at a budget's end proposes nothing new; a phase never handed over is never stopped
+      fact: phase.state
+      eq: stopped
   effects:
   - count: proposals
+  - spend: phase_stages  # S5.9 T5: a phase handed over spends a stage of its budget; a phase never handed over has none to spend
 - from: proposed
   to: assigned
   kind: approval
@@ -3489,6 +3493,34 @@ phase:
     effects:
     - do: project.commit_push
       with: {}
+  - from: handed_over
+    to: stopped
+    guard: 'S5.9 T6 (D-353): a budget of the phase handed over ran out — what is in flight runs to its exit, nothing new is proposed
+      (T-01); a hold whose release is the Admin''s: his top-up, or a re-plan he signs, opens it again'
+    id: PHASE-07
+    'on': fact
+    require:
+    - fact: budget.out
+    effects:
+    - hold:
+        trigger: subject
+      release: bora
+      until:
+        not:
+          fact: phase.state
+          phase:
+            trigger: subject
+          eq: stopped
+  - from: stopped
+    to: handed_over
+    guard: 'S5.9 T6: the Admin''s top-up brought the budget that ran out back above nothing (only he tops a phase''s budget up) —
+      the phase opens again'
+    id: PHASE-08
+    'on': fact
+    require:
+    - fact: budget.out
+      eq: false
+    effects: []
 presence:
   states:
   - present

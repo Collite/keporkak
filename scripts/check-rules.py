@@ -803,11 +803,12 @@ def check_engagement_budgets():
         for key in budget:
             if key not in BUDGET_FIELDS: fail(f"{label}: unknown field '{key}'")
         per = budget.get("per")
-        if per not in ("stage", "seat", "office"): fail(f"{label}: per must be stage, seat or office")
+        if per not in ("stage", "seat", "office", "phase"): fail(f"{label}: per must be stage, seat, office or phase")
         spenders = budget.get("roles") or []
         for role in spenders:
             if role not in roles: fail(f"{label}: roles names unknown role '{role}'")
         if per in ("stage", "seat") and not spenders: fail(f"{label}: a budget of a {per} names the roles that spend it")
+        handover = isinstance(budget.get("allotment"), dict) and len(budget["allotment"]) == 1 and "handover" in budget["allotment"]
         owner = budget.get("owner")
         if owner is None: fail(f"{label}: missing owner")
         elif owner != "reports_to" and owner not in known: fail(f"{label}: owner names unknown role '{owner}'")
@@ -822,9 +823,18 @@ def check_engagement_budgets():
                 # KP S5.8 T11: a budget whose limit a gauge sets starts at the value of the position in force.
                 if (GAUGES.get(allotment["gauge"]) or {}).get("limits") != name:
                     fail(f"{label}: allotment {{gauge: {allotment['gauge']}}} names no gauge of its limit")
+            elif handover:
+                # KP S5.9 T5: a phase's budget starts at the number its hand-over gives for one of its four parts — as kp-rules' Read.kt.
+                if allotment["handover"] not in ("stages", "reserve", "tokens", "days"):
+                    fail(f"{label}: allotment {{handover: {allotment['handover']}}} is no part of a hand-over's budget: stages, reserve, tokens or days")
             elif not (isinstance(allotment, int) and not isinstance(allotment, bool) and allotment > 0):
-                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}}, {{max_fires: …}} or {{gauge: …}}")
-        if budget.get("window") not in ("stage", "day"): fail(f"{label}: window must be stage or day")
+                fail(f"{label}: allotment must be a whole number above zero, {{cap: …}}, {{max_fires: …}}, {{gauge: …}} or {{handover: …}}")
+        if per == "phase":
+            if budget.get("window") != "phase": fail(f"{label}: a budget of a phase has the window phase")
+            if not handover: fail(f"{label}: a budget of a phase starts at its hand-over's number: allotment {{handover: stages | reserve | tokens | days}}")
+        else:
+            if budget.get("window") not in ("stage", "day"): fail(f"{label}: window must be stage or day")
+            if handover: fail(f"{label}: allotment {{handover: …}} is a phase's budget's only")
         for role in budget.get("tops_up") or []:
             if role != "reports_to" and role not in roles: fail(f"{label}: tops_up names unknown role '{role}'")
         source = budget.get("from")
@@ -1260,7 +1270,7 @@ class Walk:
     def phase_key(self,named=None):
         """KP S5.9 T3: the phase a message is about, as kp-engine's Machines reads it — the phase its `args.phase` names, else its
         stage's: `<effort>/P<n>` of a whole id, `P<n>` of a walk's `S<n.m>`."""
-        phase=named if named is not None else self.ctx.get("args",{}).get("phase")
+        phase=named if named is not None else self.ctx.get("args",{}).get("phase",self.ctx.get("trigger",{}).get("phase"))
         if isinstance(phase,str) and re.match(r"^([A-Z][A-Z0-9-]*/)?P[0-9]+$",phase):return phase
         stage=str(self.ctx.get("stage",self.stage))
         if "/" in stage:return stage.rsplit("/",1)[0]
@@ -1290,8 +1300,9 @@ class Walk:
         if machine=="phase":
             self.phases[self.phase_key()]=state
             if self.ctx.get("kind")=="hand-over":
-                positions=self.ctx.get("args",{}).get("positions")
-                self.handed[self.phase_key()]={"at":self.current["facts"].get("now"),"positions":positions if isinstance(positions,dict) else {}}
+                positions=self.ctx.get("args",{}).get("positions");budget=self.ctx.get("args",{}).get("budget")
+                self.handed[self.phase_key()]={"at":self.current["facts"].get("now"),"positions":positions if isinstance(positions,dict) else {},
+                                               "budget":budget if isinstance(budget,dict) else {}}
             return
         if machine in self.shared:self.shared[machine]=state
         else:self.current["states"][machine]=state
@@ -1342,6 +1353,8 @@ class Walk:
     def budget_subject(self,budget):
         per=E.get("budgets",{}).get(budget,{}).get("per")
         if per=="stage":return self.stage
+        # KP S5.9 T5: a phase's budget is kept for the stage's phase, or the phase a message names.
+        if per=="phase":return self.stage_phase() if self.ctx.get("stage") is not None or "phase" not in self.ctx.get("args",{}) else self.phase_key()
         if per=="seat":return self.ctx.get("args",{}).get("seat",self.ctx.get("trigger",{}).get("seat",self.ctx.get("from")))
         return "office"
     def book(self,budget,subject):
@@ -1349,13 +1362,17 @@ class Walk:
         definition=E.get("budgets",{}).get(budget,{})
         key=(budget,subject,self.walk_day() if definition.get("window")=="day" else None)
         if key not in self.books:
-            start=self.allotment(budget)
+            start=self.allotment(budget,subject)
             self.books[key]=[start,start]
         return self.books[key]
-    def allotment(self,budget):
+    def allotment(self,budget,subject=None):
         set_by=((self.settings.get("company") or {}).get("allotments") or {}).get(budget)
         if set_by:return set_by["units"]
         allotment=E.get("budgets",{}).get(budget,{}).get("allotment")
+        # KP S5.9 T5: a phase's budget starts at the number its hand-over carried for the part.
+        if isinstance(allotment,dict) and "handover" in allotment:
+            number=str(((self.handed.get(subject) or {}).get("budget") or {}).get(allotment["handover"],""))
+            return int(number) if number.isdigit() else None
         if isinstance(allotment,dict) and "gauge" in allotment:return (self.limit(allotment["gauge"]) or {}).get("value")
         if isinstance(allotment,dict) and "cap" in allotment:return E.get("caps",{}).get(allotment["cap"])
         if isinstance(allotment,dict) and "max_fires" in allotment:return K.get(allotment["max_fires"],{}).get("max_fires")
@@ -1379,6 +1396,8 @@ class Walk:
         return MISSING if left is None else left
     def spend(self,budget,units):
         if budget not in E.get("budgets",{}):return
+        # KP S5.9 T5: a phase's budget is spent only for a phase handed over, as kp-engine's Budgeting.
+        if E["budgets"][budget].get("per")=="phase" and self.budget_subject(budget) not in self.handed:return
         entry=self.book(budget,self.budget_subject(budget))
         if entry[1] is not None:entry[1]-=units
     def move(self,budget,units):

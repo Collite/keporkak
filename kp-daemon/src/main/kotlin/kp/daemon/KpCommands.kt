@@ -163,8 +163,11 @@ class KpCommands(
         args.getOrNull(3)?.let { return usage(out, BUDGET_FORM) }
         val subject = args.getOrNull(2)
         val stage = subject?.takeIf { STAGE_ID.matches(it) }
-        val seat = subject?.takeUnless { STAGE_ID.matches(it) }
-        val words = mapOf(BUDGET_ARG to JsonPrimitive(name), UNITS_ARG to JsonPrimitive(units.toLong())) + listOfNotNull(seat?.let { SEAT_ARG to JsonPrimitive(it) })
+        // KP S5.9 T6: a phase's budget is named by its phase, `KP/P7`.
+        val phase = subject?.takeIf { PHASE_ID.matches(it) }
+        val seat = subject?.takeUnless { STAGE_ID.matches(it) || PHASE_ID.matches(it) }
+        val words = mapOf(BUDGET_ARG to JsonPrimitive(name), UNITS_ARG to JsonPrimitive(units.toLong())) + listOfNotNull(seat?.let { SEAT_ARG to JsonPrimitive(it) },
+            phase?.let { PHASE_ARG to JsonPrimitive(it) })
         return submit(out, peer, input(TOP_UP, stage = stage, args = words))
     }
 
@@ -827,7 +830,7 @@ class KpCommands(
         const val BUDGET_ARG = "budget"
         const val UNITS_ARG = "units"
         const val SEAT_ARG = "seat"
-        const val BUDGET_FORM = "kp budget <name> [<stage | seat>] · kp budget <name> +<n> [<stage | seat>] · kp budget reset-day · kp budget set <name> <n>"
+        const val BUDGET_FORM = "kp budget <name> [<stage | seat | phase>] · kp budget <name> +<n> [<stage | seat | phase>] · kp budget reset-day · kp budget set <name> <n>"
         /** KP S5.8 T7, T9, T10, T13: the commands of the settings, their kinds and their words. */
         const val GAUGE_COMMAND = "gauge"
         const val SETTINGS = Views.SETTINGS

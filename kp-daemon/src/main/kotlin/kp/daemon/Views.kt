@@ -446,8 +446,8 @@ internal class Views(
         val subjects = budgetsOf(state).filter { it.first == name && (subject == null || it.second == subject) }
         if (subjects.isEmpty()) return listOf("$name: nothing spent from it yet" + (subject?.let { " for $it" } ?: "") + " — it is whole")
         return subjects.flatMap { (budgetName, of) ->
-            val standing = state.budgets.getValue(budgetName to of)
-            listOf(budgetLine(budgetName, of, state)) + standing.last.map { move -> "   ${time(move.at)} · ${movement(move)}" }
+            val standing = state.budgets[budgetName to of]
+            listOf(budgetLine(budgetName, of, state)) + standing?.last.orEmpty().map { move -> "   ${time(move.at)} · ${movement(move)}" }
         }
     }
 
@@ -456,10 +456,17 @@ internal class Views(
         budgetsOf(state).filter { (name, subject) -> now(name, subject, state)?.light == true }
             .joinToString("; ") { (name, subject) -> now(name, subject, state)!!.let { "$name $subject ${it.left} of ${it.ceiling} left, ${it.owner}'s" } }.ifEmpty { "none" }
 
-    /** The budgets the log holds a record of: (name, subject), in the table's order, each subject as first written. */
+    /**
+     * The budgets the log holds a record of: (name, subject), in the table's order, each subject as first written. KP S5.9 T5: and each
+     * budget of a phase handed over, from its hand-over — opened then, though nothing is spent from it yet.
+     */
     private fun budgetsOf(state: State): List<Pair<String, String>> {
         val byName = state.budgets.keys.groupBy { it.first }
-        return office.rules.ruleSet.engagement.budgets.keys.flatMap { name -> byName[name].orEmpty() }
+        val handedOver = state.machines[PHASE_WORD].orEmpty().keys.filter { kp.engine.handedOverOf(state, it) != null }
+        return office.rules.ruleSet.engagement.budgets.values.flatMap { budget ->
+            val written = byName[budget.name].orEmpty()
+            if (budget.per != kp.rules.BudgetScope.PHASE) written else written + handedOver.map { budget.name to it }.filterNot { it in written }
+        }
     }
 
     private fun now(name: String, subject: String, state: State): kp.engine.BudgetNow? {
@@ -472,14 +479,20 @@ internal class Views(
     private fun budgetLine(name: String, subject: String, state: State): String {
         val budget = office.rules.ruleSet.engagement.budgets.getValue(name)
         val now = now(name, subject, state)
-        val standing = state.budgets.getValue(name to subject)
-        val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "${standing.tokens} tokens, only counted"
+        val standing = state.budgets[name to subject]
+        val left = now?.left?.let { left -> "$left of ${now.ceiling} left" } ?: "${standing?.tokens ?: 0} tokens, only counted"
         val light = if (now?.light == true) "light on" else "light off"
-        val end = if (budget.window == kp.rules.Window.DAY) "ends ${time(java.time.LocalDate.parse(standing.day).plusDays(1).atStartOfDay(zone).toInstant().toString())}" else "ends with the stage"
+        val end = when {
+            budget.window == kp.rules.Window.DAY && standing != null -> "ends ${time(java.time.LocalDate.parse(standing.day).plusDays(1).atStartOfDay(zone).toInstant().toString())}"
+            budget.window == kp.rules.Window.DAY -> "ends at the company's midnight"
+            // KP S5.9 T5: a phase's budget is kept from its hand-over to its exit.
+            budget.window == kp.rules.Window.PHASE -> "ends with the phase"
+            else -> "ends with the stage"
+        }
         val refused = state.budgetRefusals[name to subject]?.let { " · $it refused at its cap" }.orEmpty()
         val topUp = if (now?.light == true) " · may top it up: " + (budget.topsUp + "the Admin").joinToString(", ") +
             " — sudo kp budget $name +1" + (subject.takeIf { it != kp.engine.OFFICE_SUBJECT }?.let { " $it" } ?: "") else ""
-        return "$name · $subject · ${now?.owner ?: standing.owner} · $left · $light · $end$refused$topUp"
+        return "$name · $subject · ${now?.owner ?: standing?.owner ?: "-"} · $left · $light · $end$refused$topUp"
     }
 
     /**

@@ -131,9 +131,11 @@ class Engine(private val rules: RuleSet) {
      * KP S5.5 T3, T9: what [asks] spend — a robot's rule that acts, a turn booked at its end — read against [state] on the company's
      * local day of [now] in [zone]: one `budget` record each, in order. A budget the rules do not name spends nothing.
      */
-    fun spent(state: State, asks: List<BudgetAsk>, now: String, zone: String?): List<Spent> {
+    fun spent(state: State, asks: List<BudgetAsk>, now: String, zone: String?, turnOf: String? = null): List<Spent> {
         val budgeting = Budgeting(rules, state, localDay(now, zoneOf(zone?.let(Datum::Text))))
         asks.forEach { ask -> budgeting.spend(ask.budget, ask.subject, ask.units, ask.rule, ask.tokens) }
+        // KP S5.9 T5: a turn of the stage [turnOf] is booked to its phase too, where the phase was handed over.
+        turnOf?.let { stage -> asks.forEach { ask -> budgeting.phaseTurn(stage, ask.tokens, ask.rule) } }
         return budgeting.entries.toList()
     }
 
@@ -671,7 +673,8 @@ private class Judgement(private val rules: RuleSet, private val state: State, pr
         val name = (evaluation.value(value) as? Datum.Text)?.value ?: return null
         val budget = rules.engagement.budgets[name] ?: return null
         val seat = (context.args.fields[SEAT_FIELD] as? Datum.Text)?.value ?: context.message?.from
-        return subjectOf(budget, context.stage, seat)?.let { name to it }
+        val phase = (context.args.fields[PHASE_MACHINE] as? Datum.Text)?.value?.takeIf { PHASE_ID.matches(it) }
+        return subjectOf(budget, context.stage, seat, phase)?.let { name to it }
     }
 
     /** KP S5.5 T3: a count of units as the rule writes it; none when it is no whole number. */
@@ -733,6 +736,8 @@ internal fun fires(
         Window.DAY -> today(bySender)
         Window.RETURN -> state.machine(PRESENCE_MACHINE, BORA)?.since?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
         Window.SESSION -> state.sessions[from]?.let { since -> bySender.count { !before(it.at, since) } } ?: bySender.size
+        // KP S5.9 T5: no kind's window is a phase — the loader refuses one; were it read, the stage's count.
+        Window.PHASE -> earlier.count { it.stage == stage }
     }
 }
 

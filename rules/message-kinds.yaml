@@ -50,6 +50,9 @@ kinds:
     window: stage
     require:
     - fact: plan.predecessors_exited
+    - not:  # S5.9 T6: a phase stopped at a budget's end proposes nothing new
+        fact: phase.state
+        eq: stopped
     - fact: pool.seat_available
       role:
         arg: role
@@ -3047,6 +3050,8 @@ kinds:
         type: integer
         required: true
       seat:
+        type: string
+      phase:  # S5.9 T6: the phase a phase's budget is kept for, KP/P7 — its top-up by the Admin opens a stopped phase (PHASE-08)
         type: string
     effects:
     - move:

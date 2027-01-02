@@ -78,6 +78,11 @@ class TheHandOverSpec : FreeSpec({
             delivered.args?.get("file").toString() shouldBe "\"toy/phase-p0.md\""
             delivered.args?.get("phase").toString() shouldBe "\"TOY/P0\""
             office.office.lines().map { it.entry }.filterIsInstance<Op>().map { it.op to it.cause } shouldContain ("project.commit_push" to delivered.id.value)
+            // KP S5.9 T5: the phase's budgets are open from the hand-over, each at its number, though nothing is spent from them yet.
+            val budgets = office.kp("budgets").text.lines()
+            budgets shouldContain "phase_stages · TOY/P0 · principal · 4 of 4 left · light off · ends with the phase"
+            budgets shouldContain "phase_tokens · TOY/P0 · principal · 20000000 of 20000000 left · light off · ends with the phase"
+            budgets shouldContain "phase_days · TOY/P0 · principal · 6 of 6 left · light off · ends with the phase"
         }
     }
 

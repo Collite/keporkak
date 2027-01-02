@@ -307,6 +307,11 @@ facts:
     returns: bool — the budget's light went on in a judgement — off before it, on after; reported by the mailroom once, with
       the budget's owner, what is left of what it may spend, and the line that adds to it (S5.5, D-416)
     source: L
+  budget.out:
+    params: budget, subject, phase, owner
+    returns: bool — a phase's budget ran out in a judgement — some left before it, none after; false when units added to it bring it
+      back above nothing; reported by the mailroom at each, with the phase and the budget's owner (S5.9 T6)
+    source: O
   clock.zone:
     params: —
     returns: text — the company's time zone (an IANA name, Europe/Prague) — the company's settings' zone, else the office
